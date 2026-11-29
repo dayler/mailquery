@@ -289,6 +289,6 @@ Requisitos: RF-95, AC-117, AC-120 · Archivo: `tests/test_outlook.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] `search --not-from` en Outlook: subcadena, comodín, sin mayúsculas ni acentos, repetición OR y combinación con `--from`. |
-| .02 | P | [pendiente] `search --not-subject` en Outlook: términos separados por espacios en AND y repetición OR. |
-| .03 | P | [pendiente] `search --since 2w --to ana --not-from jira` no abre los items de `jira`, y `scan.candidates` y `scan.messages_read` no los cuentan. |
+| .01 | P | `search --not-from` en Outlook: subcadena, comodín, sin mayúsculas ni acentos, repetición OR y combinación con `--from`. |
+| .02 | P | `search --not-subject` en Outlook: términos separados por espacios en AND y repetición OR. |
+| .03 | P | `search --since 2w --to ana --not-from jira` no abre los items de `jira`, y `scan.candidates` y `scan.messages_read` no los cuentan. |

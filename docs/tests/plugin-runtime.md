@@ -235,5 +235,5 @@ Requisitos: RF-95, AC-117 · Archivo: `tests/test_multidriver.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] `search --not-from` y `--not-subject` descartan filas entregadas por un plugin `plugin_api = 1` sin capacidad nueva. |
-| .02 | P | [pendiente] En consulta multi-driver (driver nativo y plugin), las exclusiones filtran las filas de ambos drivers antes de merge, `count`, `--group-by` y `--limit`. |
+| .01 | P | `search --not-from` y `--not-subject` descartan filas entregadas por un plugin `plugin_api = 1` sin capacidad nueva. |
+| .02 | P | En consulta multi-driver (driver nativo y plugin), las exclusiones filtran las filas de ambos drivers antes de merge, `count`, `--group-by` y `--limit`. |
