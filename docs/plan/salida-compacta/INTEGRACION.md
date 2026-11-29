@@ -11,7 +11,7 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 | 0 Preparación | Conciliación previa de `show-varios-uid` (D-01), IDs, catálogos y línea base | 🟢 |
 | 1 Implementación | Oleadas 1 y 2 (M01 a M04) | 🟢 |
 | 2 Integración | Cierre del lote 1, PR único y matriz verde | 🟢 |
-| 3 Cierre | Tareas de "Fase 3" (pendiente del veredicto del lead) | ⚪ |
+| 3 Cierre | Tareas de "Fase 3": la conciliación espera el turno tras `cuerpo-sin-citas` | ⚪ |
 
 ### Fase 0
 
@@ -30,7 +30,7 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 1. Aplicar a la unidad las transiciones propuestas: filas de conciliación (`RC-01` a `RC-27`) a `implementado`; documentos consumidores a `actualizado` (o `sin cambio` en `docs/tests/doctor.md` y `docs/tests/outlook-data.md` si la revisión de fase 0 confirmó que ningún caso suyo cambió; `docs/config.example.toml`, `docs/recipes/`, `docs/security/threat-model.md`, `docs/tests/content.md` y `docs/tests/smoke.md` siguen `sin cambio`); desviaciones aprobadas, si las hay; unidad a `implementado`.
 2. Ejecutar los grupos `SMOKE` en cada equipo con un cliente de correo real disponible; donde no lo haya, anotar en `REGISTRO.md` que se saltan y por qué (D-06).
 3. Comprobar el orden de IDs con el resto de unidades abiertas en `develop`; si alguna unidad abierta tiene IDs anteriores, aplicar el intercambio de `docs/changes/PROTOCOLO.md` antes de conciliar.
-4. Conciliación según `docs/changes/PROTOCOLO.md`, como último commit de la rama de la unidad, incluyendo el cierre de `BUG-04` y la actualización de `OBS-02` (hallazgos #1 y #4) en `docs/KNOWN-DEFECTS.md` (`CL-07`), y la búsqueda de textos obsoletos de `CL-06`.
+4. Conciliación según `docs/changes/PROTOCOLO.md`, como último commit de la rama de la unidad, incluyendo el cierre de `BUG-04` y la actualización de `OBS-02` (hallazgos #1 y #4) en `docs/KNOWN-DEFECTS.md` (`CL-07`), y la búsqueda de textos obsoletos de `CL-06`. **En espera:** el lead ordenó no tocar `docs/prd/` hasta que `cuerpo-sin-citas` esté en `develop`, porque las dos unidades escriben versión, historial y rangos de IDs en los mismos archivos; la conciliación se hará sobre la versión nueva del PRD, reintegrando `develop` antes y reajustando las anclas.
 5. Merge a `develop` por orden del dueño.
 
 ## Lotes e integración
