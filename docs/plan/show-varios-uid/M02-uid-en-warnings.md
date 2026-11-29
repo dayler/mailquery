@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/show-varios-uid.md` (contribuye).
 - **Oleada / lote:** 2 / 1. **Rama del lote:** `feature/show-varios-uid-lote-1`. **Rama del milestone:** `feature/show-varios-uid-m02`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `2a21e4d`. **Línea base de la suite:** 1750 tests, `OK (skipped=8)`; tras M01, 1750 tests.
 - **Directorio de logs:** `/tmp/mailquery-logs/show-varios-uid/M02/` (desviación de entorno de `REGLAS.md`).
 - **Depende de:** M01 (`tests/show_helpers.py` y los tests ya adaptados). **Lo usan:** M03, M04.
 - **ACs:** AC-91, la frase "En `search`, `new` y `show`, …" (textos de los warnings).
@@ -60,10 +60,10 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Tests de UT-SR-18, OL-39, UT-MD-09 y UT-SNI-02, en rojo | ⚪ |
-| 2 | Regla de D-04 en `search.py` para `search`, `new` y `show` | ⚪ |
-| 3 | Tests existentes y goldens con los textos nuevos | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Tests de UT-SR-18, OL-39, UT-MD-09 y UT-SNI-02, en rojo | 🟢 |
+| 2 | Regla de D-04 en `search.py` para `search`, `new` y `show` | 🟢 |
+| 3 | Tests existentes y goldens con los textos nuevos | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
@@ -138,3 +138,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: por cada golden cambi
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1 | Cuatro grupos nuevos: UT-SR-18 (10 casos), OL-39 (7), UT-MD-09 (3) y UT-SNI-02 (2). |
+| 2026-11-29 | 2 | Regla de D-04 en `_message_warning_uid`, aplicada en `_build_messages`, `_scan_bodies` y `run_show`. |
+| 2026-11-29 | 3 | Nueve tests existentes actualizados; cinco goldens regenerados con un solo cambio de warning cada uno. |
+| 2026-11-29 | 4 | Suite 1778 tests `OK (skipped=8)`; seis gates de grupo verdes; cobertura de `search.py` 90,1 %. |

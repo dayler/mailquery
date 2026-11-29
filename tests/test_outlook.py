@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
+from mailquery import search as search_module
 from mailquery.attachments.paths import message_dir
 from mailquery.backends.base import MessageNotFound
 from mailquery.errors import MailqueryError
@@ -40,6 +41,7 @@ from mailquery.uid import stable_identifier
 from tests.fakes import outlook as fk
 from tests.fakes import run_cli
 from tests.fixtures.make_fixtures import prefixed_uid
+from tests.show_helpers import shown_message
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _SRC_ROOT = _REPO_ROOT / "src"
@@ -869,7 +871,7 @@ class OutlookDetectionTests(_OutlookCliCase):
         fake = run_cli.build_fake("old_version")
         error = self.assert_error(self.search(_backend(fake)), 3, "E_CLIENT_UNSUPPORTED")
         self.assertEqual(error["hint"], HINT_UNSUPPORTED)
-        self.assertIn("15", error["message"])
+        self.assertIn("15", shown_message(error))
         self.assertEqual(fake.call_log.count(member="GetActiveObject"), 0)
 
     def test_ol_02_04_curver_16_continues(self) -> None:
@@ -971,7 +973,7 @@ class OutlookComErrorTests(_OutlookCliCase):
         fake = fk.FakeOutlook.default()
         fake.fail_next(fk.E_UNEXPECTED, wrapped=True)
         error = self.assert_error(self.search(_backend(fake)), 1, "E_INTERNAL")
-        self.assertIn("0x8000FFFF", error["message"])
+        self.assertIn("0x8000FFFF", shown_message(error))
 
 
 # --------------------------------------------------------------------------- #
@@ -2672,9 +2674,13 @@ class OutlookBodyTests(_OutlookCommandCase):
         )
         self.assertEqual(warnings, [])
         fake = self.use(fk.FakeOutlook.default(), '[scope."ana.perez@example.com"]\n')
-        payload = self.show("normal")
-        shown = payload["message"]
+        payload = self.show("normal", "--fields", "all")
+        shown = shown_message(payload)
         self.assertEqual(list(shown), _SHOW_FIELDS)
+        self.assertEqual(
+            list(shown_message(self.show("normal"))),
+            list(search_module.SHOW_DEFAULT_FIELDS),
+        )
         spec = fake.item("normal")
         self.assertEqual(shown["uid"], _uid(spec.entry_id))
         self.assertEqual(shown["body_text"], "Estimado cliente, adjuntamos la factura de octubre.")
@@ -2704,7 +2710,7 @@ class OutlookBodyTests(_OutlookCommandCase):
             message["body"], {"available": True, "readable": True, "partial": False, "truncated": False}
         )
         self.assertEqual(warnings, [])
-        self.assertEqual(self.show("html_only")["message"]["body_text"], "Solo HTML")
+        self.assertEqual(shown_message(self.show("html_only"))["body_text"], "Solo HTML")
         # MeetingItem: BodyFormat and HTMLBody raise AttributeError (host) ⇒ no HTML, plain Body.
         fake.store("exchange").inbox.add_message(
             "meeting_no_body", subject="Convocatoria sin cuerpo",
@@ -2727,7 +2733,13 @@ class OutlookBodyTests(_OutlookCommandCase):
         self.assertEqual(
             message["body"], {"available": True, "readable": True, "partial": False, "truncated": False}
         )
-        self.assertEqual(warnings, ["W_HTML_NO_TEXT: HTML body produced no plain text"])
+        self.assertEqual(
+            warnings,
+            [
+                "W_HTML_NO_TEXT: HTML body produced no plain text"
+                f" in {_uid(self.fake.item('html_no_text').entry_id)}"
+            ],
+        )
 
     def test_ol_20_04_header_only_item_is_body_not_local_without_download(self) -> None:
         """OL-20.04: header-only item ⇒ false/false/false + W_BODY_NOT_LOCAL; no download/body member."""
@@ -2739,24 +2751,25 @@ class OutlookBodyTests(_OutlookCommandCase):
         )
         self.assertEqual(len(warnings), 1, warnings)
         self.assertTrue(warnings[0].startswith("W_BODY_NOT_LOCAL: "), warnings)
-        shown = self.show("header_only")
-        self.assertEqual(shown["message"]["body_text"], "")
-        self.assertIs(shown["message"]["readable"], False)
-        self.assertEqual(shown["message"]["attachments"], [])
+        shown = self.show("header_only", "--fields", "all")
+        self.assertEqual(shown_message(shown)["body_text"], "")
+        self.assertIs(shown_message(shown)["readable"], False)
+        self.assertEqual(shown_message(shown)["attachments"], [])
         self.assertEqual([w.split(":")[0] for w in shown["warnings"]], ["W_BODY_NOT_LOCAL"])
         self.assertEqual(self.content_members(), set())
         self.assert_read_only()
 
     def assert_smime(self, key: str, warning: str) -> None:
         fake = self.items()
+        warning = f"{warning} in {_uid(fake.item(key).entry_id)}"
         message, warnings = self.body_of(key)
         self.assertEqual(message["snippet"], "")
         self.assertEqual(
             message["body"], {"available": True, "readable": False, "partial": False, "truncated": False}
         )
         self.assertEqual(warnings, [warning])
-        payload = self.show(key)
-        shown = payload["message"]
+        payload = self.show(key, "--fields", "all")
+        shown = shown_message(payload)
         self.assertEqual(shown["body_text"], "")
         self.assertIs(shown["readable"], False)
         self.assertTrue(shown["has_attachments"])  # the technical smime.p7m/.p7s
@@ -2794,8 +2807,8 @@ class OutlookShowAttachmentTests(_OutlookCommandCase):
     def test_ol_21_01_unreadable_item_with_attachments_warns(self) -> None:
         """OL-21.01: unopenable item with has_attachments ⇒ attachments [] + W_ATTACHMENTS_UNAVAILABLE."""
         self.items()
-        payload = self.show("unopenable_with_attachments")
-        shown = payload["message"]
+        payload = self.show("unopenable_with_attachments", "--fields", "all")
+        shown = shown_message(payload)
         self.assertTrue(shown["has_attachments"])
         self.assertEqual(shown["attachments"], [])
         self.assertIs(shown["readable"], False)
@@ -2808,8 +2821,8 @@ class OutlookShowAttachmentTests(_OutlookCommandCase):
     def test_ol_21_02_unreadable_item_without_attachments_does_not_warn(self) -> None:
         """OL-21.02: unopenable item without attachments ⇒ attachments [] and no warning."""
         self.items()
-        payload = self.show("unopenable_without_attachments")
-        shown = payload["message"]
+        payload = self.show("unopenable_without_attachments", "--fields", "all")
+        shown = shown_message(payload)
         self.assertFalse(shown["has_attachments"])
         self.assertEqual(shown["attachments"], [])
         self.assertEqual([w.split(":")[0] for w in payload["warnings"]], ["W_BODY_UNREADABLE"])
@@ -2822,7 +2835,7 @@ class OutlookShowHeaderTests(_OutlookCommandCase):
 
         fake = self.items()
         spec = fake.item("normal")
-        headers = self.show("normal")["message"]["headers"]
+        headers = shown_message(self.show("normal", "--fields", "all"))["headers"]
         self.assertEqual(list(headers), _HEADER_NAMES)
         self.assertEqual(
             headers,
@@ -2844,7 +2857,7 @@ class OutlookShowHeaderTests(_OutlookCommandCase):
         fake = self.items()
         spec = fake.item("internal_no_headers")
         self.assertIsNone(spec.headers)
-        shown = self.show("internal_no_headers")["message"]
+        shown = shown_message(self.show("internal_no_headers", "--fields", "all"))
         self.assertEqual(
             shown["headers"],
             {
@@ -2862,7 +2875,7 @@ class OutlookShowHeaderTests(_OutlookCommandCase):
 class OutlookShowUidTests(_OutlookCommandCase):
     def assert_not_found(self, uid: str) -> None:
         error = self.run_error(2, "E_USAGE", "show", uid)
-        self.assertIn(f"message uid '{_uid_text(uid)}' was not found", error["message"])
+        self.assertIn(f"message uid '{_uid_text(uid)}' was not found", shown_message(error))
         self.assertIn("excluded_stores", error["hint"])
         self.assertIn("mailboxes", error["hint"])
 
@@ -2872,7 +2885,7 @@ class OutlookShowUidTests(_OutlookCommandCase):
         uid = fake.item("normal").entry_id.lower()
         error = self.run_error(2, "E_USAGE", "show", uid)
         self.assertEqual(
-            error["message"], f"invalid uid part {uid!r}: expected a short id"
+            shown_message(error), f"invalid uid part {uid!r}: expected a short id"
         )
         self.assertEqual(len(fake.call_log), 0)
 
@@ -2884,7 +2897,7 @@ class OutlookShowUidTests(_OutlookCommandCase):
                 error = self.run_error(
                     2, "E_USAGE", "show", uid, backend=_backend(fake, pywin32=False)
                 )
-                self.assertIn("expected a short id", error["message"])
+                self.assertIn("expected a short id", shown_message(error))
         blocked = {"win32com": None, "win32com.client": None, "pythoncom": None, "pywintypes": None}
         with mock.patch.dict(sys.modules, blocked):
             backend = _backend(fake, outlook_app=None, pywin32=None, tmp_root=self.home / "tmp")
@@ -2924,8 +2937,8 @@ class OutlookShowUidTests(_OutlookCommandCase):
         fake = self.use(fk.FakeOutlook.default(), '[scope."ana.perez@example.com"]\n')
         uid = self.uid_of("shared_message")
         error = self.run_error(2, "E_ACCOUNT_NOT_IN_SCOPE", "show", uid)
-        self.assertIn("Exchange shared (Soporte)", error["message"])
-        self.assertIn("shared_mailbox", error["message"])
+        self.assertIn("Exchange shared (Soporte)", shown_message(error))
+        self.assertIn("shared_mailbox", shown_message(error))
         self.assertIn("excluded_stores", error["hint"])
         self.assertEqual(fake.call_log.count(kind="NameSpace", member="GetItemFromID"), 0)
         self.assertEqual(fake.call_log.count(kind="Item"), 0)
@@ -2934,10 +2947,10 @@ class OutlookShowUidTests(_OutlookCommandCase):
     def test_ol_23_07_folder_outside_mailbox_list_of_a_declared_account_succeeds(self) -> None:
         """OL-23.07: declared account, folder not in mailbox_list ⇒ success."""
         fake = self.use(fk.FakeOutlook.item_matrix(_ITEMS_NOW), '[scope."ana@example.com"]\n')
-        payload = self.show("duplicate_facturas")
-        self.assertEqual(payload["message"]["uid"], _uid(fake.item("duplicate_facturas").entry_id))
-        self.assertEqual(payload["message"]["mailbox"]["path"], "INBOX/Facturas")
-        self.assertEqual(payload["message"]["body_text"], "Cuerpo de duplicate_facturas.")
+        payload = self.show("duplicate_facturas", "--fields", "all")
+        self.assertEqual(shown_message(payload)["uid"], _uid(fake.item("duplicate_facturas").entry_id))
+        self.assertEqual(shown_message(payload)["mailbox"]["path"], "INBOX/Facturas")
+        self.assertEqual(shown_message(payload)["body_text"], "Cuerpo de duplicate_facturas.")
 
 
 # --------------------------------------------------------------------------- #
@@ -3024,7 +3037,7 @@ class OutlookCandidateStoreTests(_CommandScenarioCase):
         account = message["mailbox"]["account"]
         self.assertEqual(account, {"uuid": self.uuid_of(key), "label": label, "email": email})
         self.assertEqual(payload["warnings"], [])
-        shown = self.run_json("show", message["uid"])["message"]
+        shown = shown_message(self.run_json("show", message["uid"], "--fields", "all"))
         self.assertEqual(shown["uid"], message["uid"])
         self.assertEqual(shown["mailbox"], message["mailbox"])
         self.assertEqual(shown["body_text"], "")
@@ -3528,7 +3541,7 @@ class OutlookRoundTripTests(_CommandScenarioCase):
     def test_show_finds_the_folder_without_walking_the_tree_again(self) -> None:
         fake = self.two_accounts()
         fake.call_log.clear()
-        shown = self.show("first_message")["message"]
+        shown = shown_message(self.show("first_message", "--fields", "all"))
         self.assertEqual(shown["mailbox"]["path"], "INBOX")
         # One walk for the scope; finding the message reuses it.
         self.assertEqual(fake.call_log.count(kind="Store", member="GetRootFolder"), 1)
@@ -3987,7 +4000,7 @@ class OutlookSearchableItemTests(_NewCase):
             code, stdout, stderr = self.run_main(["show", self.uid_of(key)], backend)
             payload = json.loads(stdout)
             if code == 0:
-                self.assertEqual(payload["message"]["uid"], _uid(uid))
+                self.assertEqual(shown_message(payload)["uid"], _uid(uid))
             else:
                 self.assertEqual(payload["error"]["code"], "E_USAGE", stdout + stderr)
                 self.assertIn("was not found", payload["error"]["message"])
@@ -4213,24 +4226,24 @@ class OutlookContentScanTests(_CommandScenarioCase):
         """OL-24.01: --to x without a narrowing filter ⇒ E_UNBOUNDED_SCAN naming --to; hint without --to/--cc."""
         self.recent()
         error = self.assert_unbounded("--to", "bea")
-        self.assertIn("--to", error["message"])
-        self.assertNotIn("--text", error["message"])
+        self.assertIn("--to", shown_message(error))
+        self.assertNotIn("--text", shown_message(error))
         error = self.assert_unbounded("--cc", "bea", "--include-mailbox", "INBOX")
-        self.assertIn("--cc", error["message"])
-        self.assertNotIn("--to", error["message"])
+        self.assertIn("--cc", shown_message(error))
+        self.assertNotIn("--to", shown_message(error))
 
     def test_ol_24_02_text_without_narrowing_is_unbounded(self) -> None:
         """OL-24.02: --text x without a narrowing filter ⇒ E_UNBOUNDED_SCAN; hint without --to/--cc."""
         self.recent()
         error = self.assert_unbounded("--text", "presupuesto")
-        self.assertIn("--text", error["message"])
+        self.assertIn("--text", shown_message(error))
 
     def test_ol_24_03_text_with_to_is_one_validation_and_one_error(self) -> None:
         """OL-24.03: --text x --to y ⇒ --to does not narrow; one validation, one error."""
         self.recent()
         error = self.assert_unbounded("--text", "presupuesto", "--to", "bea")
-        self.assertIn("--text", error["message"])
-        self.assertIn("--to", error["message"])
+        self.assertIn("--text", shown_message(error))
+        self.assertIn("--to", shown_message(error))
 
     def test_ol_24_04_to_above_max_scan_is_scan_too_large(self) -> None:
         """OL-24.04: --to x --since 1y with more candidates than max_scan ⇒ E_SCAN_TOO_LARGE."""
@@ -4245,8 +4258,8 @@ class OutlookContentScanTests(_CommandScenarioCase):
             )
         self.use(fake, self._SCOPE + "[search]\nmax_scan = 100\n")
         error = self.run_error(4, "E_SCAN_TOO_LARGE", "search", "--to", "bea", "--since", "1y")
-        self.assertIn("--to", error["message"])
-        self.assertIn("101", error["message"])
+        self.assertIn("--to", shown_message(error))
+        self.assertIn("101", shown_message(error))
         self.assertNotIn("--to", error["hint"])
         self.assertNotIn("--cc", error["hint"])
         self.assertEqual(self.opened(), [])
@@ -4655,7 +4668,7 @@ class OutlookAttachmentMetadataTests(_AttachmentCase):
         """UT-OL-ATT-01.01: show and attachment share index 1..N and the original name."""
         self.attachments_fake()
         uid = self.uid_of("two_same")
-        shown = self.run_json("show", uid)["message"]["attachments"]
+        shown = shown_message(self.run_json("show", uid))["attachments"]
         self.assertEqual(
             [(entry["index"], entry["name"]) for entry in shown],
             [(1, "recibo.pdf"), (2, "recibo.pdf"), (3, "otros.pdf")],
@@ -4672,7 +4685,7 @@ class OutlookAttachmentMetadataTests(_AttachmentCase):
             ["01_recibo.pdf", "02_recibo.pdf", "03_otros.pdf"],
         )
         # Hidden attachments are never listed nor indexed.
-        hidden = self.run_json("show", self.uid_of("hidden"))["message"]["attachments"]
+        hidden = shown_message(self.run_json("show", self.uid_of("hidden")))["attachments"]
         self.assertEqual([(entry["index"], entry["name"]) for entry in hidden], [(1, "visible.pdf")])
         self.assertEqual(
             [entry["original_name"] for entry in
@@ -4722,7 +4735,7 @@ class OutlookAttachmentMetadataTests(_AttachmentCase):
         self.assertEqual(second["sha256"], first["sha256"])
         self.assertEqual(second["size_bytes"], len(_LOCAL_CONTENT))
         self.assertEqual(self.fake.call_log.count(kind="Attachment", member="SaveAsFile"), 0)
-        shown = self.run_json("show", uid)["message"]["attachments"]
+        shown = shown_message(self.run_json("show", uid))["attachments"]
         self.assertEqual(shown[0]["cached_path"], first["path"])
 
     def test_ut_ol_att_01_03_not_downloaded_is_unavailable_without_downloading(self) -> None:
@@ -4734,7 +4747,7 @@ class OutlookAttachmentMetadataTests(_AttachmentCase):
         self.assertIsNone(rows[0]["size_bytes"])
         self.fake.call_log.clear()
         error = self.run_error(3, "E_ATTACHMENT_UNAVAILABLE", "attachment", uid, "--index", "1")
-        self.assertIn("is not available in the local store", error["message"])
+        self.assertIn("is not available in the local store", shown_message(error))
         self.assertIn("downloads the attachment", error["hint"])
         self.assertEqual(self.fake.call_log.count(kind="Attachment", member="SaveAsFile"), 0)
         self.assertEqual(self.fake.call_log.count(member="MarkForDownload"), 0)
@@ -4750,12 +4763,12 @@ class OutlookAttachmentMetadataTests(_AttachmentCase):
         uid = self.uid_of("smime")
         self.fake.call_log.clear()
         payload = self.run_json("show", uid)
-        self.assertEqual(payload["message"]["attachments"], [])
-        self.assertIn(_SMIME_ENCRYPTED, payload["warnings"])
+        self.assertEqual(shown_message(payload)["attachments"], [])
+        self.assertIn(f"{_SMIME_ENCRYPTED} in outlook:{uid}", payload["warnings"])
         self.assertNotIn("W_ATTACHMENTS_UNAVAILABLE", " ".join(payload["warnings"]))
         self.assertEqual(self.fake.call_log.count(member="Attachments"), 0)
         error = self.run_error(3, "E_ATTACHMENT_UNREADABLE", "attachment", uid, "--index", "1")
-        self.assertIn("S/MIME protected", error["message"])
+        self.assertIn("S/MIME protected", shown_message(error))
         self.assertIn("S/MIME", error["hint"])
         self.assert_cache_empty()
 
@@ -4771,11 +4784,11 @@ class OutlookAttachmentMetadataTests(_AttachmentCase):
             with self.subTest(item=key):
                 error = self.run_error(3, code, "attachment", self.uid_of(key), "--index", "1")
                 if key == "corrupt":
-                    self.assertIn("corrupt or unreadable", error["message"])
+                    self.assertIn("corrupt or unreadable", shown_message(error))
                 if key == "unopenable":
-                    self.assertIn("cannot be read", error["message"])
+                    self.assertIn("cannot be read", shown_message(error))
                 if key in ("embedded", "ole"):
-                    self.assertIn("cannot be recovered", error["message"])
+                    self.assertIn("cannot be recovered", shown_message(error))
         self.assert_cache_empty()
         self.assert_staging_clean()
 
@@ -4801,12 +4814,12 @@ class OutlookAttachmentMetadataTests(_AttachmentCase):
         self.attachments_fake()
         uid = self.uid_of("header_only")
         payload = self.run_json("show", uid)
-        self.assertEqual(payload["message"]["attachments"], [])
+        self.assertEqual(shown_message(payload)["attachments"], [])
         warnings = " ".join(payload["warnings"])
         self.assertIn("W_ATTACHMENTS_UNAVAILABLE", warnings)
         self.assertIn("W_BODY_NOT_LOCAL", warnings)
         self.assertNotIn("E_USAGE", warnings)
-        self.assertFalse([entry for entry in payload["message"]["attachments"]])
+        self.assertFalse([entry for entry in shown_message(payload)["attachments"]])
 
 
 class OutlookAttachmentMaterializationTests(_AttachmentCase):
@@ -4857,7 +4870,7 @@ class OutlookAttachmentMaterializationTests(_AttachmentCase):
             error = self.run_error(
                 3, "E_ATTACHMENT_UNAVAILABLE", "attachment", uid, "--index", "1"
             )
-            self.assertIn("cannot be recovered", error["message"])
+            self.assertIn("cannot be recovered", shown_message(error))
             self.assert_cache_empty()
             self.assert_staging_clean()
 
@@ -4878,8 +4891,8 @@ class OutlookAttachmentMaterializationTests(_AttachmentCase):
         error = self.run_error(
             4, "E_ATTACHMENT_BLOCKED", "attachment", self.uid_of("executable"), "--index", "1"
         )
-        self.assertIn("executable content", error["message"])
-        self.assertNotIn("\x00", error["message"])
+        self.assertIn("executable content", shown_message(error))
+        self.assertNotIn("\x00", shown_message(error))
         self.assert_cache_empty()
         self.assert_staging_clean()
 
@@ -4939,7 +4952,7 @@ class OutlookAttachmentErrorTests(_AttachmentCase):
         error = self.run_error(
             3, "E_PERMISSION", "attachment", self.uid_of("denied"), "--index", "1"
         )
-        self.assertIn("Outlook", error["message"])
+        self.assertIn("Outlook", shown_message(error))
         self.assert_cache_empty()
         self.assert_staging_clean()
 
@@ -5072,7 +5085,7 @@ class OutlookAttachmentErrorTests(_AttachmentCase):
             self.uid_of("partial_failure"),
             "--all",
         )
-        self.assertIn("corrupt or unreadable", error["message"])
+        self.assertIn("corrupt or unreadable", shown_message(error))
         self.assert_cache_empty()
         self.assert_staging_clean()
 
@@ -5248,7 +5261,7 @@ class OutlookAttachmentGoldenTests(unittest.TestCase):
             with self.subTest(item=key):
                 code, payload = self.run_payload("show", self.uid_of(key))
                 self.assertEqual(code, 0)
-                attachments = payload["message"]["attachments"]
+                attachments = shown_message(payload)["attachments"]
                 for entry in attachments:
                     self.assertEqual(set(entry), {"index", "name", "cached_path"})
                 if key == "smime":
@@ -5321,11 +5334,11 @@ class OutlookShortUidTests(_OutlookCommandCase):
         for message in emitted["messages"]:
             self.assertRegex(message["uid"], _SHORT_UID_RE)
         self.assertRegex(emitted["cursor"]["current"]["last_uid"], _SHORT_UID_RE)
-        shown = self.run_json("show", searched["messages"][0]["uid"])["message"]
+        shown = shown_message(self.run_json("show", searched["messages"][0]["uid"]))
         self.assertRegex(shown["uid"], _SHORT_UID_RE)
         self.assertEqual(shown["uid"], searched["messages"][0]["uid"])
         emitted_uid = emitted["messages"][0]["uid"]
-        self.assertEqual(self.run_json("show", emitted_uid)["message"]["uid"], emitted_uid)
+        self.assertEqual(shown_message(self.run_json("show", emitted_uid))["uid"], emitted_uid)
 
     def test_ol_31_02_same_message_same_uid_across_runs_and_cache_deletion(self) -> None:
         """OL-31.02: the uid is stable across runs and after deleting cache.db."""
@@ -5342,12 +5355,12 @@ class OutlookShortUidTests(_OutlookCommandCase):
         """OL-31.03: show and attachment resolve the uids printed by search and new."""
         fake = self.items()
         searched = self.message_of(self.search(), "visible_attachment")
-        self.assertEqual(self.run_json("show", searched["uid"])["message"]["uid"], searched["uid"])
+        self.assertEqual(shown_message(self.run_json("show", searched["uid"]))["uid"], searched["uid"])
         extracted = self.run_json("attachment", searched["uid"], "--index", "1")
         self.assertEqual(extracted["uid"], searched["uid"])
         emitted = self.run_json("new", "--fields", "all")
         new_uid = emitted["messages"][0]["uid"]
-        self.assertEqual(self.run_json("show", new_uid)["message"]["uid"], new_uid)
+        self.assertEqual(shown_message(self.run_json("show", new_uid))["uid"], new_uid)
 
     def test_ol_31_04_short_id_derivation_and_order_key(self) -> None:
         """OL-31.04: uid = short_id(EntryID uppercase, 10); native_order_key stays the EntryID."""
@@ -5530,9 +5543,9 @@ class OutlookUidValidationTests(_OutlookCommandCase):
                 [fake.item("normal").entry_id, fake.item("header_only").entry_id]
             )
             backend.printed_messages(["0123456789", "0123456789-2"])
-        shown = self.run_json("show", "0123456789")["message"]
+        shown = shown_message(self.run_json("show", "0123456789"))
         self.assertEqual(shown["uid"], "outlook:0123456789")
-        second = self.run_json("show", "outlook:0123456789-2")["message"]
+        second = shown_message(self.run_json("show", "outlook:0123456789-2"))
         self.assertEqual(second["uid"], "outlook:0123456789-2")
         self.assertNotEqual(shown["subject"], second["subject"])
 
@@ -5542,7 +5555,7 @@ class OutlookUidValidationTests(_OutlookCommandCase):
         for command, extra in (("show", ()), ("attachment", ("--index", "1"))):
             with self.subTest(command=command):
                 error = self.run_error(2, "E_USAGE", command, "0123456789", *extra)
-                self.assertIn("message uid outlook:0123456789 was not found", error["message"].replace("'", ""))
+                self.assertIn("message uid outlook:0123456789 was not found", shown_message(error).replace("'", ""))
                 self.assertEqual(error["hint"], _REPEAT_SEARCH_HINT)
 
     def test_ol_32_05_show_without_cache_creates_an_empty_one(self) -> None:
@@ -5624,7 +5637,7 @@ class OutlookUidValidationTests(_OutlookCommandCase):
                     cache.unlink()
                 cache.write_bytes(b"not a native id cache")
                 error = self.run_error(3, "E_IO", *argv)
-                self.assertIn("cannot use the native id cache: not a valid native id cache", error["message"])
+                self.assertIn("cannot use the native id cache: not a valid native id cache", shown_message(error))
                 self.assertEqual(
                     error["hint"],
                     "if you delete ~/.mailquery/db/cache.db, mailquery creates an empty one; uids "
@@ -5818,7 +5831,7 @@ class OutlookCollisionTests(_OutlookUidCase):
         )
         for key in self._KEYS:
             uid = found[fake.item(key).subject]
-            shown = self.run_json("show", uid)["message"]
+            shown = shown_message(self.run_json("show", uid))
             self.assertEqual(shown["uid"], uid)
             self.assertEqual(shown["subject"], fake.item(key).subject)
 
@@ -5876,7 +5889,7 @@ class OutlookCollisionTests(_OutlookUidCase):
         self.assertEqual(message["subject"], "Factura octubre 2026")
         self.assertEqual(message["uid"], expected)
         self.assertEqual(payload["cursor"]["current"]["last_uid"], expected)
-        shown = self.run_json("show", expected)["message"]
+        shown = shown_message(self.run_json("show", expected))
         self.assertEqual(shown["subject"], "Factura octubre 2026")
         self.assertEqual(shown["uid"], expected)
 
@@ -5908,7 +5921,7 @@ class OutlookCollisionTests(_OutlookUidCase):
         )
         code, payload = self.run_at(self.home, "show", second_uid)
         self.assertEqual(code, 0, payload)
-        self.assertEqual(payload["message"]["subject"], "Tercera colisión")
+        self.assertEqual(shown_message(payload)["subject"], "Tercera colisión")
 
 
 class OutlookAbsentMessageTests(_OutlookUidCase):
@@ -5975,7 +5988,7 @@ class OutlookAbsentMessageTests(_OutlookUidCase):
             fk.MAPI_E_NETWORK_ERROR, kind="NameSpace", member="GetItemFromID"
         )
         error = self.run_error(1, "E_INTERNAL", "show", f"outlook:{part}")
-        self.assertIn("80040115", error["message"])
+        self.assertIn("80040115", shown_message(error))
         self.assertEqual(set(_cache_entries(self.home)), before)
 
     def test_ol_35_05_store_not_mounted_keeps_the_row(self) -> None:
@@ -6006,9 +6019,9 @@ class OutlookAbsentMessageTests(_OutlookUidCase):
         key = "unopenable_with_attachments"
         part = self.uid_of(key)
         before = set(_cache_entries(self.home))
-        shown = self.run_json("show", f"outlook:{part}")
-        self.assertIs(shown["message"]["readable"], False)
-        self.assertEqual(shown["message"]["subject"], fake.item(key).subject)
+        shown = self.run_json("show", f"outlook:{part}", "--fields", "all")
+        self.assertIs(shown_message(shown)["readable"], False)
+        self.assertEqual(shown_message(shown)["subject"], fake.item(key).subject)
         self.assertIn("W_BODY_UNREADABLE", " ".join(shown["warnings"]))
         self.assertEqual(set(_cache_entries(self.home)), before)
         code, payload = self.run_at(self.home, "attachment", f"outlook:{part}", "--index", "1")
@@ -6049,7 +6062,7 @@ class OutlookAbsentMessageTests(_OutlookUidCase):
         before = set(_cache_entries(self.home))
         fake.fail_next(fk.E_UNEXPECTED, kind="NameSpace", member="GetItemFromID")
         error = self.run_error(1, "E_INTERNAL", "show", f"outlook:{part}")
-        self.assertIn("8000FFFF", error["message"])
+        self.assertIn("8000FFFF", shown_message(error))
         self.assertEqual(set(_cache_entries(self.home)), before)
 
     def test_ol_35_12_com_timeout_keeps_the_row(self) -> None:
@@ -6101,7 +6114,7 @@ class OutlookAbsentMessageTests(_OutlookUidCase):
         error = self.run_error(
             2, "E_ACCOUNT_NOT_IN_SCOPE", "show", f"outlook:{part}"
         )
-        self.assertIn("shared_mailbox", error["message"])
+        self.assertIn("shared_mailbox", shown_message(error))
         self.assertEqual(set(_cache_entries(self.home)), before)
 
     def test_ol_35_14_every_indeterminate_cause_keeps_every_row(self) -> None:
@@ -6197,14 +6210,14 @@ class OutlookShowNativeIdTests(_OutlookUidCase):
             "show", f"outlook:{part}", "--fields", "all", "--show-native-id"
         )
         expected = copy.deepcopy(without)
-        expected["message"]["uid"] = f"outlook:{fake.item(key).entry_id}"
+        shown_message(expected)["uid"] = f"outlook:{fake.item(key).entry_id}"
         # Two separate runs: only the run timestamp may differ between them.
         expected["generated_at"] = with_option["generated_at"]
         self.assertEqual(with_option, expected)
         self.assertEqual(set(_cache_entries(self.home)), before_cache)
-        cached = with_option["message"]["attachments"][0]["cached_path"]
+        cached = shown_message(with_option)["attachments"][0]["cached_path"]
         self.assertIsNotNone(cached)
-        self.assertEqual(cached, without["message"]["attachments"][0]["cached_path"])
+        self.assertEqual(cached, shown_message(without)["attachments"][0]["cached_path"])
 
     def test_ol_36_02_the_native_form_is_not_an_input(self) -> None:
         """OL-36.02: `outlook:<EntryID>` and the bare EntryID ⇒ E_USAGE."""
@@ -6218,24 +6231,26 @@ class OutlookShowNativeIdTests(_OutlookUidCase):
         ):
             with self.subTest(argv=argv):
                 error = self.run_error(2, "E_USAGE", *argv)
-                self.assertIn("expected a short id", error["message"])
+                self.assertIn("expected a short id", shown_message(error))
 
     def test_ol_36_03_warnings_and_errors_keep_the_short_uid(self) -> None:
-        """OL-36.03: warnings and errors of the run quote the short uid, never the EntryID."""
+        """OL-36.03: warnings quote the delivered uid; errors quote the requested one."""
         fake = self.items()
         part = self.uid_of("header_only")
         entry_id = fake.item("header_only").entry_id
         shown = self.run_json(
             "show", f"outlook:{part}", "--show-native-id"
         )
-        self.assertEqual(shown["message"]["uid"], f"outlook:{entry_id}")
+        self.assertEqual(shown_message(shown)["uid"], f"outlook:{entry_id}")
         warnings = " ".join(shown["warnings"])
-        self.assertIn(part, warnings)
-        self.assertNotIn(entry_id, warnings)
+        self.assertIn(entry_id, warnings)
+        self.assertNotIn(f"outlook:{part}", warnings)
+        without = self.run_json("show", f"outlook:{part}")
+        self.assertIn(f"outlook:{part}", " ".join(without["warnings"]))
         error = self.run_error(
             2, "E_USAGE", "show", "outlook:0123456789", "--show-native-id"
         )
-        self.assertIn("outlook:0123456789", error["message"])
+        self.assertIn("outlook:0123456789", shown_message(error))
         self.assertEqual(error["hint"], _REPEAT_SEARCH_HINT)
 
 
@@ -6437,9 +6452,9 @@ class OutlookThreadGroupingTests(_OutlookCommandCase):
         """OL-38.03: ``show --fields conversation_id`` returns the id only."""
         self.with_threads()
         payload = self.show("normal", "--fields", "conversation_id")
-        self.assertEqual(list(payload["message"]), ["uid", "conversation_id"])
+        self.assertEqual(list(shown_message(payload)), ["uid", "conversation_id"])
         self.assertEqual(
-            payload["message"]["conversation_id"], f"outlook:{self.HEX_A}"
+            shown_message(payload)["conversation_id"], f"outlook:{self.HEX_A}"
         )
         self.assertEqual(self.content_members(), set())
 
@@ -6482,3 +6497,97 @@ class OutlookThreadGroupingTests(_OutlookCommandCase):
 
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()
+
+
+class OutlookWarningUidTests(_OutlookCommandCase):
+    """OL-39: every warning of a message names the delivered uid."""
+
+
+    def search_snippet(self, *extra: str) -> dict:
+        return self.run_json("search", *_SINCE_ALL, "--fields", "snippet", *extra)
+
+    def test_ol_39_01_smime_warnings_name_the_short_uid(self) -> None:
+        """OL-39.01: the two S/MIME texts end in `` in outlook:<short uid>``."""
+        self.items()
+        for key, text in (
+            ("smime_encrypted", _SMIME_ENCRYPTED),
+            ("smime_signed", _SMIME_SIGNED),
+        ):
+            with self.subTest(key=key):
+                expected = f"{text} in outlook:{self.uid_of(key)}"
+                shown = self.show(key)
+                self.assertIn(expected, shown["warnings"])
+                found = self.search_snippet()
+                self.assertIn(expected, found["warnings"])
+
+    def test_ol_39_02_header_only_names_the_short_uid(self) -> None:
+        """OL-39.02: W_BODY_NOT_LOCAL names ``uid outlook:<short uid>``."""
+        self.items()
+        expected = (
+            "W_BODY_NOT_LOCAL: only the headers of uid "
+            f"outlook:{self.uid_of('header_only')} are stored locally; "
+            "the body is never downloaded"
+        )
+        self.assertIn(expected, self.search_snippet()["warnings"])
+        self.assertIn(expected, self.show("header_only")["warnings"])
+
+    def test_ol_39_03_unreadable_items_name_the_short_uid(self) -> None:
+        """OL-39.03: the not-found and cannot-be-opened texts name the short uid."""
+        self.items()
+        unopenable = (
+            f"W_BODY_UNREADABLE: the Outlook item for uid outlook:{self.uid_of('unopenable_without_attachments')} "
+            "cannot be opened"
+        )
+        self.assertIn(unopenable, self.show("unopenable_without_attachments")["warnings"])
+        self.assertIn(unopenable, self.search_snippet()["warnings"])
+
+    def test_ol_39_04_html_without_text_names_the_short_uid(self) -> None:
+        """OL-39.04: W_HTML_NO_TEXT ends in `` in outlook:<short uid>``."""
+        self.items()
+        expected = (
+            "W_HTML_NO_TEXT: HTML body produced no plain text"
+            f" in outlook:{self.uid_of('html_no_text')}"
+        )
+        self.assertIn(expected, self.show("html_no_text")["warnings"])
+        self.assertIn(expected, self.search_snippet()["warnings"])
+
+    def test_ol_39_05_attachments_unavailable_names_the_short_uid(self) -> None:
+        """OL-39.05: W_ATTACHMENTS_UNAVAILABLE ends in `` in outlook:<short uid>``."""
+        self.items()
+        expected = (
+            "W_ATTACHMENTS_UNAVAILABLE: the message has attachments, but their "
+            "names cannot be read because the item could not be read"
+            f" in outlook:{self.uid_of('unopenable_with_attachments')}"
+        )
+        self.assertIn(expected, self.show("unopenable_with_attachments")["warnings"])
+
+    def test_ol_39_06_a_short_id_with_a_suffix_is_named_whole(self) -> None:
+        """OL-39.06: a short id with a suffix is named with the suffix, not bare."""
+        warning = "W_BODY_UNREADABLE: the Outlook item for uid k3f9q2m7xa-2 was not found"
+        self.assertEqual(
+            search_module._message_warning_uid(
+                warning, "outlook:k3f9q2m7xa-2", "outlook:k3f9q2m7xa-2", ("k3f9q2m7xa-2",)
+            ),
+            warning.replace("uid k3f9q2m7xa-2", "uid outlook:k3f9q2m7xa-2"),
+        )
+        self.assertEqual(
+            search_module._message_warning_uid(
+                "W_HTML_NO_TEXT: HTML body produced no plain text",
+                "outlook:k3f9q2m7xa-2",
+                "outlook:k3f9q2m7xa-2",
+                ("k3f9q2m7xa-2",),
+            ),
+            "W_HTML_NO_TEXT: HTML body produced no plain text in outlook:k3f9q2m7xa-2",
+        )
+
+    def test_ol_39_07_show_native_id_names_the_entry_id_in_the_warnings(self) -> None:
+        """OL-39.07: with --show-native-id the warnings name ``outlook:<EntryID>``."""
+        self.items()
+        key = "header_only"
+        entry_id = self.fake.item(key).entry_id
+        shown = self.show(key, "--show-native-id")
+        warnings = " ".join(shown["warnings"])
+        self.assertIn(f"outlook:{entry_id}", warnings)
+        self.assertNotIn(f"outlook:{self.uid_of(key)}", warnings)
+        plain = self.show(key)
+        self.assertIn(f"outlook:{self.uid_of(key)}", " ".join(plain["warnings"]))

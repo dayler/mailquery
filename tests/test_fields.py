@@ -62,6 +62,7 @@ from tests.fixtures.make_fixtures import (
     write_config,
     write_state,
 )
+from tests.show_helpers import shown_message, run_show_message
 
 #: Full row of ``search``/``new``, written literally so a change in the module constants shows up here.
 FULL_ROW_FIELDS = (
@@ -169,6 +170,29 @@ class _AppleCase(unittest.TestCase):
         self.assertIs(payload.get("ok"), True)
         return payload
 
+    # -- Outlook helpers ---------------------------------------------------- #
+
+    def _outlook_items(self) -> "fk.FakeOutlook":
+        return fk.FakeOutlook.item_matrix(
+            datetime(2026, 11, 4, 12, 0, tzinfo=timezone.utc)
+        )
+
+    def _outlook_backend(self, fake) -> object:
+        backend = get_backend(
+            platform="win32",
+            outlook_app=fake,
+            registry=fake.registry,
+            security_center=fake.security_center,
+            pywin32=None,
+            tmp_root=self.fx.home / "tmp",
+        )
+        self.addCleanup(backend.close)
+        return backend
+
+    def _outlook_config(self):
+        write_config(self.fx.home, '[scope."ana@example.com"]\n')
+        return load_config(self.fx.home)
+
     def run_error(self, *argv: str, exit_code: int, code: str) -> dict:
         actual, payload, stderr = self.run_cli(*argv)
         self.assertEqual(actual, exit_code, f"{argv}: {payload} {stderr}")
@@ -266,29 +290,6 @@ class DefaultRowTests(_AppleCase):
         self.assertEqual(new_default["cursor"], new_full["cursor"])
         self.assertEqual(new_default["hint"], new_full["hint"])
         self.assertEqual(new_default["scan"]["messages_read"], new_full["scan"]["messages_read"])
-
-    # -- Outlook helpers ---------------------------------------------------- #
-
-    def _outlook_items(self) -> "fk.FakeOutlook":
-        return fk.FakeOutlook.item_matrix(
-            datetime(2026, 11, 4, 12, 0, tzinfo=timezone.utc)
-        )
-
-    def _outlook_backend(self, fake) -> object:
-        backend = get_backend(
-            platform="win32",
-            outlook_app=fake,
-            registry=fake.registry,
-            security_center=fake.security_center,
-            pywin32=None,
-            tmp_root=self.fx.home / "tmp",
-        )
-        self.addCleanup(backend.close)
-        return backend
-
-    def _outlook_config(self):
-        write_config(self.fx.home, '[scope."ana@example.com"]\n')
-        return load_config(self.fx.home)
 
 
 # --------------------------------------------------------------------------- #
@@ -555,7 +556,7 @@ class ShowFieldsTests(_AppleCase):
     def test_ut_fld_04_01_attachments_only(self) -> None:
         """UT-FLD-04.01: ``--fields attachments`` delivers only ``uid`` and the attachments."""
         payload = self.run_ok("show", prefixed_uid(UID_ATTACH_MULTI), "--fields", "attachments")
-        message = payload["message"]
+        message = shown_message(payload)
         self.assertEqual(list(message), ["uid", "attachments"])
         self.assertTrue(message["attachments"])
         self.assertEqual(_warning_codes(payload["warnings"]), [])
@@ -563,8 +564,8 @@ class ShowFieldsTests(_AppleCase):
         smime = self.run_ok(
             "show", prefixed_uid(UID_ATTACH_SMIME), "--fields", "attachments"
         )
-        self.assertEqual(list(smime["message"]), ["uid", "attachments"])
-        self.assertEqual(smime["message"]["attachments"], [])
+        self.assertEqual(list(shown_message(smime)), ["uid", "attachments"])
+        self.assertEqual(shown_message(smime)["attachments"], [])
         self.assertEqual(_warning_codes(smime["warnings"]), [])
 
     def test_ut_fld_04_02_body_text_does_not_query_attachments(self) -> None:
@@ -581,8 +582,10 @@ class ShowFieldsTests(_AppleCase):
             payload = search.run_show(
                 backend, config, uid, fields=("body_text",)
             )
-        self.assertEqual(list(payload["message"]), ["uid", "body_text"])
-        self.assertTrue(payload["message"]["body_text"])
+        self.assertEqual(
+            list(run_show_message(payload)), ["uid", "body_text", "body_truncated"]
+        )
+        self.assertTrue(run_show_message(payload)["body_text"])
 
     def test_ut_fld_04_03_headers_without_reading_the_body(self) -> None:
         """UT-FLD-04.03: ``--fields headers`` reads the header block only."""
@@ -593,20 +596,23 @@ class ShowFieldsTests(_AppleCase):
             emlx, "_extract_body_text", side_effect=AssertionError("body")
         ):
             payload = search.run_show(backend, config, uid, fields=("headers",))
-        self.assertEqual(list(payload["message"]), ["uid", "headers"])
+        self.assertEqual(list(run_show_message(payload)), ["uid", "headers"])
         self.assertEqual(
-            set(payload["message"]["headers"]),
+            set(run_show_message(payload)["headers"]),
             {"From", "To", "Cc", "Subject", "Date", "Message-ID"},
         )
 
     def test_ut_fld_04_04_without_fields_show_is_unchanged(self) -> None:
-        """UT-FLD-04.04: without ``--fields``, ``show`` returns the whole message."""
+        """UT-FLD-04.04: without ``--fields``, ``show`` returns the default row."""
+        from mailquery.search import SHOW_DEFAULT_FIELDS
+
         default = self.run_ok("show", prefixed_uid(UID_ATTACH_MULTI))
         full = self.run_ok(
             "show", prefixed_uid(UID_ATTACH_MULTI), "--fields", "all"
         )
-        self.assertEqual(list(default["message"]), list(SHOW_FIELDS))
-        self.assertEqual(default["message"], full["message"])
+        self.assertEqual(list(shown_message(default)), list(SHOW_DEFAULT_FIELDS))
+        for name in SHOW_DEFAULT_FIELDS:
+            self.assertEqual(shown_message(default)[name], shown_message(full)[name])
         self.assertIn("content_notice", default)
 
     def test_ut_fld_04_05_unknown_field_uses_the_show_list(self) -> None:
@@ -625,7 +631,7 @@ class ShowFieldsTests(_AppleCase):
                 payload = self.run_ok(
                     "show", prefixed_uid(83180), "--fields", field
                 )
-                self.assertEqual(list(payload["message"]), ["uid", field])
+                self.assertEqual(list(shown_message(payload)), ["uid", field])
                 self.assertIn("W_EMLX_CORRUPT", _warning_codes(payload["warnings"]))
 
 
@@ -707,12 +713,14 @@ class ConversationIdFieldTests(_AppleCase):
 
     def test_ut_fld_08_03_show_includes_it_after_message_id(self) -> None:
         """UT-FLD-08.03: ``show`` without ``--fields`` carries it after ``message_id``."""
-        payload = self.run_ok("show", prefixed_uid(2714))
-        keys = list(payload["message"])
+        payload = self.run_ok("show", prefixed_uid(2714), "--fields", "all")
+        keys = list(shown_message(payload))
         self.assertEqual(keys, list(SHOW_FIELDS))
         self.assertEqual(keys.index("conversation_id"), keys.index("message_id") + 1)
+        default = self.run_ok("show", prefixed_uid(2714))
+        self.assertNotIn("conversation_id", shown_message(default))
         self.assertEqual(
-            payload["message"]["conversation_id"], f"apple_mail:{self.CONVERSATION}"
+            shown_message(payload)["conversation_id"], f"apple_mail:{self.CONVERSATION}"
         )
 
     def test_ut_fld_08_04_show_fields_conversation_id_reads_no_body(self) -> None:
@@ -734,9 +742,9 @@ class ConversationIdFieldTests(_AppleCase):
         self.assertEqual(body_spy.call_count, 0)
         self.assertEqual(names_spy.call_count, 0)
         self.assertEqual(attachments_spy.call_count, 0)
-        self.assertEqual(list(payload["message"]), ["uid", "conversation_id"])
+        self.assertEqual(list(shown_message(payload)), ["uid", "conversation_id"])
         self.assertEqual(
-            payload["message"]["conversation_id"], f"apple_mail:{self.CONVERSATION}"
+            shown_message(payload)["conversation_id"], f"apple_mail:{self.CONVERSATION}"
         )
 
     def test_ut_fld_08_05_invalid_values_are_null(self) -> None:
@@ -979,8 +987,8 @@ class CompatibilityTests(_AppleCase):
                 "cursor",
             },
         )
-        show_payload = self.run_ok("show", prefixed_uid(2714))
-        self.assertEqual(list(show_payload["message"]), list(SHOW_FIELDS))
+        show_payload = self.run_ok("show", prefixed_uid(2714), "--fields", "all")
+        self.assertEqual(list(shown_message(show_payload)), list(SHOW_FIELDS))
         self.assertEqual(
             set(show_payload),
             {"ok", "command", "generated_at", "content_notice", "message", "warnings"},
@@ -1149,3 +1157,133 @@ class DocumentationTests(unittest.TestCase):
                 self.assertIn("--fields body_text", text)
                 self.assertIn(body_phrase, text)
                 self.assertIn(description_phrase, text.lower())
+
+
+# --------------------------------------------------------------------------- #
+# UT-FLD-09 — minimal row of show (RF-69, AC-89, AC-48, AC-35)
+# --------------------------------------------------------------------------- #
+
+
+class ShowDefaultRowTests(_AppleCase):
+    """UT-FLD-09: the row of ``show`` without ``--fields``."""
+
+    attachments = True
+
+    def test_ut_fld_09_01_default_row_of_apple_mail(self) -> None:
+        """UT-FLD-09.01: exactly seven fields in order, over Apple Mail."""
+        payload = self.run_ok("show", prefixed_uid(2714))
+        message = shown_message(payload)
+        self.assertEqual(
+            list(message),
+            [
+                "uid",
+                "subject",
+                "from",
+                "date_received",
+                "body_text",
+                "body_truncated",
+                "attachments",
+            ],
+        )
+        self.assertEqual(message["uid"], prefixed_uid(2714))
+        self.assertEqual(message["subject"], "Invoice 2026-10")
+        self.assertEqual(message["from"]["address"], "billing@fixture.example")
+        self.assertRegex(message["date_received"], r"^\d{4}-\d{2}-\d{2}T")
+        self.assertEqual(message["body_text"], "Please find the invoice attached.")
+        self.assertIs(message["body_truncated"], False)
+        self.assertEqual(
+            message["attachments"],
+            [{"index": 1, "name": "invoice-2026-10.pdf", "cached_path": None}],
+        )
+
+    def test_ut_fld_09_02_default_row_of_outlook(self) -> None:
+        """UT-FLD-09.02: the same seven fields and values over the Outlook double."""
+        fake = self._outlook_items()
+        backend = self._outlook_backend(fake)
+        config = self._outlook_config()
+        payload = search.run_show(
+            backend,
+            config,
+            backend._uid_part(fake.item("normal").entry_id),
+            driver=backend.driver,
+            fields=None,
+        )
+        message = run_show_message(payload)
+        self.assertEqual(
+            list(message),
+            [
+                "uid",
+                "subject",
+                "from",
+                "date_received",
+                "body_text",
+                "body_truncated",
+                "attachments",
+            ],
+        )
+        self.assertEqual(message["body_text"], "Cuerpo de normal.")
+        self.assertIsInstance(message["attachments"], list)
+
+    def test_ut_fld_09_03_fields_all_gives_every_field(self) -> None:
+        """UT-FLD-09.03: ``--fields all`` gives ``SHOW_FIELDS`` in its order (AC-35)."""
+        payload = self.run_ok("show", prefixed_uid(2714), "--fields", "all")
+        self.assertEqual(list(shown_message(payload)), list(SHOW_FIELDS))
+
+    def test_ut_fld_09_04_fields_headers(self) -> None:
+        """UT-FLD-09.04: ``--fields headers`` gives ``uid`` and ``headers``."""
+        payload = self.run_ok("show", prefixed_uid(2714), "--fields", "headers")
+        message = shown_message(payload)
+        self.assertEqual(list(message), ["uid", "headers"])
+        self.assertIn("Subject", message["headers"])
+
+    def test_ut_fld_09_05_fields_body_text_brings_body_truncated(self) -> None:
+        """UT-FLD-09.05: ``--fields body_text`` gives ``uid``, ``body_text`` and ``body_truncated``."""
+        payload = self.run_ok("show", prefixed_uid(2714), "--fields", "body_text")
+        message = shown_message(payload)
+        self.assertEqual(list(message), ["uid", "body_text", "body_truncated"])
+        self.assertIs(message["body_truncated"], False)
+
+    def test_ut_fld_09_06_fields_body_truncated_alone(self) -> None:
+        """UT-FLD-09.06: ``--fields body_truncated`` alone gives only ``uid`` and it."""
+        payload = self.run_ok("show", prefixed_uid(2714), "--fields", "body_truncated")
+        self.assertEqual(list(shown_message(payload)), ["uid", "body_truncated"])
+
+    def test_ut_fld_09_07_truncated_body_keeps_no_warning(self) -> None:
+        """UT-FLD-09.07: a 20,001-character body is truncated and emits no ``W_BODY_TRUNCATED``."""
+        import dataclasses
+
+        from tests.fixtures import make_fixtures
+
+        message = dataclasses.replace(
+            self.fx.message(2714), body="a" * 20_001, html=None
+        )
+        make_fixtures._write_emlx_files(self.fx.mail_root, message, self.fx.now)
+        for argv in (
+            ("show", prefixed_uid(2714)),
+            ("show", prefixed_uid(2714), "--fields", "body_text"),
+        ):
+            with self.subTest(argv=argv):
+                payload = self.run_ok(*argv)
+                message = shown_message(payload)
+                self.assertIs(message["body_truncated"], True)
+                self.assertEqual(len(message["body_text"]), 20_000)
+                self.assertNotIn("W_BODY_TRUNCATED", " ".join(payload["warnings"]))
+
+    def test_ut_fld_09_08_attachments_only_skips_the_body_and_its_warnings(self) -> None:
+        """UT-FLD-09.08: ``--fields attachments`` on an unreadable body: no body, no body warning."""
+        payload = self.run_ok(
+            "show", prefixed_uid(UID_ATTACH_SMIME), "--fields", "attachments"
+        )
+        message = shown_message(payload)
+        self.assertEqual(list(message), ["uid", "attachments"])
+        self.assertEqual(message["attachments"], [])
+        self.assertEqual(
+            [code for code in _warning_codes(payload["warnings"]) if "BODY" in code], []
+        )
+
+    def test_ut_fld_09_09_fields_subject_has_no_body_truncated(self) -> None:
+        """UT-FLD-09.09: ``--fields subject`` gives ``uid`` and ``subject`` only."""
+        payload = self.run_ok("show", prefixed_uid(2714), "--fields", "subject")
+        message = shown_message(payload)
+        self.assertEqual(list(message), ["uid", "subject"])
+        self.assertNotIn("body_truncated", message)

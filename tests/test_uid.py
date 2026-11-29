@@ -33,6 +33,7 @@ from mailquery.uid import (
     split_uid,
     stable_identifier,
 )
+from tests.show_helpers import shown_message
 
 
 def _assert_error(testcase: unittest.TestCase, expected_code: str, call) -> MailqueryError:
@@ -219,7 +220,7 @@ class CommandUidTests(unittest.TestCase):
             ["show", "2714"], home=fx.home, mail_root=fx.mail_root, accounts_db=fx.accounts_db
         )
         self.assertEqual(code, 0)
-        self.assertEqual(payload["message"]["uid"], prefixed_uid(2714))
+        self.assertEqual(shown_message(payload)["uid"], prefixed_uid(2714))
 
         # First run: no previous cursor, current prefixed.
         code, payload, _ = _run_cli(
@@ -293,7 +294,7 @@ class CommandUidTests(unittest.TestCase):
             ["show", "83143"], home=fx.home, mail_root=fx.mail_root, accounts_db=fx.accounts_db
         )
         self.assertEqual(code, 0)
-        self.assertEqual(payload["message"]["uid"], prefixed_uid(83143))
+        self.assertEqual(shown_message(payload)["uid"], prefixed_uid(83143))
 
         from mailquery.backends import get_backend
         from mailquery.native_ids import NativeIdCache
@@ -321,10 +322,10 @@ class CommandUidTests(unittest.TestCase):
                 cache.close()
             code, payload, _ = _run_cli(["show", part], home=home, backend=backend)
             self.assertEqual(code, 0)
-            self.assertEqual(payload["message"]["uid"], prefixed_uid(part, "outlook"))
+            self.assertEqual(shown_message(payload)["uid"], prefixed_uid(part, "outlook"))
             code, payload, _ = _run_cli(["show", f"outlook:{part}"], home=home, backend=backend)
         self.assertEqual(code, 0)
-        self.assertEqual(payload["message"]["uid"], prefixed_uid(part, "outlook"))
+        self.assertEqual(shown_message(payload)["uid"], prefixed_uid(part, "outlook"))
 
     def test_ut_uid_02_04_malformed_and_unknown_uid_fail_before_home(self) -> None:
         """UT-UID-02.04: malformed ⇒ E_USAGE; unknown driver ⇒ E_DRIVER_UNKNOWN; no home."""
@@ -420,7 +421,7 @@ class AppleMailWithoutNativeIdCacheTests(unittest.TestCase):
         for message in emitted["messages"]:
             self.assertRegex(message["uid"], r"^apple_mail:[0-9]+$")
         shown = run(["show", "2714"])
-        self.assertEqual(shown["message"]["uid"], prefixed_uid(2714))
+        self.assertEqual(shown_message(shown)["uid"], prefixed_uid(2714))
         extracted = run(["attachment", "2714", "--index", "1"])
         self.assertEqual(extracted["uid"], prefixed_uid(2714))
         self.assertFalse((fx.home / "db").exists())

@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/show-varios-uid.md` (contribuye).
 - **Oleada / lote:** 3 / 1. **Rama del lote:** `feature/show-varios-uid-lote-1`. **Rama del milestone:** `feature/show-varios-uid-m03`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `052804c`. **Línea base de la suite:** 1787 tests, `OK (skipped=8)`; el noveno salto de SMOKE depende del store real.
 - **Directorio de logs:** `/tmp/mailquery-logs/show-varios-uid/M03/` (desviación de entorno de `REGLAS.md`).
 - **Depende de:** M01 (ayudante y `--fields all` en los tests), M02 (mismo `search.py`, textos de warnings ya cambiados). **Lo usan:** M04.
 - **ACs:** AC-89; AC-48 (fila de `--fields attachments` y fila sin `--fields`); AC-35 (`--fields all` en `show`).
@@ -59,10 +59,10 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Tests de UT-FLD-09, en rojo | ⚪ |
-| 2 | Fila mínima, `body_truncated` y fin de `W_BODY_TRUNCATED` | ⚪ |
-| 3 | Tests existentes y goldens | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Tests de UT-FLD-09, en rojo | 🟢 |
+| 2 | Fila mínima, `body_truncated` y fin de `W_BODY_TRUNCATED` | 🟢 |
+| 3 | Tests existentes y goldens | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
@@ -114,3 +114,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: las claves de cada go
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1 | Nueve casos de UT-FLD-09. |
+| 2026-11-29 | 2 | `SHOW_DEFAULT_FIELDS`, `show_message_fields` y fin de `W_BODY_TRUNCATED`. |
+| 2026-11-29 | 3 | 22 tests existentes y 8 goldens con la fila mínima. |
+| 2026-11-29 | 4 | Suite 1787 tests `OK (skipped=9)`; cobertura de `search.py` 89,7 %. |

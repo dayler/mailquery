@@ -60,6 +60,7 @@ from tests.fixtures.make_fixtures import (
     write_config,
     write_state,
 )
+from tests.show_helpers import shown_message
 
 _DEFAULT = object()
 FORBIDDEN_FLAGS = (
@@ -941,7 +942,7 @@ class DispatchTests(_CliTestCase):
         self.assertEqual(call_config.home, self.fx.home)
         self.assertEqual(call_uid, 83143)
         self.assertEqual(
-            self.json_object(stdout)["message"], {"uid": prefixed_uid(83143)}
+            shown_message(self.json_object(stdout)), {"uid": prefixed_uid(83143)}
         )
 
     def test_new_dispatch_peek_and_limit(self) -> None:
@@ -1932,12 +1933,12 @@ class EndToEndContractTests(_CliTestCase):
     def test_show_returns_the_message_payload(self) -> None:
         self._require_store()
         write_config(self.fx.home, DEFAULT_CONFIG)
-        exit_code, stdout, stderr = self.run_cli(["show", "83143"])
+        exit_code, stdout, stderr = self.run_cli(["show", "83143", "--fields", "all"])
         self.assertEqual(exit_code, 0)
         self.assertEqual(stderr, "")
         payload = self.json_object(stdout)
         self.assertTrue(payload["ok"])
-        message = payload["message"]
+        message = shown_message(payload)
         self.assertEqual(message["uid"], prefixed_uid(83143))
         self.assertIn("headers", message)
         self.assertIn("source", message)
@@ -2450,7 +2451,7 @@ class AttachmentShowTests(AttachmentTestBase):
         backend = self.attachment_backend()
         result = self.show_payload(backend)
         self.assertEqual(
-            result["message"]["attachments"],
+            shown_message(result)["attachments"],
             [
                 {"index": 1, "name": "factura.pdf", "cached_path": None},
                 {"index": 2, "name": "Factura Octubre 2026.pdf", "cached_path": None},
@@ -2462,7 +2463,7 @@ class AttachmentShowTests(AttachmentTestBase):
         """UT-ATC-01.02: an existing regular cache file ⇒ absolute cached_path; otherwise null."""
         backend = self.attachment_backend()
         cached = self.cache_file("Factura Octubre 2026.pdf", 2)
-        attachments = self.show_payload(backend)["message"]["attachments"]
+        attachments = shown_message(self.show_payload(backend))["attachments"]
         self.assertEqual(attachments[1]["cached_path"], str(cached))
         self.assertTrue(os.path.isabs(attachments[1]["cached_path"]))
         self.assertIsNone(attachments[0]["cached_path"])
@@ -2484,7 +2485,7 @@ class AttachmentShowTests(AttachmentTestBase):
         # A file exists at the deterministic cache path of the unsafe name.
         path = self.cache_file("../invoice.pdf", 1)
         self.assertTrue(path.is_file())
-        attachments = self.show_payload(backend)["message"]["attachments"]
+        attachments = shown_message(self.show_payload(backend))["attachments"]
         self.assertEqual(
             attachments,
             [{"index": 1, "name": "../invoice.pdf", "cached_path": None}],
@@ -2512,7 +2513,7 @@ class AttachmentShowTests(AttachmentTestBase):
         capabilities = {"network": False, "readonly": "structural", "body_local": True,
                         "attachments": "none", "native_order": "numeric"}
         backend = self.attachment_backend(capabilities=capabilities)
-        self.assertEqual(self.show_payload(backend)["message"]["attachments"], [])
+        self.assertEqual(shown_message(self.show_payload(backend))["attachments"], [])
 
     def test_ut_atc_01_06_smime_returns_empty_and_keeps_the_body_warning(self) -> None:
         """UT-ATC-01.06: S/MIME ⇒ [] without W_ATTACHMENTS_UNAVAILABLE, keeping W_BODY_*."""
@@ -2527,16 +2528,19 @@ class AttachmentShowTests(AttachmentTestBase):
             ],
         )
         result = self.show_payload(backend)
-        self.assertEqual(result["message"]["attachments"], [])
+        self.assertEqual(shown_message(result)["attachments"], [])
         self.assertEqual(
             result["warnings"],
-            ["W_BODY_UNREADABLE: S/MIME encrypted content is not supported"],
+            [
+                "W_BODY_UNREADABLE: S/MIME encrypted content is not supported"
+                " in apple_mail:83143"
+            ],
         )
 
     def test_ut_atc_01_07_show_and_attachment_share_indexes(self) -> None:
         """UT-ATC-01.07: the ``index`` of show matches attachment for the same message."""
         backend = self.attachment_backend()
-        shown = self.show_payload(backend)["message"]["attachments"]
+        shown = shown_message(self.show_payload(backend))["attachments"]
         code, stdout, _ = self.run_attachment(
             ["attachment", self.SHOW_UID, "--all"], backend
         )
@@ -2555,7 +2559,7 @@ class AttachmentShowTests(AttachmentTestBase):
         """UT-ATC-01.08: ``[attachments].enabled = false`` does not affect show."""
         backend = self.attachment_backend()
         result = self.show_payload(backend, config_text=_DISABLED_CONFIG)
-        self.assertEqual(len(result["message"]["attachments"]), 3)
+        self.assertEqual(len(shown_message(result)["attachments"]), 3)
 
     def test_ut_atc_01_09_non_regular_cache_files_are_not_cache(self) -> None:
         """UT-ATC-01.09: symlink/directory in the cache ⇒ cached_path null (regular files only)."""
@@ -2566,7 +2570,7 @@ class AttachmentShowTests(AttachmentTestBase):
             sanitize_name("factura.pdf", 1),
         )
         directory.mkdir(parents=True, exist_ok=True)
-        attachments = self.show_payload(backend)["message"]["attachments"]
+        attachments = shown_message(self.show_payload(backend))["attachments"]
         self.assertIsNone(attachments[0]["cached_path"])
         if os.name != "nt":
             target = self.cache_file("cache-target.bin", 9)
@@ -2577,7 +2581,7 @@ class AttachmentShowTests(AttachmentTestBase):
             )
             symlink.parent.mkdir(parents=True, exist_ok=True)
             os.symlink(target, symlink)
-            attachments = self.show_payload(backend)["message"]["attachments"]
+            attachments = shown_message(self.show_payload(backend))["attachments"]
             self.assertIsNone(attachments[1]["cached_path"])
 
     def test_ut_atc_01_10_show_does_not_inspect_content(self) -> None:
@@ -2598,7 +2602,7 @@ class AttachmentShowTests(AttachmentTestBase):
         )
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"MZ")
-        attachments = self.show_payload(backend)["message"]["attachments"]
+        attachments = shown_message(self.show_payload(backend))["attachments"]
         self.assertEqual(attachments[0]["cached_path"], str(path))
 
 

@@ -68,6 +68,7 @@ from tests.fakes.plugin import (
     FakePluginBackend,
 )
 from tests.mocks import accounts_db_unavailable
+from tests.show_helpers import shown_message, run_show_message
 
 ICLOUD_ONLY = f'[scope."{ICLOUD_LABEL}"]\n'
 
@@ -1364,7 +1365,7 @@ class NewDatesTest(ExtendedSearchFixtureTest):
         listed = self.message_by_uid(self.run_search(limit=200), UID_DATE_FUTURE)
         self.assertEqual(listed["date_received"], expected)
         shown = search.run_show(self.backend, self.config, UID_DATE_FUTURE)
-        self.assertEqual(shown["message"]["date_received"], expected)
+        self.assertEqual(run_show_message(shown)["date_received"], expected)
 
 
 # --------------------------------------------------------------------------- #
@@ -1399,14 +1400,17 @@ class ShowTest(SearchFixtureTest):
         "source",
     ]
 
-    def show(self, uid: int) -> dict:
-        return search.run_show(self.backend, self.config, uid)
+    def show(self, uid: int, fields=None) -> dict:
+        return search.run_show(self.backend, self.config, uid, fields=fields)
 
     def test_ut_sr_11_01_declared_account_folder_in_scope_returns_the_fields_in_order(self) -> None:
         """UT-SR-11.01: a uid of a declared account in an in-scope folder succeeds."""
         result = self.show(83143)
         self.assertEqual(set(result), {"message", "warnings"})
-        message = result["message"]
+        message = shown_message(result)
+        self.assertEqual(list(message), list(search.SHOW_DEFAULT_FIELDS))
+        full = shown_message(self.show(83143, ("all",)))
+        message = full
         self.assertEqual(list(message), self.SHOW_KEYS)
         self.assertEqual(message["uid"], prefixed_uid(83143))
         self.assertEqual(message["subject"], "Shared duplicate")
@@ -1451,7 +1455,7 @@ class ShowTest(SearchFixtureTest):
         self.assertEqual(result["warnings"], [])
 
     def test_show_partial_with_attachment(self) -> None:
-        message = self.show(79658)["message"]
+        message = shown_message(self.show(79658, ("all",)))
         self.assertTrue(message["partial"])
         self.assertTrue(message["source"]["partial"])
         self.assertTrue(message["source"]["emlx_path"].endswith("79658.partial.emlx"))
@@ -1463,29 +1467,29 @@ class ShowTest(SearchFixtureTest):
         self.assertTrue(message["has_attachments"])
 
     def test_show_html_only_body(self) -> None:
-        message = self.show(83200)["message"]
+        message = shown_message(self.show(83200, ("all",)))
         self.assertTrue(message["readable"])
         self.assertIn("There is no plain text part", message["body_text"])
         self.assertNotIn("<html", message["body_text"])
 
     def test_show_missing_emlx(self) -> None:
-        result = self.show(83170)
-        message = result["message"]
+        result = self.show(83170, ("all",))
+        message = shown_message(result)
         self.assertFalse(message["readable"])
         self.assertEqual(message["body_text"], "")
         self.assertIsNone(message["source"]["emlx_path"])
         self.assertIn("W_EMLX_MISSING", warning_codes(result["warnings"]))
 
     def test_show_corrupt_emlx(self) -> None:
-        result = self.show(83180)
-        message = result["message"]
+        result = self.show(83180, ("all",))
+        message = shown_message(result)
         self.assertFalse(message["readable"])
         self.assertEqual(message["body_text"], "")
         self.assertIn("W_EMLX_CORRUPT", warning_codes(result["warnings"]))
 
     def test_ut_sr_11_02_declared_account_folder_outside_mailbox_list_succeeds(self) -> None:
         """UT-SR-11.02: a uid of a declared account outside ``mailbox_list`` succeeds."""
-        message = self.show(83160)["message"]
+        message = shown_message(self.show(83160, ("all",)))
         self.assertEqual(message["mailbox"]["account"]["uuid"], ACCOUNT_GMAIL)
         self.assertEqual(message["mailbox"]["path"], "[Gmail]/All Mail")
         self.assertTrue(message["readable"])
@@ -1551,13 +1555,10 @@ class ShowTest(SearchFixtureTest):
                 message = dataclasses.replace(fx.message(83143), body="a" * length)
                 make_fixtures._write_emlx_files(fx.mail_root, message, fx.now)
                 result = search.run_show(AppleMailBackend(store, labels), config, 83143)
-                shown = result["message"]
+                shown = run_show_message(result)
                 self.assertEqual(len(shown["body_text"]), 20_000)
                 self.assertIs(shown["body_truncated"], truncated)
-                self.assertEqual(
-                    warning_codes(result["warnings"]),
-                    ["W_BODY_TRUNCATED"] if truncated else [],
-                )
+                self.assertEqual(warning_codes(result["warnings"]), [])
 
 
 class ShowExtendedTest(ExtendedSearchFixtureTest):
@@ -1834,7 +1835,11 @@ class SearchBodySmimeTest(ExtendedSearchFixtureTest):
             {"available": True, "readable": False, "partial": False, "truncated": False},
         )
         self.assertEqual(
-            result["warnings"], [BODY_UNREADABLE_SMIME.format(kind="encrypted")]
+            result["warnings"],
+            [
+                BODY_UNREADABLE_SMIME.format(kind="encrypted")
+                + f" in apple_mail:{UID_SMIME_ENCRYPTED}"
+            ],
         )
 
     def test_ut_sr_05_06_signed_smime_is_available_but_unreadable(self) -> None:
@@ -1845,7 +1850,11 @@ class SearchBodySmimeTest(ExtendedSearchFixtureTest):
             {"available": True, "readable": False, "partial": False, "truncated": False},
         )
         self.assertEqual(
-            result["warnings"], [BODY_UNREADABLE_SMIME.format(kind="signed")]
+            result["warnings"],
+            [
+                BODY_UNREADABLE_SMIME.format(kind="signed")
+                + f" in apple_mail:{UID_SMIME_SIGNED}"
+            ],
         )
 
 
@@ -1896,7 +1905,7 @@ class ShowAttachmentsUnreadableTest(ExtendedSearchFixtureTest):
         """UT-SR-12.01: absent .emlx with index attachments: ``{index, name, cached_path}`` + warning."""
         result = self.show(UID_MISSING_EMLX_ATTACH)
         self.assertEqual(
-            result["message"]["attachments"],
+            shown_message(result)["attachments"],
             [{"index": 1, "name": "ghost.pdf", "cached_path": None}],
         )
         self.assertEqual(
@@ -1905,18 +1914,25 @@ class ShowAttachmentsUnreadableTest(ExtendedSearchFixtureTest):
         )
         # Encrypted S/MIME is the exception: [] and only the body warning.
         encrypted = self.show(UID_SMIME_ENCRYPTED)
-        self.assertEqual(encrypted["message"]["attachments"], [])
+        self.assertEqual(shown_message(encrypted)["attachments"], [])
         self.assertEqual(
             encrypted["warnings"],
-            [BODY_UNREADABLE_SMIME.format(kind="encrypted")],
+            [
+                BODY_UNREADABLE_SMIME.format(kind="encrypted")
+                + f" in apple_mail:{UID_SMIME_ENCRYPTED}"
+            ],
         )
 
     def test_ut_sr_12_02_signed_smime_without_index_row_has_no_attachments(self) -> None:
         """UT-SR-12.02: signed S/MIME without an attachments row: [] and no warning."""
         result = self.show(UID_SMIME_SIGNED)
-        self.assertEqual(result["message"]["attachments"], [])
+        self.assertEqual(shown_message(result)["attachments"], [])
         self.assertEqual(
-            result["warnings"], [BODY_UNREADABLE_SMIME.format(kind="signed")]
+            result["warnings"],
+            [
+                BODY_UNREADABLE_SMIME.format(kind="signed")
+                + f" in apple_mail:{UID_SMIME_SIGNED}"
+            ],
         )
 
 
@@ -2129,7 +2145,9 @@ class CanonicalFieldOrderTest(SearchFixtureTest):
 
     def test_ut_sr_17_02_show_keys_follow_the_canonical_order(self) -> None:
         """UT-SR-17.02: the ``show`` message has ``SHOW_FIELDS`` keys in order."""
-        synthetic = search.run_show(self.backend, self.config, 83143)["message"]
+        synthetic = shown_message(
+            search.run_show(self.backend, self.config, 83143, fields=("all",))
+        )
         self.assertEqual(list(synthetic), list(search.SHOW_FIELDS))
         self.assertEqual(list(self.outlook_show()), list(search.SHOW_FIELDS))
 
@@ -2158,12 +2176,15 @@ class CanonicalFieldOrderTest(SearchFixtureTest):
             tmp_root=home / "tmp",
         )
         self.addCleanup(backend.close)
-        return search.run_show(
-            backend,
-            load_config(home),
-            backend._uid_part(fake.item("normal").entry_id),
-            driver=backend.driver,
-        )["message"]
+        return run_show_message(
+            search.run_show(
+                backend,
+                load_config(home),
+                backend._uid_part(fake.item("normal").entry_id),
+                driver=backend.driver,
+                fields=("all",),
+            )
+        )
 
 
 def search_attachments_warning() -> str:
@@ -2171,6 +2192,217 @@ def search_attachments_warning() -> str:
         "W_ATTACHMENTS_UNAVAILABLE: attachment names come from the "
         "envelope index; the message body could not be read"
     )
+
+
+
+class MessageWarningUidTest(ExtendedSearchFixtureTest):
+    """UT-SR-18: every warning of a message names its full uid."""
+
+    def isolated(self) -> tuple[FixturePaths, object, AccountLabels, Config]:
+        """A private store so a test may rewrite ``.emlx`` files."""
+        fx = build_store()
+        self.addCleanup(fx.cleanup)
+        write_config(fx.home, DEFAULT_CONFIG)
+        store = open_store(mail_root=fx.mail_root, tmp_root=fx.home / "tmp")
+        self.addCleanup(store.close)
+        labels = AccountLabels(fx.accounts_db, tmp_dir=fx.home / "tmp")
+        return fx, store, labels, load_config(fx.home)
+
+    def show(self, uid: int) -> dict:
+        return search.run_show(self.backend, self.config, uid)
+
+    def snippet_search(self, subject: str) -> dict:
+        return search.run_search(
+            self.backend, self.config, search.Filters(subject=(subject,)), fields=("snippet",)
+        )
+
+    def snippet_new(self, age: timedelta = timedelta(days=10)) -> dict:
+        state = self.seed_state(age=age)
+        return search.run_new(self.backend, self.config, state, fields=("snippet",))
+
+    def test_ut_sr_18_01_show_names_the_full_uid_in_the_smime_warnings(self) -> None:
+        """UT-SR-18.01: show quotes the prefixed uid in the two S/MIME body warnings."""
+        for uid, kind in (
+            (UID_SMIME_ENCRYPTED, "encrypted"),
+            (UID_SMIME_SIGNED, "signed"),
+        ):
+            with self.subTest(kind=kind):
+                shown = self.show(uid)
+                self.assertEqual(
+                    shown["warnings"],
+                    [
+                        BODY_UNREADABLE_SMIME.format(kind=kind)
+                        + f" in apple_mail:{uid}"
+                    ],
+                )
+
+    def test_ut_sr_18_02_search_and_new_name_the_full_uid_in_the_same_warnings(self) -> None:
+        """UT-SR-18.02: search and new deliver the same S/MIME texts as show."""
+        for uid, kind, subject in (
+            (UID_SMIME_ENCRYPTED, "encrypted", "Encrypted S/MIME"),
+            (UID_SMIME_SIGNED, "signed", "Signed S/MIME"),
+        ):
+            with self.subTest(kind=kind):
+                expected = [
+                    BODY_UNREADABLE_SMIME.format(kind=kind) + f" in apple_mail:{uid}"
+                ]
+                found = self.snippet_search(subject)
+                self.assertEqual(
+                    [w for w in found["warnings"] if f"apple_mail:{uid}" in w], expected
+                )
+                fresh = self.snippet_new()
+                self.assertEqual(
+                    [w for w in fresh["warnings"] if f"apple_mail:{uid}" in w], expected
+                )
+
+    def test_ut_sr_18_03_html_without_text_names_the_full_uid(self) -> None:
+        """UT-SR-18.03: W_HTML_NO_TEXT ends in `` in apple_mail:<uid>`` in the three commands."""
+        fx, store, labels, config = self.isolated()
+        message = dataclasses.replace(
+            fx.message(83200),
+            body=None,
+            html="<html><head><style>p{}</style></head><body><p> </p></body></html>",
+        )
+        make_fixtures._write_emlx_files(fx.mail_root, message, fx.now)
+        backend = AppleMailBackend(store, labels)
+        expected = [
+            f"W_HTML_NO_TEXT: HTML body produced no plain text in apple_mail:{83200}"
+        ]
+        shown = search.run_show(backend, config, 83200)
+        self.assertEqual(
+            [w for w in shown["warnings"] if "W_HTML_NO_TEXT" in w], expected
+        )
+        found = search.run_search(
+            backend, config, search.Filters(subject=(message.subject,)), fields=("snippet",)
+        )
+        self.assertEqual(
+            [w for w in found["warnings"] if "W_HTML_NO_TEXT" in w], expected
+        )
+        state = self.seed_state(age=timedelta(days=10))
+        fresh = search.run_new(backend, config, state, fields=("snippet",))
+        self.assertEqual(
+            [w for w in fresh["warnings"] if "W_HTML_NO_TEXT" in w], expected
+        )
+
+    def test_ut_sr_18_04_missing_emlx_names_the_full_uid(self) -> None:
+        """UT-SR-18.04: W_EMLX_MISSING names ``apple_mail:<uid>`` in the three commands."""
+        expected = [
+            f"W_EMLX_MISSING: no .emlx file for uid apple_mail:{UID_MISSING_EMLX_ATTACH}"
+        ]
+        shown = self.show(UID_MISSING_EMLX_ATTACH)
+        self.assertEqual([w for w in shown["warnings"] if "W_EMLX_MISSING" in w], expected)
+        found = self.snippet_search("Missing emlx with attachment row")
+        self.assertEqual([w for w in found["warnings"] if "W_EMLX_MISSING" in w], expected)
+        fresh = self.snippet_new(age=timedelta(days=14))
+        self.assertEqual(
+            [
+                w
+                for w in fresh["warnings"]
+                if f"apple_mail:{UID_MISSING_EMLX_ATTACH}" in w
+            ],
+            expected,
+        )
+
+    def test_ut_sr_18_05_corrupt_emlx_names_the_full_uid_once(self) -> None:
+        """UT-SR-18.05: W_EMLX_CORRUPT and W_BODY_UNREADABLE name the full uid once."""
+        fx, store, labels, config = self.isolated()
+        backend = AppleMailBackend(store, labels)
+        for uid, payload in (
+            (83143, b"this-is-not-a-length\nFrom: a@b.example\r\n\r\nRecovered.\r\n"),
+            (83160, b"\x00\x01 not an emlx at all"),
+        ):
+            with self.subTest(uid=uid):
+                target = None
+                for mailbox in store.mailboxes:
+                    target = emlx.resolve_path(store, mailbox, uid)
+                    if target is not None:
+                        break
+                self.assertIsNotNone(target)
+                target.write_bytes(payload)
+                shown = search.run_show(backend, config, uid)
+                for warning in shown["warnings"]:
+                    self.assertIn(f"apple_mail:{uid}", warning)
+                    self.assertNotIn(f"uid {uid} ", warning)
+                    self.assertEqual(warning.count(f"apple_mail:{uid}"), 1)
+
+    def test_ut_sr_18_06_attachments_unavailable_ends_in_the_full_uid(self) -> None:
+        """UT-SR-18.06: W_ATTACHMENTS_UNAVAILABLE ends in `` in apple_mail:<uid>``."""
+        shown = self.show(UID_MISSING_EMLX_ATTACH)
+        expected = (
+            "W_ATTACHMENTS_UNAVAILABLE: attachment names come from the envelope "
+            "index; the message body could not be read"
+            f" in apple_mail:{UID_MISSING_EMLX_ATTACH}"
+        )
+        self.assertIn(expected, shown["warnings"])
+
+    def test_ut_sr_18_07_the_legacy_uid_names_the_prefixed_uid(self) -> None:
+        """UT-SR-18.07: ``show <n>`` names ``apple_mail:<n>``, not the bare native id."""
+        shown = search.run_show(self.backend, self.config, UID_SMIME_SIGNED)
+        self.assertEqual(
+            shown["warnings"],
+            [
+                BODY_UNREADABLE_SMIME.format(kind="signed")
+                + f" in apple_mail:{UID_SMIME_SIGNED}"
+            ],
+        )
+
+    def test_ut_sr_18_08_a_native_id_that_extends_another_is_not_rewritten(self) -> None:
+        """UT-SR-18.08: ``uid 831430`` is not the native id of ``83143``; the uid is appended."""
+        warning = (
+            "W_BODY_NOT_LOCAL: only the headers of uid 831430 are stored locally; "
+            "the body is never downloaded"
+        )
+        self.assertEqual(
+            search._message_warning_uid(warning, "apple_mail:83143", "apple_mail:83143", ("83143",)),
+            warning + " in apple_mail:83143",
+        )
+
+    def test_ut_sr_18_09_call_warnings_have_no_uid_and_content_warnings_do_not_change(self) -> None:
+        """UT-SR-18.09: call warnings carry no uid; content warnings keep their text."""
+        fx = build_store(body_samples=True)
+        self.addCleanup(fx.cleanup)
+        write_config(fx.home, DEFAULT_CONFIG)
+        store = open_store(mail_root=fx.mail_root, tmp_root=fx.home / "tmp")
+        self.addCleanup(store.close)
+        labels = AccountLabels(fx.accounts_db, tmp_dir=fx.home / "tmp")
+        backend = AppleMailBackend(store, labels)
+        config = load_config(fx.home)
+        shown = search.run_show(backend, config, 83304, fields=("body_text",))
+        content = [w for w in shown["warnings"] if w.startswith("W_EXTERNAL_LINKS")]
+        self.assertEqual(
+            content, ["W_EXTERNAL_LINKS: 1 external link(s) in apple_mail:83304"]
+        )
+        write_config(fx.home, f'[scope."{ACCOUNT_ICLOUD}"]\n')
+        quiet_config = load_config(fx.home)
+        with accounts_db_unavailable() as missing:
+            quiet = AccountLabels(missing, tmp_dir=fx.home / "tmp")
+            quiet_backend = AppleMailBackend(store, quiet)
+            call = search.run_show(quiet_backend, quiet_config, 83304, fields=("body_text",))
+        for warning in call["warnings"]:
+            if warning.startswith("W_ACCOUNT_LABELS_UNAVAILABLE"):
+                self.assertNotIn("uid ", warning)
+                self.assertNotIn("apple_mail:", warning)
+
+    def test_ut_sr_18_10_a_text_scan_warning_names_the_uid_of_its_row(self) -> None:
+        """UT-SR-18.10: a body read only to filter --text still names the uid of its row."""
+        fx, store, labels, config = self.isolated()
+        target = None
+        for mailbox in store.mailboxes:
+            target = emlx.resolve_path(store, mailbox, 83180)
+            if target is not None:
+                break
+        self.assertIsNotNone(target)
+        target.write_bytes(b"\x00 corrupt emlx without length")
+        found = search.run_search(
+            AppleMailBackend(store, labels),
+            config,
+            search.Filters(text=("no-such-term",)),
+            fields=("snippet",),
+        )
+        corrupt = [w for w in found["warnings"] if w.startswith("W_EMLX_CORRUPT")]
+        self.assertTrue(corrupt, found["warnings"])
+        for warning in corrupt:
+            self.assertIn("apple_mail:83180", warning)
 
 
 if __name__ == "__main__":  # pragma: no cover

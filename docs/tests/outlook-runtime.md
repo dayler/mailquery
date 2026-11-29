@@ -262,13 +262,13 @@ Requisitos: AC-91 · Archivo: `tests/test_outlook.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] S/MIME cifrado y firmado en `show`, `search --fields snippet` y `new --fields snippet`: `… content is not supported in outlook:<id corto>`. |
-| .02 | P | [pendiente] Item con solo cabeceras, en `show`, `search --fields snippet` y `new --fields snippet`: `W_BODY_NOT_LOCAL: only the headers of uid outlook:<id corto> are stored locally; the body is never downloaded`. |
-| .03 | P | [pendiente] Item que no se encuentra o no se puede abrir al leer el cuerpo, en `show`, `search --fields snippet` y `new --fields snippet`: `W_BODY_UNREADABLE: the Outlook item for uid outlook:<id corto> was not found` y `… cannot be opened`. |
-| .04 | P | [pendiente] HTML sin texto, en `show`, `search --fields snippet` y `new --fields snippet`: `W_HTML_NO_TEXT: HTML body produced no plain text in outlook:<id corto>`. |
-| .05 | P | [pendiente] `show` de un item ilegible con `has_attachments`: `W_ATTACHMENTS_UNAVAILABLE: the message has attachments, but their names cannot be read because the item could not be read in outlook:<id corto>`. |
-| .06 | B | [pendiente] Un id corto con sufijo (`<id>-2`): el uid nombrado es el completo, con el sufijo. |
-| .07 | P | [pendiente] `show --show-native-id`: los warnings de cuerpo y de contenido nombran `outlook:<EntryID>`; sin la opción, `outlook:<id corto>`. |
+| .01 | P | S/MIME cifrado y firmado en `show`, `search --fields snippet` y `new --fields snippet`: `… content is not supported in outlook:<id corto>`. |
+| .02 | P | Item con solo cabeceras, en `show`, `search --fields snippet` y `new --fields snippet`: `W_BODY_NOT_LOCAL: only the headers of uid outlook:<id corto> are stored locally; the body is never downloaded`. |
+| .03 | P | Item que no se encuentra o no se puede abrir al leer el cuerpo, en `show`, `search --fields snippet` y `new --fields snippet`: `W_BODY_UNREADABLE: the Outlook item for uid outlook:<id corto> was not found` y `… cannot be opened`. |
+| .04 | P | HTML sin texto, en `show`, `search --fields snippet` y `new --fields snippet`: `W_HTML_NO_TEXT: HTML body produced no plain text in outlook:<id corto>`. |
+| .05 | P | `show` de un item ilegible con `has_attachments`: `W_ATTACHMENTS_UNAVAILABLE: the message has attachments, but their names cannot be read because the item could not be read in outlook:<id corto>`. |
+| .06 | B | Un id corto con sufijo (`<id>-2`): el uid nombrado es el completo, con el sufijo. |
+| .07 | P | `show --show-native-id`: los warnings de cuerpo y de contenido nombran `outlook:<EntryID>`; sin la opción, `outlook:<id corto>`. |
 
 #### OL-40 — Varios uids en Outlook
 
