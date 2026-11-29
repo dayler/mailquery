@@ -3,7 +3,7 @@
 - **Unidad:** `docs/changes/tope-de-bytes.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 1 / 1. **Rama del lote:** `feature/tope-de-bytes-lote-1`. **Rama del milestone:** `feature/tope-de-bytes-m01`, creada desde el tip del lote.
 - **Directorio de logs:** `../mailquery-logs/tope-de-bytes/M01/`.
-- **Commit base:** (lo entrega el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la entrega el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `e2b87e5` (tip de `feature/tope-de-bytes-lote-1` al lanzar; el orquestador confirma el sha real de lanzamiento y tú lo copias aquí en tu primer commit). **Línea base de la suite:** 1922 tests, `OK (skipped=8)`, sin fallos ni saltos nuevos, medida en `develop` `e2b87e5`.
 - **Depende de:** —. **Lo usan:** M02, M03, M04.
 - **ACs:** AC-110 (macOS CLI y `--compact`), AC-111, AC-112, AC-113, AC-115 (`search`, `--group-by`, `new`), AC-116 (CLI y `--help`), AC-52.
 
@@ -39,7 +39,7 @@ Añadir `--max-bytes N` a los parsers y la validación previa de `search`, `new`
     - Primera corrida: mayor sufijo `k` (`1 <= k <= len(page)`, más recientes en orden ascendente); `W_RESULTS_TRUNCATED` tras warnings de alcance, antes de warnings de mensaje y antes de `W_FIRST_RUN`.
     - Si omite mensajes: `truncated = True`, `<n> = len(merged) - k`, `W_RESULTS_TRUNCATED: <n> more message(s) omitted by --max-bytes` y `hint = "raise --max-bytes, reduce --fields or process the mail across several runs"`. Si no omite mensajes de `page`, conservar RF-14.
   - Aceptar `max_bytes: int | None = None`, `compact: bool = False` y `generated_at: str | None = None` en la firma de `run_show` (sin implementar aún el corte en `show`, que es de M02).
-- **Tests:** implementar `UT-SR-18` (`tests/test_search.py`), `UT-GRP-11` (`tests/test_group_count.py`), `UT-CLI-16` (`tests/test_cli.py`) y actualizar `UT-GRP-05.04` (`tests/test_group_count.py`).
+- **Tests:** implementar `UT-SR-21` (`tests/test_search.py`), `UT-GRP-13` (`tests/test_group_count.py`), `UT-CLI-20` (`tests/test_cli.py`) y actualizar `UT-GRP-05.04` (`tests/test_group_count.py`).
 
 ## Fuera de alcance
 
@@ -71,12 +71,12 @@ Rangos de `docs/changes/tope-de-bytes.md` en el commit `cff21c8`:
 
 ## Puntos de entrada en el código
 
-En el commit `cff21c8` (si las líneas se movieron tras conciliar `show-varios-uid` y `salida-compacta`, localizar por nombre):
+En el commit `e2b87e5` (si las líneas se movieron, localizar por nombre):
 
-- `src/mailquery/output.py`: `now_iso` (L951), `dumps_json` (L956), `write_json` (L969).
-- `src/mailquery/cli.py`: `_SEARCH_EPILOG` (L218), `_NEW_EPILOG` (L261), `_SHOW_EPILOG` (L282), `build_parser` (`search_parser` L478, `new_parser` L580, `show_parser` L616), `_main` (L736–L818), `_run_command` (L1083–L1260), `_execute` (L1263–L1354), `_grouping_selection` (L1399–L1455), `_success_payload` (L1776–L1799).
-- `src/mailquery/search.py`: `_notify_printed_messages` (L518), `run_search` (L550, paginación L723–L754), `run_new` (L757, paginación y cursor L869–L933), `run_show` (L936), `_build_messages` (L1916), `_grouped_search` (L1995–L2076), `_date_key` (L2865), `_truncated_warning` (L2986), `_search_hint` (L2993), `_new_hint` (L2999).
-- `tests/test_group_count.py`: `test_ut_grp_05_04_count_combination_errors_are_literal` (L829).
+- `src/mailquery/output.py`: `now_iso` (L1854), `dumps_json` (L1859), `write_json` (L1881).
+- `src/mailquery/cli.py`: `_SEARCH_EPILOG` (L222), `_NEW_EPILOG` (L265), `_SHOW_EPILOG` (L286), `build_parser` (L418; `search_parser` L495, `new_parser` L603, `show_parser` L645), `_main` (L779), `_run_command` (L1417), `_execute` (L1612), `_grouping_selection` (L1729), `_success_payload` (L2106).
+- `src/mailquery/search.py`: `_notify_printed_messages` (L551), `run_search` (L583), `run_new` (L793), `run_show` (L974), `_build_messages` (L2062), `_grouped_search` (L2157), `_date_key` (L3069), `_truncated_warning` (L3190), `_search_hint` (L3197), `_new_hint` (L3203).
+- `tests/test_group_count.py`: `test_ut_grp_05_04_count_combination_errors_are_literal` (L835).
 
 ## Refactors previos
 
@@ -98,14 +98,14 @@ En el commit `cff21c8` (si las líneas se movieron tras conciliar `show-varios-u
 |---|---|---|
 | 1 | Añadir helpers de envoltorio y medición UTF-8 en `src/mailquery/output.py` y opciones/validación previa en `src/mailquery/cli.py` | ⚪ |
 | 2 | Implementar `--max-bytes` en `run_search`, `_grouped_search` y `run_new` (y firma en `run_show`) en `src/mailquery/search.py` | ⚪ |
-| 3 | Escribir `UT-SR-18`, `UT-GRP-11`, `UT-CLI-16` y actualizar `UT-GRP-05.04` | ⚪ |
+| 3 | Escribir `UT-SR-21`, `UT-GRP-13`, `UT-CLI-20` y actualizar `UT-GRP-05.04` | ⚪ |
 | 4 | Gates locales, cobertura, `work/M01-evidencia.md` y `work/M01-propuestas.md` | ⚪ |
 
 ## Tests
 
-Confirmar en la fase 0 que `UT-SR-18`, `UT-GRP-11` y `UT-CLI-16` siguen libres; si cambiaron, usar los IDs asignados en el brief.
+Confirmar en la fase 0 que `UT-SR-21`, `UT-GRP-13` y `UT-CLI-20` siguen libres; si cambiaron, usar los IDs asignados en el brief.
 
-- **`UT-SR-18` (`tests/test_search.py`, requisitos RF-94, RF-14, RF-72, RF-82; comando `-k ut_sr_18`):**
+- **`UT-SR-21` (`tests/test_search.py`, requisitos RF-94, RF-14, RF-72, RF-82; comando `-k ut_sr_21`):**
   - `.01` (P, AC-110): `search --max-bytes N` con contenido UTF-8 multibyte (acentos y emojis), sin `--compact` y con `--compact`: JSON válido, bytes UTF-8 escritos en `stdout` con LF `≤ N`, fila completa, `truncated: true`, `count` = filas entregadas, `W_RESULTS_TRUNCATED: <n> more message(s) omitted by --max-bytes` (incluyendo un caso con `--limit L` donde `len(merged) > L` y `--max-bytes` recorta aún más, comprobando que `<n>` cuenta también los que excedían `--limit`), `hint` con `--until <date_received>`; con el mismo `N`, `--compact` entrega al menos tantas filas como la salida indentada.
   - `.02` (P, AC-110): repetir `search` con el `--until <date_received>` del `hint` entrega la página siguiente sin duplicados ni omisiones hasta agotar coincidencias.
   - `.03` (P, AC-110): posición de `W_RESULTS_TRUNCATED` (tras warnings de alcance y antes de warnings de mensaje), filas omitidas no emiten warnings de mensaje y `printed_messages` recibe solo las filas entregadas.
@@ -118,12 +118,12 @@ Confirmar en la fase 0 que `UT-SR-18`, `UT-GRP-11` y `UT-CLI-16` siguen libres; 
   - `.10` (B, AC-113): `new --max-bytes N --limit L` donde `len(merged) > L` y `--max-bytes` recorta aún más: `<n>` cuenta todos los mensajes nuevos no entregados (incluidos los que excedían `--limit`).
   - `.11` (B, AC-113): `new --max-bytes N` grande que no omite mensajes de la página de `--limit`: mantiene `truncated`, `warnings[]` y `hint` de RF-14.
   - `.12` (B, AC-115): primera fila de `search` o de `new` mayor que `N` ⇒ se entrega completa y las restantes quedan omitidas con `truncated: true`.
-- **`UT-GRP-11` (`tests/test_group_count.py`, requisitos RF-94, RF-70; comando `-k ut_grp_11`):**
+- **`UT-GRP-13` (`tests/test_group_count.py`, requisitos RF-94, RF-70; comando `-k ut_grp_13`):**
   - `.01` (P, AC-112): `search --group-by from --max-bytes N` corta por grupo completo dentro de `≤ N` bytes UTF-8 con LF, mantiene `count` igual al total de mensajes coincidentes, `truncated: true`, `W_RESULTS_TRUNCATED: <n> more group(s) omitted by --max-bytes`, `hint` literal sin `--until`, y omite warnings/`printed_messages` de grupos descartados.
   - `.02` (B, AC-112): con más de 50 grupos y `--max-bytes N` que recorta a menos de 50, `<n>` cuenta todos los grupos no entregados incluidos los que superaban 50.
   - `.03` (B, AC-112): `search --group-by from --max-bytes N` sin omitir grupos de los ya armados mantiene `truncated`, `warnings[]` y `hint` de RF-70.
   - `.04` (B, AC-115): primer grupo mayor que `N` ⇒ se entrega completo y los restantes quedan omitidos.
-- **`UT-CLI-16` (`tests/test_cli.py`, requisitos RF-94, RF-71, RF-73; comando `-k ut_cli_16`):**
+- **`UT-CLI-20` (`tests/test_cli.py`, requisitos RF-94, RF-71, RF-73; comando `-k ut_cli_20`):**
   - `.01` (N/B, AC-116): `--max-bytes` con `4095`, `10000001`, `0`, `-1`, `abc` en `search`, `new` y `show` y `search --count --max-bytes 4096` devuelven `E_USAGE` (exit 2) sin crear `~/.mailquery` ni abrir el cliente, con los mensajes y hints literales de RF-94 (y rechazo de parser para `abc`); los límites inclusivos `4096` y `10000000` pasan la validación previa sin error.
   - `.02` (N, AC-116): orden de validación previa: `search --count --max-bytes 100` da el error de `--count`; `show --fields bogus --max-bytes 100 A` da el de `--fields`; `show --max-bytes 100 bad_uid` da el de `--max-bytes`; `search --group-by from --limit 99 --max-bytes 100` da el de `--limit`.
   - `.03` (N, AC-116): `mailboxes --max-bytes 4096`, `attachment <uid> --all --max-bytes 4096` y `doctor --max-bytes 4096` devuelven `E_USAGE` (exit 2).
@@ -139,13 +139,13 @@ Solo los textos de ayuda de `search`, `new` y `show` en `src/mailquery/cli.py`.
 Proponer en `work/M01-propuestas.md`:
 
 - Filas de conciliación a las que contribuye: RC-02, RC-03, RC-04, RC-05, RC-06, RC-07 (parte `--help`), RC-08, RC-09, RC-10, RC-11 (parte opción y validación previa de `show`), RC-12, RC-13, RC-14, RC-15, RC-16 (AC-52, AC-110 macOS, AC-111, AC-112, AC-113, AC-115 `search`/`new`, AC-116 CLI), RC-17, RC-18, RC-19.
-- Quitar `[pendiente]` de `UT-SR-18`, `UT-GRP-11` y `UT-CLI-16` y `[por actualizar]` de `UT-GRP-05.04` en `docs/tests/`.
+- Quitar `[pendiente]` de `UT-SR-21`, `UT-GRP-13` y `UT-CLI-20` y `[por actualizar]` de `UT-GRP-05.04` en `docs/tests/`.
 
 ## Gates
 
 Comandos de `REGLAS.md` para:
 
-- `-k ut_sr_18`, `-k ut_grp_11`, `-k ut_grp_05_04`, `-k ut_cli_16`, `-k test_tc_03`.
+- `-k ut_sr_21`, `-k ut_grp_13`, `-k ut_grp_05_04`, `-k ut_cli_20`, `-k test_tc_03`.
 - Suite completa y cobertura sobre `src/mailquery/output.py,src/mailquery/cli.py,src/mailquery/search.py`.
 - `git diff --check <base del lote>` y `git diff --stat <base del lote>`.
 
@@ -156,7 +156,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: salida de `search --h
 ## Definición de terminado
 
 - Todas las fases de M01 en 🟢.
-- `UT-SR-18`, `UT-GRP-11`, `UT-GRP-05.04`, `UT-CLI-16` y `-k test_tc_03` verdes; suite completa sin fallos nuevos frente a la línea base.
+- `UT-SR-21`, `UT-GRP-13`, `UT-GRP-05.04`, `UT-CLI-20` y `-k test_tc_03` verdes; suite completa sin fallos nuevos frente a la línea base.
 - Sin comentarios con IDs ni citas a documentos en `src/`.
 - `work/M01-evidencia.md` y `work/M01-propuestas.md` confirmados en la rama.
 

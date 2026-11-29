@@ -239,3 +239,15 @@ Requisitos: RF-85, RF-86, RF-93, AC-109, AC-71, AC-72, AC-73 · Archivo: `tests/
 | .03 | P | Con el ejecutor en proceso sobre el fixture, las 6 herramientas devuelven `content[0].text` en JSON compacto de una sola línea, idéntico literalmente a `mailquery --compact <cmd> …` sin el `\n` final (incluido `search` con `{"since": "bogus"}` con `isError: true`). |
 | .04 | P | Los errores propios del servidor (`E_USAGE` de validación previa y `E_INTERNAL` cuando el hijo no emite un objeto JSON) salen en JSON compacto de una sola línea con `isError: true`. |
 | .05 | P | Con `SubprocessToolRunner` y un proceso hijo `mailquery` real, `content[0].text` de `doctor` es una sola línea JSON compacta, sin el `\n` final, con el mismo objeto que `mailquery --compact doctor --json` (campos de ejecución enmascarados). |
+
+#### UT-MCP-18 — Parámetro `max_bytes` en el servidor MCP
+
+Requisitos: RF-94, RF-85, RF-86, RF-92, AC-116, AC-110 · Archivo: `tests/test_mcp_server.py`
+
+**Tabla: Casos de UT-MCP-18**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | [pendiente] `tools/list` expone `max_bytes` de tipo `integer` con la descripción literal de "Ayuda" en `search`, `new` y `show`, y no lo expone en `mailboxes`, `attachment` ni `doctor`. |
+| .02 | N | [pendiente] `tools/call` con `max_bytes` no entero (`"4096"`, `true`, `4096.5`) devuelve `E_USAGE` en JSON compacto sin lanzar proceso hijo. |
+| .03 | P | [pendiente] `tools/call` a `search` con `max_bytes: N` y contenido UTF-8 multibyte sobre el servidor real devuelve JSON compacto válido en `content[0].text`, de tamaño `≤ N − 1` bytes UTF-8, y entrega al menos tantas filas como la CLI indentada con el mismo `N`. |

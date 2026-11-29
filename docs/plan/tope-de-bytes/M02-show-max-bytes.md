@@ -3,7 +3,7 @@
 - **Unidad:** `docs/changes/tope-de-bytes.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 2 / 1. **Rama del lote:** `feature/tope-de-bytes-lote-1`. **Rama del milestone:** `feature/tope-de-bytes-m02`, creada desde el tip del lote.
 - **Directorio de logs:** `../mailquery-logs/tope-de-bytes/M02/`.
-- **Commit base:** (lo entrega el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la entrega el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `e2b87e5` (tip de `feature/tope-de-bytes-lote-1` al lanzar; el orquestador confirma el sha real de lanzamiento y tú lo copias aquí en tu primer commit). **Línea base de la suite:** 1922 tests, `OK (skipped=8)`, sin fallos ni saltos nuevos, medida en `develop` `e2b87e5`.
 - **Depende de:** M01 (helpers de envoltorio y medición UTF-8 en `src/mailquery/output.py`, opción y validación previa en `src/mailquery/cli.py`, firma de `run_show`). **Lo usan:** —.
 - **ACs:** AC-114, AC-115 (`show`).
 
@@ -21,7 +21,7 @@ Implementar el corte por `--max-bytes` en `run_show` conviviendo con el tope de 
     - Si ocurre un fallo por uid (`E_DRIVER_UNKNOWN`, `E_ACCOUNT_NOT_IN_SCOPE`, uid no encontrado o rechazado al resolver) y añadir su entrada a `failed[]` (con los uids restantes en `not_delivered[]`) haría que la respuesta supere `max_bytes`, ese uid pasa a `not_delivered[]` en lugar de `failed[]` y todos los uids posteriores pasan a `not_delivered[]` sin leerse.
   - Mientras `messages[]` está vacío: los fallos por uid se acumulan en `failed[]` normalmente y el primer mensaje legible se entrega completo aunque supere `max_bytes` (si quedan uids posteriores, se evalúan normalmente en las iteraciones siguientes).
   - No añadir ningún warning nuevo por el corte en `show`.
-- Implementar el grupo `UT-SR-19` en `tests/test_search.py`.
+- Implementar el grupo `UT-SR-22` en `tests/test_search.py`.
 
 ## Fuera de alcance
 
@@ -48,9 +48,9 @@ Rangos de `docs/changes/tope-de-bytes.md` en el commit `cff21c8`:
 
 ## Puntos de entrada en el código
 
-En el commit `cff21c8` (localizar por nombre tras M01 y `show-varios-uid`):
+En el commit `e2b87e5` (localizar por nombre tras M01 y `show-varios-uid`):
 
-- `src/mailquery/search.py`: `run_show` (L936).
+- `src/mailquery/search.py`: `run_show` (L974).
 - `src/mailquery/output.py`: `build_success_envelope`, `json_utf8_size` (añadidos en M01).
 
 ## Refactors previos
@@ -68,14 +68,14 @@ Ninguno.
 | Fase | Tareas | Estado |
 |---|---|---|
 | 1 | Implementar el corte por `--max-bytes` en `run_show` (`src/mailquery/search.py`) | ⚪ |
-| 2 | Escribir `UT-SR-19` en `tests/test_search.py` | ⚪ |
+| 2 | Escribir `UT-SR-22` en `tests/test_search.py` | ⚪ |
 | 3 | Gates locales, cobertura, `work/M02-evidencia.md` y `work/M02-propuestas.md` | ⚪ |
 
 ## Tests
 
-Confirmar en la fase 0 que `UT-SR-19` sigue libre; si cambió, usar el ID asignado en el brief.
+Confirmar en la fase 0 que `UT-SR-22` sigue libre; si cambió, usar el ID asignado en el brief.
 
-- **`UT-SR-19` (`tests/test_search.py`, requisitos RF-94, RF-90, RF-72; comando `-k ut_sr_19`):**
+- **`UT-SR-22` (`tests/test_search.py`, requisitos RF-94, RF-90, RF-72; comando `-k ut_sr_22`):**
   - `.01` (P, AC-114): `show` con varios uids y `--max-bytes N` (con y sin `--compact`): entrega los mensajes iniciales con tamaño UTF-8 en `stdout` (con LF) `≤ N`, pone el uid que desborda y todos los posteriores en `not_delivered[]`, no emite ningún warning nuevo por el corte y no emite warnings de mensaje del uid que desbordó.
   - `.02` (P, AC-114): los uids posteriores al que desbordó no se leen del backend (comprobado contando llamadas a `find_message`/`load_body`).
   - `.03` (P, AC-114): convivencia con el tope de 60.000 caracteres: con `--max-bytes` grande y cuerpos > 60.000 caracteres corta el tope de 60.000; con `--max-bytes` pequeño y cuerpos cortos corta `--max-bytes`.
@@ -92,13 +92,13 @@ Ninguna.
 Proponer en `work/M02-propuestas.md`:
 
 - Filas de conciliación a las que contribuye: RC-11 (corte en `show` y convivencia con 60.000 caracteres y `failed[]`/`not_delivered[]`), RC-16 (AC-114 y parte `show` de AC-115).
-- Quitar `[pendiente]` de `UT-SR-19` en `docs/tests/search.md`.
+- Quitar `[pendiente]` de `UT-SR-22` en `docs/tests/search.md`.
 
 ## Gates
 
 Comandos de `REGLAS.md` para:
 
-- `-k ut_sr_19`, `-k test_tc_03`.
+- `-k ut_sr_22`, `-k test_tc_03`.
 - Suite completa y cobertura sobre `src/mailquery/search.py`.
 - `git diff --check <base del lote>` y `git diff --stat <base del lote>`.
 
@@ -109,7 +109,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`.
 ## Definición de terminado
 
 - Todas las fases de M02 en 🟢.
-- `UT-SR-19` y `-k test_tc_03` verdes; suite completa sin fallos nuevos frente a la línea base.
+- `UT-SR-22` y `-k test_tc_03` verdes; suite completa sin fallos nuevos frente a la línea base.
 - Sin comentarios con IDs ni citas a documentos en `src/`.
 - `work/M02-evidencia.md` y `work/M02-propuestas.md` confirmados en la rama.
 

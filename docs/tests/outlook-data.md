@@ -269,3 +269,14 @@ Requisitos: RF-68, AC-82, AC-84 · Archivo: `tests/test_outlook.py`
 | .02 | P | `find_message()` lee `PR_CONVERSATION_ID` con `PropertyAccessor.GetProperty` y devuelve el mismo hexadecimal en mayúsculas que `query()`. |
 | .03 | B | Ítem sin `PR_CONVERSATION_ID` (`None` o `MAPI_E_NOT_FOUND`) o con binario vacío (`b""`) devuelve `conversation_id: None` en `query()` y `find_message()`. |
 | .04 | N | Ningún miembro nuevo se añade a `outlook_com.py` y el doble no registra mutaciones ni llamadas prohibidas al leer `PR_CONVERSATION_ID`. |
+
+#### OL-43 — Tope de bytes en `search` sobre Outlook
+
+Requisitos: RF-94, AC-110 · Archivo: `tests/test_outlook.py`
+
+**Tabla: Casos de OL-43**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | [pendiente] `search --max-bytes N` sobre el doble de Outlook con acentos y emojis, sin `--compact` y con `--compact`: JSON válido, bytes UTF-8 en `stdout` con el LF final `≤ N`, `truncated: true`, `W_RESULTS_TRUNCATED`, `hint` con `--until` y `--compact` entrega al menos tantas filas como la salida indentada. |
+| .02 | P | [pendiente] Paginación en Outlook repitiendo `search` con el `--until` del `hint` entrega la página siguiente sin duplicados ni omisiones. |

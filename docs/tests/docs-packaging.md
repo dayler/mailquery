@@ -268,3 +268,15 @@ Requisitos: RF-73, RF-87, RF-92, RF-93, AC-75 · Archivo: `tests/test_integratio
 |---|---|---|
 | .01 | P | `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y `docs/INTERFACES.md` documentan `--compact`, la salida JSON compacta automática de MCP (sin parámetro `compact`) y `mailbox` como `"<etiqueta>/<path>"` (incluido `--group-by mailbox`). |
 | .02 | N | Ningún documento consumidor conserva textos obsoletos de `CL-06` (`"mailbox": {"account":` en ejemplos de `search`/`new`/`show`, `returns the same JSON as the CLI` sin mencionar el formato compacto). |
+
+#### DOC-24 — Documentación de `--max-bytes`
+
+Requisitos: RF-73, RF-94 · Archivo: `tests/test_integration.py`
+
+**Tabla: Casos de DOC-24**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | [pendiente] `README.md` y `README.es.md` documentan `--max-bytes` (`max_bytes` en MCP), la continuación con `--until` en `search`, el avance parcial del cursor en `new` y `not_delivered[]` en `show`; la cláusula de exclusión de `--count` incluye `--max-bytes` y no contiene `` `--fields`, `--group-by` or `--limit` `` en `README.md` ni `` `--fields`, `--group-by` ni `--limit` `` en `README.es.md`. |
+| .02 | P | [pendiente] `skills/mailquery/SKILL.md` documenta `--max-bytes`, `max_bytes`, `--until`, el cursor parcial en `new` y `not_delivered[]` en `show`, incluye `--max-bytes` en la exclusión de `--count` y ya no contiene `` `--fields`, `--group-by` or `--limit` `` ni `--count cannot be combined with --fields, --group-by or --limit`. |
+| .03 | P | [pendiente] `search --help`, `new --help` y `show --help` muestran el texto literal de `--max-bytes` y `search --help` ya no contiene `it cannot be combined with --fields, --group-by or --limit`. |

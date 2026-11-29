@@ -227,3 +227,38 @@ Requisitos: RF-91, AC-93, AC-96, AC-97, AC-99, AC-101, AC-102 · Archivo: `tests
 | .05 | B | Un cuerpo con 19.990 caracteres propios, una cita y más texto propio da un `body_text` que termina antes del marcador, `body_truncated: true` y `quoted_chars` igual a la longitud de la cita. |
 | .06 | P | `show` corta en un `<hr>` con bloque de cabeceras cuando hay prueba de respuesta y no corta sin ella, y deja completo un reenvío por prefijo de asunto o por marca de reenvío con `quoted_chars: 0`. |
 
+#### UT-SR-21 — Tope de bytes en `search` y `new`
+
+Requisitos: RF-94, RF-14, RF-72, RF-82, AC-110, AC-111, AC-113, AC-115 · Archivo: `tests/test_search.py`
+
+**Tabla: Casos de UT-SR-21**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | [pendiente] `search --max-bytes N` con acentos y emojis, sin `--compact` y con `--compact`: JSON válido, bytes UTF-8 en `stdout` con el LF final `≤ N`, filas completas, `truncated: true`, `count` igual a las filas entregadas, `W_RESULTS_TRUNCATED: <n> more message(s) omitted by --max-bytes` (con `--limit` recortando antes, `<n>` cuenta también los que excedían `--limit`) y `hint` con `--until <date_received>`; con el mismo `N`, `--compact` entrega al menos tantas filas como la salida indentada. |
+| .02 | P | [pendiente] Repetir `search` con el `--until <date_received>` del `hint` entrega la página siguiente sin duplicados ni omisiones hasta agotar las coincidencias. |
+| .03 | P | [pendiente] `W_RESULTS_TRUNCATED` va tras los warnings de alcance y antes de los de mensaje; las filas omitidas no emiten warnings de mensaje y `printed_messages` recibe solo las filas entregadas. |
+| .04 | B | [pendiente] Cuando `--max-bytes` no omite ninguna fila de la página de `--limit`, se mantienen `truncated`, `warnings[]` y `hint` de RF-14, tanto si `--limit` truncó como si no. |
+| .05 | B | [pendiente] Tres mensajes con el mismo `date_received` tras filas de un segundo posterior: el corte retrocede antes de ese segundo y la página pedida con `--until <date_received>` entrega los tres sin omisiones ni duplicados. |
+| .06 | B | [pendiente] Corte dentro del bloque del primer segundo de la página, habiendo filas posteriores de otros segundos: se entregan todas las filas de ese primer segundo aunque superen `N`. |
+| .07 | B | [pendiente] Corte sobre filas con `date_received: null`: corta fila a fila sin retroceder (al menos 1) y el `hint` es `raise --max-bytes, reduce --fields or narrow the filters`. |
+| .08 | P | [pendiente] `new --max-bytes N` con cursor guardado: entrega los más antiguos que quepan en `≤ N` bytes UTF-8 con el LF final, avanza cursor y anillo solo hasta el último entregado (sin `--peek`), `printed_messages` recibe solo las filas entregadas, las omitidas no emiten warnings de mensaje y la corrida siguiente entrega los restantes sin omisiones ni duplicados. |
+| .09 | P | [pendiente] `new --max-bytes N` en primera corrida sin cursor: entrega los más recientes de la ventana que quepan en `≤ N` bytes en orden ascendente, con `W_RESULTS_TRUNCATED` antes de `W_FIRST_RUN` y el `hint` literal de RF-94. |
+| .10 | B | [pendiente] `new --max-bytes N --limit L` con `len(merged) > L` y `--max-bytes` recortando aún más: `<n>` cuenta todos los mensajes nuevos no entregados, incluidos los que excedían `--limit`. |
+| .11 | B | [pendiente] `new --max-bytes N` grande que no omite mensajes de la página de `--limit`: mantiene `truncated`, `warnings[]` y `hint` de RF-14. |
+| .12 | B | [pendiente] Primera fila de `search` o de `new` mayor que `N`: se entrega completa y las restantes quedan omitidas con `truncated: true`. |
+
+#### UT-SR-22 — Tope de bytes en `show`
+
+Requisitos: RF-94, RF-90, RF-72, AC-114, AC-115 · Archivo: `tests/test_search.py`
+
+**Tabla: Casos de UT-SR-22**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | [pendiente] `show` con varios uids y `--max-bytes N`, con y sin `--compact`: entrega los mensajes iniciales con tamaño UTF-8 en `stdout` (con el LF final) `≤ N`, pone el uid que desborda y todos los posteriores en `not_delivered[]`, no emite ningún warning nuevo por el corte y no emite los warnings de mensaje del uid que desbordó. |
+| .02 | P | [pendiente] Los uids posteriores al que desbordó no se leen del backend (contadas las llamadas a `find_message` y `load_body`). |
+| .03 | P | [pendiente] Convivencia con el tope de 60.000 caracteres: con `--max-bytes` grande y cuerpos de más de 60.000 caracteres corta el tope de 60.000; con `--max-bytes` pequeño y cuerpos cortos corta `--max-bytes`. |
+| .04 | P | [pendiente] `show --fields headers --max-bytes N`, sin `body_text` en la salida: corta `--max-bytes` y pasa el resto a `not_delivered[]`. |
+| .05 | B | [pendiente] Con al menos un mensaje ya en `messages[]`, un uid fallido siguiente cuya entrada en `failed[]` haría superar `N` pasa a `not_delivered[]` en lugar de `failed[]` y todos los uids posteriores pasan a `not_delivered[]` sin leerse. |
+| .06 | B | [pendiente] Primer mensaje legible mayor que `N`, incluso tras un fallo previo en `failed[]`, se entrega completo en `messages[]` y los uids posteriores van a `not_delivered[]`. |
