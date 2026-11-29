@@ -8,12 +8,21 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 0 Preparación | Bloqueada: la dependencia `show-varios-uid` sigue `aprobado` (D-01) | 🔴 |
+| 0 Preparación | `show-varios-uid` ya está `conciliado` en `develop` (`c96132a`); D-01 deja de aplicar | 🟡 |
 | 1 Implementación | Oleadas 1 a 4 (M01 a M06) | ⚪ |
 | 2 Integración | Cierre de los lotes 1 y 2, PR único y matriz verde | ⚪ |
 | 3 Cierre | Tareas de "Fase 3" | ⚪ |
 
 ### Fase 0
+
+Comprobaciones hechas el 2026-11-29 sobre `develop` en `c96132a`: `show-varios-uid` está
+`conciliado (2026-11-29)` y la unidad sigue `aprobado` con los IDs `RF-93`, `ADR-52` y
+`AC-97`…`AC-109`. Los rangos de línea de los briefs se recolocaron por encabezado y
+función; los IDs tomados desde el commit `cff21c8` son `OL-40` (lo tomó
+`show-varios-uid`), `UT-SR-18` (ídem), `UT-SR-19` (reservado por el plan abierto
+`tope-de-bytes`), `UT-CLI-17`, `UT-FLD-09`, `UT-MD-10`, `UT-MCP-15`, `DOC-21`
+(`salida-compacta`), así que el grupo de Outlook pasa a **OL-41** y el de `search` a
+**UT-SR-20** en el brief de M03 y en `TRAZABILIDAD.md`. El resto de los IDs sigue libre.
 
 1. Comprobar que `show-varios-uid` está `conciliado` en `develop` (D-01; `campos-documentados` ya está `conciliado`), que `docs/changes/cuerpo-sin-citas.md` sigue `aprobado` sin cambios desde `cff21c8` y, si cambió o `develop` movió líneas, recolocar los rangos de línea que citan los briefs. Al cumplirse, pasar la fase 0 de 🔴 a 🟡.
 2. Comprobar que los IDs de grupo de la sección "Tests" de cada brief siguen libres en `docs/tests/`, en `tests/` (incluida `docs/tests/retired.md`) y en otros planes abiertos de `docs/plan/`; si otro plan tomó alguno, asignar el siguiente libre en el brief y en `TRAZABILIDAD.md`.

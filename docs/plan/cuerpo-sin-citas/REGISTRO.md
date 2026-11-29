@@ -6,5 +6,7 @@ Se rellena al cerrar cada milestone y cada lote, y en cada relanzamiento.
 
 | Fecha | Milestone o lote | Estado anterior → nuevo | Resultado de la suite | Evidencia | HITL / notas |
 |---|---|---|---|---|---|
+| 2026-11-29 | Infraestructura de la ejecución (desviación) | — | — | — | El sandbox deniega escribir fuera del repositorio salvo `/tmp`: logs en `/tmp/mailquery-logs/cuerpo-sin-citas/M<NN>/`, worktrees en `/tmp/mailquery-wt/cuerpo-sin-citas-m<NN>`, intérprete `/Users/dayler/dev/github/mailquery/.venv/bin/python`. Cada worktree crea `.vscode/diff/vulsCount.txt` con `0/0` antes del primer commit (lo lee el `pre-commit` de la herramienta de commits en `pwd`; `.vscode/` está ignorado). Sin subagentes: el orquestador implementa los seis milestones. |
+| 2026-11-29 | Fase 0 | 🔴 → 🟡 | `develop` `c96132a`: 1849 tests, `OK (skipped=8)` | — | D-01 resuelta (`show-varios-uid` `conciliado`); IDs reasignados `OL-40` → OL-41 y `UT-SR-19` → UT-SR-20; briefs recolocados por encabezado. |
 | 2026-11-28 | Validación del plan (`/mplan --check`) | sin validar → listo | — | 3 revisiones independientes (1 inicial + 2 revalidaciones, límite 3) | Ronda 1: 4 bloqueantes + 3 no bloqueantes corregidos; Ronda 2: 3 bloqueantes + 2 no bloqueantes corregidos; Ronda 3: 0 bloqueantes, 3 no bloqueantes (V-01 corregido, V-02/V-03 cubiertos por fase 0 y D-01) |
 | 2026-11-29 | Aprobación del plan (`/mplan --approve`) | sin aprobar → aprobado | — | — | Aprobado por Ariel Salazar Hinojosa. Fase 0 sigue 🔴 por la dependencia `show-varios-uid` (`D-01`). |
