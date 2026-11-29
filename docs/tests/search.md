@@ -264,3 +264,27 @@ Requisitos: RF-94, RF-90, RF-72, AC-114, AC-115 · Archivo: `tests/test_search.p
 | .05 | B | Con al menos un mensaje ya en `messages[]`, un uid fallido siguiente cuya entrada en `failed[]` haría superar `N` pasa a `not_delivered[]` en lugar de `failed[]` y todos los uids posteriores pasan a `not_delivered[]` sin leerse. |
 | .06 | B | Primer mensaje legible mayor que `N`, incluso tras un fallo previo en `failed[]`, se entrega completo en `messages[]` y los uids posteriores van a `not_delivered[]`. |
 | .07 | B | Un warning de llamada que solo aparece con un mensaje candidato (no estaba en los anteriores) cuenta en la medición: si hace superar `N`, ese uid y los posteriores pasan a `not_delivered[]` y la respuesta escrita no supera `N`. |
+
+#### UT-SR-23 — Filtros de exclusión en el núcleo de `search` y en el fixture nativo de Apple Mail
+
+Requisitos: RF-95, RF-15, AC-117, AC-118, AC-119, AC-120, AC-121 · Archivo: `tests/test_search.py`
+
+**Tabla: Casos de UT-SR-23**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `--not-from` descarta por subcadena y comodines, sin distinguir mayúsculas ni acentos, sobre el nombre visible y la dirección del remitente. |
+| .02 | P | `--not-from a --not-from b` descarta ambos (OR) y `--not-from "Salazar, Ariel"` es un solo patrón. |
+| .03 | P | `--from example --not-from jira` devuelve solo los de `example` no excluidos; `--from jira --not-from jira` devuelve 0. |
+| .04 | P | `--not-subject "weekly report"` descarta los asuntos con ambos términos y mantiene los que solo tienen uno. |
+| .05 | P | `--not-subject "jira*" --not-subject statuspage` descarta cualquiera de los dos (OR) y `--not-subject "weekly report" --not-subject statuspage` no se aplana en AND. |
+| .06 | P | Un asunto con un carácter invisible (U+200B) dentro de `statuspage` se descarta (A2). |
+| .07 | P | Con 10 mensajes y 4 excluidos: `--limit 3` devuelve 3 no excluidos, sin límite devuelve 6 con `count: 6` y `--count` devuelve `count: 6`. |
+| .08 | P | `--group-by from` sin grupos de remitentes excluidos, suma de `count` igual a 6 y, con `--limit` menor, `W_RESULTS_TRUNCATED` cuenta solo los no excluidos que faltan. |
+| .09 | P | Con `--max-bytes`, el corte se hace sobre las filas no excluidas. |
+| .10 | B | Cuando todas las filas quedan excluidas: `count: 0`, `hint` de RF-76 y exit 0. |
+| .11 | N | `search --text factura --not-from jira` sin otro filtro y con solo INBOX en el alcance da `E_UNBOUNDED_SCAN`. |
+| .12 | P | `search --text factura --since 2w --not-from jira` no lee el cuerpo de los excluidos y `scan.candidates` y `scan.messages_read` no los cuentan. |
+| .13 | B | Con `[search].max_scan` menor que los candidatos sin la exclusión y no menor que los que quedan con ella, no da `E_SCAN_TOO_LARGE`. |
+| .14 | B | `--not-from ""`, `--not-subject "   "` y `--not-from "\u200b"` devuelven los mismos mensajes que sin esas opciones, con exit 0. |
+| .15 | P | Sobre el fixture nativo de Apple Mail: `--not-from` descarta por dirección y por nombre visible, `--not-subject` descarta por los términos en AND y la combinación con `--from` conserva el AND; las demás filas se mantienen. |

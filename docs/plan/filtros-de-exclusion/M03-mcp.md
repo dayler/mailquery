@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/filtros-de-exclusion.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 2 / 1. **Rama del lote:** `feature/filtros-de-exclusion-lote-1`. **Rama del milestone:** `feature/filtros-de-exclusion-m03`, creada desde el tip del lote.
-- **Commit base:** (lo entrega el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la entrega el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `c4e8ff9` (tip de `feature/filtros-de-exclusion-lote-1`, con M01 integrado). **Línea base de la suite:** 1976 tests, `OK (skipped=8)`, 0 fallos, en `c4e8ff9`.
 - **Depende de:** M01 (opciones `--not-from` y `--not-subject` en el parser de `search`). **Lo usan:** —.
 - **ACs:** AC-122 (MCP).
 
@@ -17,7 +17,7 @@ Verificar (y ajustar solo si el generador de esquemas lo requiere) que el servid
   - En `new` (y resto de herramientas): sin `not_from` ni `not_subject`.
   - Traducción de `{"since": "2w", "not_from": ["jira"], "not_subject": ["weekly report"]}` a `["search", "--since=2w", "--not-from=jira", "--not-subject=weekly report"]` (orden según esquema del parser).
 - Si `src/mailquery/mcp_server.py` requiriera algún ajuste mínimo para cumplir AC-122, aplicarlo respetando el contrato general del generador.
-- Añadir el grupo `UT-MCP-14` en `tests/test_mcp_server.py`.
+- Añadir el grupo `UT-MCP-19` en `tests/test_mcp_server.py`.
 
 ## Fuera de alcance
 
@@ -63,15 +63,15 @@ Ninguna específica más allá de la generación automática desde el parser (RF
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Verificar esquema y traducción de `not_from`/`not_subject` en `mcp_server.py` (ajustar solo si hace falta) | ⚪ |
-| 2 | Escribir `UT-MCP-14` en `tests/test_mcp_server.py` | ⚪ |
-| 3 | Gates locales, cobertura (si se tocó `src/`), `work/M03-evidencia.md` y `work/M03-propuestas.md` | ⚪ |
+| 1 | Verificar esquema y traducción de `not_from`/`not_subject` en `mcp_server.py` (ajustar solo si hace falta) | 🟢 sin cambios en `src/` |
+| 2 | Escribir `UT-MCP-19` en `tests/test_mcp_server.py` | 🟢 |
+| 3 | Gates locales, cobertura (si se tocó `src/`), `work/M03-evidencia.md` y `work/M03-propuestas.md` | 🟢 |
 
 ## Tests
 
-Confirmar en la fase 0 que `UT-MCP-14` sigue libre; si cambió, usar el ID asignado en el brief.
+ID confirmado en la fase 0 (D-10): `UT-MCP-19` (el provisional `UT-MCP-14` estaba ocupado por `agrupar-por-conversacion`).
 
-- **`UT-MCP-14` (`tests/test_mcp_server.py`, catálogo `docs/tests/mcp-server.md`, requisito RF-95; comando `-k ut_mcp_14`):**
+- **`UT-MCP-19` (`tests/test_mcp_server.py`, catálogo `docs/tests/mcp-server.md`, requisito RF-95; comando `-k ut_mcp_19`):**
   - `.01` (P, AC-122): en `tools/list`, `search` expone `not_from` y `not_subject` opcionales de tipo `array` de `string` con las descripciones literales de "Ayuda" de la unidad.
   - `.02` (N, AC-122): `new` (y el resto de herramientas distintas de `search`) no exponen `not_from` ni `not_subject`; pasarlos a `new` en `tools/call` da `E_USAGE`.
   - `.03` (P, AC-122): `build_argv` y `tools/call` para `search` con `{"since": "2w", "not_from": ["jira"], "not_subject": ["weekly report"]}` generan `--since=2w`, `--not-from=jira` y `--not-subject=weekly report`, y una llamada con `not_from` de tipo no `array` da `E_USAGE`.
@@ -84,14 +84,14 @@ Ninguna.
 
 Proponer en `work/M03-propuestas.md`:
 
-- Quitar `[pendiente]` de `UT-MCP-14` en `docs/tests/mcp-server.md`.
+- Quitar `[pendiente]` de `UT-MCP-19` en `docs/tests/mcp-server.md`.
 - Marcar `docs/tests/mcp-server.md` como `actualizado` en "Documentos consumidores".
 
 ## Gates
 
 Comandos de `REGLAS.md` para:
 
-- `-k ut_mcp_14`, `-k test_tc_03`.
+- `-k ut_mcp_19`, `-k test_tc_03`.
 - Suite completa (y cobertura sobre `src/mailquery/mcp_server.py` si se modificó).
 - `git diff --check <base del lote>` y `git diff --stat <base del lote>`.
 
@@ -102,7 +102,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`.
 ## Definición de terminado
 
 - Todas las fases de M03 en 🟢.
-- `UT-MCP-14` y `-k test_tc_03` verdes; suite completa sin fallos nuevos frente a la línea base.
+- `UT-MCP-19` y `-k test_tc_03` verdes; suite completa sin fallos nuevos frente a la línea base.
 - `work/M03-evidencia.md` y `work/M03-propuestas.md` confirmados en la rama.
 
 ## Registro de progreso
@@ -111,3 +111,6 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`.
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1 | `tool_definitions` y `build_argv` ya generan `not_from`/`not_subject` desde el parser: `action="append"` ⇒ `array` de `string`, `help` ⇒ descripción literal de "Ayuda". No hizo falta tocar `src/mailquery/mcp_server.py`. |
+| 2026-11-29 | 2 | `UT-MCP-19.01`–`.03` escritos y verdes por separado. |
+| 2026-11-29 | 3 | `-k ut_mcp_19` y `-k test_tc_03` verdes; suite 1979 tests `OK (skipped=9)`; `git diff --check` limpio. Evidencia y propuestas confirmadas. |

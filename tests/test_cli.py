@@ -417,7 +417,10 @@ class HelpContractTests(_CliTestCase):
         for fragment in (
             "--subject: words separated by spaces are AND",
             "--text, --from, --to and --cc: the whole value is one pattern",
-            "Repeating a flag is AND",
+            "Repeating a positive filter is AND too.",
+            "--not-from excludes messages whose sender name or address matches the value",
+            "--not-subject excludes messages whose subject matches every term of the value",
+            "Repeating an exclusion drops a message that matches any of its values.",
             "--text needs a narrowing filter",
             "E_UNBOUNDED_SCAN",
             "E_SCAN_TOO_LARGE",
@@ -3991,6 +3994,60 @@ class KeepQuotedOptionTests(unittest.TestCase):
                 self.assertEqual(code, 2)
                 payload = json.loads(stdout)
                 self.assertEqual(payload["error"]["code"], "E_USAGE")
+
+# --------------------------------------------------------------------------- #
+# UT-CLI-21 -- --not-from and --not-subject exist only in ``search``
+# --------------------------------------------------------------------------- #
+
+
+class ExclusionOptionTests(_CliTestCase):
+    """UT-CLI-21: the exclusion options and their help texts."""
+
+    NOT_FROM_HELP = (
+        "exclude messages whose sender name or address matches: substring or "
+        "wildcards; the whole value is one pattern; repeatable (a message matching "
+        "any value is excluded)"
+    )
+    NOT_SUBJECT_HELP = (
+        "exclude messages whose subject matches: substring or wildcards * and ?; "
+        "words separated by spaces are AND; repeatable (a message matching any value "
+        "is excluded)"
+    )
+
+    def test_ut_cli_21_01_only_search_accepts_the_exclusion_options(self) -> None:
+        """UT-CLI-21.01 (AC-122): every other command rejects both options with E_USAGE."""
+        commands = {
+            "new": ["new", "--not-from", "x"],
+            "new-subject": ["new", "--not-subject", "x"],
+            "show": ["show", "--not-from", "x", "apple_mail:83143"],
+            "attachment": ["attachment", "apple_mail:83143", "--all", "--not-from", "x"],
+            "mailboxes": ["mailboxes", "--not-from", "x"],
+            "doctor": ["doctor", "--not-from", "x"],
+        }
+        for name, argv in commands.items():
+            with self.subTest(command=name):
+                exit_code, stdout, stderr = self.run_cli(argv)
+                self.assertEqual(exit_code, 2)
+                payload = self.json_object(stdout)
+                self.assertEqual(payload["error"]["code"], "E_USAGE")
+                self.assertIn("E_USAGE", stderr)
+        # Positive control: ``search`` accepts both options on the fixture store.
+        exit_code, stdout, stderr = self.run_cli(
+            ["search", "--not-from", "x", "--not-subject", "y", "--count"]
+        )
+        self.assertEqual((exit_code, stderr), (0, ""))
+        self.assertIs(self.json_object(stdout)["ok"], True)
+
+    def test_ut_cli_21_02_search_help_has_the_exclusion_texts(self) -> None:
+        """UT-CLI-21.02 (AC-122): ``search --help`` carries the literal help of both options."""
+        code, stdout, stderr = self.run_cli(["search", "--help"])
+        self.assertEqual((code, stderr), (0, ""))
+        flat = " ".join(stdout.split())
+        self.assertIn(self.NOT_FROM_HELP, flat)
+        self.assertIn(self.NOT_SUBJECT_HELP, flat)
+        self.assertIn("--not-from PATTERN", stdout)
+        self.assertIn("--not-subject PATTERN", stdout)
+
 
 # --------------------------------------------------------------------------- #
 # UT-CLI-19 -- the global --compact flag and the helps (RF-16, RF-84, RF-93, AC-108)

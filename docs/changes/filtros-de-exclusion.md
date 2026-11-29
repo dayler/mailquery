@@ -13,7 +13,7 @@ tags: [cambio]
 
 ## Estado
 
-aprobado
+conciliado (2026-11-29)
 
 ## Contexto
 
@@ -72,6 +72,15 @@ Condiciones:
 
 Se comprueba con AC-117, AC-118, AC-119, AC-120, AC-121 y AC-122.
 
+### Decisión de arquitectura
+
+**ADR-53. Filtros de exclusión en `search`, aplicados en el núcleo junto a los filtros de metadatos.**
+
+`search` acepta `--not-from` y `--not-subject`; el comparador es el de `--from`/`--subject` (subcadena o comodines, sin mayúsculas ni acentos, A2) y repetir una opción descarta el mensaje que coincide con cualquiera de sus valores. Las exclusiones se aplican antes de contar candidatos, de `--limit`, `--group-by`, `--count` y `--max-bytes`, y un mensaje excluido nunca se abre ni se lee.
+
+- **Motivo.** Un mensaje excluido no debe ocupar el tope de `--limit`, inflar `--count` ni los grupos, y aplicarlo antes de contar candidatos evita abrirlo o leerlo; en `new` un mensaje excluido no se entregaría y el cursor lo saltaría.
+- **Alternativas descartadas.** Exclusiones en `new` (el cursor saltaría los mensajes); `--not-to`, `--not-cc` y `--not-text` (obligan a leer destinatarios o cuerpos); prefijo de negación dentro del patrón; lista separada por comas dentro de un valor; valor vacío como error.
+
 ### Ejemplos
 
 **Figura: Resumen de pendientes sin notificaciones automáticas**
@@ -114,6 +123,7 @@ is excluded)
 - **RF-73.** `search --help` describe `--not-from` y `--not-subject`; la skill y `README.md`/`README.es.md` explican las exclusiones, su repetición (se descarta el mensaje que coincide con cualquier valor), que solo existen en `search` y que conviene usar patrones de dominio o de dirección completos (RF-95).
 - **§12.2.** La tabla de opciones añade `--not-from` y `--not-subject`; el párrafo de términos dice que en las exclusiones repetir una opción descarta lo que coincide con cualquiera de sus valores; el párrafo del orden de `messages[]` dice que las exclusiones se aplican antes de `--limit`, `--group-by`, `--count` y `--max-bytes` (RF-95).
 - **§12.12, punto 5.** A2 se aplica también a los patrones de `--not-from` y `--not-subject`.
+- **ADR-53.** Nueva, en `08-adr.md`, con su motivo y sus alternativas descartadas.
 - **§1, §20, §22.4, §23 y Anexo E,** según la tabla de conciliación.
 
 ### Lo que se elimina
@@ -148,7 +158,7 @@ Ninguno.
 
 ## IDs
 
-- Crea: RF-95, AC-117…AC-122
+- Crea: RF-95, ADR-53, AC-117…AC-122
 - Elimina: —
 
 ## Dependencias
@@ -176,35 +186,38 @@ Ninguno.
 
 | ID | Contrato | Archivo | Ancla | Qué cambia | Estado |
 |---|---|---|---|---|---|
-| RC-01 | Modelo de salida de F3 | `01-resumen.md` | después de `` 8. **Plugins en `doctor`:** `` | Punto nuevo, después de los que añaden las unidades de las que depende: `search` descarta mensajes por remitente o por asunto con `--not-from` y `--not-subject` (RF-95). | pendiente |
-| RC-02 | Candidatos y acotamiento de `--text` | `06-requisitos-funcionales.md` | RF-15 | Los candidatos excluyen los mensajes descartados por `--not-from` y `--not-subject`, que no cuentan en `scan.candidates`, en `scan.messages_read` ni para `[search].max_scan`, y las exclusiones no son filtros de acotamiento (RF-95). | pendiente |
-| RC-03 | Ayuda, skill y README | `06-requisitos-funcionales.md` | RF-73 | `search --help` describe `--not-from` y `--not-subject`; la skill y los README explican las exclusiones, su repetición (se descarta el mensaje que coincide con cualquier valor), que solo existen en `search` y que conviene usar patrones de dominio o de dirección completos (RF-95). | pendiente |
-| RC-04 | Filtros de exclusión | `06-requisitos-funcionales.md` | después de RF-89 | RF-95, después de los requisitos que añaden las unidades de las que depende. | pendiente |
-| RC-05 | Opciones de `search` | `12.02-search.md` | después de `` `--from PATRÓN` `` | Filas `--not-from PATRÓN` y `--not-subject PATRÓN`: descartan los mensajes cuyo remitente o asunto coincide; repetibles (RF-95). | pendiente |
-| RC-06 | Términos de los filtros | `12.02-search.md` | `Términos: en` | En `--not-subject` los términos son AND como en `--subject`, en `--not-from` el valor entero es un patrón; repetir un filtro positivo es AND y repetir una exclusión descarta lo que coincide con cualquiera de sus valores (RF-95). | pendiente |
-| RC-07 | Orden de aplicación | `12.02-search.md` | `` Orden de `messages[]`: `` | Las exclusiones se aplican, como la deduplicación, antes de `--limit`, `--group-by`, `--count` y `--max-bytes` (RF-95). | pendiente |
-| RC-08 | A2 en la búsqueda | `12.12-precedencia.md` | `5. Búsqueda:` | A2 se aplica también al patrón y al valor de `--not-from` y `--not-subject`, y A4 nunca (RF-95). | pendiente |
-| RC-09 | Alcance de los criterios | `20-criterios-aceptacion.md` | `3. **Plugins, adjuntos` | El punto 3 añade los filtros de exclusión a su enumeración y su rango incluye AC-117…AC-122. | pendiente |
-| RC-10 | Criterios nuevos | `20-criterios-aceptacion.md` | después de AC-81 | AC-117…AC-122, después de los criterios que añaden las unidades de las que depende. | pendiente |
-| RC-11 | Cambios visibles de `3.0.0` | `22-versiones.md` | `` Opciones de `search`, `new` y `show` `` | Añade `--not-from` y `--not-subject` en `search` (RF-95). | pendiente |
-| RC-12 | Riesgo de exclusión demasiado amplia | `23-riesgos.md` | después de `Config mal escrita o sin cuentas declaradas` | Fila nueva: un patrón corto de `--not-from` o `--not-subject` descarta casi todo sin que el harness lo note; probabilidad baja, impacto medio; mitigación: la skill y los README recomiendan patrones de dominio o de dirección completos; se acepta que la salida no diga cuántos mensajes se excluyeron (RF-95). | pendiente |
-| RC-13 | Ejemplos de invocación | `anexos/E-ejemplos-invocacion.md` | después de `mailquery search --subject "*factura*" --since 2w` | Ejemplo `mailquery search --since 2w --not-from "*@jira.*" --not-subject "[statuspage]"` (RF-95). | pendiente |
+| RC-01 | Modelo de salida de F3 | `01-resumen.md` | después de `` 8. **Plugins en `doctor`:** `` | Punto nuevo, después de los que añaden las unidades de las que depende: `search` descarta mensajes por remitente o por asunto con `--not-from` y `--not-subject` (RF-95). | conciliado |
+| RC-02 | Candidatos y acotamiento de `--text` | `06-requisitos-funcionales.md` | RF-15 | Los candidatos excluyen los mensajes descartados por `--not-from` y `--not-subject`, que no cuentan en `scan.candidates`, en `scan.messages_read` ni para `[search].max_scan`, y las exclusiones no son filtros de acotamiento (RF-95). | conciliado |
+| RC-03 | Ayuda, skill y README | `06-requisitos-funcionales.md` | RF-73 | `search --help` describe `--not-from` y `--not-subject`; la skill y los README explican las exclusiones, su repetición (se descarta el mensaje que coincide con cualquier valor), que solo existen en `search` y que conviene usar patrones de dominio o de dirección completos (RF-95). | conciliado |
+| RC-04 | Filtros de exclusión | `06-requisitos-funcionales.md` | después de RF-89 | RF-95, después de los requisitos que añaden las unidades de las que depende. | conciliado |
+| RC-05 | Opciones de `search` | `12.02-search.md` | después de `` `--from PATRÓN` `` | Filas `--not-from PATRÓN` y `--not-subject PATRÓN`: descartan los mensajes cuyo remitente o asunto coincide; repetibles (RF-95). | conciliado |
+| RC-06 | Términos de los filtros | `12.02-search.md` | `Términos: en` | En `--not-subject` los términos son AND como en `--subject`, en `--not-from` el valor entero es un patrón; repetir un filtro positivo es AND y repetir una exclusión descarta lo que coincide con cualquiera de sus valores (RF-95). | conciliado |
+| RC-07 | Orden de aplicación | `12.02-search.md` | `` Orden de `messages[]`: `` | Las exclusiones se aplican, como la deduplicación, antes de `--limit`, `--group-by`, `--count` y `--max-bytes` (RF-95). | conciliado |
+| RC-08 | A2 en la búsqueda | `12.12-precedencia.md` | `5. Búsqueda:` | A2 se aplica también al patrón y al valor de `--not-from` y `--not-subject`, y A4 nunca (RF-95). | conciliado |
+| RC-09 | Alcance de los criterios | `20-criterios-aceptacion.md` | `3. **Plugins, adjuntos` | El punto 3 añade los filtros de exclusión a su enumeración y su rango incluye AC-117…AC-122. | conciliado |
+| RC-10 | Criterios nuevos | `20-criterios-aceptacion.md` | después de AC-81 | AC-117…AC-122, después de los criterios que añaden las unidades de las que depende. | conciliado |
+| RC-11 | Cambios visibles de `3.0.0` | `22-versiones.md` | `` Opciones de `search`, `new` y `show` `` | Añade `--not-from` y `--not-subject` en `search` (RF-95). | conciliado |
+| RC-12 | Riesgo de exclusión demasiado amplia | `23-riesgos.md` | después de `Config mal escrita o sin cuentas declaradas` | Fila nueva: un patrón corto de `--not-from` o `--not-subject` descarta casi todo sin que el harness lo note; probabilidad baja, impacto medio; mitigación: la skill y los README recomiendan patrones de dominio o de dirección completos; se acepta que la salida no diga cuántos mensajes se excluyeron (RF-95). | conciliado |
+| RC-13 | Ejemplos de invocación | `anexos/E-ejemplos-invocacion.md` | después de `mailquery search --subject "*factura*" --since 2w` | Ejemplo `mailquery search --since 2w --not-from "*@jira.*" --not-subject "[statuspage]"` (RF-95). | conciliado |
+| RC-14 | Decisión de arquitectura de los filtros de exclusión | `08-adr.md` | después de ADR-52 | ADR-53, con su motivo y sus alternativas descartadas. | conciliado |
 
 ## Documentos consumidores
 
-- README.md: pendiente
-- README.es.md: pendiente
-- skills/mailquery/SKILL.md: pendiente
-- docs/INTERFACES.md: pendiente
+- README.md: actualizado
+- README.es.md: actualizado
+- skills/mailquery/SKILL.md: actualizado
+- docs/INTERFACES.md: actualizado
 - docs/config.example.toml: sin cambio
 - docs/recipes/: sin cambio
 - docs/security/threat-model.md: sin cambio
-- docs/tests/TEST-CATALOG.md: pendiente
-- docs/tests/acceptance-matrix.md: pendiente
-- docs/tests/docs-packaging.md: pendiente
-- docs/tests/mcp-server.md: pendiente
-- docs/tests/outlook-data.md: pendiente
-- docs/tests/search.md: pendiente
+- docs/tests/TEST-CATALOG.md: sin cambio
+- docs/tests/acceptance-matrix.md: actualizado
+- docs/tests/docs-packaging.md: actualizado
+- docs/tests/mcp-server.md: actualizado
+- docs/tests/outlook-data.md: actualizado
+- docs/tests/search.md: actualizado
+- docs/tests/cli-config.md: actualizado
+- docs/tests/plugin-runtime.md: actualizado
 
 ## Checklist de conciliación
 
@@ -212,16 +225,17 @@ Ninguno.
 
 | ID | Ítem | Cómo se verifica | Estado |
 |---|---|---|---|
-| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | pendiente |
-| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | pendiente |
-| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | pendiente |
-| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | pendiente |
-| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | pendiente |
-| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: "Repetir un flag también es AND" (§12.2 y `docs/INTERFACES.md`); "repeatable flags are AND" (`skills/mailquery/SKILL.md`) | Búsqueda de cada texto | pendiente |
+| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | cumplido |
+| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla (incluido `08-adr.md`), el glosario, el Anexo D, la portada y el historial | cumplido |
+| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | cumplido |
+| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | cumplido |
+| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | cumplido |
+| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: "Repetir un flag también es AND" (§12.2 y `docs/INTERFACES.md`); "repeatable flags are AND" (`skills/mailquery/SKILL.md`) | Búsqueda de cada texto | cumplido |
 | CL-07 | El defecto registrado está cerrado | Su entrada de `docs/KNOWN-DEFECTS.md` | no aplica |
-| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | pendiente |
-| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | pendiente |
+| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | cumplido |
+| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | cumplido |
 
 ## Desviaciones aprobadas
 
-Ninguna
+- **DV-01. Vehículo de prueba de `UT-SR-23`.** El núcleo se prueba con el doble de plugin con filas a medida, igual que `UT-SR-21` del plan anterior, y AC-117 y AC-118 se ejercitan además sobre el fixture nativo de Apple Mail con `UT-SR-23.15`; el fixture nativo no tiene jira/hubspot/statuspage ni U+200B. Aprobada por el lead el 2026-11-29 con esa condición.
+- **DV-02. Orden del argv del servidor MCP.** `build_argv` emite las opciones en el orden en que el parser las declara, no en el del ejemplo del AC-122; la equivalencia con el CLI se cumple y no se toca `cli.py`. Aprobada por el lead el 2026-11-29.

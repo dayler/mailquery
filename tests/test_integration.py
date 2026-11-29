@@ -2843,3 +2843,81 @@ class ByteCapDocumentationTests(unittest.TestCase):
             search_help,
             "search --help keeps the obsolete --count exclusion",
         )
+
+
+# --------------------------------------------------------------------------- #
+# DOC-25 -- documentation of the exclusion filters (--not-from / --not-subject)
+# --------------------------------------------------------------------------- #
+
+
+class ExclusionFiltersDocumentationTests(unittest.TestCase):
+    """DOC-25: the consumer documents describe the search exclusion filters."""
+
+    ROOT = Path(__file__).resolve().parents[1]
+
+    #: Texts the retirement of the old repetition rule removes.
+    OBSOLETE = (
+        re.compile(r"\brepeatable\s+flags\s+are\s+AND\b"),
+        re.compile(r"\bRepetir\s+un\s+flag\s+también\s+es\s+AND\b"),
+    )
+
+    def text(self, name: str) -> str:
+        return (self.ROOT / name).read_text(encoding="utf-8")
+
+    def flat(self, name: str) -> str:
+        return " ".join(self.text(name).split())
+
+    def test_doc_25_01_the_readmes_describe_the_exclusions(self) -> None:
+        """DOC-25.01: both READMEs carry the exclusion filters, their repetition and the recommendation."""
+        shared = ("--not-from", "--not-subject", "not_from", "not_subject")
+        english = (
+            "matches **any** of its values",
+            "exist only in `search`",
+            "Exclusions do not narrow",
+            "full domain or address pattern",
+            "does not say how many messages were excluded",
+        )
+        spanish = (
+            "**cualquiera** de sus valores",
+            "existen en `search`",
+            "No acotan",
+            "patrón de dominio o de dirección completos",
+            "no dice cuántos mensajes se excluyeron",
+        )
+        for name, extra in (("README.md", english), ("README.es.md", spanish)):
+            with self.subTest(name=name):
+                flat = self.flat(name)
+                for needle in shared + extra:
+                    self.assertIn(needle, flat, f"{name} lacks {needle}")
+
+    def test_doc_25_02_the_skill_describes_the_exclusions(self) -> None:
+        """DOC-25.02: the skill carries the exclusion filters, their repetition and the recommendation."""
+        flat = self.flat("skills/mailquery/SKILL.md")
+        for needle in (
+            "--not-from",
+            "--not-subject",
+            "not_from",
+            "not_subject",
+            "matches any of its values",
+            "repeating a positive filter is AND",
+            "exist only in `search`",
+            "full domain or address pattern",
+            "discards almost every sender",
+            "do not narrow `--text`",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, flat, f"the skill lacks {needle}")
+
+    def test_doc_25_03_no_obsolete_repetition_rule(self) -> None:
+        """DOC-25.03: the consumer documents keep no stale all-flags-are-AND wording."""
+        for name in (
+            "README.md",
+            "README.es.md",
+            "skills/mailquery/SKILL.md",
+            "docs/INTERFACES.md",
+        ):
+            raw = self.text(name)
+            for pattern in self.OBSOLETE:
+                with self.subTest(name=name, pattern=pattern.pattern):
+                    match = pattern.search(raw)
+                    self.assertIsNone(match, match.group(0) if match else "")

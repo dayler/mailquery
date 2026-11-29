@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/filtros-de-exclusion.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 1 / 1. **Rama del lote:** `feature/filtros-de-exclusion-lote-1`. **Rama del milestone:** `feature/filtros-de-exclusion-m01`, creada desde el tip del lote.
-- **Commit base:** (lo entrega el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la entrega el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `2315619` (`docs(plan): prepare phase 0 for the exclusion filters unit`). **Línea base de la suite:** 1960 tests, `OK (skipped=8)`, 0 fallos en `develop` (`2c68a4c`); el intérprete es el del venv del checkout principal.
 - **Depende de:** —. **Lo usan:** M02, M03, M04.
 - **ACs:** AC-117 (Apple Mail), AC-118, AC-119, AC-120 (Apple Mail), AC-121, AC-122 (CLI y `search --help`).
 
@@ -19,7 +19,7 @@ Añadir `--not-from` y `--not-subject` al subcomando `search` y aplicar las excl
   - Ni `--not-from` ni `--not-subject` entran en `_require_bounded_scan`.
 - Añadir `--not-from` y `--not-subject` solo al parser de `search` en `src/mailquery/cli.py`, con `action="append"`, `metavar="PATTERN"` y los textos literales de "Ayuda" de la unidad; pasarlos en `_build_filters`.
 - Actualizar `_SEARCH_EPILOG` en `src/mailquery/cli.py` para distinguir repetición en filtros positivos (AND) y en filtros de exclusión (descarta cualquier coincidencia), y añadir un ejemplo con exclusiones; actualizar `UT-ATC-09.04` en `tests/test_cli.py`.
-- Implementar los grupos `UT-SR-18` (`tests/test_search.py`) y `UT-CLI-16` (`tests/test_cli.py`).
+- Implementar los grupos `UT-SR-23` (`tests/test_search.py`) y `UT-CLI-21` (`tests/test_cli.py`).
 
 ## Fuera de alcance
 
@@ -71,16 +71,16 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Añadir `not_from`/`not_subject` a `Filters` y aplicar exclusiones en `_apply_pattern_filters` (`src/mailquery/search.py`) | ⚪ |
-| 2 | Añadir `--not-from`/`--not-subject`, `_build_filters` y `_SEARCH_EPILOG` en `src/mailquery/cli.py` | ⚪ |
-| 3 | Escribir `UT-SR-18` (`tests/test_search.py`), `UT-CLI-16` y actualizar `UT-ATC-09.04` (`tests/test_cli.py`) | ⚪ |
-| 4 | Gates locales, cobertura, `work/M01-evidencia.md` y `work/M01-propuestas.md` | ⚪ |
+| 1 | Añadir `not_from`/`not_subject` a `Filters` y aplicar exclusiones en `_apply_pattern_filters` (`src/mailquery/search.py`) | 🟢 |
+| 2 | Añadir `--not-from`/`--not-subject`, `_build_filters` y `_SEARCH_EPILOG` en `src/mailquery/cli.py` | 🟢 |
+| 3 | Escribir `UT-SR-23` (`tests/test_search.py`), `UT-CLI-21` y actualizar `UT-ATC-09.04` (`tests/test_cli.py`) | 🟢 |
+| 4 | Gates locales, cobertura, `work/M01-evidencia.md` y `work/M01-propuestas.md` | 🟢 |
 
 ## Tests
 
-Confirmar en la fase 0 que `UT-SR-18` y `UT-CLI-16` siguen libres; si cambiaron, usar los IDs asignados en el brief.
+IDs confirmados en la fase 0 (D-10): `UT-SR-23` y `UT-CLI-21` (los provisionales `UT-SR-18` y `UT-CLI-16` estaban ocupados por `show-varios-uid`).
 
-- **`UT-SR-18` (`tests/test_search.py`, requisitos RF-95, RF-15; comando `-k ut_sr_18`):**
+- **`UT-SR-23` (`tests/test_search.py`, catálogo `docs/tests/search.md`, requisitos RF-95, RF-15; comando `-k ut_sr_23`):**
   - `.01` (P, AC-117): `--not-from` subcadena y comodines (`--not-from JIRA`, `--not-from "*@hubspot.*"`), sin distinguir mayúsculas ni acentos, sobre nombre visible y dirección.
   - `.02` (P, AC-117): `--not-from a --not-from b` descarta ambos (OR); `--not-from "Salazar, Ariel"` es un solo patrón.
   - `.03` (P, AC-117): `--from example --not-from jira` devuelve solo los de `example` no excluidos; `--from jira --not-from jira` devuelve 0.
@@ -95,7 +95,8 @@ Confirmar en la fase 0 que `UT-SR-18` y `UT-CLI-16` siguen libres; si cambiaron,
   - `.12` (P, AC-120): `search --text factura --since 2w --not-from jira` no lee el cuerpo de los excluidos; `scan.candidates` y `scan.messages_read` no los cuentan.
   - `.13` (B, AC-120): con `[search].max_scan` menor que los candidatos sin exclusión y ≥ los candidatos con exclusión, no da `E_SCAN_TOO_LARGE`.
   - `.14` (B, AC-121): `--not-from ""`, `--not-subject "   "` y `--not-from "\u200b"` devuelven los mismos mensajes que sin esas opciones, con exit 0.
-- **`UT-CLI-16` (`tests/test_cli.py`, requisitos RF-95, RF-73; comando `-k ut_cli_16`):**
+  - `.15` (P, AC-117, AC-118): añadido en la revisión; sobre el fixture nativo de Apple Mail, `--not-from` descarta por dirección y nombre visible, `--not-subject` por términos AND y la combinación con `--from` conserva el AND.
+- **`UT-CLI-21` (`tests/test_cli.py`, catálogo `docs/tests/cli-config.md`, requisitos RF-95, RF-73; comando `-k ut_cli_21`):**
   - `.01` (N, AC-122): `new --not-from x`, `new --not-subject x`, `show --not-from x <uid>`, `attachment <uid> --all --not-from x`, `mailboxes --not-from x` y `doctor --not-from x` devuelven `E_USAGE` (exit 2).
   - `.02` (P, AC-122 / RF-73): `search --help` contiene literalmente los textos de "Ayuda" de `--not-from` y `--not-subject`.
 - **Test existente a actualizar:** `UT-ATC-09.04` (`tests/test_cli.py`) según D-05.
@@ -109,14 +110,14 @@ Solo los textos de ayuda de `search` en `src/mailquery/cli.py`.
 Proponer en `work/M01-propuestas.md`:
 
 - Filas de conciliación a las que contribuye: RC-02, RC-03 (parte `search --help`), RC-04, RC-05, RC-06, RC-07, RC-08.
-- Quitar `[pendiente]` de `UT-SR-18` y `UT-CLI-16` y `[por actualizar]` de `UT-ATC-09.04` en `docs/tests/`.
+- Quitar `[pendiente]` de `UT-SR-23` y `UT-CLI-21` y `[por actualizar]` de `UT-ATC-09.04` en `docs/tests/`.
 - Marcar `docs/tests/search.md` como `actualizado` en "Documentos consumidores" cuando el orquestador aplique la marca.
 
 ## Gates
 
 Comandos de `REGLAS.md` para:
 
-- `-k ut_sr_18`, `-k ut_cli_16`, `-k ut_atc_09_04`, `-k test_tc_03`.
+- `-k ut_sr_23`, `-k ut_cli_21`, `-k ut_atc_09_04`, `-k test_tc_03`.
 - Suite completa y cobertura sobre `src/mailquery/search.py,src/mailquery/cli.py`.
 - `git diff --check <base del lote>` y `git diff --stat <base del lote>`.
 
@@ -127,7 +128,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: salida de `search --h
 ## Definición de terminado
 
 - Todas las fases de M01 en 🟢.
-- `UT-SR-18`, `UT-CLI-16`, `UT-ATC-09.04` y `-k test_tc_03` verdes; suite completa sin fallos nuevos frente a la línea base.
+- `UT-SR-23`, `UT-CLI-21`, `UT-ATC-09.04` y `-k test_tc_03` verdes; suite completa sin fallos nuevos frente a la línea base.
 - Sin comentarios con IDs ni citas a documentos en `src/`.
 - `work/M01-evidencia.md` y `work/M01-propuestas.md` confirmados en la rama.
 
@@ -137,3 +138,4 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: salida de `search --h
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1–4 | Cerrado con la suite completa verde (`1976 tests`, `OK (skipped=8)`), `UT-SR-23`, `UT-CLI-21`, `UT-ATC-09.04` y `test_tc_03` verdes, cobertura `cli.py` 92.8 % y `search.py` 95.1 %. |

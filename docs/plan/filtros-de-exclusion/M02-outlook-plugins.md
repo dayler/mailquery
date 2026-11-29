@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/filtros-de-exclusion.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 2 / 1. **Rama del lote:** `feature/filtros-de-exclusion-lote-1`. **Rama del milestone:** `feature/filtros-de-exclusion-m02`, creada desde el tip del lote.
-- **Commit base:** (lo entrega el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la entrega el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `c4e8ff9`. **Línea base de la suite:** 1976 tests, `OK (skipped=8)`, 0 fallos, en `c4e8ff9`.
 - **Depende de:** M01 (motor de exclusiones y opciones CLI de `search`). **Lo usan:** —.
 - **ACs:** AC-117 (Windows y plugin), AC-120 (Windows).
 
@@ -12,10 +12,10 @@ Verificar con tests sobre el doble de Outlook y el doble de plugin que `--not-fr
 
 ## Alcance
 
-- Añadir el grupo `OL-37` en `tests/test_outlook.py` sobre `tests/fakes/outlook.py`:
+- Añadir el grupo `OL-44` en `tests/test_outlook.py` sobre `tests/fakes/outlook.py`:
   - `--not-from` y `--not-subject` en `search` (subcadena, comodines, repetición OR, combinación con `--from`).
   - `search --since 2w --to ana --not-from jira`: comprobar que los items de `jira` nunca se abren y que `scan.candidates` y `scan.messages_read` no los cuentan.
-- Añadir el grupo `UT-MD-08` en `tests/test_multidriver.py` sobre `tests/fakes/plugin.py`:
+- Añadir el grupo `UT-MD-13` en `tests/test_multidriver.py` sobre `tests/fakes/plugin.py`:
   - `search --not-from` y `--not-subject` aplicados por el núcleo sobre filas entregadas por un plugin `plugin_api = 1` sin capacidad nueva, solo y en consulta multi-driver.
 
 ## Fuera de alcance
@@ -62,19 +62,19 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Escribir `OL-37` en `tests/test_outlook.py` | ⚪ |
-| 2 | Escribir `UT-MD-08` en `tests/test_multidriver.py` | ⚪ |
-| 3 | Gates locales, `work/M02-evidencia.md` y `work/M02-propuestas.md` | ⚪ |
+| 1 | Escribir `OL-44` en `tests/test_outlook.py` | 🟢 |
+| 2 | Escribir `UT-MD-13` en `tests/test_multidriver.py` | 🟢 |
+| 3 | Gates locales, `work/M02-evidencia.md` y `work/M02-propuestas.md` | 🟢 |
 
 ## Tests
 
-Confirmar en la fase 0 que `OL-37` y `UT-MD-08` siguen libres; si cambiaron, usar los IDs asignados en el brief.
+IDs confirmados en la fase 0 (D-10): `OL-44` y `UT-MD-13` (los provisionales `OL-37` y `UT-MD-08` estaban ocupados por `agrupar-por-conversacion`).
 
-- **`OL-37` (`tests/test_outlook.py`, catálogo `docs/tests/outlook-data.md`, requisitos RF-95, RF-15; comando `-k ol_37`):**
+- **`OL-44` (`tests/test_outlook.py`, catálogo `docs/tests/outlook-data.md`, requisitos RF-95, RF-15; comando `-k ol_44`):**
   - `.01` (P, AC-117): `search --not-from` en Outlook (subcadena, comodín, sin mayúsculas ni acentos, repetición OR y combinación con `--from`).
   - `.02` (P, AC-117 / AC-118): `search --not-subject` en Outlook (términos en AND, repetición OR).
   - `.03` (P, AC-120): `search --since 2w --to ana --not-from jira` en Outlook no abre los items de `jira`; `scan.candidates` y `scan.messages_read` no los cuentan.
-- **`UT-MD-08` (`tests/test_multidriver.py`, catálogo `docs/tests/plugins.md`, requisito RF-95; comando `-k ut_md_08`):**
+- **`UT-MD-13` (`tests/test_multidriver.py`, catálogo `docs/tests/plugin-runtime.md` — los grupos `UT-MD` viven ahí desde el troceo de `salida-compacta`, D-11 —, requisito RF-95; comando `-k ut_md_13`):**
   - `.01` (P, AC-117): `search --not-from` y `--not-subject` descartan filas entregadas por un plugin `plugin_api = 1` sin capacidad nueva.
   - `.02` (P, AC-117): en consulta multi-driver (driver nativo + plugin), las exclusiones filtran filas de ambos drivers antes de merge, `count`, `--group-by` y `--limit`.
 
@@ -86,14 +86,14 @@ Ninguna.
 
 Proponer en `work/M02-propuestas.md`:
 
-- Quitar `[pendiente]` de `OL-37` en `docs/tests/outlook-data.md` y de `UT-MD-08` en `docs/tests/plugins.md`.
+- Quitar `[pendiente]` de `OL-44` en `docs/tests/outlook-data.md` y de `UT-MD-13` en `docs/tests/plugin-runtime.md`.
 - Marcar `docs/tests/outlook-data.md` como `actualizado` en "Documentos consumidores" cuando el orquestador aplique la marca.
 
 ## Gates
 
 Comandos de `REGLAS.md` para:
 
-- `-k ol_37`, `-k ut_md_08`, `-k test_tc_03`.
+- `-k ol_44`, `-k ut_md_13`, `-k test_tc_03`.
 - Suite completa.
 - `git diff --check <base del lote>` y `git diff --stat <base del lote>`.
 
@@ -104,7 +104,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md` (cobertura: "no aplica" si n
 ## Definición de terminado
 
 - Todas las fases de M02 en 🟢.
-- `OL-37`, `UT-MD-08` y `-k test_tc_03` verdes; suite completa sin fallos nuevos frente a la línea base.
+- `OL-44`, `UT-MD-13` y `-k test_tc_03` verdes; suite completa sin fallos nuevos frente a la línea base.
 - `work/M02-evidencia.md` y `work/M02-propuestas.md` confirmados en la rama.
 
 ## Registro de progreso
@@ -113,3 +113,6 @@ Los de la sección "Evidencia cruda" de `REGLAS.md` (cobertura: "no aplica" si n
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1 | `OL-44` escrito y verde con `-k ol_44` (3 tests); commit `6657204`. |
+| 2026-11-29 | 2 | `UT-MD-13` escrito y verde con `-k ut_md_13` (2 tests); commit `05ac091`. |
+| 2026-11-29 | 3 | Gates verdes; suite `Ran 1981 tests` / `OK (skipped=8)` en la repetición; sin cambios en `src/`. |

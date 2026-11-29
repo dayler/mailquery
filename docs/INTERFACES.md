@@ -2534,13 +2534,19 @@ sustituido** por el PRD v1.x §12.3 y §22.2 (ver `search.py` en §3).
    orden `(date_received, uid)`, límite de la corrida, cursor avanza hasta el
    último emitido y los uids emitidos entran al anillo; `--peek` no avanza el
    cursor ni escribe estado.
-6. **Términos de filtro**: si el valor **no** tiene comodines, se parte por
-   espacios y cada término es AND; si tiene `*`/`?`, el valor entero es un
-   patrón único (permite frases). Repetir un flag también es AND.
+6. **Términos de filtro**: en `--subject` y `--not-subject`, los términos
+   separados por espacios son AND, tengan o no comodines; en `--text`,
+   `--from`, `--to`, `--cc` y `--not-from`, el valor entero es un patrón único
+   (permite frases). Repetir un filtro positivo es AND; repetir un
+   filtro de exclusión (`--not-from` y `--not-subject`, solo en `search`)
+   descarta el mensaje que coincide con cualquiera de sus valores. En
+   `--not-from` el valor entero es un patrón del nombre o la dirección del
+   remitente.
 7. **Acotamiento de `--text`**: solo acotan `--since/--until/--from/--to/--cc/
    --subject` o carpetas extra (`--include-mailbox` o `mailbox_list` que añada
-   algo distinto de INBOX). `--text` sobre solo INBOX del alcance ⇒
-   `E_UNBOUNDED_SCAN`; más de `max_scan` candidatos ⇒ `E_SCAN_TOO_LARGE`.
+   algo distinto de INBOX); las exclusiones no acotan. `--text` sobre solo INBOX
+   del alcance ⇒ `E_UNBOUNDED_SCAN`; más de `max_scan` candidatos ⇒
+   `E_SCAN_TOO_LARGE`.
 8. **`doctor`**: siempre exit 0 si puede diagnosticar; por defecto muestra un
    informe de texto human-readable (estilo `--help`) y con `--json` el detalle
    `checks[].ok/detail`.

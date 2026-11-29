@@ -269,3 +269,14 @@ Requisitos: RF-94, RF-71, RF-73, AC-116, AC-52 · Archivo: `tests/test_cli.py`
 | .03 | N | `mailboxes --max-bytes 4096`, `attachment <uid> --all --max-bytes 4096` y `doctor --max-bytes 4096` devuelven `E_USAGE` (exit 2). |
 | .04 | P | `search --help`, `new --help` y `show --help` contienen literalmente el texto de `--max-bytes` de la sección "Ayuda" y `search --help` ya no contiene la frase obsoleta `it cannot be combined with --fields, --group-by or --limit`. |
 | .05 | P | `show UID --max-bytes 4096 --fields headers UID2` (la opción entre uids) consume su valor, no lo trata como uid y entrega los dos uids en el orden pedido, sin `failed[]` ni `not_delivered[]`. |
+
+#### UT-CLI-21 — Filtros de exclusión en la CLI
+
+Requisitos: RF-95, RF-73, AC-122 · Archivo: `tests/test_cli.py`
+
+**Tabla: Casos de UT-CLI-21**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | N | `new --not-from x`, `new --not-subject x`, `show --not-from x <uid>`, `attachment <uid> --all --not-from x`, `mailboxes --not-from x` y `doctor --not-from x` dan `E_USAGE` (exit 2). |
+| .02 | P | `search --help` contiene literalmente los textos de "Ayuda" de `--not-from` y `--not-subject`. |

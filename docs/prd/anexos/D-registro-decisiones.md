@@ -117,3 +117,6 @@ tags: [prd]
 | **¿Qué rango válido tiene `--max-bytes` y cuándo se valida?** (2026-11-28) | Entero de 4096 a 10.000.000 bytes; fuera de rango es `E_USAGE` en la validación previa. |
 | **¿Qué warning emite el corte por bytes?** (2026-11-28) | `search` y `new` reutilizan `W_RESULTS_TRUNCATED` con el detalle del corte por bytes; `show` usa solo `not_delivered[]`, sin warning nuevo. |
 | **¿Cómo interactúa `--max-bytes` con `new` y la primera corrida?** (2026-11-28) | Igual que `--limit`: en corridas normales entrega los más antiguos que quepan y avanza el cursor solo hasta el último entregado; en la primera corrida entrega los más recientes de la ventana que quepan, en orden ascendente. |
+| **¿Qué comandos aceptan las exclusiones?** (2026-11-28) | Solo `search`: en `new` el cursor saltaría los mensajes excluidos. |
+| **¿Qué exclusiones se añaden?** (2026-11-28) | `--not-from` y `--not-subject`; `--not-to`, `--not-cc` y `--not-text` quedan fuera. |
+| **¿Dónde se aplican las exclusiones?** (2026-11-28) | Con los filtros de metadatos, antes de `--limit`, `--group-by`, `--count` y `--max-bytes`, y antes de contar candidatos o leer contenido (RF-95). |

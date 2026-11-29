@@ -36,6 +36,9 @@ mailquery show apple_mail:83143 apple_mail:83150 --max-bytes 8192
 mailquery search --subject "*factura*" --since 2w
 mailquery search --text "*reserva confirmada*" --since 1w
 
+# Descartar notificaciones automáticas por remitente y por asunto
+mailquery search --since 2w --not-from "*@jira.*" --not-subject "[statuspage]"
+
 # Incluir carpetas fuera de la configuración en una sola ejecución
 mailquery search --include-mailbox "Archivo,Facturas" --since 1mo
 

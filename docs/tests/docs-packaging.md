@@ -280,3 +280,15 @@ Requisitos: RF-73, RF-94 · Archivo: `tests/test_integration.py`
 | .01 | P | `README.md` y `README.es.md` documentan `--max-bytes` (`max_bytes` en MCP), la continuación con `--until` en `search`, el avance parcial del cursor en `new` y `not_delivered[]` en `show`; la cláusula de exclusión de `--count` incluye `--max-bytes` y no contiene `` `--fields`, `--group-by` or `--limit` `` en `README.md` ni `` `--fields`, `--group-by` ni `--limit` `` en `README.es.md`. |
 | .02 | P | `skills/mailquery/SKILL.md` documenta `--max-bytes`, `max_bytes`, `--until`, el cursor parcial en `new` y `not_delivered[]` en `show`, incluye `--max-bytes` en la exclusión de `--count` y ya no contiene `` `--fields`, `--group-by` or `--limit` `` ni `--count cannot be combined with --fields, --group-by or --limit`. |
 | .03 | P | `search --help`, `new --help` y `show --help` muestran el texto literal de `--max-bytes` y `search --help` ya no contiene `it cannot be combined with --fields, --group-by or --limit`. |
+
+#### DOC-25 — Documentación de filtros de exclusión
+
+Requisitos: RF-73, RF-95 · Archivo: `tests/test_integration.py`
+
+**Tabla: Casos de DOC-25**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `README.md` y `README.es.md` documentan `--not-from`, `--not-subject`, `not_from` y `not_subject`, su semántica de repetición, que solo existen en `search` y la recomendación de patrones de dominio o de dirección completos. |
+| .02 | P | `skills/mailquery/SKILL.md` documenta `--not-from`, `--not-subject`, `not_from` y `not_subject`, su repetición, que solo existen en `search` y la recomendación de patrones completos. |
+| .03 | N | No quedan los textos obsoletos de CL-06 en los documentos consumidores, con espacios normalizados: `Repetir un flag también es AND` y `repeatable flags are AND`. |

@@ -1,6 +1,6 @@
 # Defectos conocidos
 
-Estado: **33 defectos abiertos** (BUG-03 a BUG-36 menos BUG-04, cerrado el 2026-11-29: documentación, payload y desviaciones del código respecto del PRD), **1 defecto observado** (BUG-37, pendiente de evaluar si se aplica) y **4 observaciones registradas** (OBS-01 salida de errores, OBS-02 payload verboso, OBS-03 dónde se aplica `--limit`, OBS-04 test frágil con el id de corrida). Seguimiento de defectos que el dueño reconoce en el producto actual. Este documento no cambia el PRD: [PRD](prd/00-indice.md) describe el comportamiento actual y enlaza cada defecto como "Pendiente conocido".
+Estado: **33 defectos abiertos** (BUG-03 a BUG-36 menos BUG-04, cerrado el 2026-11-29: documentación, payload y desviaciones del código respecto del PRD), **1 defecto observado** (BUG-37, pendiente de evaluar si se aplica) y **5 observaciones registradas** (OBS-01 salida de errores, OBS-02 payload verboso, OBS-03 dónde se aplica `--limit`, OBS-04 test frágil con el id de corrida, OBS-05 test frágil por el home real compartido). Seguimiento de defectos que el dueño reconoce en el producto actual. Este documento no cambia el PRD: [PRD](prd/00-indice.md) describe el comportamiento actual y enlaza cada defecto como "Pendiente conocido".
 
 **Tabla: Índice de defectos**
 
@@ -964,6 +964,7 @@ un contrato— pero que costaron contexto medible y esperan una decisión del du
 | OBS-02 | JSON verboso por defecto: en mensajes cortos el sobre supera al contenido | Registrada, pendiente de decisión | 2026-11-16 |
 | OBS-03 | `--limit` se aplica en el núcleo después de recibir todas las filas de cada driver; un plugin remoto no recibe el límite | Registrada, pendiente de verificación (prioridad baja) | 2026-11-18 |
 | OBS-04 | `UT-ATC-08.02` falla cuando el id de corrida del log contiene el literal que prohíbe | Registrada, pendiente de corrección | 2026-11-29 |
+| OBS-05 | `test_smoke` falla si otra suite escribe en el `~/.mailquery` real durante la corrida | Registrada, pendiente de decisión | 2026-11-29 |
 
 ### OBS-01 — `stderr` repite el error que ya va en el JSON de `stdout`
 
@@ -1093,6 +1094,29 @@ del store. El argumento de privacidad es independiente del de tamaño.
 | AC-OBS-02.5 | `content_notice` ≤80 chars, sigue apareciendo en `search`/`new`/`show`/`attachment` y sigue ausente en `errors`, `doctor` y `mailboxes` | `DOC-12.01`, `UT-JSON-06` |
 | AC-OBS-02.6 | `scan` solo aparece con `--stats` (si se aprueba el punto 7) | `UT-JSON-07` |
 | AC-OBS-02.7 | El cambio de contrato queda en `INTERFACES.md` y el PRD con nota de versión, y `pytest -k "FLD or DOC or JSON"` en verde | suite |
+
+### OBS-05 — `test_smoke` falla cuando otra suite escribe en el `~/.mailquery` real durante la corrida
+
+**Registrado:** 2026-11-29, durante la implementación de `filtros-de-exclusion` (ajeno a esa unidad).
+
+**Síntoma:** `test_smoke_new_07_within_p95_budget` y `test_smoke_new_10_doctor_failures` comparan
+instantáneas del `~/.mailquery` real y fallan cuando el `mtime` de `~/.mailquery/tmp` cambia entre
+dos lecturas. Ocurrió dos veces al correr dos suites del lote en paralelo (15:05, 15:06:20 y
+15:08:23); con los demás worktrees inactivos la misma suite da `OK (skipped=8)`.
+
+**Causa:** los grupos SMOKE usan el home real del usuario y otro proceso (otra suite o un
+`mailquery` en curso) escribe en `~/.mailquery/tmp` mientras el test compara la instantánea.
+
+**Instrucción operativa:** ejecutar la suite completa en serie, sin otras suites ni comandos
+`mailquery` en paralelo; una corrida aislada es la referencia válida.
+
+**Opciones de fondo (el dueño decide):**
+
+1. Ignorar `tmp/` en la instantánea de `_snapshot`: no es estado del producto.
+2. Comparar hashes del contenido en lugar de `mtime`.
+
+**Relación con otras entradas:** misma familia que OBS-04: un test frágil por un valor que cambia
+entre corridas, no por un defecto del producto.
 
 ### OBS-04 — `UT-ATC-08.02` falla cuando el id de corrida del log contiene el literal que prohíbe
 
