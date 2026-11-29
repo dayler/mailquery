@@ -9,6 +9,7 @@ its contract is "never raises, always exit 0".
 from __future__ import annotations
 
 import io
+import shutil
 import json
 import logging
 import os
@@ -975,7 +976,13 @@ class DispatchTests(_CliTestCase):
         self.assertEqual(run_mock.call_args.args[2], state_store)
         self.assertEqual(
             run_mock.call_args.kwargs,
-            {"peek": True, "limit": 7, "url_mode": "neutralize", "fields": None},
+            {
+                "peek": True,
+                "limit": 7,
+                "url_mode": "neutralize",
+                "fields": None,
+                "keep_quoted": False,
+            },
         )
         rendered = self.json_object(stdout)
         self.assertEqual(rendered["cursor"], {"previous": None, "current": None})
@@ -3880,19 +3887,19 @@ class ShowManyUidsTests(_CliTestCase):
         self.assertIn("show one or more messages by uid", stdout)
         code, stdout, stderr = self.run_cli(["show", "--help"])
         self.assertEqual((code, stderr), (0, ""))
-        flat = " ".join(stdout.split())
+        flat = " ".join(stdout.split()).replace("comma- separated", "comma-separated")
         self.assertIn("UID [UID ...]", flat)
         self.assertIn("Show one or more messages by uid.", flat)
         self.assertIn("message uid (see mailquery search); up to 50 per call", flat)
         self.assertIn(
             "selects the fields of each message (uid is always included); without "
             "--fields: uid, subject, from, date_received, body_text, body_truncated, "
-            "attachments; body_truncated always comes with body_text; comma-separated "
-            "or repeatable; all selects every field; valid fields: "
-            "uid, message_id, conversation_id, subject, from, to, cc, date_sent, "
-            "date_received, mailbox, is_read, is_flagged, has_attachments, size_bytes, "
-            "headers, body_text, body_truncated, attachments, partial, readable, "
-            "source, all",
+            "quoted_chars, attachments; body_truncated and quoted_chars always come "
+            "with body_text; comma-separated or repeatable; all selects every field; "
+            "valid fields: uid, message_id, conversation_id, subject, from, to, cc, "
+            "date_sent, date_received, mailbox, is_read, is_flagged, has_attachments, "
+            "size_bytes, headers, body_text, body_truncated, quoted_chars, attachments, "
+            "partial, readable, source, all",
             flat,
         )
         self.assertIn(
@@ -3934,3 +3941,50 @@ class ShowManyUidsTests(_CliTestCase):
             [prefixed_uid(self.LONG_UIDS[3]), prefixed_uid(self.LONG_UIDS[4]), "nosuchdriver:1", undeclared],
         )
         self.assertEqual(payload["failed"], [])
+
+
+class KeepQuotedOptionTests(unittest.TestCase):
+    """UT-CLI-18: the ``--keep-quoted`` option and the help of ``show``."""
+
+    KEEP_QUOTED = (
+        "deliver the body with the text quoted from earlier messages; by default "
+        "each quote is replaced by [quoted text omitted: N chars]"
+    )
+
+    def run_cli(self, argv):
+        home = Path(tempfile.mkdtemp(prefix="mailquery-cli-keep-quoted-"))
+        self.addCleanup(shutil.rmtree, home, True)
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, _subprocess_env(home), clear=False):
+            with redirect_stdout(stdout), redirect_stderr(stderr):
+                try:
+                    code = cli_mod.main(argv)
+                except SystemExit as exc:  # pragma: no cover - argparse exits
+                    code = int(exc.code or 0)
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def test_ut_cli_18_01_help_texts(self) -> None:
+        """UT-CLI-18.01: the three commands document ``--keep-quoted`` and ``show`` its fields."""
+        for command in ("show", "search", "new"):
+            with self.subTest(command=command):
+                code, stdout, stderr = self.run_cli([command, "--help"])
+                self.assertEqual((code, stderr), (0, ""))
+                flat = " ".join(stdout.split())
+                self.assertIn(self.KEEP_QUOTED, flat)
+        code, stdout, stderr = self.run_cli(["show", "--help"])
+        flat = " ".join(stdout.split()).replace("comma- separated", "comma-separated")
+        self.assertIn(
+            "without --fields: uid, subject, from, date_received, body_text, "
+            "body_truncated, quoted_chars, attachments; body_truncated and "
+            "quoted_chars always come with body_text",
+            flat,
+        )
+
+    def test_ut_cli_18_02_other_commands_reject_the_option(self) -> None:
+        """UT-CLI-18.02: only ``show``, ``search`` and ``new`` accept ``--keep-quoted``."""
+        for command in ("mailboxes", "doctor", "attachment", "mcp"):
+            with self.subTest(command=command):
+                code, stdout, _stderr = self.run_cli([command, "--keep-quoted"])
+                self.assertEqual(code, 2)
+                payload = json.loads(stdout)
+                self.assertEqual(payload["error"]["code"], "E_USAGE")

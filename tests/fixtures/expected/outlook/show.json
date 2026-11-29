@@ -13,6 +13,7 @@
       "date_received": "<ISO>",
       "body_text": "Estimado cliente, adjuntamos la factura de octubre.",
       "body_truncated": false,
+      "quoted_chars": 0,
       "attachments": [
         {
           "index": 1,

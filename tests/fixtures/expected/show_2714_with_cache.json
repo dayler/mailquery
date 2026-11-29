@@ -13,6 +13,7 @@
       "date_received": "<ISO>",
       "body_text": "Please find the invoice attached.",
       "body_truncated": false,
+      "quoted_chars": 0,
       "attachments": [
         {
           "index": 1,

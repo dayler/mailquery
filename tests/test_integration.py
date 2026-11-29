@@ -544,7 +544,13 @@ class SearchTest(IntegrationBase):
         self.assertEqual(invoice["snippet"], "Please find the invoice attached.")
         self.assertEqual(
             invoice["body"],
-            {"available": True, "readable": True, "partial": False, "truncated": False},
+            {
+                "available": True,
+                "readable": True,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            },
         )
         self.assertEqual(invoice["duplicate_count"], 1)
         self.assertEqual(invoice["message_id"], "<invoice-2714@fixture.example>")
@@ -2601,3 +2607,76 @@ class ShowDocumentationTests(unittest.TestCase):
                         "attachments",
                     ],
                 )
+
+
+# --------------------------------------------------------------------------- #
+# DOC-22 — documentation of the body without quoted text
+# --------------------------------------------------------------------------- #
+
+
+class QuotedBodyDocumentationTests(unittest.TestCase):
+    """DOC-22: the consumer documents describe the cut body and its placeholders."""
+
+    ROOT = Path(__file__).resolve().parents[1]
+
+    ENGLISH = ("README.md", "skills/mailquery/SKILL.md")
+    SPANISH = (
+        "README.es.md",
+        "docs/recipes/01-new-mail-digest.md",
+        "docs/recipes/02-search-invoices.md",
+    )
+    CONSUMERS = ENGLISH + SPANISH
+
+    def flat(self, name: str) -> str:
+        return " ".join((self.ROOT / name).read_text(encoding="utf-8").split())
+
+    def test_doc_22_01_the_readmes_skill_and_recipes_explain_the_cut(self) -> None:
+        """DOC-22.01: each consumer document names the option, the placeholder and the field."""
+        shared = ("--keep-quoted", "[quoted text omitted: N chars]", "quoted_chars")
+        english = ("suspicious", "thread context", "refers to the quoted text")
+        spanish = ("sospechos", "contexto del hilo", "remita a la cita")
+        for name in self.CONSUMERS:
+            with self.subTest(name=name):
+                flat = self.flat(name)
+                extra = english if name in self.ENGLISH else spanish
+                for needle in shared + extra:
+                    self.assertIn(needle, flat, f"{name} lacks {needle}")
+
+    def test_doc_22_02_interfaces_and_threat_model(self) -> None:
+        """DOC-22.02: the interfaces document the segments and the threat model the false marks."""
+        interfaces = self.flat("docs/INTERFACES.md")
+        for needle in (
+            "quote_segments",
+            "reply_evidence",
+            "QuoteSegment",
+            "plain_text_quotes",
+        ):
+            self.assertIn(needle, interfaces)
+        threats = self.flat("docs/security/threat-model.md")
+        for needle in (
+            "marca de cita falsa",
+            "quoted_chars",
+            "--keep-quoted",
+            "W_HIDDEN_CONTENT",
+        ):
+            self.assertIn(needle, threats)
+
+    def test_doc_22_03_no_obsolete_text_remains(self) -> None:
+        """DOC-22.03: the consumer documents keep no text of the previous shape."""
+        obsolete = (
+            "body_truncated always comes with body_text",
+            "body_truncated siempre acompaña a body_text",
+            "body_text, body_truncated, attachments",
+            "body_text, body_truncated y attachments",
+            "{available, readable, partial, truncated}`) and carries no text",
+            "{available, readable, partial, truncated}`) y no lleva texto",
+            "(--fields all gives the previous row)",
+        )
+        for name in self.CONSUMERS + (
+            "docs/INTERFACES.md",
+            "docs/security/threat-model.md",
+        ):
+            flat = self.flat(name)
+            for needle in obsolete:
+                with self.subTest(name=name, needle=needle):
+                    self.assertNotIn(needle, flat)

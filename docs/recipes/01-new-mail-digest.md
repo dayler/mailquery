@@ -264,3 +264,14 @@ datos de prueba); en macOS la forma es la misma, con `uid` `apple_mail:<n>`:
   ]
 }
 ```
+
+## Texto citado
+
+`new` entrega el `snippet` calculado sobre el cuerpo **sin el texto citado** de los
+mensajes anteriores: cada cita quitada se sustituye por `[quoted text omitted: N
+chars]` y `body.quoted_chars` dice cuántos caracteres se quitaron, así que el
+extracto sirve para el triage aunque la parte nueva vaya debajo de la cita. Pasa
+`--keep-quoted` cuando `quoted_chars` sea alto y haga falta el contexto del hilo,
+cuando la parte nueva remita a la cita y cuando el mensaje parezca sospechoso; el
+cursor avanza igual con la opción y sin ella, así que el resumen no entrega dos
+veces el mismo mensaje.
