@@ -27,7 +27,7 @@ Requisitos: AC-46, AC-50 · Archivo: `tests/test_group_count.py`
 | .02 | P | `day`, `week`, `month` usan la zona local (`output.LOCAL_ZONE` inyectada): un mensaje a las 02:00 UTC cae en el día anterior con UTC−4. |
 | .03 | B | Semana ISO en el cambio de año: 2026-12-31 y 2027-01-01 → `2026-W53`; 2027-01-04 → `2027-W01`. |
 | .04 | B | Mensajes sin fecha (nula, 0 o no representable) forman el grupo `null` de `day`/`week`/`month` y van al final; mensajes sin dirección del remitente, el grupo `null` de `from`/`domain`. |
-| .05 | P | `mailbox` da `{"account": <etiqueta>, "path": <ruta>}` sin `mailbox` en las filas; `account` da la etiqueta (o el `uuid` sin etiqueta). |
+| .05 | P | `mailbox` da la cadena `"<etiqueta>/<path>"` sin `mailbox` en las filas; `account` da la etiqueta (o el `uuid` sin etiqueta). |
 | .06 | B | A igualdad de mensaje más reciente, los grupos se ordenan por sus claves ascendentes; un grupo sin fechas va después de los que tienen. |
 | .07 | B | Remitente con una dirección sin `@`: `from` = la dirección en minúsculas y `domain` = `null`. |
 | .08 | B | `--group-by domain,month` con dos grupos del mismo dominio, uno con `month: null`: el grupo con `null` va después de los grupos sin claves `null`, ordenado por claves ascendentes con `null` al final. |
@@ -35,6 +35,8 @@ Requisitos: AC-46, AC-50 · Archivo: `tests/test_group_count.py`
 #### UT-GRP-03 — Errores de `--group-by` y `--limit`
 
 Requisitos: AC-50 · Archivo: `tests/test_group_count.py`
+
+**Tabla: Casos de UT-GRP-03**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
@@ -47,6 +49,8 @@ Requisitos: AC-50 · Archivo: `tests/test_group_count.py`
 #### UT-GRP-04 — Más de 50 grupos
 
 Requisitos: AC-51 · Archivo: `tests/test_group_count.py`
+
+**Tabla: Casos de UT-GRP-04**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
@@ -72,6 +76,8 @@ Requisitos: AC-52, AC-58 · Archivo: `tests/test_group_count.py`
 
 Requisitos: AC-53 · Archivo: `tests/test_group_count.py`
 
+**Tabla: Casos de UT-GRP-06**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | N | `new --group-by from` y `new --count` ⇒ `E_USAGE`, exit 2, y `state.json` no cambia (ni se crea si no existía). |
@@ -79,6 +85,8 @@ Requisitos: AC-53 · Archivo: `tests/test_group_count.py`
 #### UT-GRP-07 — Lecturas
 
 Requisitos: AC-46 · Archivo: `tests/test_group_count.py`
+
+**Tabla: Casos de UT-GRP-07**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
@@ -89,6 +97,8 @@ Requisitos: AC-46 · Archivo: `tests/test_group_count.py`
 #### UT-GRP-08 — `hint` de `search` sin resultados
 
 Requisitos: AC-58 · Archivo: `tests/test_group_count.py`
+
+**Tabla: Casos de UT-GRP-08**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
@@ -104,6 +114,8 @@ Requisitos: AC-58 · Archivo: `tests/test_group_count.py`
 
 Requisitos: AC-54 · Archivo: `tests/test_group_count.py`
 
+**Tabla: Casos de UT-GRP-09**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | Con `--count`, solo warnings de alcance (`W_NO_ACCOUNTS`, `W_STORE_EXCLUDED`, `W_ACCOUNT_LABELS_UNAVAILABLE`), aunque los mensajes tengan URLs o fallos de autenticación (Apple Mail y plugin falso). |
@@ -112,6 +124,8 @@ Requisitos: AC-54 · Archivo: `tests/test_group_count.py`
 #### UT-GRP-10 — `content_notice` con cualquier opción
 
 Requisitos: AC-39 · Archivo: `tests/test_group_count.py`
+
+**Tabla: Casos de UT-GRP-10**
 
 | Caso | Tipo | Verifica |
 |---|---|---|

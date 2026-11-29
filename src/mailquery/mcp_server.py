@@ -37,8 +37,8 @@ _HIDDEN_PARAMETERS: dict[str, frozenset[str]] = {
     "show": frozenset({"show_native_id"}),
 }
 
-#: ``--show-native-id`` and ``--help`` are never part of a schema.
-_SKIPPED_ACTIONS = frozenset({"help", "show_native_id", "json", "compact"})
+#: Options of a subcommand that are never part of its schema.
+_SKIPPED_ACTIONS = frozenset({"help", "show_native_id", "json"})
 
 _MAX_WINDOWS_COMMAND_LINE = 32_767
 _DEFAULT_ARG_MAX = 131_072

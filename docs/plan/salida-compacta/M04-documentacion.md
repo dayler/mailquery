@@ -71,7 +71,7 @@ Grupo nuevo `DOC-23 — Documentación de salida compacta y mailbox como cadena`
 - **.01 P.** `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y `docs/INTERFACES.md` documentan `--compact`, la salida JSON compacta automática de MCP (sin parámetro `compact`) y `mailbox` como `"<etiqueta>/<path>"` (incluido `--group-by mailbox`).
 - **.02 N.** Ningún documento consumidor conserva textos obsoletos de `CL-06` (`"mailbox": {"account":` en ejemplos de `search`/`new`/`show`, `returns the same JSON as the CLI` sin mencionar formato compacto).
 
-Comando: `-k doc_22`.
+Comando: `-k doc_23`.
 
 ## Documentación
 
@@ -83,7 +83,7 @@ Propón al orquestador marcar `actualizado` `README.md`, `README.es.md`, `skills
 
 ## Gates
 
-Los de `REGLAS.md`: suite completa, `-k doc_22`, `-k doc_14`, `-k doc_15`, `git diff --check`.
+Los de `REGLAS.md`: suite completa, `-k doc_23`, `-k doc_14`, `-k doc_15`, `git diff --check`.
 
 ## Datos crudos de evidencia
 

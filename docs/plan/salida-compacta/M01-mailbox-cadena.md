@@ -81,7 +81,7 @@ Ninguna.
 - Grupo nuevo `UT-MD-12 — Paridad de mailbox como cadena en plugins` en `tests/test_multidriver.py` (Requisitos: RF-92, AC-106, AC-107); en `docs/tests/plugin-runtime.md`:
   - **.01 P.** `search --fields mailbox`, `new --fields mailbox`, `show --fields mailbox`, sus variantes `--fields all` y `search --group-by mailbox` con plugin emiten `"<etiqueta>/<path>"`.
 
-Comando: `-k ut_fld_10 -k ut_grp_12 -k ol_41 -k ut_md_11`.
+Comando: `-k ut_fld_11 -k ut_grp_12 -k ol_42 -k ut_md_12`.
 
 ## Documentación
 
@@ -93,7 +93,7 @@ Propón al orquestador quitar `[pendiente]` de `UT-FLD-11`, `UT-GRP-12`, `OL-42`
 
 ## Gates
 
-Los de `REGLAS.md`: suite completa, `-k ut_fld_10 -k ut_grp_12 -k ol_41 -k ut_md_11`, `-k test_tc_03`, cobertura de `src/mailquery/search.py`, `git diff --check`.
+Los de `REGLAS.md`: suite completa, `-k ut_fld_11 -k ut_grp_12 -k ol_42 -k ut_md_12`, `-k test_tc_03`, cobertura de `src/mailquery/search.py`, `git diff --check`.
 
 ## Datos crudos de evidencia
 

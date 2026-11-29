@@ -1,10 +1,10 @@
 # Outlook: adjuntos
 
-# Outlook: ejecución y adjuntos
-
 #### UT-OL-ATT-01 — Metadatos, índice y disponibilidad
 
 Requisitos: AC-07/AC-15 · Archivo: `tests/test_outlook.py`
+
+**Tabla: Casos de UT-OL-ATT-01**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
@@ -36,6 +36,8 @@ Requisitos: AC-10/AC-12 · Archivo: `tests/test_outlook.py`
 
 Requisitos: AC-15/AC-17 · Archivo: `tests/test_outlook.py`
 
+**Tabla: Casos de UT-OL-ATT-03**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | N | `E_ACCESSDENIED` en la materialización ⇒ `E_PERMISSION` (3). |
@@ -49,10 +51,11 @@ Requisitos: AC-15/AC-17 · Archivo: `tests/test_outlook.py`
 
 Requisitos: AC-19, RNF-13 · Archivo: `tests/test_outlook.py`
 
+**Tabla: Casos de UT-OL-ATT-04**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | 0 mutaciones del buzón y 0 asignaciones durante todas las extracciones; el `CallLog` muestra solo miembros de la lista blanca. |
 | .02 | P | Ninguna escritura fuera de `~/.mailquery`: store, mensajes y flags intactos. |
 | .03 | N | El log no registra uids, `EntryID`, `StoreID`, nombres, rutas ni cuentas. |
 | .04 | P | `event=end` de `attachment` conserva `count`, `cached`, `bytes`, `duration_ms`. |
-

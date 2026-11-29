@@ -71,7 +71,7 @@ Grupo nuevo `UT-MCP-17 — Salida JSON compacta en el servidor MCP` en `tests/te
 - **.03 P.** Con el ejecutor real, las 6 herramientas devuelven `content[0].text` en JSON compacto de una sola línea, idéntico literalmente a `mailquery --compact <cmd> …` sin `\n` final (incluido `search` con `{"since": "bogus"}` con `isError: true`).
 - **.04 P.** Errores propios del servidor (`E_USAGE` de validación previa y `E_INTERNAL` cuando el hijo no emite un objeto JSON) salen en JSON compacto de una sola línea con `isError: true`.
 
-Comando: `-k ut_mcp_16`.
+Comando: `-k ut_mcp_17`.
 
 ## Documentación
 
@@ -83,7 +83,7 @@ Propón al orquestador quitar `[pendiente]` de `UT-MCP-17` y `[por actualizar]` 
 
 ## Gates
 
-Los de `REGLAS.md`: suite completa, `-k ut_mcp_16`, `-k ut_mcp`, cobertura de `src/mailquery/mcp_server.py`, `git diff --check`.
+Los de `REGLAS.md`: suite completa, `-k ut_mcp_17`, `-k ut_mcp`, cobertura de `src/mailquery/mcp_server.py`, `git diff --check`.
 
 ## Datos crudos de evidencia
 

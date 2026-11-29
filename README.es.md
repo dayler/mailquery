@@ -439,7 +439,9 @@ ambos casos:
 ```bash
 mailquery --compact search --since 1w --fields mailbox
 mailquery --log-level debug --compact doctor --json
-``` No existen
+```
+
+No existen
 `--format`, `--config`, `--home` ni `--backend`. Los ejemplos están recortados
 con `…`; los valores siguen siempre el contrato vigente.
 

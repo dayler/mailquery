@@ -615,7 +615,7 @@ class GroupMailboxKeysTests(_AppleCase):
     """UT-GRP-02: ``mailbox`` and ``account`` group keys over the synthetic store."""
 
     def test_ut_grp_02_05_mailbox_and_account_keys(self) -> None:
-        """UT-GRP-02.05: ``mailbox`` gives account and path; ``account`` gives the label."""
+        """UT-GRP-02.05: ``mailbox`` gives the label and path string; ``account`` gives the label."""
         mailbox = self.run_ok("search", "--group-by", "mailbox")
         in_cloud = next(
             group

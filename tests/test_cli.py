@@ -4051,8 +4051,17 @@ class CompactFlagTests(_CliTestCase):
         )
         self.assertEqual(compact_code, plain_code)
         self.assertEqual(
-            list(self.one_line(compact_stdout)), list(json.loads(plain_stdout))
+            self.stable(self.one_line(compact_stdout)),
+            self.stable(json.loads(plain_stdout)),
         )
+
+        def without_cache_state(payload: dict) -> dict:
+            """Mask the cache flag: the first run extracts and the second serves it."""
+            payload = self.stable(payload)
+            for entry in payload.get("attachments") or ():
+                entry["cached"] = None
+            return payload
+
         plain_code, plain_stdout, _ = self.run_cli(
             ["attachment", "2714", "--index", "1"]
         )
@@ -4061,7 +4070,8 @@ class CompactFlagTests(_CliTestCase):
         )
         self.assertEqual(compact_code, plain_code)
         self.assertEqual(
-            list(self.one_line(compact_stdout)), list(json.loads(plain_stdout))
+            without_cache_state(self.one_line(compact_stdout)),
+            without_cache_state(json.loads(plain_stdout)),
         )
 
     def test_ut_cli_19_01_both_orders_of_the_global_options(self) -> None:

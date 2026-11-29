@@ -79,7 +79,7 @@ Ninguna.
   - **.04 P.** Con `-h`/`--help`, `-v`/`--version`, `doctor` sin `--json` y `mailquery --compact mcp serve` (con `stdin` en EOF, exit 0), `--compact` no tiene efecto ni da error.
   - **.05 P.** `mailquery --help` muestra `usage: mailquery [-h] [-v] [--log-level LEVEL] [--compact] <command> ...` y el texto de `--compact`; `mailquery mcp --help` y `mailquery mcp serve --help` documentan la salida JSON compacta automática.
 
-Comando: `-k ut_out_04 -k ut_cli_17`.
+Comando: `-k ut_out_04 -k ut_cli_19`.
 
 ## Documentación
 
@@ -91,7 +91,7 @@ Propón al orquestador quitar `[pendiente]` de `UT-OUT-04` y `UT-CLI-19` en `doc
 
 ## Gates
 
-Los de `REGLAS.md`: suite completa, `-k ut_out_04 -k ut_cli_17`, cobertura de `src/mailquery/output.py` y `src/mailquery/cli.py`, `git diff --check`.
+Los de `REGLAS.md`: suite completa, `-k ut_out_04 -k ut_cli_19`, cobertura de `src/mailquery/output.py` y `src/mailquery/cli.py`, `git diff --check`.
 
 ## Datos crudos de evidencia
 

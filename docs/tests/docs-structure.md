@@ -42,4 +42,3 @@ Requisitos: — (estructura de la documentación) · Archivo: `tests/test_change
 | .11 | P | Toda tabla del protocolo, de la plantilla y de las unidades tiene su línea `**Tabla: …**`. |
 | .12 | P | Unidades de ejemplo válidas de cada forma (aprobada con IDs nuevos y decisiones, que depende de una conciliada que creó el mismo ID en su época; dependiente que define más IDs, dependiente con un ancla en un ID de su dependencia, borrador con marcadores, criterio de aceptación con ID, eliminación de un ID del PRD, filas en distinto estado, ancla de texto y contenido nuevo, archivo nuevo, implementada, sin documentos consumidores, errata, versión de parche, defecto sin conciliación, checklist con ítems propios o que no aplican, y conciliada) no producen ningún problema. |
 | .13 | N | Cada defecto de estructura de una unidad de ejemplo lo informa su comprobación. |
-

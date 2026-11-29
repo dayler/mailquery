@@ -8,5 +8,10 @@
 - **`docs/KNOWN-DEFECTS.md`:** `BUG-04` cerrado y contado; `OBS-02` hallazgos #1 (`--compact`) y #4 (`mailbox` como cadena) resueltos; 33 defectos abiertos.
 - **CL-06:** ninguna mención de `o JSON compacto` en §3, `{"account": <cuenta>, "path": <ruta>}`, `mailbox` objeto en ejemplos, `siempre **formateado**`, `devuelve su JSON tal cual` ni `returns the same JSON as the CLI` en el PRD ni en los documentos consumidores. Las apariciones de "JSON compacto" que quedan son las nuevas (RF-93) o el transporte JSON-RPC.
 - **D-12:** el ancla obsoleta de `tope-de-bytes` `RC-11` se corrigió a `**Validación previa (RF-90).**`, que selecciona la misma regla; sin cambiar su alcance.
-- **Gates:** `-k doc_14 -k doc_15` → 24 tests, `OK`; `-k test_tc_03` → 2 tests, `OK`; suite completa → `Ran 1921 tests`, `OK (skipped=9)`.
+- **Gates:** `-k doc_14 -k doc_15` → 24 tests, `OK`; `-k test_tc_03` → 2 tests, `OK`; suite completa → `Ran 1922 tests`, `OK (skipped=8)`; `git diff --check` limpio. Los ocho saltos de la línea base son los mismos del árbol final.
 - **SMOKE:** `-k smoke` → `Ran 31 tests`, `OK (skipped=2)`: `SMOKE-ATT-OL` (solo Windows con Outlook clásico) y `SMOKE-MCP.05` (necesita una condición externa) se saltan; los de Apple Mail se ejecutaron contra el buzón real.
+
+## Correcciones de la revisión independiente
+
+- **Corregidas:** H-01 (entrada muerta de `compact` en `_SKIPPED_ACTIONS` retirada; `UT-MCP-17.01` comprueba ahora que `--compact` es una opción del parser raíz y que ningún subcomando la declara), H-02 (`UT-MCP-17.03` rebajado a ejecutor en proceso y caso nuevo `UT-MCP-17.05` con `SubprocessToolRunner` real), H-03 (`UT-CLI-19.01` compara el objeto completo con `stable()` y enmascara el flag de caché de `attachment`), H-04/H-12 (mediciones: 1922 tests, `skipped=8`), H-05 (`git diff --check` limpio), H-06 (D-12 aprobada y anotada en la unidad), H-07, H-08, H-09, H-10, H-11, H-13, H-14 y H-15.
+- **Sin cambios:** ninguno rechazado; la única pregunta (H-06) la aprobó el lead.

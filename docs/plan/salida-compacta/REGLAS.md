@@ -34,7 +34,7 @@ python -B -m unittest discover -s tests -t . > "$LOG/suite.log" 2>&1; echo "exit
 python -B -m unittest discover -s tests -t . *> "$LOG\suite.log"; "exit=$LASTEXITCODE"; Get-Content "$LOG\suite.log" -Tail 4; Select-String -Path "$LOG\suite.log" -Pattern '^(FAIL|ERROR):' | Select-Object -First 40
 ```
 
-- Un grupo solo: se añade `-k <grupo>` (por ejemplo `-k ut_cli_17`) y se cambia el nombre del log.
+- Un grupo solo: se añade `-k <grupo>` (por ejemplo `-k ut_cli_19`) y se cambia el nombre del log.
 - Cobertura: `python -B -m coverage run -m unittest discover -s tests -t .` con la misma redirección, y después `python -m coverage report --include=<módulos tocados>`.
 - Goldens: `MAILQUERY_UPDATE_GOLDENS=1` (en PowerShell, `$env:MAILQUERY_UPDATE_GOLDENS = "1"`, y `Remove-Item Env:MAILQUERY_UPDATE_GOLDENS` después) regenera `tests/fixtures/expected/`; se revisa el diff de cada golden con `git diff -- tests/fixtures/expected/` antes de confirmarlo.
 - Gates de solo lectura: `-k test_tc_03`. Estructura de los documentos: `-k doc_14` y `-k doc_15`.
@@ -58,7 +58,7 @@ La evidencia y los logs copiados no llevan rutas del perfil del usuario (se escr
 
 ## Tests
 
-- Solo `unittest`; nombres `test_<grupo>_<caso>_<descripción>` (por ejemplo `test_ut_cli_17_01_...`); ningún test usa el `HOME` ni el `~/.mailquery` del usuario; todo subproceso fija `HOME` y, en Windows, `USERPROFILE` a un directorio temporal.
+- Solo `unittest`; nombres `test_<grupo>_<caso>_<descripción>` (por ejemplo `test_ut_cli_19_01_...`); ningún test usa el `HOME` ni el `~/.mailquery` del usuario; todo subproceso fija `HOME` y, en Windows, `USERPROFILE` a un directorio temporal.
 - Apple Mail se prueba sobre el fixture de `tests/fixtures/make_fixtures.py` en cualquier sistema; Outlook, sobre el doble de `tests/fakes/outlook.py`; los plugins, sobre `tests/fakes/plugin.py`.
 - Los tests pueden citar los IDs de requisito y de caso; el código de `src/` no cita ningún ID ni documento.
 - Las diferencias de plataforma van como aserción condicional, sin saltos nuevos.

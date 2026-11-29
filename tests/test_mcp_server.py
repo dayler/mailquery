@@ -18,6 +18,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import shutil
 import tempfile
 import threading
 import time
@@ -1483,12 +1484,21 @@ class CompactOutputTests(_ServerCase):
         return parsed
 
     def test_ut_mcp_17_01_compact_is_not_a_tool_parameter(self) -> None:
-        """UT-MCP-17.01: ``compact`` is hidden in ``tools/list`` and rejected in a call."""
+        """UT-MCP-17.01: ``compact`` is a root option, hidden and rejected as a parameter."""
+        parser = mcp_server._default_parser()
+        root_dests = {action.dest for action in parser._actions}
+        self.assertIn("compact", root_dests, "the CLI root parser defines --compact")
+        for tool in self.TOOLS:
+            subparser = mcp_server._subparsers(parser)[tool]
+            with self.subTest(tool=tool):
+                dests = {action.dest for action in subparser._actions}
+                self.assertNotIn("compact", dests, "no subcommand declares --compact")
+
         _, replies, _ = _session([_request(1, "tools/list")])
         tools = replies[0]["result"]["tools"]
         self.assertEqual([tool["name"] for tool in tools], list(self.TOOLS))
         for tool in tools:
-            with self.subTest(tool=tool["name"]):
+            with self.subTest(schema=tool["name"]):
                 self.assertNotIn("compact", tool["inputSchema"]["properties"])
                 self.assertNotIn("compact", tool["inputSchema"].get("required", []))
 
@@ -1523,8 +1533,8 @@ class CompactOutputTests(_ServerCase):
             self.assertIs(reply["result"]["isError"], False)
             self.assertEqual(_tool_text(reply), '{"ok":true,"command":"search"}')
 
-    def test_ut_mcp_17_03_the_real_executor_delivers_compact_json(self) -> None:
-        """UT-MCP-17.03: the six tools return one compact line, error included."""
+    def test_ut_mcp_17_03_the_fixture_executor_delivers_compact_json(self) -> None:
+        """UT-MCP-17.03: the six tools return one compact line through the in-process CLI."""
         calls = {
             "search": {"since": "1w"},
             "new": {"peek": True},
@@ -1559,6 +1569,52 @@ class CompactOutputTests(_ServerCase):
                 accounts_db=self.fx.accounts_db,
             )
         self.assertEqual(_tool_text(replies[0]), expected.getvalue()[:-1])
+
+    def test_ut_mcp_17_05_the_real_subprocess_runner_delivers_compact_json(self) -> None:
+        """UT-MCP-17.05: a real ``mailquery`` child returns one compact line, no re-serializing."""
+        home = Path(tempfile.mkdtemp(prefix="mailquery-mcp-real-"))
+        self.addCleanup(shutil.rmtree, home, True)
+        env = dict(os.environ)
+        env["HOME"] = str(home)
+        env["USERPROFILE"] = str(home)
+        env["PYTHONPATH"] = str(_REPO_ROOT / "src")
+        argv = [
+            sys.executable,
+            "-P",
+            "-m",
+            "mailquery",
+            "--compact",
+            *mcp_server.build_argv("doctor", {}),
+        ]
+        with mock.patch.dict(os.environ, env, clear=False):
+            _, replies, _ = _session(
+                [_call("doctor", {})], mcp_server.SubprocessToolRunner()
+            )
+            direct = subprocess.run(
+                argv,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                env=env,
+                check=False,
+            )
+        self.assertEqual(direct.returncode, 0, direct.stderr)
+        result = replies[0]["result"]
+        self.assertIs(result["isError"], False, _tool_text(replies[0]))
+        text = _tool_text(replies[0])
+        self.assertFalse(text.endswith("\n"), "the trailing LF of the child is removed")
+        self.compact_object(text)
+        child = json.loads(direct.stdout)
+        self.assertEqual(
+            direct.stdout,
+            json.dumps(child, ensure_ascii=False, separators=(",", ":")) + "\n",
+            "the child writes one compact line, not indented JSON",
+        )
+        served = json.loads(text)
+        for payload in (served, child):
+            payload.pop("generated_at", None)
+        self.assertEqual(served, child, "the served object is the child object")
 
     def test_ut_mcp_17_04_server_errors_are_compact(self) -> None:
         """UT-MCP-17.04: the server's own ``E_USAGE`` and ``E_INTERNAL`` are one line."""

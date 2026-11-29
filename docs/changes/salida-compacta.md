@@ -302,12 +302,12 @@ Sin cambios
 - docs/tests/TEST-CATALOG.md: actualizado
 - docs/tests/acceptance-matrix.md: actualizado
 - docs/tests/cli-config.md: actualizado
-- docs/tests/content-wiring.md: actualizado
+- docs/tests/content-wiring.md: sin cambio
 - docs/tests/content.md: sin cambio
 - docs/tests/docs-packaging.md: actualizado
 - docs/tests/docs-structure.md: actualizado
 - docs/tests/doctor.md: sin cambio
-- docs/tests/end-to-end.md: actualizado
+- docs/tests/end-to-end.md: sin cambio
 - docs/tests/groups.md: actualizado
 - docs/tests/log-output.md: actualizado
 - docs/tests/mcp-server.md: actualizado
@@ -338,4 +338,4 @@ Sin cambios
 
 ## Desviaciones aprobadas
 
-Ninguna
+- **Ancla de `docs/changes/tope-de-bytes.md` (`RC-11`).** Aprobada por el lead el 2026-11-29 (H-06): al conciliarse esta unidad, `tope-de-bytes` deja de tener dependencias abiertas y `doc_15` empieza a comprobar sus anclas; su `RC-11` citaba `El formato del uid se valida`, texto que el PRD ya no contenía. El ancla pasa a `**Validación previa (RF-90).**`, que selecciona la misma regla en `12.04-show.md`, sin cambiar el alcance ni los IDs de esa unidad. Aplicada en el commit de la fase 3.
