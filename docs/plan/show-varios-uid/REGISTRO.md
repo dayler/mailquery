@@ -6,6 +6,8 @@ Se completa al cerrar cada milestone y cada lote, y con cada relanzamiento.
 
 | Fecha | Milestone o lote | Estado anterior → nuevo | Resultado de la suite | Evidencia | HITL / notas |
 |---|---|---|---|---|---|
+| 2026-11-29 | M03 | ⚪ → 🟡 | no ejecutada | — | Lanzado sobre `052804c` |
+| 2026-11-29 | M03 | 🟡 → 🟢 | 1787 tests, `OK (skipped=9)` | `evidence/M03.md` | Fila mínima y fin de `W_BODY_TRUNCATED`; 9 casos nuevos, 22 tests y 8 goldens actualizados; integrado en el lote 1 con `--no-ff` |
 | 2026-11-29 | M02 | ⚪ → 🟡 | no ejecutada | — | Lanzado sobre `2a21e4d` |
 | 2026-11-29 | M02 | 🟡 → 🟢 | 1778 tests, `OK (skipped=8)` | `evidence/M02.md` | Regla del uid en los warnings en `search`, `new` y `show`; 22 casos nuevos, 9 tests y 5 goldens actualizados; integrado en el lote 1 con `--no-ff` (`80bd853`) |
 | 2026-11-29 | M01 | ⚪ → 🟡 | no ejecutada | — | Lanzado sobre `88dd601`; worktree `/tmp/mailquery-wt/show-varios-uid` |
