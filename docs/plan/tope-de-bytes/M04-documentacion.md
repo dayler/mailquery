@@ -3,7 +3,7 @@
 - **Unidad:** `docs/changes/tope-de-bytes.md` (la completa junto con M02 y M03).
 - **Oleada / lote:** 2 / 1. **Rama del lote:** `feature/tope-de-bytes-lote-1`. **Rama del milestone:** `feature/tope-de-bytes-m04`, creada desde el tip del lote.
 - **Directorio de logs:** `../mailquery-logs/tope-de-bytes/M04/`.
-- **Commit base:** el tip de `feature/tope-de-bytes-lote-1` al lanzar (`c967012` más los commits del lanzamiento; el orquestador te da el sha exacto y tú lo copias aquí en tu primer commit). **Línea base de la suite:** 1922 tests, `OK (skipped=8)`, sin fallos ni saltos nuevos, medida en `develop` `e2b87e5`.
+- **Commit base:** `8ecc68b` (tip de `feature/tope-de-bytes-lote-1` al lanzar). **Línea base de la suite:** 1943 tests, `OK (skipped=8)` declarada, sin fallos; en este worktree la corrida basal da `OK (skipped=9)` (un salto dinámico de smoke, ver evidencia), medida en `8ecc68b` (en `develop` `e2b87e5`: 1922 tests).
 - **Depende de:** M01 (textos de ayuda en `src/mailquery/cli.py`). **Lo usan:** —.
 - **ACs:** — (documentos consumidores de RF-73 / RF-94 y textos obsoletos de CL-06).
 
@@ -70,9 +70,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Actualizar `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` | ⚪ |
-| 2 | Escribir `DOC-24` en `tests/test_integration.py` | ⚪ |
-| 3 | Gates locales, `work/M04-evidencia.md` y `work/M04-propuestas.md` | ⚪ |
+| 1 | Actualizar `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` | 🟢 |
+| 2 | Escribir `DOC-24` en `tests/test_integration.py` | 🟢 |
+| 3 | Gates locales, `work/M04-evidencia.md` y `work/M04-propuestas.md` | 🟢 |
 
 ## Tests
 
@@ -119,3 +119,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: resultado de la búsq
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | — | Base `8ecc68b` y línea base de 1943 tests copiados al brief en el primer commit; fase 1 iniciada. |
+| 2026-11-29 | 1 | `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` documentan `--max-bytes`/`max_bytes`, la continuación con `--until`, el avance parcial del cursor en `new`, `not_delivered[]` en `show`, el corte por grupo completo y la exclusión con `--count`; retirados los textos obsoletos. |
+| 2026-11-29 | 2 | `DOC-24` (`.01`–`.03`) escrito en `tests/test_integration.py`; los tres casos pasan solos. |
+| 2026-11-29 | 3 | Gates de grupo verdes (`doc_24`, `doc_01`–`doc_05`, `test_tc_03`), suite completa 1946 tests `OK (skipped=8)` frente a la base 1943 `OK (skipped=9)`, `git diff --check` limpio; `work/M04-evidencia.md`, `work/M04-propuestas.md` y `work/M04-handoff.md` confirmados. |

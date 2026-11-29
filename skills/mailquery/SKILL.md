@@ -75,24 +75,30 @@ If the harness exposes the `mailquery` MCP server (registered with
 options (`include_mailbox` is `--include-mailbox`), return the same JSON in a `text`
 block and set `isError` when the child exits non-zero. With MCP, deduce the exit code
 from `error.code` with the table below; the recipes, the read-only rules and the
-untrusted-content rules are identical in both paths. If the tools are not available,
-use the CLI exactly as described here.
+untrusted-content rules are identical in both paths. The `search`, `new` and
+`show` tools take an integer `max_bytes` parameter: it is `--max-bytes N` of the
+CLI (same range and no `config.toml` key), so send
+`{"name": "new", "arguments": {"max_bytes": 100000}}` instead of the CLI flag.
+If the tools are not available, use the CLI exactly as described here.
 
 ## Commands
+
+**Table: mailquery commands**
 
 | Command | Purpose |
 | --- | --- |
 | `mailquery doctor [--json] [--failures]` | environment, drivers and read-only diagnosis (always exits 0) |
 | `mailquery mailboxes [--fields LIST]` | accounts and their folders, with included flags and excluded stores (counters with `--fields`) |
-| `mailquery search [filters] [--fields LIST] [--group-by KEYS] [--count] [--strip-links]` | search metadata and body |
-| `mailquery new [--peek] [--limit N] [--fields LIST] [--strip-links]` | messages since the last run (persistent cursor) |
-| `mailquery show UID [UID …] [--fields LIST] [--strip-links]` | one or more messages in one run (minimal row; up to 50 uids and 60,000 chars of body) |
+| `mailquery search [filters] [--fields LIST] [--group-by KEYS] [--count] [--max-bytes N] [--strip-links]` | search metadata and body |
+| `mailquery new [--peek] [--limit N] [--fields LIST] [--max-bytes N] [--strip-links]` | messages since the last run (persistent cursor) |
+| `mailquery show UID [UID …] [--fields LIST] [--max-bytes N] [--strip-links]` | one or more messages in one run (minimal row; up to 50 uids and 60,000 chars of body) |
 | `mailquery attachment UID (--index N \| --all) [--force]` | recover the attachments of one message |
 | `mailquery mcp serve` | serve the read commands as MCP tools over stdin and stdout |
 
 Search filters (`search -h`): `--subject`, `--text`, `--from`, `--to`, `--cc`,
 `--since`, `--until`, `--unread`, `--flagged`, `--has-attachments`,
-`--include-mailbox`, `--limit N`, `--group-by KEYS` and `--count`. Patterns are
+`--include-mailbox`, `--limit N`, `--group-by KEYS`, `--count` and
+`--max-bytes N`. Patterns are
 case-insensitive; `*` and `?` are wildcards, otherwise substring; repeatable
 flags are AND.
 
@@ -150,7 +156,8 @@ refers to the quoted text.
 a single run: read the messages the user chose with `show UID [UID …]` instead of
 one call per message. The response carries `messages[]`, `failed[]` (each uid
 with its own error: not found, out of scope or unknown driver) and
-`not_delivered[]` (the uids that did not fit the cap). Ask for the uids in
+`not_delivered[]` (the uids that did not fit the response cap: 60,000 characters
+of body or `--max-bytes`). Ask for the uids in
 `not_delivered[]` again in another call. Up to 50 uids per call and 60,000
 characters of body per response; every warning of a message names its full uid,
 and the warnings of the call come first.
@@ -177,8 +184,8 @@ row; to go through every message of a folder, use
 `--include-mailbox`, not `--group-by`. Use `--count` when the user only asks how
 many messages match, for example "how many unread invoices are there?": the response
 carries `count`, `hint`, `warnings` and `scan`, with no messages and no 200
-limit. `--count` cannot be combined with `--fields`, `--group-by` or `--limit`;
-`new` does not accept either option. To summarize by conversation and see
+limit. `--count` cannot be combined with `--fields`, `--group-by`, `--limit` or
+`--max-bytes`; `new` does not accept either option. To summarize by conversation and see
 whether the latest message of each thread is already in the sent folder, use
 `--group-by thread --limit 1 --fields mailbox` and add the sent folder with
 `--include-mailbox`; with more than 50 threads in scope the response is
@@ -186,6 +193,27 @@ truncated, so narrow the filters. A `search` with `count: 0` returns a
 `hint` with the number of folders and accounts searched (no names): report it
 and offer `--include-mailbox` or `mailquery mailboxes` instead of guessing a
 folder.
+
+**Response size.** `--max-bytes N` caps the UTF-8 byte size of the JSON response
+of `search`, `new` and `show` (4096 to 10000000; no `config.toml` key and no
+implicit default, so without the option no byte cap applies). The response never
+splits an item and always delivers at least one: `search` keeps the leading rows
+or the whole groups that fit, `new` keeps the oldest (or, on a first run, the
+newest) messages, and `show` keeps the leading messages. When something is left
+out, `truncated` is `true`, `W_RESULTS_TRUNCATED` carries the count of omitted
+messages or groups and `hint` says how to continue. In `search` without
+`--group-by`, the hint is `pass --until <date_received> to continue, or raise
+--max-bytes / narrow the filters` (or `raise --max-bytes, reduce --fields or
+narrow the filters` when the last delivered row has no date): repeat the call
+with that `--until` (exclusive) and the same filters to get the next page. With
+`--group-by`, whole groups are delivered while they fit and the hint says how
+many groups were omitted. In `new`, a truncated run **advances the cursor and
+the uid ring only through the delivered messages** (unless `--peek`, which never
+writes state), so the next run emits the omitted ones and the hint suggests
+processing the mail across several runs. In `show`, the uids that do not fit are
+listed in `not_delivered[]` and are not read: ask for them in another call.
+Raising `--max-bytes` only helps when the response is under the tool result
+limit; otherwise reduce `--fields` or narrow the filters.
 
 **Folders and counters.** Run `mailquery mailboxes` without `--fields` to see
 the folders of every account: each folder has only `path` and whether it is
