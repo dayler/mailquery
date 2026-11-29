@@ -9,7 +9,7 @@ Requisitos: RF-52, RF-66 · Archivo: `tests/test_content_wiring.py`
 | .01 | P | Un mensaje con ANSI, C1, `U+200B`, `U+202E`, selectores y rellenos en `subject`, `from.name`, nombres de `to`/`cc` y cuerpo: `search` y `new` los devuelven saneados, incluido `snippet`. |
 | .02 | P | `show` del mismo mensaje: `subject`, nombres, cada valor de `headers`, `body_text` y `attachments[].name` saneados. |
 | .03 | P | `attachment`: `original_name` saneado; `sanitized_name` y `path` iguales a los del mismo nombre original (calculados con `sanitize_name` y la ruta de caché). |
-| .04 | N | `[por actualizar]` `uid`, `message_id`, `from.address`, `to[].address`, `mailbox.*`, `account.*`, `source.emlx_path` y `cached_path` salen sin cambios aunque contengan caracteres invisibles. |
+| .04 | N | `uid`, `message_id`, `from.address`, `to[].address`, `mailbox.*`, `account.*`, `source.emlx_path` y `cached_path` salen sin cambios aunque contengan caracteres invisibles. |
 | .05 | P | Una etiqueta de cuenta y un nombre de carpeta con `U+200B` copiados de `accounts[]` y de `accounts[].mailboxes[]` de `mailboxes` (con `--fields name,url`) resuelven en `config.toml` y en `--include-mailbox`. |
 
 #### UT-CW-02 — A2 en warnings y errores

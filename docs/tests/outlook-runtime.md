@@ -254,4 +254,4 @@ Requisitos: RF-91, AC-93, AC-94 · Archivo: `tests/test_outlook.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `[pendiente]` `search --fields mailbox`, `new --fields mailbox`, `show --fields mailbox`, sus variantes `--fields all` y `search --group-by mailbox` sobre el doble de Outlook emiten `"mailbox": "<etiqueta>/<path>"`. |
+| .01 | P | `search --fields mailbox`, `new --fields mailbox`, `show --fields mailbox`, sus variantes `--fields all` y `search --group-by mailbox` sobre el doble de Outlook emiten `"mailbox": "<etiqueta>/<path>"`. |

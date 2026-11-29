@@ -11,13 +11,13 @@ Requisitos: RNF-11 · Archivo: `tests/test_integration.py`
 | .01 | P | El golden `doctor` guarda la versión del paquete como `pkg <VERSION>`; la comparación sustituye la versión del paquete antes de comparar. |
 | .02 | P | `mailboxes` con la forma agrupada por cuenta (cada cuenta con `uuid`, `label`, `email`, `declared` y `mailboxes[]`, cada carpeta solo con `path` e `included`) ⇒ golden `mailboxes`; una segunda corrida con `--fields name,url,total,unread` valida nombre, URL y contadores de cada carpeta. |
 | .03 | P | `search` por defecto devuelve todos los mensajes distintos con la fila de seis campos ⇒ golden `search_default`; una segunda corrida con `--fields all` valida los campos fuera de la fila y los warnings de cuerpo. |
-| .04 | P | `[por actualizar]` `search` con All Mail deduplica al canónico de INBOX con la fila de seis campos ⇒ golden `search_all_mail`; `duplicate_count`, `snippet` y `mailbox` se comprueban con `--fields all`. |
+| .04 | P | `search` con All Mail deduplica al canónico de INBOX con la fila de seis campos ⇒ golden `search_all_mail`; `duplicate_count`, `snippet` y `mailbox` se comprueban con `--fields all`. |
 | .05 | P | Primera corrida de `new` emite la ventana `[D - lookback, D]` con la fila de seis campos ⇒ golden `new_first_run`. |
 | .06 | P | Corrida con estado sembrado emite los mensajes nuevos con la fila de seis campos y avanza el cursor ⇒ golden `new_seeded`. |
 | .07 | P | `show` de un mensaje de texto con adjunto ⇒ golden `show_2714` con la fila mínima. |
 | .08 | N | `show` con el `.emlx` ausente ⇒ golden `show_83170`, con `conversation_id` tras `message_id`. |
 | .09 | N | `show` con el `.emlx` corrupto ⇒ golden `show_83180`, con `conversation_id` tras `message_id`. |
-| .10 | N | `[por actualizar]` `show_smime_encrypted`: S/MIME cifrado con adjuntos en el `Envelope Index` (`extended=True`), con `conversation_id` tras `message_id`. |
+| .10 | N | `show_smime_encrypted`: S/MIME cifrado con adjuntos en el `Envelope Index` (`extended=True`), con `conversation_id` tras `message_id`. |
 | .11 | N | `show_not_in_scope_error` (`extended=True`). |
 
 #### TC-02 — Goldens de Outlook

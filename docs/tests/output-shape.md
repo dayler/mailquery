@@ -31,7 +31,7 @@ Requisitos: AC-47 · Archivo: `tests/test_fields.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `--fields snippet` añade `snippet` al final de la fila por defecto. |
-| .02 | P | `[por actualizar]` `--fields all` da la fila completa del PRD sección 12.5 (`SEARCH_ROW_FIELDS`), con `conversation_id` tras `message_id`. |
+| .02 | P | `--fields all` da la fila completa del PRD sección 12.5 (`SEARCH_ROW_FIELDS`), con `conversation_id` tras `message_id`. |
 | .03 | P | `--fields to,uid` y `--fields uid --fields to` dan la fila por defecto más `to`, en el orden canónico. |
 | .04 | N | `--fields remitente` ⇒ `E_USAGE`, exit 2, mensaje y hint literales del PRD sección 12.5 (con `conversation_id` tras `message_id`); `--fields ""` y `--fields uid,,to` ⇒ ídem con `''`. |
 | .05 | B | El error ocurre antes de crear el home (el `HOME` temporal no tiene `.mailquery`) y sin abrir el store. |
@@ -48,7 +48,7 @@ Requisitos: AC-48 · Archivo: `tests/test_fields.py`
 | .01 | P | `--fields attachments` → un elemento de `messages[]` con solo `uid` y `attachments`; ningún warning de cuerpo; en un mensaje S/MIME, `attachments: []` (se lee el cuerpo para aplicar la regla, sin entregarlo). |
 | .02 | P | `--fields body_text` → no consulta los adjuntos (`attachments()` y `attachment_names()` del backend no se llaman). |
 | .03 | P | `--fields headers` → `uid` y `headers` sin leer el cuerpo (Apple Mail con `load_headers`; Outlook sin `Body`/`HTMLBody`). |
-| .04 | P | `[por actualizar]` Sin `--fields` → la fila mínima `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated` y `attachments`, con los mismos valores que la fila completa. |
+| .04 | P | Sin `--fields` → la fila mínima `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated` y `attachments`, con los mismos valores que la fila completa. |
 | .05 | N | Campo desconocido ⇒ `E_USAGE` con la lista de `show`, que incluye `conversation_id` tras `message_id`. |
 | .06 | P | `--fields source` y `--fields partial`, cada uno solo: leen el cuerpo, entregan `uid` y ese campo, y emiten los warnings del cuerpo (cuerpo entregado según RF-72). |
 
@@ -121,9 +121,9 @@ Requisitos: RF-52, RF-68, RF-69, RF-91, AC-93 · Archivo: `tests/test_fields.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `[pendiente]` `search --fields mailbox`, `new --fields mailbox`, `show --fields mailbox` y sus variantes `--fields all` emiten `"mailbox": "<etiqueta>/<path>"` (cadena), nunca un objeto. |
-| .02 | B | `[pendiente]` Respaldo con `W_ACCOUNT_LABELS_UNAVAILABLE` o una cuenta sin etiqueta usa `<uuid>/<path>`; sin cuenta da `"<path>"`; sin `path` da `"<etiqueta>"`; sin ambos da `""` (nunca `null`). |
-| .03 | N | `[pendiente]` `mailbox` con caracteres de control y URLs no pasa por A2 ni por A4 ni dispara señales de enlaces; `--compact-mailbox` no existe (`E_USAGE`). |
+| .01 | P | `search --fields mailbox`, `new --fields mailbox`, `show --fields mailbox` y sus variantes `--fields all` emiten `"mailbox": "<etiqueta>/<path>"` (cadena), nunca un objeto. |
+| .02 | B | Respaldo con `W_ACCOUNT_LABELS_UNAVAILABLE` o una cuenta sin etiqueta usa `<uuid>/<path>`; sin cuenta da `"<path>"`; sin `path` da `"<etiqueta>"`; sin ambos da `""` (nunca `null`). |
+| .03 | N | `mailbox` con caracteres de control y URLs no pasa por A2 ni por A4 ni dispara señales de enlaces; `--compact-mailbox` no existe (`E_USAGE`). |
 
 #### UT-MBX-01 — Forma por defecto
 

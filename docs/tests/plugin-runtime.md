@@ -214,4 +214,4 @@ Requisitos: RF-91, AC-93, AC-94 · Archivo: `tests/test_multidriver.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `[pendiente]` `search --fields mailbox`, `new --fields mailbox`, `show --fields mailbox`, sus variantes `--fields all` y `search --group-by mailbox` con un plugin emiten `"mailbox": "<etiqueta>/<path>"`. |
+| .01 | P | `search --fields mailbox`, `new --fields mailbox`, `show --fields mailbox`, sus variantes `--fields all` y `search --group-by mailbox` con un plugin emiten `"mailbox": "<etiqueta>/<path>"`. |

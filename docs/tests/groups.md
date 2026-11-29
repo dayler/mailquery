@@ -27,7 +27,7 @@ Requisitos: AC-46, AC-50 · Archivo: `tests/test_group_count.py`
 | .02 | P | `day`, `week`, `month` usan la zona local (`output.LOCAL_ZONE` inyectada): un mensaje a las 02:00 UTC cae en el día anterior con UTC−4. |
 | .03 | B | Semana ISO en el cambio de año: 2026-12-31 y 2027-01-01 → `2026-W53`; 2027-01-04 → `2027-W01`. |
 | .04 | B | Mensajes sin fecha (nula, 0 o no representable) forman el grupo `null` de `day`/`week`/`month` y van al final; mensajes sin dirección del remitente, el grupo `null` de `from`/`domain`. |
-| .05 | P | `[por actualizar]` `mailbox` da `{"account": <etiqueta>, "path": <ruta>}` sin `mailbox` en las filas; `account` da la etiqueta (o el `uuid` sin etiqueta). |
+| .05 | P | `mailbox` da `{"account": <etiqueta>, "path": <ruta>}` sin `mailbox` en las filas; `account` da la etiqueta (o el `uuid` sin etiqueta). |
 | .06 | B | A igualdad de mensaje más reciente, los grupos se ordenan por sus claves ascendentes; un grupo sin fechas va después de los que tienen. |
 | .07 | B | Remitente con una dirección sin `@`: `from` = la dirección en minúsculas y `domain` = `null`. |
 | .08 | B | `--group-by domain,month` con dos grupos del mismo dominio, uno con `month: null`: el grupo con `null` va después de los grupos sin claves `null`, ordenado por claves ascendentes con `null` al final. |
@@ -141,6 +141,6 @@ Requisitos: RF-70, RF-91, AC-94 · Archivo: `tests/test_group_count.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `[pendiente]` `groups[].mailbox` es la cadena `"<etiqueta>/<path>"`; a igualdad de fecha del mensaje más reciente, los grupos se ordenan ascendentemente por esa cadena. |
-| .02 | P | `[pendiente]` `groups[].messages[]` omite `mailbox` incluso con `--fields mailbox` o `--fields all`; `mailboxes` sigue devolviendo `accounts[].mailboxes[]` sin cambios. |
-| .03 | N | `[pendiente]` Con caracteres invisibles o de control y URLs en la etiqueta de la cuenta y en `name`/`path`/`url` de la carpeta, ni `groups[].mailbox` ni `accounts[].mailboxes.{name, path, url}` pasan por A2 ni por A4. |
+| .01 | P | `groups[].mailbox` es la cadena `"<etiqueta>/<path>"`; a igualdad de fecha del mensaje más reciente, los grupos se ordenan ascendentemente por esa cadena. |
+| .02 | P | `groups[].messages[]` omite `mailbox` incluso con `--fields mailbox` o `--fields all`; `mailboxes` sigue devolviendo `accounts[].mailboxes[]` sin cambios. |
+| .03 | N | Con caracteres invisibles o de control y URLs en la etiqueta de la cuenta y en `name`/`path`/`url` de la carpeta, ni `groups[].mailbox` ni `accounts[].mailboxes.{name, path, url}` pasan por A2 ni por A4. |
