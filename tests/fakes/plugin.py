@@ -89,6 +89,8 @@ DEFAULT_MAILBOXES: list[dict[str, Any]] = [
 ]
 
 #: Default rows of ``query``: a tiny common-model row with the protocol ordering key.
+#: A row may also carry the optional API 1 keys (for example ``conversation_id``,
+#: a native-id string or ``None``); the double copies every row verbatim.
 DEFAULT_ROWS: list[dict[str, Any]] = [
     {
         "uid": "B",

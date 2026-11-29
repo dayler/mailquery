@@ -18,6 +18,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+import sqlite3
 import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -26,6 +27,7 @@ from unittest import mock
 
 from mailquery import cli as cli_mod
 from mailquery import search
+from mailquery.search import DEFAULT_ROW_FIELDS
 from mailquery.accounts import AccountLabels
 from mailquery.backends.apple_mail import AppleMailBackend
 from mailquery.backends.registry import BackendRegistry
@@ -955,6 +957,193 @@ class PluginRuntimeErrorTest(MultiDriverCase):
         self.assertTrue(close_mock.called, "the native driver is closed")
         self.assertEqual(len(created), 1)
         self.assertTrue(created[0].closed, "the plugin driver is closed")
+
+
+
+# --------------------------------------------------------------------------- #
+# UT-MD-08 -- conversation_id and --group-by thread with plugins
+# --------------------------------------------------------------------------- #
+
+
+class ConversationThreadPluginTest(MultiDriverCase):
+    """UT-MD-08: the optional field and the thread key over the plugin double."""
+
+    CONVERSATION = "999"
+
+    def message_of(self, payload: dict, native_id: str) -> dict:
+        wanted = prefixed_uid(native_id, PLUGIN_DRIVER)
+        return next(
+            message for message in payload["messages"] if message["uid"] == wanted
+        )
+
+    def test_ut_md_08_01_plugin_conversation_id_in_the_three_commands(self) -> None:
+        """UT-MD-08.01: the plugin id shows in ``--fields`` and in ``show``."""
+        plugin = FakePluginBackend(
+            rows=[
+                self.plugin_row(
+                    "P1", minutes_ago=5, conversation_id=self.CONVERSATION, body_text="Cuerpo"
+                )
+            ]
+        )
+        filters = search.Filters(since=0.0, limit=200)
+        default = search.run_search(
+            self.backend, self.config, filters, drivers={PLUGIN_DRIVER: plugin}
+        )
+        self.assertEqual(list(self.message_of(default, "P1")), list(DEFAULT_ROW_FIELDS))
+        selected = search.run_search(
+            self.backend,
+            self.config,
+            filters,
+            drivers={PLUGIN_DRIVER: plugin},
+            fields=("conversation_id",),
+        )
+        message = self.message_of(selected, "P1")
+        self.assertEqual(list(message)[:2], ["uid", "conversation_id"])
+        self.assertEqual(
+            message["conversation_id"], f"{PLUGIN_DRIVER}:{self.CONVERSATION}"
+        )
+        complete = self.message_of(
+            search.run_search(
+                self.backend,
+                self.config,
+                filters,
+                drivers={PLUGIN_DRIVER: plugin},
+                fields=("all",),
+            ),
+            "P1",
+        )
+        self.assertEqual(
+            list(complete).index("conversation_id"),
+            list(complete).index("message_id") + 1,
+        )
+        new_payload = search.run_new(
+            self.backend,
+            self.config,
+            self.fresh_state(),
+            peek=True,
+            limit=10,
+            clock=lambda: self.fx.now.timestamp(),
+            drivers={PLUGIN_DRIVER: plugin},
+            fields=("conversation_id",),
+        )
+        self.assertEqual(
+            self.message_of(new_payload, "P1")["conversation_id"],
+            f"{PLUGIN_DRIVER}:{self.CONVERSATION}",
+        )
+        shown = search.run_show(
+            self.backend,
+            self.config,
+            "P1",
+            driver=PLUGIN_DRIVER,
+            drivers={PLUGIN_DRIVER: plugin},
+        )
+        keys = list(shown["message"])
+        self.assertEqual(keys.index("conversation_id"), keys.index("message_id") + 1)
+        before = len(plugin.calls)
+        selected_show = search.run_show(
+            self.backend,
+            self.config,
+            "P1",
+            driver=PLUGIN_DRIVER,
+            drivers={PLUGIN_DRIVER: plugin},
+            fields=("conversation_id",),
+        )
+        self.assertEqual(list(selected_show["message"]), ["uid", "conversation_id"])
+        self.assertEqual(
+            selected_show["message"]["conversation_id"],
+            f"{PLUGIN_DRIVER}:{self.CONVERSATION}",
+        )
+        after = plugin.calls[before:]
+        self.assertIn("find_message", after)
+        self.assertNotIn("load_body", after)
+        self.assertNotIn("attachments", after)
+
+    def test_ut_md_08_02_invalid_values_are_null_in_one_group(self) -> None:
+        """UT-MD-08.02: missing, empty or malformed values are null without error."""
+        rows = [
+            self.plugin_row("none-value", minutes_ago=10, conversation_id=None),
+            self.plugin_row("empty-value", minutes_ago=9, conversation_id=""),
+            self.plugin_row("not-a-string", minutes_ago=8, conversation_id=123),
+            self.plugin_row("with-space", minutes_ago=7, conversation_id="a b"),
+            self.plugin_row("with-newline", minutes_ago=6, conversation_id="a\nb"),
+            self.plugin_row("with-escape", minutes_ago=5, conversation_id="\x1b[31m"),
+            self.plugin_row("leading-dot", minutes_ago=4, conversation_id=".abc"),
+            self.plugin_row("double-dot", minutes_ago=3, conversation_id="a..b"),
+            self.plugin_row("too-long", minutes_ago=2, conversation_id="x" * 1025),
+            self.plugin_row("no-key", minutes_ago=1),
+        ]
+        plugin = FakePluginBackend(rows=rows)
+        payload = search.run_search(
+            self.backend,
+            self.config,
+            search.Filters(since=0.0, limit=200),
+            drivers={PLUGIN_DRIVER: plugin},
+            fields=("conversation_id",),
+            group_by=("thread",),
+        )
+        self.assertEqual(payload["warnings"], [])
+        self.assertEqual(len(payload["groups"]), 1)
+        self.assertIs(payload["groups"][0]["thread"], None)
+        uids = {message["uid"] for message in payload["groups"][0]["messages"]}
+        for row in rows:
+            self.assertIn(prefixed_uid(row["uid"], PLUGIN_DRIVER), uids)
+        for message in payload["groups"][0]["messages"]:
+            self.assertNotIn("conversation_id", message)
+
+    def test_ut_md_08_03_same_native_id_is_two_groups(self) -> None:
+        """UT-MD-08.03: the driver prefix keeps two drivers' equal ids apart."""
+        fx = build_store()
+        self.addCleanup(fx.cleanup)
+        connection = sqlite3.connect(fx.envelope_index)
+        try:
+            connection.execute(
+                "UPDATE messages SET conversation_id = ? WHERE ROWID = 2714",
+                (int(self.CONVERSATION),),
+            )
+            connection.commit()
+        finally:
+            connection.close()
+        store = open_store(mail_root=fx.mail_root, tmp_root=fx.home / "tmp")
+        self.addCleanup(store.close)
+        labels = AccountLabels(fx.accounts_db, tmp_dir=fx.home / "tmp")
+        backend = AppleMailBackend(store, labels)
+        plugin = FakePluginBackend(
+            rows=[self.plugin_row("P1", minutes_ago=5, conversation_id=self.CONVERSATION)]
+        )
+        payload = search.run_search(
+            backend,
+            self.config,
+            search.Filters(since=0.0, limit=200),
+            drivers={PLUGIN_DRIVER: plugin},
+            group_by=("thread",),
+        )
+        threads = [group["thread"] for group in payload["groups"]]
+        self.assertIn(f"apple_mail:{self.CONVERSATION}", threads)
+        self.assertIn(f"{PLUGIN_DRIVER}:{self.CONVERSATION}", threads)
+        self.assertEqual(len(threads), len(set(threads)))
+
+    def test_ut_md_08_04_limit_and_group_cap(self) -> None:
+        """UT-MD-08.04: ``--limit`` and the 50-group cap apply, and the field is omitted."""
+        rows = [
+            self.plugin_row(f"T{index}", minutes_ago=index, conversation_id=str(1000 + index))
+            for index in range(51)
+        ]
+        rows.append(self.plugin_row("same-thread-2", minutes_ago=1, conversation_id=rows[0]["conversation_id"]))
+        plugin = FakePluginBackend(rows=rows)
+        payload = search.run_search(
+            self.backend,
+            self.config,
+            search.Filters(since=0.0, limit=1),
+            drivers={PLUGIN_DRIVER: plugin},
+            fields=("all",),
+            group_by=("thread",),
+        )
+        self.assertTrue(payload["truncated"])
+        self.assertEqual(len(payload["groups"]), 50)
+        self.assertIn("W_RESULTS_TRUNCATED", [w.split(":", 1)[0] for w in payload["warnings"]])
+        for group in payload["groups"]:
+            self.assertEqual(len(group["messages"]), 1)
+            self.assertNotIn("conversation_id", group["messages"][0])
 
 
 if __name__ == "__main__":  # pragma: no cover - manual runs
