@@ -6,6 +6,7 @@ Se completa al cerrar cada milestone y cada lote, y con cada relanzamiento.
 
 | Fecha | Milestone o lote | Estado anterior → nuevo | Resultado de la suite | Evidencia | HITL / notas |
 |---|---|---|---|---|---|
+| 2026-11-29 | Fase 3 | 🟡 → 🟢 | 1843 tests, `OK (skipped=10)` | — | Matriz completa verde en el PR #23 (15 jobs) en la corrida https://github.com/dayler/mailquery/actions/runs/46254743311; worktree retirado y ramas fusionadas borradas |
 | 2026-11-29 | Lote 2 | 🟡 → 🟢 | 1832 tests, `OK (skipped=10)` | `evidence/M04.md` a `evidence/M07.md` | M04 a M07 integrados con `--no-ff` en `feature/show-varios-uid-lote-2` y el lote en `feature/show-varios-uid`; PR #23 actualizado |
 | 2026-11-29 | `develop` | — | 1843 tests, `OK (skipped=10)` | — | `develop` (`0c9ab0a`, con `remitente-exchange`) integrado en la rama de la unidad; un conflicto semántico en `tests/test_outlook.py` (una lectura de `message` en OL-16.10) resuelto a favor de `messages[]` |
 | 2026-11-29 | Fase 3 | 🟡 | 1843 tests, `OK (skipped=10)` | — | Conciliación aplicada: 39 filas de la tabla a `conciliado`, unidad `conciliado (2026-11-29)`, checklist `cumplido`, PRD al día y próximos IDs libres a RF-91 y AC-93; D-22 no aplica porque `agrupar-por-conversacion` concilió antes. SMOKE de macOS ejecutadas con el cliente real; los de Outlook se saltan por plataforma (D-15) |
