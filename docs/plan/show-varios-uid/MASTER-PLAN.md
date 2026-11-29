@@ -24,7 +24,7 @@ Ninguna.
 
 | Milestone | Estado | Depende de | ACs | Oleada | Lote | Unidad |
 |---|---|---|---|---|---|---|
-| [M01 — Preparación de los tests de `show`](M01-preparacion-tests.md) | ⚪ | — | — (refactor de tests) | 1 | 1 | contribuye |
+| [M01 — Preparación de los tests de `show`](M01-preparacion-tests.md) | 🟢 | — | — (refactor de tests) | 1 | 1 | contribuye |
 | [M02 — Uid completo en los warnings de un mensaje](M02-uid-en-warnings.md) | ⚪ | M01 | AC-91 (textos de los warnings) | 2 | 1 | contribuye |
 | [M03 — Fila mínima y `body_truncated`](M03-fila-minima.md) | ⚪ | M02 | AC-89, AC-48, AC-35 | 3 | 1 | contribuye |
 | [M04 — Varios uids en `show`](M04-varios-uids.md) | ⚪ | M03 | AC-85 (macOS), AC-86, AC-87, AC-88, AC-91 (orden), AC-92 | 4 | 2 | contribuye |
