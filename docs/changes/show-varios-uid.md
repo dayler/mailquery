@@ -339,6 +339,7 @@ Sin cambios
 - docs/security/threat-model.md: sin cambio
 - docs/tests/acceptance-matrix.md: pendiente
 - docs/tests/attachments-command.md: pendiente
+- docs/tests/cli-config.md: pendiente
 - docs/tests/content-wiring.md: pendiente
 - docs/tests/docs-packaging.md: pendiente
 - docs/tests/end-to-end.md: pendiente
@@ -347,9 +348,12 @@ Sin cambios
 - docs/tests/outlook-data.md: pendiente
 - docs/tests/outlook-runtime.md: pendiente
 - docs/tests/output-shape.md: pendiente
+- docs/tests/packaging.md: pendiente
+- docs/tests/plugin-runtime.md: pendiente
 - docs/tests/plugins.md: pendiente
 - docs/tests/search.md: pendiente
 - docs/tests/smoke.md: pendiente
+- docs/tests/TEST-CATALOG.md: pendiente
 
 ## Checklist de conciliación
 

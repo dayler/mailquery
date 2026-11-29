@@ -47,8 +47,8 @@ Qué verifica cada caso con ID de la suite de `tests/`, qué requisito del [PRD]
 | UT-MCP | Servidor MCP por stdio: protocolo, herramientas, argumentos, ejecución de llamadas, log del servidor y rotación | `tests/test_mcp_server.py` | [`mcp-server.md`](mcp-server.md) |
 | UT-NID | Librería de ids cortos y caché de ids nativos: cálculo, apertura, formato, errores, asignación y acceso de plugin | `tests/test_native_ids.py` | [`native-ids.md`](native-ids.md) |
 | UT-DRV | `[scope]`, `[attachments]` y chequeo `driver` | `tests/test_config.py`, `tests/test_cli.py` | [`plugins.md`](plugins.md) |
-| UT-MD | Ejecución multi-driver | `tests/test_multidriver.py` | [`plugins.md`](plugins.md) |
-| UT-ERR | Errores y timeouts de plugin | `tests/test_plugins.py`, `tests/test_multidriver.py` | [`plugins.md`](plugins.md) |
+| UT-MD | Ejecución multi-driver | `tests/test_multidriver.py` | [`plugin-runtime.md`](plugin-runtime.md) |
+| UT-ERR | Errores y timeouts de plugin | `tests/test_plugins.py`, `tests/test_multidriver.py` | [`plugin-runtime.md`](plugin-runtime.md) |
 | UT-ATT | Motor de adjuntos: bloqueo, sanitización, caché y límites | `tests/test_attachments.py` | [`attachments-engine.md`](attachments-engine.md) |
 | UT-ACT | Contenido activo en adjuntos: PDF, OLE y ZIP | `tests/test_active_content.py` | [`attachments-engine.md`](attachments-engine.md) |
 | UT-ATC | Comando `attachment` y `show.attachments` | `tests/test_cli.py` | [`attachments-command.md`](attachments-command.md) |
@@ -57,7 +57,7 @@ Qué verifica cada caso con ID de la suite de `tests/`, qué requisito del [PRD]
 | UT-OL-ATT | Adjuntos de Outlook | `tests/test_outlook.py` | [`outlook-runtime.md`](outlook-runtime.md) |
 | OL | Backend de Outlook sobre el doble | `tests/test_outlook.py` | [`outlook-runtime.md`](outlook-runtime.md), [`outlook-data.md`](outlook-data.md) |
 | TC | Punta a punta por `cli.main`: goldens, gates de solo lectura, recetas, empaquetado | `tests/test_integration.py`, `tests/test_readonly.py`, `tests/test_outlook.py`, `tests/test_packaging.py` | [`end-to-end.md`](end-to-end.md) |
-| PKG | Metadatos del paquete y entry points | `tests/test_packaging.py`, `tests/test_install_scripts.py` | [`docs-packaging.md`](docs-packaging.md) |
+| PKG | Metadatos del paquete y entry points | `tests/test_packaging.py`, `tests/test_install_scripts.py` | [`packaging.md`](packaging.md) |
 | DOC | READMEs, skill, ayudas, `config.example.toml` y estructura del PRD y de las unidades de cambio | `tests/test_integration.py`, `tests/test_packaging.py`, `tests/test_content_wiring.py`, `tests/test_remote_attachments.py`, `tests/test_prd_structure.py`, `tests/test_changes_structure.py` | [`docs-packaging.md`](docs-packaging.md) |
 | INS-SMOKE | Instaladores | `tests/test_install_scripts.py` | [`smoke.md`](smoke.md) |
 | SMOKE | Cliente de correo real del equipo | `tests/test_smoke.py` | [`smoke.md`](smoke.md) |

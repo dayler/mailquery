@@ -58,7 +58,7 @@ Requisitos: RF-52, RF-66 · Archivo: `tests/test_content_wiring.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Con la fila completa actual de `search`/`new` y `show` sin opciones, las filas son las de 2.0.x más `conversation_id`, y `content_notice` es la única clave nueva de la respuesta. |
+| .01 | P | [por actualizar] Con la fila completa actual de `search`/`new` y `show` sin opciones, las filas son las de 2.0.x más `conversation_id`, y `content_notice` es la única clave nueva de la respuesta. |
 | .02 | B | `state.json` y el manifiesto de una corrida de `new` y de `attachment` conservan su forma y contenido (sin `content_notice`). |
 
 #### UT-CW-07 — Cuerpo visible en los comandos
@@ -81,7 +81,7 @@ Requisitos: RF-54 · Archivo: `tests/test_content_wiring.py`
 | .01 | P | Con `keep`, `neutralize` y `strip`: `subject`, `from.name`, `to[].name`, `cc[].name`, cada valor de `headers` (`show`), `body_text` y `snippet` se transforman igual que `render_urls` (incluido `Subject` en `headers` con `--strip-links`). |
 | .02 | N | Nombres de adjuntos, `warnings[]`, textos de error, direcciones y `uid` no cambian en ningún modo. |
 | .03 | P | Los filtros devuelven los mismos mensajes en los tres modos; `--subject evil.example` encuentra el asunto con la URL neutralizada o quitada. |
-| .04 | B | `show` con una URL que hace superar 20.000 caracteres solo antes de acortarla: el truncado y `W_BODY_TRUNCATED` se calculan sobre el texto transformado. |
+| .04 | B | [por actualizar] `show` con una URL que hace superar 20.000 caracteres solo antes de acortarla: el truncado y `W_BODY_TRUNCATED` se calculan sobre el texto transformado. |
 
 #### UT-CW-09 — `--strip-links` y precedencia
 

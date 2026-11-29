@@ -3,6 +3,7 @@
 - **Unidad:** `docs/changes/show-varios-uid.md` (contribuye).
 - **Oleada / lote:** 4 / 2. **Rama del lote:** `feature/show-varios-uid-lote-2`. **Rama del milestone:** `feature/show-varios-uid-m04`, creada desde el tip de la rama del lote.
 - **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Directorio de logs:** `/tmp/mailquery-logs/show-varios-uid/M04/` (desviación de entorno de `REGLAS.md`).
 - **Depende de:** M01 (`tests/show_helpers.py`), M02 (regla del uid en los warnings), M03 (fila mínima), integrados en el lote 1. **Lo usan:** M05, M06, M07.
 - **ACs:** AC-85 (macOS), AC-86, AC-87, AC-88, AC-91 (orden de los warnings y `--strip-links`), AC-92.
 

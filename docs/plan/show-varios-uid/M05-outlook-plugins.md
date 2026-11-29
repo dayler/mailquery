@@ -3,6 +3,7 @@
 - **Unidad:** `docs/changes/show-varios-uid.md` (contribuye).
 - **Oleada / lote:** 5 / 2. **Rama del lote:** `feature/show-varios-uid-lote-2`. **Rama del milestone:** `feature/show-varios-uid-m05`, creada desde el tip de la rama del lote.
 - **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Directorio de logs:** `/tmp/mailquery-logs/show-varios-uid/M05/` (desviación de entorno de `REGLAS.md`).
 - **Depende de:** M04 (varios uids en `show`), integrado en el lote 2. **Lo usan:** nadie.
 - **ACs:** AC-85 (Windows), AC-68; RF-90 con uids de varios drivers y de plugins.
 
@@ -57,14 +58,14 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Tests de OL-38 | ⚪ |
-| 2 | Tests de UT-MD-09 | ⚪ |
+| 1 | Tests de OL-40 | ⚪ |
+| 2 | Tests de UT-MD-10 | ⚪ |
 | 3 | Correcciones de `cli.py` o `search.py` que pidan los tests | ⚪ |
 | 4 | Gates, evidencia cruda y propuestas | ⚪ |
 
 ## Tests
 
-Grupo nuevo `OL-38 — Varios uids en Outlook` en `tests/test_outlook.py` (Requisitos: RF-90, AC-85, AC-68); definición en `docs/tests/outlook-runtime.md`, detrás de OL-37:
+Grupo nuevo `OL-40 — Varios uids en Outlook` en `tests/test_outlook.py` (Requisitos: RF-90, AC-85, AC-68); definición en `docs/tests/outlook-runtime.md`, detrás de OL-39:
 
 - **.01 P.** `show A B C A` sobre el doble, con `C` un id corto que no está en la caché de ids nativos: exit 0, `messages[]` con `A` y `B` una vez cada uno, `failed[]` con el `code`, `message` y `hint` de `show C`, `not_delivered: []` y `content_notice`; el lock se toma una vez y la sesión de Outlook se abre una vez.
 - **.02 P.** El id corto legado y `outlook:<id corto>` del mismo mensaje: un solo elemento en `messages[]`.
@@ -72,7 +73,7 @@ Grupo nuevo `OL-38 — Varios uids en Outlook` en `tests/test_outlook.py` (Requi
 - **.04 N.** Un uid de un store excluido: en `failed[]` con `E_ACCOUNT_NOT_IN_SCOPE` y el motivo de la exclusión; los demás se entregan.
 - **.05 N.** Un `E_CLIENT_TIMEOUT` al leer el segundo uid: la llamada falla con ese error, sin `messages` ni `warnings`.
 
-Grupo nuevo `UT-MD-09 — show con uids de varios drivers` en `tests/test_multidriver.py` (Requisitos: RF-90); definición en `docs/tests/plugins.md` (o en el archivo que deje la fase 0), detrás de UT-MD-08:
+Grupo nuevo `UT-MD-10 — show con uids de varios drivers` en `tests/test_multidriver.py` (Requisitos: RF-90); definición en `docs/tests/plugins.md` (o en el archivo que deje la fase 0), detrás de UT-MD-09:
 
 - **.01 P.** Uids de `apple_mail` y de un plugin alternados: `messages[]` en el orden pedido; cada driver se abre una vez, el plugin también con dos uids suyos.
 - **.02 N.** El plugin rechaza un uid con `invalid_uid` y no encuentra otro (`not_found`): los dos en `failed[]` con el `code`, `message` y `hint` de su `show` aislado; los demás se entregan.
@@ -90,7 +91,7 @@ Ninguna.
 
 Propón al orquestador:
 
-- Quitar `[pendiente]` de OL-38 y UT-MD-09 y `[por actualizar]` de OL-36.01 y UT-SNI-01, con sus IDs.
+- Quitar `[pendiente]` de OL-40 y UT-MD-10 y `[por actualizar]` de OL-36.01 y UT-SNI-01, con sus IDs.
 - RC-08 (`--show-native-id` con `messages[].uid`): de `pendiente` a `implementado` cuando M07 haya cerrado.
 
 ## Gates
@@ -103,7 +104,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: cada corrección de `
 
 ## Definition of Done
 
-- Los casos de OL-38 y UT-MD-09 pasan solos y en la suite.
+- Los casos de OL-40 y UT-MD-10 pasan solos y en la suite.
 - La suite completa no tiene fallos nuevos frente a la línea base.
 - `src/mailquery/backends/` no cambia.
 - `git diff --stat` solo muestra archivos del alcance de escritura.

@@ -8,7 +8,7 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 0 Preparación | Tareas de "Fase 0" | ⚪ |
+| 0 Preparación | Tareas de "Fase 0" | 🟢 |
 | 1 Implementación | Oleadas 1 a 5 (M01 a M07) | ⚪ |
 | 2 Integración | Cierre de los lotes 1 y 2, PR único y matriz verde | ⚪ |
 | 3 Cierre | Tareas de "Fase 3" | ⚪ |
@@ -17,7 +17,7 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 
 1. Comprobar que la unidad sigue `aprobado` en `develop` sin cambios desde `6273c1a` y que su dependencia `campos-documentados` está `conciliado` (D-01). Si la unidad cambió, recolocar los rangos de línea que citan los briefs.
 2. Comprobar que los IDs de grupo de la sección "Tests" de cada brief siguen libres en `docs/tests/` y en `tests/` (incluida `docs/tests/retired.md`); si otro plan tomó alguno, asignar el siguiente libre en el brief y en `TRAZABILIDAD.md`.
-3. Escribir en `docs/tests/` las definiciones `[pendiente]` de los grupos nuevos, desde la sección "Tests" de cada brief: UT-SR-18 en `search.md`; OL-37 y OL-38 en `outlook-runtime.md`; UT-MD-08 y UT-MD-09 en `plugins.md`; UT-SNI-02 en `log-output.md`; UT-FLD-08 en `output-shape.md`; UT-CLI-16 en `cli-config.md`; UT-MCP-14 en `mcp-server.md`; DOC-20 en `docs-packaging.md`.
+3. Escribir en `docs/tests/` las definiciones `[pendiente]` de los grupos nuevos, desde la sección "Tests" de cada brief: UT-SR-18 en `search.md`; OL-39 y OL-40 en `outlook-runtime.md`; UT-MD-09 y UT-MD-10 en `plugins.md`; UT-SNI-02 en `log-output.md`; UT-FLD-09 en `output-shape.md`; UT-CLI-16 en `cli-config.md`; UT-MCP-15 en `mcp-server.md`; DOC-21 en `docs-packaging.md`.
 4. Partir por prefijo cada archivo de `docs/tests/` que pase de 300 líneas con los grupos nuevos (previsiblemente `plugins.md`) y actualizar la tabla de prefijos de `TEST-CATALOG.md`.
 5. Añadir a "Documentos consumidores" de la unidad, como `pendiente`, cada archivo de `docs/tests/` que recibe grupos o casos y no está en la lista: `docs/tests/cli-config.md`, `docs/tests/TEST-CATALOG.md` si cambia su tabla de prefijos y el archivo nuevo de la tarea 4, si lo hay.
 6. Añadir a `docs/tests/acceptance-matrix.md` las filas de AC-85 a AC-92 con sus grupos, y actualizar las de AC-35, AC-48, AC-68, AC-72 y AC-73 según la unidad.

@@ -3,6 +3,7 @@
 - **Unidad:** `docs/changes/show-varios-uid.md` (contribuye: refactor previo, sin cambio de comportamiento).
 - **Oleada / lote:** 1 / 1. **Rama del lote:** `feature/show-varios-uid-lote-1`. **Rama del milestone:** `feature/show-varios-uid-m01`, creada desde el tip de la rama del lote.
 - **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Directorio de logs:** `/tmp/mailquery-logs/show-varios-uid/M01/` (desviación de entorno de `REGLAS.md`).
 - **Depende de:** nada. **Lo usan:** M02, M03 y M04.
 - **ACs:** ninguno; prepara los tests que cambian con AC-85…AC-89.
 
