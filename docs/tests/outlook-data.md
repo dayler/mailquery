@@ -121,15 +121,15 @@ Requisitos: RF-10, PRD §11.3 · Archivo: `tests/test_outlook.py`
 |---|---|---|
 | .01 | P | Dirección SMTP del item. |
 | .02 | N | DN interno de Exchange ⇒ no se usa. |
-| .03 | N | [por actualizar] Sin dirección SMTP y con un EntryID que no es el del usuario de ninguna cuenta ⇒ `address: ""` y se conserva `name`. |
-| .04 | P | [pendiente] Item de Enviados con remitente `EX`, sin `PR_SENDER_SMTP_ADDRESS` y con `PR_SENDER_ENTRYID` del usuario de la cuenta A ⇒ dirección de A con el `name` del item. |
-| .05 | P | [pendiente] El mismo item en otra carpeta de A, en un PST local y en el store de otra cuenta B ⇒ dirección de A. |
-| .06 | P | [pendiente] Item con `PR_SENDER_SMTP_ADDRESS` distinta de la de la cuenta A y `PR_SENDER_ENTRYID` del usuario de A ⇒ conserva la dirección del item. |
-| .07 | P/N | [pendiente] Destinatario `to`/`cc` de tipo `EX` sin `PR_SMTP_ADDRESS` con `EntryID` del usuario de una cuenta ⇒ dirección de esa cuenta; sin coincidencia ⇒ `""` conservando `name`. |
-| .08 | N | [pendiente] Cuenta cuyo `CurrentUser` falla ⇒ no completa direcciones, la otra cuenta sigue funcionando y no hay error ni warning. |
-| .09 | B | [pendiente] Sin necesidad de la regla 2 no se lee ninguna identidad; cada EntryID distinto se compara como mucho una vez con cada identidad por comando. |
-| .10 | P | [pendiente] `search`, `new` y `show` por CLI dan `from.address` y las direcciones de `to`/`cc` completadas por la regla 2, con exit 0 y sin warnings nuevos. |
-| .11 | P | [pendiente] `search --from <dirección de A>` devuelve el item completado y `search --group-by domain` lo cuenta en el dominio de A. |
+| .03 | N | Sin dirección SMTP y con un EntryID que no es el del usuario de ninguna cuenta ⇒ `address: ""` y se conserva `name`. |
+| .04 | P | Item de Enviados con remitente `EX`, sin `PR_SENDER_SMTP_ADDRESS` y con `PR_SENDER_ENTRYID` del usuario de la cuenta A ⇒ dirección de A con el `name` del item. |
+| .05 | P | El mismo item en otra carpeta de A, en un PST local y en el store de otra cuenta B ⇒ dirección de A. |
+| .06 | P | Item con `PR_SENDER_SMTP_ADDRESS` distinta de la de la cuenta A y `PR_SENDER_ENTRYID` del usuario de A ⇒ conserva la dirección del item. |
+| .07 | P/N | Destinatario `to`/`cc` de tipo `EX` sin `PR_SMTP_ADDRESS` con `EntryID` del usuario de una cuenta ⇒ dirección de esa cuenta; sin coincidencia ⇒ `""` conservando `name`. |
+| .08 | N | Cuenta cuyo `CurrentUser` falla ⇒ no completa direcciones, la otra cuenta sigue funcionando y no hay error ni warning. |
+| .09 | B | Sin necesidad de la regla 2 no se lee ninguna identidad; cada EntryID distinto se compara como mucho una vez con cada identidad por comando. |
+| .10 | P | `search`, `new` y `show` por CLI dan `from.address` y las direcciones de `to`/`cc` completadas por la regla 2, con exit 0 y sin warnings nuevos. |
+| .11 | P | `search --from <dirección de A>` devuelve el item completado y `search --group-by domain` lo cuenta en el dominio de A. |
 
 #### OL-17 — Dedupe
 

@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/remitente-exchange.md` (la completa).
 - **Oleada / lote:** 3 / 1. **Rama del lote:** `feature/remitente-exchange-lote-1`. **Rama del milestone:** `feature/remitente-exchange-m03`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `28d592d` (tip de `feature/remitente-exchange-lote-1`, con M02 integrado). **Línea base de la suite:** 1757 tests, `OK (skipped=8/9)`, sin fallos conocidos.
 - **Directorio de logs:** `/tmp/mailquery-logs/remitente-exchange/M03/`. **Worktree:** `/tmp/mailquery-wt/remitente-exchange-m03` (desviación de entorno, ver `REGISTRO.md`).
 - **Depende de:** M02 (resolución de identidad Exchange en el driver), integrado en el lote 1. **Lo usan:** nadie.
 - **ACs:** CR-01 (CLI `search`, `new`, `show`), CR-06 (`--from`, `--group-by domain`), CR-07 (CLI exit 0 sin warnings nuevos), CR-10 (macOS sin cambios), CR-11 (suite completa).
@@ -59,10 +59,10 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Implementar `OL-16.10` y `OL-16.11` en `tests/test_outlook.py` | ⚪ |
-| 2 | Ejercitar la regla 2 en el barrido `OL-30` y comprobar los miembros alcanzados | ⚪ |
-| 3 | Verificar no regresión de macOS (`UT-SR`, `TC-01`, `TC-02`, `TC-03`), `doc_14`, `doc_15` y suite completa | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas finales para la unidad | ⚪ |
+| 1 | Implementar `OL-16.10` y `OL-16.11` en `tests/test_outlook.py` | 🟢 |
+| 2 | Ejercitar la regla 2 en el barrido `OL-30` y comprobar los miembros alcanzados | 🟢 |
+| 3 | Verificar no regresión de macOS (`UT-SR`, `TC-01`, `TC-02`, `TC-03`), `doc_14`, `doc_15` y suite completa | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas finales para la unidad | 🟢 |
 
 ## Tests
 
@@ -110,3 +110,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: confirmación de que 
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1 | `OutlookAddressCliTests`: `OL-16.10` (tres casos) y `OL-16.11`. |
+| 2026-11-29 | 2 | El barrido `OL-30` añade un escenario con Enviados del usuario; alcanza `Account.CurrentUser`, `Recipient.EntryID` y `NameSpace.CompareEntryIDs`. |
+| 2026-11-29 | 3 | `UT-SR`, `TC-01` a `TC-03`, `doc_14` y `doc_15` verdes; suite completa `OK`. |
+| 2026-11-29 | 4 | Suite `OK (skipped=9)`; cobertura 91.7 % del proyecto; ningún golden tocado. |

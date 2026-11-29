@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/remitente-exchange.md` (contribuye).
 - **Oleada / lote:** 1 / 1. **Rama del lote:** `feature/remitente-exchange-lote-1`. **Rama del milestone:** `feature/remitente-exchange-m01`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `abe66ed` (tip de `feature/remitente-exchange-lote-1`). **Línea base de la suite:** 1750 tests, `OK (skipped=8)`, sin fallos conocidos.
 - **Directorio de logs:** `/tmp/mailquery-logs/remitente-exchange/M01/`. **Worktree:** `/tmp/mailquery-wt/remitente-exchange-m01` (desviación de entorno, ver `REGISTRO.md`).
 - **Depende de:** ninguna. **Lo usan:** M02, M03.
 - **ACs:** CR-09 (lista blanca COM y rechazo de la libreta de direcciones).
@@ -72,10 +72,10 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Lista blanca en `outlook_com.py` (`Account.CurrentUser`, `Recipient.EntryID`, `NameSpace.CompareEntryIDs`) | ⚪ |
-| 2 | Soporte en `tests/fakes/outlook.py` (`PR_SENDER_ENTRYID`, specs, clases COM y `CompareEntryIDs`) | ⚪ |
-| 3 | Tests `OL-01.01`, `OL-01.04` y `OL-01.05` en `tests/test_outlook.py` | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Lista blanca en `outlook_com.py` (`Account.CurrentUser`, `Recipient.EntryID`, `NameSpace.CompareEntryIDs`) | 🟢 |
+| 2 | Soporte en `tests/fakes/outlook.py` (`PR_SENDER_ENTRYID`, specs, clases COM y `CompareEntryIDs`) | 🟢 |
+| 3 | Tests `OL-01.01`, `OL-01.04` y `OL-01.05` en `tests/test_outlook.py` | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
@@ -120,3 +120,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`.
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1 | Lista blanca COM ampliada con `Account.CurrentUser`, `Recipient.EntryID` y `NameSpace.CompareEntryIDs`. |
+| 2026-11-29 | 2 | Doble: `PR_SENDER_ENTRYID`, `sender_entry_id`/`entry_id`, `CurrentUser`, `CompareEntryIDs` y equivalencias de EntryID (D-09). |
+| 2026-11-29 | 3 | `OL-01.01` y `OL-01.04` ampliados y `OL-01.05` añadido; los tres verdes solos. |
+| 2026-11-29 | 4 | Suite `OK (skipped=8)`; `OL-01`, `OL-30` y `TC-03` verdes; cobertura 91.7 % del proyecto. |
