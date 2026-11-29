@@ -1630,3 +1630,157 @@ class CompactOutputTests(_ServerCase):
         self.assertIs(internal["isError"], True)
         internal_payload = self.compact_object(_tool_text(replies[0]))
         self.assertEqual(internal_payload["error"]["code"], "E_INTERNAL")
+
+
+# --------------------------------------------------------------------------- #
+# UT-MCP-18 — ``max_bytes`` parameter in the MCP server
+# --------------------------------------------------------------------------- #
+
+_MAX_BYTES_HELP = (
+    "maximum UTF-8 byte size of the JSON response (4096 to 10000000); cuts at "
+    "a complete item and indicates how to continue"
+)
+_M03_SCOPE = '[scope."graph:Graph (user@example.com)"]\n'
+_M03_SINCE = "2026-11-01"
+_M03_MAX_BYTES = 4096
+_M03_TOTAL_ROWS = 40
+_M03_PLUGIN_SOURCE = """\
+from datetime import datetime, timezone
+
+from tests.fakes.plugin import DEFAULT_ROWS, plugin_factory
+
+_BASE = datetime(2026, 11, 10, 12, 0, tzinfo=timezone.utc).timestamp()
+_ROWS = []
+for _index in range(40):
+    _row = dict(DEFAULT_ROWS[0])
+    _row.update({
+        "uid": "m%02d" % _index,
+        "native_order_key": "m%02d" % _index,
+        "global_message_id": _index,
+        "subject": "Facturación 📧 contrato %d " % _index + "ñ" * 20,
+        "date_received": _BASE + 60.0 * (39 - _index),
+        "date_sent": _BASE + 60.0 * (39 - _index),
+    })
+    _ROWS.append(_row)
+FACTORY = plugin_factory(rows=_ROWS)
+"""
+
+
+class MaxBytesParameterTests(_ProcessCase):
+    """UT-MCP-18: schema, validation and the real server of ``max_bytes``."""
+
+    TOOLS = ("search", "new", "show")
+    WITHOUT = ("mailboxes", "attachment", "doctor")
+
+    def plugin_root(self) -> Path:
+        root = self.root / "plugin"
+        root.mkdir()
+        (root / "mq_m03_plugin.py").write_text(_M03_PLUGIN_SOURCE, encoding="utf-8")
+        dist_info = root / "m03plugin-0.1.0.dist-info"
+        dist_info.mkdir()
+        (dist_info / "METADATA").write_text(
+            "Metadata-Version: 2.1\nName: m03plugin\nVersion: 0.1.0\n", encoding="utf-8"
+        )
+        (dist_info / "entry_points.txt").write_text(
+            "[mailquery.backends]\ngraph = mq_m03_plugin:FACTORY\n", encoding="utf-8"
+        )
+        return root
+
+    def plugin_env(self) -> dict:
+        root = self.plugin_root()
+        env = _process_env(self.home)
+        env["PYTHONPATH"] = os.pathsep.join(
+            [str(_REPO_ROOT / "src"), str(_REPO_ROOT), str(root)]
+        )
+        return env
+
+    def test_ut_mcp_18_01_definition_of_the_parameter(self) -> None:
+        """UT-MCP-18.01: integer ``max_bytes`` with the CLI help only in search, new and show."""
+        definitions = {
+            tool["name"]: tool for tool in tool_definitions(cli_mod.build_parser())
+        }
+        for tool in self.TOOLS:
+            with self.subTest(tool=tool):
+                properties = definitions[tool]["inputSchema"]["properties"]
+                self.assertEqual(properties["max_bytes"]["type"], "integer")
+                self.assertEqual(properties["max_bytes"]["description"], _MAX_BYTES_HELP)
+                self.assertNotIn("max_bytes", definitions[tool]["inputSchema"]["required"])
+        for tool in self.WITHOUT:
+            with self.subTest(tool=tool):
+                self.assertNotIn(
+                    "max_bytes", definitions[tool]["inputSchema"]["properties"]
+                )
+
+    def test_ut_mcp_18_02_non_integer_values_are_usage_without_a_child(self) -> None:
+        """UT-MCP-18.02: a string, a boolean or a float ⇒ compact ``E_USAGE``, no child."""
+        for tool in self.TOOLS:
+            for value in ("4096", True, 4096.5):
+                with self.subTest(tool=tool, value=value):
+                    runner = RecordingRunner()
+                    _, replies, raw = _session(
+                        [_call(tool, {"max_bytes": value})], runner
+                    )
+                    self.assertEqual(runner.calls, [])
+                    result = replies[0]["result"]
+                    self.assertIs(result["isError"], True)
+                    self.assertEqual(len(raw.splitlines()), 1)
+                    self.assertTrue(raw.endswith("\n"))
+                    text = _tool_text(replies[0])
+                    self.assertNotIn("\n", text)
+                    payload = json.loads(text)
+                    self.assertEqual(payload["error"]["code"], "E_USAGE")
+                    self.assertEqual(
+                        text,
+                        json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+                    )
+                    self.assertIn("max_bytes", payload["error"]["hint"])
+
+    def test_ut_mcp_18_03_the_real_server_caps_the_compact_text(self) -> None:
+        """UT-MCP-18.03: a real ``tools/call`` returns ``≤ N − 1`` bytes and rows ``≥`` the CLI."""
+        env = self.plugin_env()
+        _write_config(self.home, _M03_SCOPE)
+        indented = self.run_cli(
+            "search",
+            "--since",
+            _M03_SINCE,
+            "--max-bytes",
+            str(_M03_MAX_BYTES),
+            env=env,
+        )
+        self.assertEqual(indented.returncode, 0, indented.stderr)
+        self.assertLessEqual(len(indented.stdout.encode("utf-8")), _M03_MAX_BYTES)
+        indented_payload = json.loads(indented.stdout)
+        self.assertIs(indented_payload["ok"], True)
+        self.assertIs(indented_payload["truncated"], True)
+        self.assertGreaterEqual(indented_payload["count"], 1)
+
+        proc = self.start(env=env)
+        self.assertEqual(self.request(proc, 1, "initialize", {})["id"], 1)
+        reply = self.call(
+            proc,
+            "search",
+            {"since": _M03_SINCE, "max_bytes": _M03_MAX_BYTES},
+            2,
+        )
+        self.assertIs(reply["result"]["isError"], False, _tool_text(reply))
+        text = _tool_text(reply)
+        self.assertNotIn("\n", text)
+        self.assertLessEqual(len(text.encode("utf-8")), _M03_MAX_BYTES - 1)
+        payload = json.loads(text)
+        self.assertEqual(
+            text, json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+        )
+        self.assertIs(payload["ok"], True)
+        self.assertIs(payload["truncated"], True)
+        self.assertEqual(payload["count"], len(payload["messages"]))
+        self.assertGreaterEqual(payload["count"], indented_payload["count"])
+        self.assertIn("Facturación 📧", payload["messages"][0]["subject"])
+        self.assertEqual(
+            payload["warnings"],
+            [
+                "W_RESULTS_TRUNCATED: "
+                f"{_M03_TOTAL_ROWS - payload['count']} more message(s) "
+                "omitted by --max-bytes"
+            ],
+        )
+        self.assertEqual(self.stop(proc)[0], 0)
