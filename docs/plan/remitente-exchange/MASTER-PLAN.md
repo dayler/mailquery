@@ -24,7 +24,7 @@ Ninguna.
 
 | Milestone | Estado | Depende de | ACs | Oleada | Lote | Unidad |
 |---|---|---|---|---|---|---|
-| [M01 — Lista blanca COM y doble de Outlook](M01-whitelist-y-doble.md) | ⚪ | — | CR-09 | 1 | 1 | contribuye |
+| [M01 — Lista blanca COM y doble de Outlook](M01-whitelist-y-doble.md) | 🟡 | — | CR-09 | 1 | 1 | contribuye |
 | [M02 — Resolución de identidad Exchange en el driver](M02-resolucion-identidad-outlook.md) | ⚪ | M01 | CR-01 (driver), CR-02, CR-03, CR-04, CR-05, CR-07 (driver), CR-08 | 2 | 1 | contribuye |
 | [M03 — Comandos CLI, gate de solo lectura y regresión](M03-comandos-gate-y-regresion.md) | ⚪ | M02 | CR-01 (CLI), CR-06, CR-07 (CLI), CR-10, CR-11 | 3 | 1 | la completa |
 
