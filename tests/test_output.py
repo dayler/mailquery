@@ -12,7 +12,13 @@ import unittest
 from contextlib import redirect_stdout
 from datetime import datetime, timezone
 
-from mailquery.output import iso_timestamp, make_snippet, sanitize_text, write_json
+from mailquery.output import (
+    dumps_json,
+    iso_timestamp,
+    make_snippet,
+    sanitize_text,
+    write_json,
+)
 
 
 class FormattedJsonTests(unittest.TestCase):
@@ -66,3 +72,38 @@ class ContentCleaningTests(unittest.TestCase):
         body = sanitize_text("\x1b[31mred\x1b[0m text\n\x1b[1;32mgreen\x1b[0m")
         self.assertEqual(body, "red text\ngreen")
         self.assertNotIn("\x1b", body)
+
+
+# --------------------------------------------------------------------------- #
+# UT-OUT-04 -- compact JSON serialization (RF-16, RF-30, RF-92, AC-95)
+# --------------------------------------------------------------------------- #
+
+
+class CompactJsonTests(unittest.TestCase):
+    """UT-OUT-04: one line without indentation, and the formatted output unchanged."""
+
+    def test_ut_out_04_01_compact_is_one_line_without_spaces(self) -> None:
+        """UT-OUT-04.01: ``compact=True`` keeps the key order and does not escape UTF-8."""
+        payload = {"ok": True, "nested": {"n": 1, "s": "ñ"}, "list": [1, 2]}
+        expected = '{"ok":true,"nested":{"n":1,"s":"ñ"},"list":[1,2]}'
+        text = dumps_json(payload, compact=True)
+        self.assertEqual(text, expected)
+        self.assertNotIn("\n", text)
+        self.assertNotIn(": ", text)
+        self.assertNotIn(", ", text)
+        buffer = io.StringIO()
+        with redirect_stdout(buffer):
+            write_json(payload, compact=True)
+        self.assertEqual(buffer.getvalue(), expected + "\n")
+
+    def test_ut_out_04_02_without_compact_the_indent_is_kept(self) -> None:
+        """UT-OUT-04.02: the default output keeps two spaces and means the same object."""
+        payload = {"ok": True, "s": "ñ"}
+        text = dumps_json(payload)
+        self.assertEqual(text, '{\n  "ok": true,\n  "s": "ñ"\n}')
+        self.assertEqual(json.loads(text), payload)
+        self.assertEqual(json.loads(dumps_json(payload, compact=True)), payload)
+        buffer = io.StringIO()
+        with redirect_stdout(buffer):
+            write_json(payload)
+        self.assertEqual(buffer.getvalue(), text + "\n")

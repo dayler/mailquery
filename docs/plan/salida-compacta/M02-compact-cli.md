@@ -63,9 +63,9 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Tests `UT-OUT-04` y `UT-CLI-17` en rojo | ⚪ |
-| 2 | `dumps_json`/`write_json` en `output.py` y `--compact` + ayudas en `cli.py` | ⚪ |
-| 3 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Tests `UT-OUT-04` y `UT-CLI-17` en rojo | 🟢 |
+| 2 | `dumps_json`/`write_json` en `output.py` y `--compact` + ayudas en `cli.py` | 🟢 |
+| 3 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
@@ -111,3 +111,4 @@ Los de `REGLAS.md`, más la salida de `mailquery --help`, `mailquery mcp --help`
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1–3 | `--compact` propaga a las tres llamadas a `write_json` y a `doctor`; `_wants_compact` aplica D-04; grupos nuevos verdes. |

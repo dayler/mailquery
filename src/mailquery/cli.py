@@ -195,8 +195,10 @@ Notes:
   Generic mcpServers entry:
     {"mailquery": {"command": "mailquery", "args": ["mcp", "serve"]}}
   Each call runs one child `mailquery` process with empty stdin; the server
-  never reads mail, state or drivers itself. It writes its own events to the
-  active log file and never lets a log failure reach stdout or stderr.
+  never reads mail, state or drivers itself. Every child runs with `--compact`
+  and delivers its JSON in compact form, on success and on error. The server
+  writes its own events to the active log file and never lets a log failure
+  reach stdout or stderr.
 """
 
 _MCP_SERVE_EPILOG = """\
@@ -206,7 +208,9 @@ Examples:
 Notes:
   Serves initialize, ping, tools/list and tools/call over stdin and stdout.
   The tools are search, new, show, attachment, mailboxes and doctor; each call
-  is one `mailquery` child process and returns the same JSON as the CLI.
+  is one `mailquery` child process that runs with `--compact`, and the JSON of
+  the tool is delivered in compact form (one line, no indentation), on success
+  and on error. `compact` is not a tool parameter: the server always sets it.
   Register it once with Claude Code:
     claude mcp add --scope user mailquery -- mailquery mcp serve
   Generic mcpServers entry:
@@ -435,6 +439,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="minimum log level: error, warning, info or debug "
         "(overrides [logging].level; default: info)",
+    )
+    parser.add_argument(
+        "--compact",
+        action="store_true",
+        help="emit compact single-line JSON without indentation "
+        "(applies to all JSON outputs; always on in mcp serve)",
     )
 
     subparsers = parser.add_subparsers(
@@ -770,21 +780,24 @@ def _main(
     except SystemExit as exc:  # --help / argparse exits
         return _system_exit_code(exc)
     except MailqueryError as exc:
-        return _report_error(exc, _guess_command(raw_argv))
+        return _report_error(
+            exc, _guess_command(raw_argv), compact=_wants_compact(raw_argv)
+        )
 
     command = str(args.command)
+    compact = bool(getattr(args, "compact", False))
     if command in ("search", "new", "show", "mailboxes"):
         # Before the home exists, the config is read or the store is opened.
         try:
             args.fields_selection = _fields_selection(args, command)
         except MailqueryError as exc:
-            return _report_error(exc, command)
+            return _report_error(exc, command, compact=compact)
     if command == "search":
         # --group-by/--count and their --limit range, before the home exists too.
         try:
             args.group_keys, args.count_only = _grouping_selection(args)
         except MailqueryError as exc:
-            return _report_error(exc, command)
+            return _report_error(exc, command, compact=compact)
     registry = BackendRegistry()
     if command == "attachment":
         # Exactly one of --index/--all and a positive --index,
@@ -792,7 +805,7 @@ def _main(
         try:
             args.attachment_indices = _attachment_selection(args)
         except MailqueryError as exc:
-            return _report_error(exc, command)
+            return _report_error(exc, command, compact=compact)
     if command == "show":
         # Before the home is created, the config is read or the store is opened:
         # the number of uids, then the syntax of each one plus the installed
@@ -802,7 +815,7 @@ def _main(
                 args.uid, mail_root, accounts_db, backend, registry
             )
         except MailqueryError as exc:
-            return _report_error(exc, command)
+            return _report_error(exc, command, compact=compact)
     if command == "attachment":
         # Before the home is created, the config is read or the store is opened:
         # generic uid syntax plus the installed driver and,
@@ -822,7 +835,7 @@ def _main(
             "make sure HOME points to a writable directory",
             log_message="cannot resolve the application home",
         )
-        return _report_error(error, command)
+        return _report_error(error, command, compact=compact)
 
     if command == "mcp":
         return _run_mcp(home_path, args.log_level)
@@ -836,6 +849,7 @@ def _main(
             args.log_level,
             json_output=bool(getattr(args, "json", False)),
             failures=bool(getattr(args, "failures", False)),
+            compact=compact,
         )
     return _run_command(
         args, home_path, mail_root, accounts_db, backend, registry
@@ -1399,14 +1413,14 @@ def _run_command(
             "(mode 0700 is required)",
             log_message="cannot create the application home",
         )
-        return _report_error(error, command)
+        return _report_error(error, command, compact=_compact(args))
 
     registry = registry if registry is not None else BackendRegistry()
     try:
         config = load_config(home_path, registry=registry)
     except MailqueryError as exc:
         _log_error(_best_effort_logger(home_path, args.log_level), command, exc)
-        return _report_error(exc, command)
+        return _report_error(exc, command, compact=_compact(args))
 
     level = args.log_level or config.logging.level
     try:
@@ -1421,7 +1435,7 @@ def _run_command(
             "check permissions of the application home and its logs directory",
             log_message="cannot write logs under the application home",
         )
-        return _report_error(error, command)
+        return _report_error(error, command, compact=_compact(args))
 
     logger = get_logger("mailquery.cli")
     started = time.perf_counter()
@@ -1506,7 +1520,7 @@ def _run_command(
                 payload = _with_count(payload)
     except MailqueryError as exc:
         _log_error(logger, command, exc)
-        return _report_error(exc, command)
+        return _report_error(exc, command, compact=_compact(args))
     except Exception as exc:  # noqa: BLE001 - the CLI must never raise
         log_event(
             logger,
@@ -1521,14 +1535,14 @@ def _run_command(
             "run `mailquery doctor` and check "
             f"~/.mailquery/logs/{active_log_filename()} for the traceback",
         )
-        return _report_error(error, command)
+        return _report_error(error, command, compact=_compact(args))
     finally:
         for instance in opened.values():
             _close_backend(instance)
         for context in contexts.values():
             _close_native_id_access(context)
 
-    write_json(_success_payload(command, payload))
+    write_json(_success_payload(command, payload), bool(getattr(args, "compact", False)))
     duration_ms = int((time.perf_counter() - started) * 1000)
     if command == "attachment":
         attachments = payload.get("attachments") or ()
@@ -2107,6 +2121,7 @@ def _run_doctor(
     *,
     json_output: bool = False,
     failures: bool = False,
+    compact: bool = False,
 ) -> int:
     level, max_size_mb, json_log = _doctor_log_settings(home_path, log_level)
     logger = _best_effort_logger(home_path, level, max_size_mb, json_log)
@@ -2118,7 +2133,9 @@ def _run_doctor(
         selected = _make_backend(home_path, mail_root, accounts_db, backend)
         client = _CLIENT_NAMES.get(str(getattr(selected, "driver", "")), client)
         _bind_command(selected, "doctor")
-        _bind_doctor_timeout(selected, run, json_output, logger, client, failures)
+        _bind_doctor_timeout(
+            selected, run, json_output, logger, client, failures, compact
+        )
         registry = BackendRegistry()
         checks = _collect_doctor_checks(home_path, selected, run, registry=registry)
     except Exception as exc:  # noqa: BLE001 - doctor never raises
@@ -2126,7 +2143,13 @@ def _run_doctor(
     finally:
         _close_backend(selected)
     _emit_doctor_report(
-        checks, list(run.plugins), json_output, logger, client, failures=failures
+        checks,
+        list(run.plugins),
+        json_output,
+        logger,
+        client,
+        failures=failures,
+        compact=compact,
     )
     return 0
 
@@ -2138,6 +2161,7 @@ def _bind_doctor_timeout(
     logger: Any,
     client: str,
     failures: bool = False,
+    compact: bool = False,
 ) -> None:
     """``doctor`` (Outlook): on a COM timeout, complete the report and exit 0.
 
@@ -2161,6 +2185,7 @@ def _bind_doctor_timeout(
                 logger,
                 client,
                 failures=failures,
+                compact=compact,
             )
         finally:
             for stream in (sys.stdout, sys.stderr):
@@ -2186,6 +2211,7 @@ def _emit_doctor_report(
     client: str,
     *,
     failures: bool = False,
+    compact: bool = False,
 ) -> None:
     """Write the doctor payload (JSON or text report) and log the end line.
 
@@ -2212,7 +2238,7 @@ def _emit_doctor_report(
             "doctor", {"checks": checks, "plugins": plugins, "warnings": []}
         )
     if json_output:
-        write_json(payload)
+        write_json(payload, compact)
     else:
         sys.stdout.write(
             _render_doctor_report(
@@ -2981,10 +3007,12 @@ def _record_config_check(run: _DoctorRun, backend: Any) -> None:
 # --------------------------------------------------------------------------- #
 
 
-def _report_error(error: MailqueryError, command: str | None) -> int:
+def _report_error(
+    error: MailqueryError, command: str | None, *, compact: bool = False
+) -> int:
     """Write the error JSON and the human summary, both with the sanitized texts."""
     payload = error.to_payload(command or "-")
-    write_json(payload)
+    write_json(payload, compact)
     message = payload["error"]["message"]
     hint = payload["error"]["hint"]
     sys.stderr.write(f"mailquery: {error.code}: {message}\n")
@@ -3091,6 +3119,39 @@ def _system_exit_code(exc: SystemExit) -> int:
     if isinstance(code, int):
         return code
     return 1
+
+
+def _compact(args: argparse.Namespace) -> bool:
+    """Whether the parsed options asked for the single-line JSON output."""
+    return bool(getattr(args, "compact", False))
+
+
+def _wants_compact(raw_argv: Sequence[str]) -> bool:
+    """Whether ``--compact`` is a global option seen before any command or failure.
+
+    The scan walks the raw arguments from the left while they are global options
+    before the subcommand. A ``--log-level`` without a valid value stops it,
+    because the usage error that follows is the one being reported; an unknown
+    option or the subcommand itself stops it too.
+    """
+    index = 0
+    while index < len(raw_argv):
+        token = raw_argv[index]
+        if token == "--compact":
+            return True
+        if token == "--log-level":
+            index += 1
+            if index >= len(raw_argv) or raw_argv[index] not in LOG_LEVELS:
+                return False
+            index += 1
+            continue
+        if token.startswith("--log-level="):
+            if token.split("=", 1)[1] not in LOG_LEVELS:
+                return False
+            index += 1
+            continue
+        return False
+    return False
 
 
 def _guess_command(argv: Sequence[str]) -> str:
