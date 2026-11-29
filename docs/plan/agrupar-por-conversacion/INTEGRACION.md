@@ -8,8 +8,8 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 0 Preparación | Tareas de "Fase 0" | ⚪ |
-| 1 Implementación | Oleadas 1 a 3 (M01 a M05) | ⚪ |
+| 0 Preparación | Tareas de "Fase 0" | 🟢 |
+| 1 Implementación | Oleadas 1 a 3 (M01 a M05) | 🟡 |
 | 2 Integración | Cierre de los lotes 1 y 2, PR único y matriz verde | ⚪ |
 | 3 Cierre | Tareas de "Fase 3" (incluye comprobación real en macOS) | ⚪ |
 
