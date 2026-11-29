@@ -50,6 +50,7 @@ from tests.fixtures.make_fixtures import (
     prefixed_uid,
     write_config,
 )
+from tests.show_helpers import shown_message
 
 # Operations and metadata declared by the backend protocol v1 (PRD §6.5).
 EXPECTED_ABSTRACT_OPERATIONS = frozenset(
@@ -575,7 +576,7 @@ class AppleMailAttachmentCommandTest(unittest.TestCase):
         self.assertIs(payload["ok"], False)
         error = payload["error"]
         self.assertEqual(error["code"], "E_ATTACHMENT_BLOCKED")
-        self.assertIn(fragment, error["message"])
+        self.assertIn(fragment, shown_message(error))
         self.assertIn("do not retry", error["hint"])
         self.assertEqual(self.cache_files(), [], "a blocked message must not write files")
         return payload
@@ -663,7 +664,7 @@ class AppleMailAttachmentCommandTest(unittest.TestCase):
         self.assertEqual(code, 0, recovered)
         assert recovered is not None
         self.assertEqual(
-            [(entry["index"], entry["name"]) for entry in shown["message"]["attachments"]],
+            [(entry["index"], entry["name"]) for entry in shown_message(shown)["attachments"]],
             [(entry["index"], entry["original_name"]) for entry in recovered["attachments"]],
         )
 
@@ -705,7 +706,7 @@ class AppleMailAttachmentCommandTest(unittest.TestCase):
         code, shown = self.run_cli("show", uid)
         self.assertEqual(code, 0, shown)
         assert shown is not None
-        cached_path = shown["message"]["attachments"][0]["cached_path"]
+        cached_path = shown_message(shown)["attachments"][0]["cached_path"]
         self.assertEqual(cached_path, str(published))
         self.assertTrue(Path(cached_path).is_file())
         self.assertFalse(Path(cached_path).is_symlink())

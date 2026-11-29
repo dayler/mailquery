@@ -49,6 +49,7 @@ from tests.fixtures.make_fixtures import (
     build_store,
     write_config,
 )
+from tests.show_helpers import run_show_message
 
 _ROOT = Path(__file__).resolve().parents[1]
 _FIELDS_TEXT = "valid fields: name, path, url, total, unread, included"
@@ -453,7 +454,7 @@ class NoCountingTests(_AppleCase):
             )
             self.assertTrue(fresh["messages"])
             shown = search.run_show(backend, config, 2714)
-            self.assertEqual(shown["message"]["uid"], "apple_mail:2714")
+            self.assertEqual(run_show_message(shown)["uid"], "apple_mail:2714")
             self.assertEqual(spy.call_count, 0)
 
     def test_ut_mbx_04_05_second_counter_request_reuses_the_count(self) -> None:

@@ -24,6 +24,7 @@ from pathlib import Path
 
 import mailquery
 from mailquery.output import CONTENT_NOTICE
+from tests.show_helpers import shown_message
 
 ROOT = Path(__file__).resolve().parent.parent
 REAL_HOME = Path.home()
@@ -345,7 +346,7 @@ class SmokeTest(unittest.TestCase):
                 payload = json.loads(shown)
             except ValueError:
                 continue
-            entry = payload.get("message") or {}
+            entry = shown_message(payload) or {}
             source = (entry.get("source") or {}).get("emlx_path")
             if not source or not entry.get("body_text"):
                 continue
@@ -462,7 +463,7 @@ class SmokeTest(unittest.TestCase):
         uid = found["messages"][0]["uid"]
         data = self._json(["show", str(uid)], "show", record="show")
         self.assertIn("message", data)
-        self.assertEqual(data["message"]["uid"], uid)
+        self.assertEqual(shown_message(data)["uid"], uid)
         self.assertIn("warnings", data)
 
     def test_smoke_new_06_unread_counters_unchanged(self):
@@ -625,13 +626,13 @@ class SmokeTest(unittest.TestCase):
         uid, shown = found
         self.assertIs(shown["ok"], True)
         self._assert_content_notice(shown)
-        message = shown["message"]
+        message = shown_message(shown)
         self.assertEqual(message["uid"], uid)
         self.assertIs(message["readable"], True)
         self.assertIsInstance(message["body_text"], str)
         self.assertTrue(message["body_text"].strip())
         again = self._json(["show", uid], "show")
-        self.assertEqual(again["message"]["body_text"], message["body_text"])
+        self.assertEqual(shown_message(again)["body_text"], message["body_text"])
         after = self._counters()
         self.assertTrue(set(after) == set(before), "the included folders changed")
         for url, (total_before, unread_before) in before.items():
@@ -680,7 +681,7 @@ class SmokeTest(unittest.TestCase):
         uid = str(found["messages"][0]["uid"])
         self._json(["show", uid], "show")
         self.assertTrue((self.home / ".mailquery" / "db" / "cache.db").is_file())
-        native = self._json(["show", uid, "--show-native-id"], "show")["message"][
+        native = shown_message(self._json(["show", uid, "--show-native-id"], "show"))[
             "uid"
         ]
         self.assertRegex(native, r"^outlook:[0-9A-F]+$")
@@ -1008,7 +1009,7 @@ class SmokeAttAppleMail(unittest.TestCase):
     def test_smoke_att_am_01_show_lists_the_local_attachment(self) -> None:
         """SMOKE-ATT-AM.01: show <uid> ⇒ exit 0 and attachments[] with index/name."""
         payload = self._json(["show", str(self.uid)])
-        attachments = payload["message"]["attachments"]
+        attachments = shown_message(payload)["attachments"]
         self.assertTrue(attachments)
         self.assertEqual(attachments[0]["index"], 1)
         self.assertIsInstance(attachments[0]["name"], str)
@@ -1018,7 +1019,7 @@ class SmokeAttAppleMail(unittest.TestCase):
 
     def test_smoke_att_am_02_attachment_recovers_the_local_file(self) -> None:
         """SMOKE-ATT-AM.02: attachment --index 1 ⇒ saved 0600 file; sha256 and store unchanged."""
-        source = self._json(["show", str(self.uid)])["message"]["source"]["emlx_path"]
+        source = shown_message(self._json(["show", str(self.uid)]))["source"]["emlx_path"]
         before = _snapshot(Path(source).parent) if source else None
         payload = self._recover()
         entry = payload["attachments"][0]

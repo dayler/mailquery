@@ -44,6 +44,7 @@ from tests.fixtures.make_fixtures import (
 )
 
 from mailquery import cli
+from tests.show_helpers import shown_message
 
 
 def _sha256(path: Path) -> str:
@@ -239,8 +240,8 @@ class ReadOnlyStoreTest(unittest.TestCase):
                 for account in payloads["mailboxes"][0]["accounts"]
             )
         )
-        self.assertEqual(payloads["show"][0]["message"]["uid"], prefixed_uid(2714))
-        self.assertEqual(payloads["show"][3]["message"]["uid"], prefixed_uid(83170))
+        self.assertEqual(shown_message(payloads["show"][0])["uid"], prefixed_uid(2714))
+        self.assertEqual(shown_message(payloads["show"][3])["uid"], prefixed_uid(83170))
         # First run: emits the window and writes only the state; then nothing new.
         self.assertTrue(payloads["new"][0]["messages"])
         self.assertTrue(
@@ -252,7 +253,7 @@ class ReadOnlyStoreTest(unittest.TestCase):
         self.assertEqual(payloads["new"][3]["count"], 0)
         # S/MIME messages are listed but their body is never read.
         for result in payloads["show"][-2:]:
-            self.assertIs(result["message"]["readable"], False)
+            self.assertIs(shown_message(result)["readable"], False)
 
         # Out of scope: only iCloud declared, a Gmail uid is rejected (exit 2).
         write_config(self.fx.home, f'[scope."{ICLOUD_LABEL}"]\n')

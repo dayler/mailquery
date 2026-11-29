@@ -68,6 +68,7 @@ from tests.fixtures.make_fixtures import (
     write_state,
     prefixed_uid,
 )
+from tests.show_helpers import shown_message
 
 EXPECTED_DIR = Path(__file__).resolve().parent / "fixtures" / "expected"
 
@@ -299,7 +300,7 @@ class IntegrationBase(unittest.TestCase):
         self.assertEqual(set(error), {"code", "message", "hint"})
         self.assertIsInstance(error["code"], str)
         self.assertTrue(error["code"].startswith("E_"))
-        self.assertIsInstance(error["message"], str)
+        self.assertIsInstance(shown_message(error), str)
         self.assertIsInstance(error["hint"], str)
         self.assertTrue(error["hint"], f"error {error['code']} must carry an actionable hint")
         self.assertTrue(stderr.strip(), "errors also print a human summary on stderr")
@@ -784,7 +785,7 @@ class ShowTest(IntegrationBase):
         """TC-01.07: show of a text message with attachment (golden)."""
         payload = self.run_ok("show", "2714")
         self.assertEqual(payload["command"], "show")
-        message = payload["message"]
+        message = shown_message(payload)
         self.assertEqual(message["uid"], prefixed_uid(2714))
         self.assertEqual(message["message_id"], "<invoice-2714@fixture.example>")
         self.assertEqual(message["subject"], "Invoice 2026-10")
@@ -816,7 +817,7 @@ class ShowTest(IntegrationBase):
     def test_tc_01_08_show_missing_emlx(self) -> None:
         """TC-01.08: show with a missing .emlx (golden)."""
         payload = self.run_ok("show", "83170")
-        message = payload["message"]
+        message = shown_message(payload)
         self.assertEqual(message["uid"], prefixed_uid(83170))
         self.assertIs(message["body_text"], "")
         self.assertIs(message["body_truncated"], False)
@@ -830,7 +831,7 @@ class ShowTest(IntegrationBase):
     def test_tc_01_09_show_corrupt_emlx(self) -> None:
         """TC-01.09: show with a corrupt .emlx (golden)."""
         payload = self.run_ok("show", "83180")
-        message = payload["message"]
+        message = shown_message(payload)
         self.assertEqual(message["uid"], prefixed_uid(83180))
         self.assertIs(message["body_text"], "")
         self.assertIs(message["readable"], False)
@@ -839,7 +840,7 @@ class ShowTest(IntegrationBase):
 
     def test_show_partial_emlx(self) -> None:
         payload = self.run_ok("show", "79658")
-        message = payload["message"]
+        message = shown_message(payload)
         self.assertEqual(message["uid"], prefixed_uid(79658))
         self.assertIs(message["partial"], True)
         self.assertIs(message["source"]["partial"], True)
@@ -860,7 +861,7 @@ class ExtendedGoldenTest(IntegrationBase):
     def test_tc_01_10_show_smime_encrypted(self) -> None:
         """TC-01.10: show of the encrypted S/MIME message with attachment rows (golden)."""
         payload = self.run_ok("show", "90110")
-        message = payload["message"]
+        message = shown_message(payload)
         self.assertEqual(message["uid"], prefixed_uid(90110))
         self.assertIs(message["has_attachments"], True)
         self.assert_golden("show_smime_encrypted.json", payload)
@@ -983,7 +984,7 @@ class AppleMailAttachmentTest(_AttachmentFixtureCase):
         )
         self.assertIn("S/MIME protected", payload["error"]["message"])
         shown = self.run_ok("show", prefixed_uid(UID_ATTACH_SMIME))
-        self.assertEqual(shown["message"]["attachments"], [])
+        self.assertEqual(shown_message(shown)["attachments"], [])
         self.assert_warning(shown, "W_BODY_UNREADABLE")
 
     def test_ut_am_03_06_corrupt_mime_payload_is_corrupt(self) -> None:
@@ -1193,7 +1194,7 @@ class AttachmentGoldenTest(_AttachmentFixtureCase):
         seed = self.run_ok("attachment", "apple_mail:2714", "--index", "1")
         published = Path(seed["attachments"][0]["path"])
         payload = self.run_ok("show", "apple_mail:2714")
-        cached_path = payload["message"]["attachments"][0]["cached_path"]
+        cached_path = shown_message(payload)["attachments"][0]["cached_path"]
         self.assertEqual(cached_path, str(published))
         self.assertTrue(Path(cached_path).is_file())
         self.assert_golden("show_2714_with_cache.json", payload)
@@ -1401,7 +1402,7 @@ class OutlookGoldenTest(unittest.TestCase):
     def show(self, key: str) -> dict:
         uid = self.uid_of(key)
         payload = self.run_ok("show", uid)
-        self.assertEqual(payload["message"]["uid"], prefixed_uid(uid, "outlook"))
+        self.assertEqual(shown_message(payload)["uid"], prefixed_uid(uid, "outlook"))
         return payload
 
     def test_tc_02_01_mailboxes(self) -> None:
@@ -1448,7 +1449,7 @@ class OutlookGoldenTest(unittest.TestCase):
     def test_tc_02_03_show(self) -> None:
         """TC-02.03: show of the normal message with an attachment (golden)."""
         payload = self.show("normal")
-        message = payload["message"]
+        message = shown_message(payload)
         self.assertEqual(
             message["attachments"],
             [{"index": 1, "name": "factura-2026-10.pdf", "cached_path": None}],
@@ -1460,7 +1461,7 @@ class OutlookGoldenTest(unittest.TestCase):
     def test_tc_02_04_show_header_only(self) -> None:
         """TC-02.04: show of a header-only item: no body, W_BODY_NOT_LOCAL (golden)."""
         payload = self.show("header_only")
-        message = payload["message"]
+        message = shown_message(payload)
         self.assertEqual((message["readable"], message["body_text"]), (False, ""))
         self.assertTrue(payload["warnings"][1].startswith("W_BODY_NOT_LOCAL: "))
         _assert_golden(self, "outlook/show_header_only.json", payload, self.root)
@@ -1468,7 +1469,7 @@ class OutlookGoldenTest(unittest.TestCase):
     def test_tc_02_05_show_smime(self) -> None:
         """TC-02.05: show of an S/MIME encrypted item: unreadable, no attachments (golden)."""
         payload = self.show("smime_encrypted")
-        message = payload["message"]
+        message = shown_message(payload)
         self.assertEqual((message["readable"], message["attachments"]), (False, []))
         self.assertIn(
             "W_BODY_UNREADABLE: S/MIME encrypted content is not supported", payload["warnings"]
@@ -1678,9 +1679,9 @@ class _AttachmentUidMixin:
             return self.outlook_uid("complete")
         code, payload, stderr = self.run_backend(backend, "show", "2714")
         self.assertEqual(code, 0, f"{backend} show 2714: {payload} {stderr}")
-        attachments = payload["message"]["attachments"]
+        attachments = shown_message(payload)["attachments"]
         self.assertTrue(attachments, "the Apple Mail fixture message 2714 has no attachment")
-        return str(payload["message"]["uid"])
+        return str(shown_message(payload)["uid"])
 
 
 class RecipeCommandTest(_AttachmentUidMixin, _BothBackendsCase):
@@ -1782,9 +1783,9 @@ class JsonShapeParityTest(_AttachmentUidMixin, _BothBackendsCase):
             ("apple_mail", "2714"),
             ("outlook", self.outlook_uid("complete")),
         ):
-            code, payload, stderr = self.run_backend(backend, "show", uid)
+            code, payload, stderr = self.run_backend(backend, "show", uid, "--fields", "all")
             self.assertEqual(code, 0, f"{backend}: {payload} {stderr}")
-            self.assertTrue(payload["message"]["cc"] and payload["message"]["attachments"])
+            self.assertTrue(shown_message(payload)["cc"] and shown_message(payload)["attachments"])
             payloads[backend] = payload
         self.assert_same_keys(payloads)
 

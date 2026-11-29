@@ -39,6 +39,7 @@ from mailquery.mcp_server import (
 )
 from mailquery.output import dumps_json
 from mailquery.search import MAILBOX_FIELDS, SEARCH_ROW_FIELDS, SHOW_FIELDS
+from tests.show_helpers import shown_message
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _TOOL_NAMES = ("search", "new", "show", "attachment", "mailboxes", "doctor")
@@ -807,8 +808,8 @@ class ConversationToolsTests(_ServerCase):
                 self.assertNotIn("conversation_id", message)
         shown = self.call("show", {"uid": "apple_mail:2714", "fields": ["conversation_id"]})
         self.assertTrue(shown["ok"], shown)
-        self.assertEqual(shown["message"]["conversation_id"], f"apple_mail:{self.HEX}")
-        self.assertEqual(list(shown["message"]), ["uid", "conversation_id"])
+        self.assertEqual(shown_message(shown)["conversation_id"], f"apple_mail:{self.HEX}")
+        self.assertEqual(list(shown_message(shown)), ["uid", "conversation_id"])
 
 
 if __name__ == "__main__":  # pragma: no cover - manual runs

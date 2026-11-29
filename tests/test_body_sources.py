@@ -47,6 +47,7 @@ from tests.fixtures.make_fixtures import (
     write_config,
     write_state,
 )
+from tests.show_helpers import shown_message
 
 
 # --------------------------------------------------------------------------- #
@@ -833,13 +834,13 @@ class BodySourceCommandTests(unittest.TestCase):
     def test_ut_bod_05_02_show_returns_the_html_body(self) -> None:
         """UT-BOD-05.02: show returns the body text of the HTML part."""
         shown = self.payload("show", prefixed_uid(UID_BODY_HTML_PLAIN))
-        self.assertEqual(shown["message"]["body_text"], "Factura adjunta.")
+        self.assertEqual(shown_message(shown)["body_text"], "Factura adjunta.")
 
         fake, backend = self.outlook_backend()
         shown = self.payload(
             "show", backend._uid_part(fake.item("body_html").entry_id), backend=backend
         )
-        self.assertEqual(shown["message"]["body_text"], "Factura adjunta.")
+        self.assertEqual(shown_message(shown)["body_text"], "Factura adjunta.")
 
     def test_ut_bod_05_03_commands_work_without_css_inline(self) -> None:
         """UT-BOD-05.03: search, new and show work when css_inline cannot be imported."""
@@ -880,7 +881,7 @@ class BodySourceCommandTests(unittest.TestCase):
         output._css_inline = output._CSS_INLINE_UNSET
         with mock.patch("builtins.__import__", side_effect=fake_import):
             shown = self.payload("show", prefixed_uid(UID_BODY_HIDDEN))
-        self.assertEqual(shown["message"]["body_text"], "Factura adjunta.")
+        self.assertEqual(shown_message(shown)["body_text"], "Factura adjunta.")
 
     def seed_cursor(self) -> None:
         """A ``new`` cursor one hour before the sample messages."""
