@@ -213,6 +213,11 @@ El producto se acepta cuando cumple todo lo siguiente:
 **AC-99.** Una respuesta cuyo cuerpo es solo una cita reconocida sale completa, con `quoted_chars: 0`. Un mensaje con cuerpo no disponible o no legible da `quoted_chars: 0`.
 
 **AC-100.** En una respuesta de texto plano:
+- una atribución "El 25 nov 2026, Ana" con "escribió:" en la línea siguiente, una línea en blanco y líneas `>` se quita con su bloque, que deja un marcador en una línea propia;
+- una respuesta intercalada entre dos bloques `>` se conserva;
+- `-----Mensaje original-----`, una línea "On Mon, 23 Nov 2026, Bob wrote:" sin líneas `>` detrás y la línea de 32 guiones bajos seguida de un bloque `*De:*`, `Envoyé :`, `À :`, `Objet :` cortan hasta el final;
+- la línea de 32 guiones bajos sin bloque de cabeceras no corta.
+El mismo cuerpo en un mensaje sin prueba de respuesta sale completo.
 
 **AC-101.** `search --fields snippet,body` y `new --fields snippet,body` calculan el `snippet` sobre el cuerpo cortado y entregan `body.quoted_chars`; con `--keep-quoted`, el `snippet` sale del cuerpo completo y `body.quoted_chars` es `0`. `search --text` encuentra un mensaje por un texto que solo está en su cita. `new` avanza el cursor igual con `--keep-quoted` o sin él.
 

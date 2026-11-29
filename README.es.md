@@ -807,6 +807,7 @@ mailquery show outlook:k3f9q2m7xa --show-native-id   # depuración: outlook:<Ent
       "date_received": "2026-11-09T20:50:05-04:00",
       "body_text": "Please find the invoice attached.",
       "body_truncated": false,
+      "quoted_chars": 0,
       "attachments": [
         {"index": 1, "name": "invoice-2026-10.pdf", "cached_path": null}
       ]

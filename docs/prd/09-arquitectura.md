@@ -150,6 +150,8 @@ En `attachment`, un driver `"remote"` sigue el mismo flujo que uno `"local"` (RF
 
 ### 9.5 Flujo de un mensaje en `search`, `new` y `show`
 
+**Figura: Flujo de un mensaje en `search`, `new` y `show`**
+
 ```mermaid
 flowchart LR
     B[Cuerpo del backend<br/>HTML si existe] --> I[Hojas style en línea<br/>css-inline]

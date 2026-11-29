@@ -1021,6 +1021,25 @@ class QuoteCutTests(unittest.TestCase):
         )
         self.assertEqual(stripped.text, "a b")
         self.assertEqual(stripped.quoted_chars, 0)
+        # The separator space of an empty quote goes too, at the end and at the start.
+        trailing = html_body_to_text(
+            '<div>a</div><blockquote type="cite">\u200b</blockquote>'
+        )
+        self.assertEqual(
+            strip_quoted_text(
+                trailing.segments, reply_evidence=True, subject="RE: x"
+            ).text,
+            "a",
+        )
+        leading = html_body_to_text(
+            '<blockquote type="cite">\u200b</blockquote><div>b</div>'
+        )
+        self.assertEqual(
+            strip_quoted_text(
+                leading.segments, reply_evidence=True, subject="RE: x"
+            ).text,
+            "b",
+        )
         full = strip_quoted_text(
             result.segments, reply_evidence=True, subject="RE: x", keep_quoted=True
         )
@@ -1163,3 +1182,29 @@ class QuoteCutTests(unittest.TestCase):
             stripped.text,
             "Primera.\n\n[quoted text omitted: 14 chars]\n\nSegunda.\n",
         )
+
+    def test_ut_cnt_12_08_one_placeholder_from_the_first_separator(self) -> None:
+        """UT-CNT-12.08: two separators and a container with one inside leave a single placeholder."""
+        two = (
+            "Nueva nota.\n\n-----Original Message-----\nDe: Ana\n\n"
+            "-----Original Message-----\nDe: Luis\n"
+        )
+        stripped = strip_quoted_text(
+            plain_text_quotes(two), reply_evidence=True, subject=""
+        )
+        self.assertEqual(stripped.quoted_chars, 71)
+        self.assertEqual(
+            stripped.text, "Nueva nota.\n\n[quoted text omitted: 71 chars]\n"
+        )
+        self.assertEqual(stripped.text.count("[quoted text omitted"), 1)
+        container = (
+            '<div>propio antes</div><div id="mail-editor-reference-message-container">'
+            '<div id="divRplyFwdMsg"><b>From:</b> A<br><b>Sent:</b> today<br>'
+            "<b>To:</b> B<br>citado</div></div><div>propio después</div>"
+        )
+        result = html_body_to_text(container)
+        stripped = strip_quoted_text(result.segments, reply_evidence=True, subject="")
+        self.assertEqual(stripped.text.count("[quoted text omitted"), 1)
+        self.assertTrue(stripped.text.startswith("propio antes "))
+        self.assertTrue(stripped.text.endswith(" propio después"))
+        self.assertIn("citado", result.text)

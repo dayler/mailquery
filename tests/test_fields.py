@@ -1343,6 +1343,15 @@ class QuotedCharsFieldTests(_AppleCase):
         message = shown_message(payload)
         self.assertEqual(list(message), ["uid", "quoted_chars"])
         self.assertEqual(message["quoted_chars"], 0)
+        unreadable = self.run_ok(
+            "show", prefixed_uid(UID_ATTACH_SMIME), "--fields", "quoted_chars"
+        )
+        unreadable_message = shown_message(unreadable)
+        self.assertEqual(list(unreadable_message), ["uid", "quoted_chars"])
+        self.assertEqual(unreadable_message["quoted_chars"], 0)
+        self.assertTrue(
+            [warning for warning in unreadable["warnings"] if "W_BODY_UNREADABLE" in warning]
+        )
 
     def test_ut_fld_10_03_body_object_of_search_and_new(self) -> None:
         """UT-FLD-10.03: the ``body`` object ends with ``quoted_chars`` in order."""
@@ -1354,3 +1363,39 @@ class QuotedCharsFieldTests(_AppleCase):
                 list(body),
                 ["available", "readable", "partial", "truncated", "quoted_chars"],
             )
+
+    def test_ut_fld_10_04_response_cap_with_the_whole_body(self) -> None:
+        """UT-FLD-10.04: with ``--keep-quoted`` the 60,000-character cap lists the fourth uid."""
+        import dataclasses
+
+        from tests.fixtures import make_fixtures
+
+        uids = (2714, 79658, 83142, 83190)
+        for uid in uids:
+            message = self.fx.message(uid)
+            message = dataclasses.replace(
+                message,
+                html=(
+                    "<div>" + "o" * 100 + "</div><div id=\"divRplyFwdMsg\">"
+                    "<b>From:</b> A<br><b>Sent:</b> today<br><b>To:</b> B<br>"
+                    + "q" * 30_000
+                    + "</div>"
+                ),
+                body=None,
+                extra_headers=(("In-Reply-To", "<parent@fixture.example>"),),
+            )
+            make_fixtures._write_emlx_files(self.fx.mail_root, message, self.fx.now)
+        cut = self.run_ok("show", *[prefixed_uid(uid) for uid in uids])
+        self.assertEqual(len(cut["messages"]), 4)
+        self.assertTrue(
+            all(message["body_truncated"] is False for message in cut["messages"])
+        )
+        self.assertEqual(cut["not_delivered"], [])
+        kept = self.run_ok(
+            "show", *[prefixed_uid(uid) for uid in uids], "--keep-quoted"
+        )
+        self.assertEqual(len(kept["messages"]), 3)
+        self.assertTrue(
+            all(message["body_truncated"] is True for message in kept["messages"])
+        )
+        self.assertEqual(kept["not_delivered"], [prefixed_uid(uids[3])])

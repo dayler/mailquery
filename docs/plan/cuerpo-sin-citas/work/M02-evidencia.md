@@ -53,4 +53,7 @@ OK (skipped=9)
 ```
 
 1849 de línea base + 10 de M01 + 7 de M02; sin fallos. Los saltos son los ocho de la
-infraestructura más uno de SMOKE sobre el buzón real.
+infraestructura más `PKG-01.02`, que se salta cuando la distribución instalada no expone el
+grupo de entry points (`src/mailquery.egg-info` ausente o desactualizado al arrancar); no es
+un test nuevo ni un debilitamiento. Las SMOKE sobre el buzón real se ejecutaron en local y
+pasaron; CI salta las suyas.

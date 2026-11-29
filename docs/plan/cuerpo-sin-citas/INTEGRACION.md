@@ -36,7 +36,7 @@ función; los IDs tomados desde el commit `cff21c8` son `OL-40` (lo tomó
 
 ### Fase 3
 
-1. Aplicar a la unidad las transiciones propuestas: filas de conciliación (`RC-01` a `RC-39`) a `implementado`; documentos consumidores a `actualizado` (`docs/config.example.toml` sigue `sin cambio`); desviaciones aprobadas, si las hay; unidad a `implementado`.
+1. Aplicar a la unidad las transiciones propuestas: filas de conciliación (`RC-01` a `RC-40`) a `conciliado`; documentos consumidores a `actualizado` (`docs/config.example.toml` sigue `sin cambio`); desviaciones aprobadas, si las hay; unidad a `implementado`.
 2. Ejecutar los grupos `SMOKE` en cada equipo con un cliente de correo real disponible; donde no lo haya, anotar en `REGISTRO.md` que se saltan y por qué (D-09).
 3. Comprobar el orden de IDs con el resto de unidades abiertas en `develop`; si alguna unidad abierta tiene IDs anteriores, aplicar el intercambio de `docs/changes/PROTOCOLO.md` antes de conciliar.
 4. Conciliación según `docs/changes/PROTOCOLO.md`, como último commit de la rama de la unidad, con la búsqueda de textos obsoletos de `CL-06` en el PRD y en los documentos consumidores.

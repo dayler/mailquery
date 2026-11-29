@@ -184,6 +184,7 @@ Requisitos: RF-91, AC-93, AC-94, AC-96, AC-97, AC-98, AC-99, AC-100, AC-102 · A
 | .05 | B | Un cuerpo que solo es una cita o que solo deja espacio propio sale completo, con `quoted_chars: 0`. |
 | .06 | B | El truncado a 20.000 caracteres y `make_snippet` a 200 cuando el límite cae dentro de un `[quoted text omitted: N chars]` cortan justo antes del marcador; el `snippet` termina con `…` sin pasar de 200. |
 | .07 | P | El corte de texto plano sobre la salida de `plain_text_quotes` deja el marcador en una línea propia, conserva la respuesta intercalada con sus marcadores y no corta el mismo cuerpo sin prueba de respuesta (`quoted_chars: 0`). |
+| .08 | P | Dos `-----Original Message-----` dejan un solo marcador, desde el primero; un contenedor envolvente con un separador dentro deja un solo marcador y conserva el texto propio de antes y de después. |
 
 #### UT-BOD-01 — Cuerpo en Apple Mail
 

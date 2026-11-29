@@ -261,9 +261,9 @@ selects the fields of each message (uid is always included); without --fields:
 uid, subject, from, date_received, body_text, body_truncated, quoted_chars,
 attachments; body_truncated and quoted_chars always come with body_text;
 comma-separated or repeatable; all selects every field; valid fields: uid,
-message_id, subject, from, to, cc, date_sent, date_received, mailbox, is_read,
-is_flagged, has_attachments, size_bytes, headers, body_text, body_truncated,
-quoted_chars, attachments, partial, readable, source, all
+message_id, conversation_id, subject, from, to, cc, date_sent, date_received,
+mailbox, is_read, is_flagged, has_attachments, size_bytes, headers, body_text,
+body_truncated, quoted_chars, attachments, partial, readable, source, all
 ```
 
 ### Ejemplos

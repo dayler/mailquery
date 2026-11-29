@@ -2297,7 +2297,7 @@ Igual que `search` más:
   "is_read": false, "is_flagged": false, "has_attachments": false,
   "size_bytes": 202913,
   "headers": {"From": "", "To": "", "Cc": "", "Subject": "", "Date": "", "Message-ID": ""},
-  "body_text": "", "body_truncated": false,
+  "body_text": "", "body_truncated": false, "quoted_chars": 0,
   "attachments": [{"index": 1, "name": "<original_name>", "cached_path": "<abs path>|null"}],
   "partial": true, "readable": true,
   "source": {"emlx_path": "/...", "partial": true}}],
@@ -2306,8 +2306,8 @@ Igual que `search` más:
 ```
 
 Sin `--fields`, cada elemento de `messages[]` lleva la fila mínima `uid`,
-`subject`, `from`, `date_received`, `body_text`, `body_truncated` y
-`attachments`; `--fields` elige los campos y `--fields all` devuelve todos.
+`subject`, `from`, `date_received`, `body_text`, `body_truncated`, `quoted_chars`
+y `attachments`; `--fields` elige los campos y `--fields all` devuelve todos.
 `failed[]` lleva la forma escrita del uid y el objeto de error de su `show`
 aislado; `not_delivered[]` los uids que no caben en el tope de 60.000 caracteres
 de cuerpo. Nunca hay `message` ni `count`.
@@ -2458,7 +2458,7 @@ Sin `--fields`, cada elemento de `messages[]` tiene exactamente estas claves, en
  "date_sent": "<ISO>|null", "date_received": "<ISO>|null",
  "mailbox": {"account": {"uuid": "", "label": "", "email": ""}, "name": "INBOX", "path": "INBOX", "url": "imap://..."},
  "is_read": false, "is_flagged": false, "has_attachments": false, "size_bytes": 0,
- "snippet": "", "body": {"available": true, "readable": true, "partial": false, "truncated": false}}
+ "snippet": "", "body": {"available": true, "readable": true, "partial": false, "truncated": false, "quoted_chars": 0}}
 ```
 
 `message_id` = `message_global_data.message_id_header` (vacío `""` si falta). `body.available` = existe
@@ -2480,8 +2480,9 @@ W_SENDER_AUTH_FAILED: <spf=… dkim=… dmarc=…> in <uid>
 W_REPLY_TO_MISMATCH: reply-to domain differs from the sender domain in <uid>
 ```
 
-Los conteos de enlaces cubren `subject`, los nombres y el cuerpo completo (no
-`headers`) y no dependen del modo de URL; `W_NON_ASCII_DOMAIN` cuenta además las
+Los conteos de enlaces cubren `subject`, los nombres y el cuerpo entregado, sin
+el texto citado salvo con `--keep-quoted` (no `headers`) y no dependen del modo de
+URL; `W_NON_ASCII_DOMAIN` cuenta además las
 direcciones de `from`, `to` y `cc`. Las dos señales del remitente salen aunque no
 se entregue `from`. El detalle no contiene URL, dominio, dirección ni texto del
 mensaje. `attachment`, `mailboxes` y `doctor` no emiten estos warnings. En `new`,

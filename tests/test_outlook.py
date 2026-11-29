@@ -7427,3 +7427,31 @@ class OutlookQuoteSegmentTests(_StoreCase):
         for key in ("index_22", "plain_root", "empty_refs"):
             with self.subTest(key=key):
                 self.assertFalse(self.body_of(fake, backend, key)["reply_evidence"])
+
+
+class OutlookQuotedShowTests(_OutlookCommandCase):
+    """OL-41.04: ``show`` of an Outlook reply removes the quoted text."""
+
+    def test_ol_41_04_show_removes_the_quoted_body(self) -> None:
+        """OL-41.04: a reply over the fake delivers the new part and the placeholder count."""
+        fake = fk.FakeOutlook()
+        account = fake.add_exchange_account("exchange", "ana@example.com")
+        account.inbox.add_message(
+            "quoted",
+            subject="RE: Contrato",
+            sender=("Ana", "ana@example.com"),
+            to=[("Luis", "luis@example.com")],
+            html=(
+                "<div>Yes.</div><div id=\"divRplyFwdMsg\"><b>From:</b> A<br>"
+                "<b>Sent:</b> today<br><b>To:</b> B<br>old conversation</div>"
+            ),
+            body_format=2,
+            in_reply_to="<parent@example.com>",
+        )
+        self.use(fake, '[scope."ana@example.com"]\n')
+        message = self.show("quoted")["messages"][0]
+        self.assertEqual(message["body_text"], "Yes. [quoted text omitted: 42 chars]")
+        self.assertEqual(message["quoted_chars"], 42)
+        kept = self.show("quoted", "--keep-quoted")["messages"][0]
+        self.assertIn("old conversation", kept["body_text"])
+        self.assertEqual(kept["quoted_chars"], 0)

@@ -2533,6 +2533,16 @@ class QuotedBodyTests(SearchFixtureTest):
         self.assertEqual(second["messages"], [])
         bought = store.load()
         self.assertIsNotNone(bought.cursor)
+        kept_store = self.fresh_state()
+        kept_first = search.run_new(
+            self.backend, self.config, kept_store, limit=10, keep_quoted=True
+        )
+        kept_second = search.run_new(
+            self.backend, self.config, kept_store, limit=10, keep_quoted=True
+        )
+        self.assertGreaterEqual(len(kept_first["messages"]), 1)
+        self.assertEqual(kept_second["messages"], [])
+        self.assertEqual(kept_store.load().cursor, bought.cursor)
 
     def test_ut_sr_20_03_show_body_limits_use_the_cut_text(self) -> None:
         """UT-SR-20.03: four replies with 30,000 quoted characters fit in one response."""

@@ -2604,6 +2604,7 @@ class ShowDocumentationTests(unittest.TestCase):
                         "date_received",
                         "body_text",
                         "body_truncated",
+                        "quoted_chars",
                         "attachments",
                     ],
                 )
