@@ -19,6 +19,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterator
 from typing import Any, NotRequired, Sequence, TypedDict
 
+from mailquery.output import QuoteSegment
 from mailquery.plugins import Capabilities
 
 #: Contract uid: an opaque ``"<driver>:<native_id>"`` string.
@@ -152,11 +153,13 @@ class BodySource(TypedDict):
 class BodyRow(TypedDict):
     """Result of ``load_body``.
 
-    The last three keys are optional: a driver that reads the HTML body reports
-    the characters its hidden elements omitted, and a driver that reads the
-    sender headers reports the first ``Authentication-Results`` and
-    ``Reply-To``. A driver that provides none of them (any plugin) omits the
-    keys, so the core reads them with ``.get``.
+    Most keys are required; the trailing ones are optional. A driver that reads
+    the HTML body reports the characters its hidden elements omitted, and a
+    driver that reads the sender headers reports the first
+    ``Authentication-Results`` and ``Reply-To``. A native driver also reports
+    the quote segments of the converted body and whether it found reply
+    evidence. A plugin provides none of the optional keys and the core reads
+    them with ``.get``.
     """
 
     available: bool
@@ -170,6 +173,8 @@ class BodyRow(TypedDict):
     hidden_chars: NotRequired[int]
     authentication_results: NotRequired[str | None]
     reply_to: NotRequired[str | None]
+    quote_segments: NotRequired[tuple[QuoteSegment, ...]]
+    reply_evidence: NotRequired[bool]
 
 
 class HeaderRow(TypedDict):

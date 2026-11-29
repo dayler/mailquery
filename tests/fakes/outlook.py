@@ -189,6 +189,9 @@ PR_RECORD_KEY = proptag(0x0FF90102)
 PR_FLAG_STATUS = proptag(0x10900003)
 PR_INTERNET_MESSAGE_ID = proptag(0x1035001F)
 PR_CONVERSATION_ID = proptag(0x30130102)
+PR_IN_REPLY_TO_ID = proptag(0x1042001F)
+PR_INTERNET_REFERENCES = proptag(0x1039001F)
+PR_CONVERSATION_INDEX = proptag(0x00710102)
 PR_DISPLAY_NAME = proptag(0x3001001F)
 PR_ADDRTYPE = proptag(0x3002001F)
 PR_EMAIL_ADDRESS = proptag(0x3003001F)
@@ -908,6 +911,12 @@ class ItemSpec:
     message_id: Any = AUTO  # None: missing; "": empty
     #: ``PR_CONVERSATION_ID`` payload; ``None`` leaves the property missing.
     conversation_id: bytes | None = None
+    #: ``PR_IN_REPLY_TO_ID`` payload; ``None`` leaves the property missing.
+    in_reply_to: Any = None
+    #: ``PR_INTERNET_REFERENCES`` payload; ``None`` leaves the property missing.
+    internet_references: Any = None
+    #: ``PR_CONVERSATION_INDEX`` payload; ``None`` leaves the property missing.
+    conversation_index: Any = None
     headers: Any = AUTO  # None: no transport headers (internal mail)
     body: str = ""
     html: str = ""
@@ -970,6 +979,9 @@ class ItemSpec:
             PR_MESSAGE_SIZE: self.size,
             PR_INTERNET_MESSAGE_ID: self.message_id,
             PR_CONVERSATION_ID: self.conversation_id,
+            PR_IN_REPLY_TO_ID: self.in_reply_to,
+            PR_INTERNET_REFERENCES: self.internet_references,
+            PR_CONVERSATION_INDEX: self.conversation_index,
             PR_HASATTACH: self.pr_hasattach,
             PID_LID_SMART_NO_ATTACH: self.smart_no_attach,
             PR_MSG_STATUS: self.msg_status,
