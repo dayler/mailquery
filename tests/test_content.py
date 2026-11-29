@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import builtins
 import http.server
+import re
 import tempfile
 import threading
 import unittest
@@ -40,7 +41,11 @@ from mailquery.output import (
     count_url_signals,
     find_urls,
     html_body_to_text,
+    make_snippet,
     plain_text_quotes,
+    quoted_marker,
+    strip_quoted_text,
+    truncate_body,
     html_to_text,
     render_urls,
     reply_to_mismatch,
@@ -982,3 +987,179 @@ class PlainQuoteMarkTests(unittest.TestCase):
         for subject in ("Contrato", "", "Revisión: contrato", "  ", "[EXT] Contrato"):
             with self.subTest(subject=subject):
                 self.assertIsNone(classify_subject_prefix(subject))
+
+
+class QuoteCutTests(unittest.TestCase):
+    """UT-CNT-12: cut engine, placeholders and safe truncation."""
+
+    _MARKER = re.compile(r"\[quoted text omitted: (\d+) chars\]")
+
+    def marker_chars(self, text: str) -> int:
+        """The character count a placeholder in ``text`` reports."""
+        match = self._MARKER.search(text)
+        self.assertIsNotNone(match, text)
+        return int(match.group(1))
+
+    def test_ut_cnt_12_01_invisible_characters_do_not_count(self) -> None:
+        """UT-CNT-12.01: U+200B is removed before the quote length is counted."""
+        html = (
+            '<div>Yes.</div><div id="divRplyFwdMsg">'
+            "<b>From:</b> A<br><b>Sent:</b> today<br><b>To:</b> B<br>"
+            "ab\u200bcd</div>"
+        )
+        result = html_body_to_text(html)
+        stripped = strip_quoted_text(
+            result.segments, reply_evidence=True, subject="RE: x"
+        )
+        self.assertEqual(stripped.text, "Yes. [quoted text omitted: 30 chars]")
+        self.assertEqual(stripped.quoted_chars, 30)
+        empty = html_body_to_text(
+            '<div>a</div><blockquote type="cite">\u200b</blockquote><div>b</div>'
+        )
+        stripped = strip_quoted_text(
+            empty.segments, reply_evidence=True, subject="RE: x"
+        )
+        self.assertEqual(stripped.text, "a b")
+        self.assertEqual(stripped.quoted_chars, 0)
+        full = strip_quoted_text(
+            result.segments, reply_evidence=True, subject="RE: x", keep_quoted=True
+        )
+        self.assertEqual(full.quoted_chars, 0)
+        self.assertIn("abcd", full.text)
+        self.assertNotIn("[quoted text omitted", full.text)
+
+    def test_ut_cnt_12_02_two_quotes_and_one_character(self) -> None:
+        """UT-CNT-12.02: each quote leaves a placeholder and adjacent ones merge."""
+        segments = (
+            output.QuoteSegment("uno ", "own"),
+            output.QuoteSegment("cita", "wrap"),
+            output.QuoteSegment(" medio ", "own"),
+            output.QuoteSegment("otra", "wrap"),
+            output.QuoteSegment(" fin", "own"),
+        )
+        stripped = strip_quoted_text(segments, reply_evidence=False, subject="")
+        self.assertEqual(
+            stripped.text,
+            "uno [quoted text omitted: 4 chars] medio [quoted text omitted: 4 chars] fin",
+        )
+        self.assertEqual(stripped.quoted_chars, 8)
+        adjacent = (
+            output.QuoteSegment("uno ", "own"),
+            output.QuoteSegment("cita", "wrap"),
+            output.QuoteSegment(" ", "own"),
+            output.QuoteSegment("otra", "wrap"),
+            output.QuoteSegment(" fin", "own"),
+        )
+        stripped = strip_quoted_text(adjacent, reply_evidence=False, subject="")
+        self.assertEqual(
+            stripped.text, "uno [quoted text omitted: 9 chars] fin"
+        )
+        self.assertEqual(stripped.quoted_chars, 9)
+        single = strip_quoted_text(
+            (output.QuoteSegment("a", "own"), output.QuoteSegment("x", "wrap")),
+            reply_evidence=False,
+            subject="",
+        )
+        self.assertEqual(single.text, "a [quoted text omitted: 1 chars]")
+
+    def test_ut_cnt_12_03_separator_needs_reply_evidence(self) -> None:
+        """UT-CNT-12.03: without reply evidence a separator stays and only wraps go."""
+        html = (
+            "<div>own</div><hr><div><b>From:</b> A<br><b>Sent:</b> today"
+            '<br><b>To:</b> B</div><div class="gmail_quote">quoted text</div>'
+        )
+        result = html_body_to_text(html)
+        without = strip_quoted_text(result.segments, reply_evidence=False, subject="")
+        self.assertEqual(
+            without.text,
+            "own From: A Sent: today To: B [quoted text omitted: 11 chars]",
+        )
+        self.assertEqual(without.quoted_chars, 11)
+        with_evidence = strip_quoted_text(
+            result.segments, reply_evidence=True, subject=""
+        )
+        self.assertEqual(
+            with_evidence.text, "own [quoted text omitted: 36 chars]"
+        )
+        self.assertEqual(with_evidence.quoted_chars, 36)
+
+    def test_ut_cnt_12_04_forward_marks_keep_the_body(self) -> None:
+        """UT-CNT-12.04: a forwarded message is never cut."""
+        segments = (
+            output.QuoteSegment("nota", "own"),
+            output.QuoteSegment("cita", "wrap"),
+        )
+        for subject in ("FW: contrato", "RV: contrato", "[EXT] FWD: contrato"):
+            with self.subTest(subject=subject):
+                stripped = strip_quoted_text(
+                    segments, reply_evidence=True, subject=subject
+                )
+                self.assertEqual(stripped.text, "notacita")
+                self.assertEqual(stripped.quoted_chars, 0)
+        marked = (
+            output.QuoteSegment("---------- Forwarded message ---------", "own", True),
+            output.QuoteSegment("cita", "wrap"),
+        )
+        stripped = strip_quoted_text(marked, reply_evidence=True, subject="")
+        self.assertEqual(stripped.quoted_chars, 0)
+        wrapping = (
+            output.QuoteSegment("nota", "own"),
+            output.QuoteSegment("Begin forwarded message:", "wrap", True),
+        )
+        self.assertEqual(
+            strip_quoted_text(wrapping, reply_evidence=True, subject="").quoted_chars, 0
+        )
+        quoted_mark = (
+            output.QuoteSegment("nota", "own"),
+            output.QuoteSegment("cita", "cut", True),
+            output.QuoteSegment("Begin forwarded message:", "wrap", True),
+        )
+        stripped = strip_quoted_text(quoted_mark, reply_evidence=True, subject="")
+        self.assertNotEqual(stripped.quoted_chars, 0)
+        self.assertIn("[quoted text omitted", stripped.text)
+
+    def test_ut_cnt_12_05_body_without_own_text(self) -> None:
+        """UT-CNT-12.05: a body that would be left with no text stays complete."""
+        only_quote = (output.QuoteSegment("cita", "wrap"),)
+        stripped = strip_quoted_text(only_quote, reply_evidence=True, subject="")
+        self.assertEqual(stripped.text, "cita")
+        self.assertEqual(stripped.quoted_chars, 0)
+        blank = (
+            output.QuoteSegment("  ", "own"),
+            output.QuoteSegment("cita", "wrap"),
+        )
+        stripped = strip_quoted_text(blank, reply_evidence=True, subject="")
+        self.assertEqual(stripped.quoted_chars, 0)
+
+    def test_ut_cnt_12_06_truncation_keeps_placeholders_whole(self) -> None:
+        """UT-CNT-12.06: neither the body limit nor the snippet splits a placeholder."""
+        body = "a" * 19_990 + quoted_marker(30) + "tail"
+        cut, truncated = truncate_body(body, 20_000)
+        self.assertTrue(truncated)
+        self.assertEqual(cut, "a" * 19_990)
+        self.assertNotIn("quoted", cut)
+        snippet = make_snippet("x" * 195 + " " + quoted_marker(30))
+        self.assertLessEqual(len(snippet), 200)
+        self.assertTrue(snippet.endswith("\u2026"))
+        self.assertNotIn("quoted", snippet)
+
+    def test_ut_cnt_12_07_plain_text_cut(self) -> None:
+        """UT-CNT-12.07: plain-text quotes leave the placeholder on its own line."""
+        text = "Gracias.\n\nEl 25 nov 2026, Ana escribió:\n\n> Hola,\n> adjunto.\n\nUn saludo."
+        segments = plain_text_quotes(text)
+        stripped = strip_quoted_text(segments, reply_evidence=False, subject="")
+        self.assertEqual(stripped.text, text)
+        self.assertEqual(stripped.quoted_chars, 0)
+        stripped = strip_quoted_text(segments, reply_evidence=True, subject="")
+        self.assertEqual(stripped.quoted_chars, 49)
+        self.assertEqual(
+            stripped.text, "Gracias.\n\n[quoted text omitted: 49 chars]\n\nUn saludo."
+        )
+        interleaved = "Primera.\n\n> Pregunta uno\n\nSegunda.\n"
+        stripped = strip_quoted_text(
+            plain_text_quotes(interleaved), reply_evidence=True, subject=""
+        )
+        self.assertEqual(
+            stripped.text,
+            "Primera.\n\n[quoted text omitted: 14 chars]\n\nSegunda.\n",
+        )
