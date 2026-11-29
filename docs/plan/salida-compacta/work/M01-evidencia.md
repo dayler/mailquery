@@ -5,9 +5,9 @@
 - **Grupos solos:** `-k ut_fld_10 -k ut_grp_12 -k ol_41 -k ut_md_11` → `Ran 9 tests`, `OK`.
 - **Gate de solo lectura:** `-k test_tc_03` → `Ran 2 tests`, `OK`.
 - **Cobertura:** `coverage run -m unittest discover` y `coverage report --include=src/mailquery/search.py` → `src/mailquery/search.py 1250 55 458 26 94.6%`. Bajo cobertura fallan los dos SMOKE de presupuesto p95 (`test_smoke_new_07`, `test_smoke_new_10`) por la instrumentación, no por el cambio; la suite sin cobertura pasa entera.
-- **Goldens:** uno regenerado a mano, `tests/fixtures/expected/show_smime_encrypted.json`: el objeto `mailbox` de seis claves pasa a `"iCloud (fixture@icloud.com)/INBOX"` (RF-91). El resto no cambia porque solo ese golden lleva `mailbox`.
+- **Goldens:** uno regenerado a mano, `tests/fixtures/expected/show_smime_encrypted.json`: el objeto `mailbox` de seis claves pasa a `"iCloud (fixture@icloud.com)/INBOX"` (RF-92). El resto no cambia porque solo ese golden lleva `mailbox`.
 - **`git diff --check`:** limpio. **`git diff --stat`:** `search.py`, el golden y seis módulos de test; nada fuera del alcance de escritura.
-- **Tests nuevos:** `UT-FLD-10.01`–`.03`, `UT-GRP-12.01`–`.03`, `OL-41.01`, `UT-MD-11.01` (AC-93, AC-94).
+- **Tests nuevos:** `UT-FLD-11.01`–`.03`, `UT-GRP-12.01`–`.03`, `OL-42.01`, `UT-MD-12.01` (AC-106, AC-107).
 - **Tests existentes cambiados:** accesos `mailbox["account"]`/`["path"]`/`["name"]`/`["url"]` sustituidos por la cadena completa en `test_search.py`, `test_content_wiring.py`, `test_group_count.py`, `test_integration.py`, `test_multidriver.py` y `test_outlook.py`; constante `MAILBOX_FIELDS` de `test_integration.py` retirada al quedar sin uso.
 - **Decisiones aplicadas:** D-05 (README/skill/INTERFACES quedan para M04), D-08, D-10.
 - **Riesgos y deuda:** la etiqueta con `/` sigue produciendo cadenas ambiguas, como documenta la unidad; `mailboxes` no cambia.

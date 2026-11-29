@@ -1,6 +1,6 @@
 # Defectos conocidos
 
-Estado: **34 defectos abiertos** (BUG-03 a BUG-36: documentación, payload y desviaciones del código respecto del PRD), **1 defecto observado** (BUG-37, pendiente de evaluar si se aplica) y **3 observaciones registradas** (OBS-01 salida de errores, OBS-02 payload verboso, OBS-03 dónde se aplica `--limit`). Seguimiento de defectos que el dueño reconoce en el producto actual. Este documento no cambia el PRD: [PRD](prd/00-indice.md) describe el comportamiento actual y enlaza cada defecto como "Pendiente conocido".
+Estado: **33 defectos abiertos** (BUG-03 a BUG-36 menos BUG-04, cerrado el 2026-11-29: documentación, payload y desviaciones del código respecto del PRD), **1 defecto observado** (BUG-37, pendiente de evaluar si se aplica) y **3 observaciones registradas** (OBS-01 salida de errores, OBS-02 payload verboso, OBS-03 dónde se aplica `--limit`). Seguimiento de defectos que el dueño reconoce en el producto actual. Este documento no cambia el PRD: [PRD](prd/00-indice.md) describe el comportamiento actual y enlaza cada defecto como "Pendiente conocido".
 
 **Tabla: Índice de defectos**
 
@@ -9,7 +9,7 @@ Estado: **34 defectos abiertos** (BUG-03 a BUG-36: documentación, payload y des
 | BUG-01 | `attachment` no extrae adjuntos de plugins `attachments: "remote"` | Cerrado el 2026-11-14 | 2026-11-12 |
 | BUG-02 | El skill no enseña `show UID --fields body_text` y `--fields` se lee como exclusivo de `search` | Cerrado el 2026-11-26 | 2026-11-16 |
 | BUG-03 | "Qué mejoraría del skill": afirmaciones no verificadas y semánticas ausentes | Abierto | 2026-11-16 |
-| BUG-04 | `mailbox` se repite completo en cada fila de `search` (24 veces, 3 valores) | Abierto | 2026-11-16 |
+| BUG-04 | `mailbox` se repite completo en cada fila de `search` (24 veces, 3 valores) | Cerrado el 2026-11-29 (RF-92) | 2026-11-16 |
 | BUG-05 | Correos masivos: `to`/`cc` entregan la lista completa de cientos de destinatarios | Abierto | 2026-11-17 |
 | BUG-06 | `attachment --all`: el tope de `[attachments].timeout_seconds` no es por adjunto | Abierto | 2026-11-18 |
 | BUG-07 | `search --count` y `--group-by` sin alcance devuelven la forma de `messages[]` | Abierto | 2026-11-18 |
@@ -249,7 +249,10 @@ day as `--until`: `--since 2026-11-15 --until 2026-11-16`.
 ## BUG-04 — `mailbox` se repite completo en cada fila de `search` (24 veces, 3 valores)
 
 **Registrado:** 2026-11-16, a petición del dueño, a partir de la auditoría del payload de
-`search` de la tarea del 2026-11-15.
+`search` de la tarea del 2026-11-15. **Cerrado:** 2026-11-29 con RF-92 (`salida-compacta`): el
+campo `mailbox` es una cadena `"<etiqueta>/<path>"` en las filas y en `--group-by mailbox`, así
+que cada fila deja de repetir `uuid`, `email`, `name` y `url`; el catálogo completo sigue en
+`mailquery mailboxes` (AC-106, AC-107).
 
 **Comportamiento esperado:** una respuesta `search` declara cada buzón **una vez** y cada
 fila lo referencia por una clave que **incluye la cuenta**, de modo que dos cuentas con una
@@ -322,9 +325,10 @@ la lista plana, el orden cronológico y el `--limit` total.
 | AC-04.4 | `--group-by mailbox` no cambia de comportamiento | `UT-GRP-01` (existente) |
 | AC-04.5 | Contrato documentado en `INTERFACES.md` y el PRD con nota de versión; suite en verde | suite |
 
-**Nota de convivencia con OBS-02:** OBS-02 registra el mismo hecho (hallazgo #4) con un AC que
-propone el `path` sin la cuenta y que por tanto es incorrecto. Por decisión del dueño no se
-corrige ahora; **BUG-04 prevalece** hasta la depuración del documento.
+**Nota de convivencia con OBS-02:** OBS-02 registraba el mismo hecho (hallazgo #4) con un AC que
+proponía el `path` sin la cuenta y que por tanto era incorrecto. El dueño resolvió el defecto con
+`mailbox` como cadena que **incluye la cuenta** (RF-92); OBS-02 hallazgo #4 queda actualizado a esa
+forma.
 
 ---
 
@@ -1056,10 +1060,10 @@ formato/estructura 420 + cabecera (`ok`, `command`, `generated_at`, `content_not
 
 | # | Hallazgo | Ahorro medido | Remediación |
 |---|---|---|---|
-| 1 | Indentación de 2 espacios | 21 % en `search`, 18 % en un `show` corto | `--compact`, o pretty-print solo cuando `stdout` es TTY |
+| 1 | Indentación de 2 espacios | 21 % en `search`, 18 % en un `show` corto | **Resuelto (2026-11-29):** `--compact` (RF-93) deja el JSON en una sola línea; pretty-print solo cuando `stdout` es TTY queda descartado |
 | 2 | `headers` duplica `from`/`to`/`cc`/`subject`/`date_sent`/`message_id` (253 vs 259 chars) | 9,2 % | opt-in `--fields headers` |
 | 3 | `source` publica la ruta absoluta del `.emlx` | 7,2 % | opt-in `--fields source` |
-| 4 | `mailbox` repite la cuenta en cada fila | 33 % de las filas de `search` | mapa `mailboxes` por respuesta + `mailbox` como string |
+| 4 | `mailbox` repite la cuenta en cada fila | 33 % de las filas de `search` | **Resuelto (2026-11-29):** `mailbox` como cadena `"<etiqueta>/<path>"` (RF-92); el mapa `mailboxes` por respuesta queda descartado |
 | 5 | `content_notice` de 158 chars fijos | 8,2 % de un payload corto | recortar a ≤80 chars sin cambiar el mensaje |
 | 6 | Flags en su valor por defecto (`is_flagged`, `partial`, `readable`, `body_truncated`, `attachments: []`) | ~1 % | **no compensa**: rompe la lectura directa y gana poco |
 | 7 | Bloque `scan` (~120 chars) | — | `--stats` opt-in |

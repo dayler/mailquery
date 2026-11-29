@@ -9,6 +9,7 @@ its contract is "never raises, always exit 0".
 from __future__ import annotations
 
 import io
+import shutil
 import json
 import logging
 import os
@@ -975,7 +976,13 @@ class DispatchTests(_CliTestCase):
         self.assertEqual(run_mock.call_args.args[2], state_store)
         self.assertEqual(
             run_mock.call_args.kwargs,
-            {"peek": True, "limit": 7, "url_mode": "neutralize", "fields": None},
+            {
+                "peek": True,
+                "limit": 7,
+                "url_mode": "neutralize",
+                "fields": None,
+                "keep_quoted": False,
+            },
         )
         rendered = self.json_object(stdout)
         self.assertEqual(rendered["cursor"], {"previous": None, "current": None})
@@ -3880,19 +3887,19 @@ class ShowManyUidsTests(_CliTestCase):
         self.assertIn("show one or more messages by uid", stdout)
         code, stdout, stderr = self.run_cli(["show", "--help"])
         self.assertEqual((code, stderr), (0, ""))
-        flat = " ".join(stdout.split())
+        flat = " ".join(stdout.split()).replace("comma- separated", "comma-separated")
         self.assertIn("UID [UID ...]", flat)
         self.assertIn("Show one or more messages by uid.", flat)
         self.assertIn("message uid (see mailquery search); up to 50 per call", flat)
         self.assertIn(
             "selects the fields of each message (uid is always included); without "
             "--fields: uid, subject, from, date_received, body_text, body_truncated, "
-            "attachments; body_truncated always comes with body_text; comma-separated "
-            "or repeatable; all selects every field; valid fields: "
-            "uid, message_id, conversation_id, subject, from, to, cc, date_sent, "
-            "date_received, mailbox, is_read, is_flagged, has_attachments, size_bytes, "
-            "headers, body_text, body_truncated, attachments, partial, readable, "
-            "source, all",
+            "quoted_chars, attachments; body_truncated and quoted_chars always come "
+            "with body_text; comma-separated or repeatable; all selects every field; "
+            "valid fields: uid, message_id, conversation_id, subject, from, to, cc, "
+            "date_sent, date_received, mailbox, is_read, is_flagged, has_attachments, "
+            "size_bytes, headers, body_text, body_truncated, quoted_chars, attachments, "
+            "partial, readable, source, all",
             flat,
         )
         self.assertIn(
@@ -3936,13 +3943,59 @@ class ShowManyUidsTests(_CliTestCase):
         self.assertEqual(payload["failed"], [])
 
 
+class KeepQuotedOptionTests(unittest.TestCase):
+    """UT-CLI-18: the ``--keep-quoted`` option and the help of ``show``."""
+
+    KEEP_QUOTED = (
+        "deliver the body with the text quoted from earlier messages; by default "
+        "each quote is replaced by [quoted text omitted: N chars]"
+    )
+
+    def run_cli(self, argv):
+        home = Path(tempfile.mkdtemp(prefix="mailquery-cli-keep-quoted-"))
+        self.addCleanup(shutil.rmtree, home, True)
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, _subprocess_env(home), clear=False):
+            with redirect_stdout(stdout), redirect_stderr(stderr):
+                try:
+                    code = cli_mod.main(argv)
+                except SystemExit as exc:  # pragma: no cover - argparse exits
+                    code = int(exc.code or 0)
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def test_ut_cli_18_01_help_texts(self) -> None:
+        """UT-CLI-18.01: the three commands document ``--keep-quoted`` and ``show`` its fields."""
+        for command in ("show", "search", "new"):
+            with self.subTest(command=command):
+                code, stdout, stderr = self.run_cli([command, "--help"])
+                self.assertEqual((code, stderr), (0, ""))
+                flat = " ".join(stdout.split())
+                self.assertIn(self.KEEP_QUOTED, flat)
+        code, stdout, stderr = self.run_cli(["show", "--help"])
+        flat = " ".join(stdout.split()).replace("comma- separated", "comma-separated")
+        self.assertIn(
+            "without --fields: uid, subject, from, date_received, body_text, "
+            "body_truncated, quoted_chars, attachments; body_truncated and "
+            "quoted_chars always come with body_text",
+            flat,
+        )
+
+    def test_ut_cli_18_02_other_commands_reject_the_option(self) -> None:
+        """UT-CLI-18.02: only ``show``, ``search`` and ``new`` accept ``--keep-quoted``."""
+        for command in ("mailboxes", "doctor", "attachment", "mcp"):
+            with self.subTest(command=command):
+                code, stdout, _stderr = self.run_cli([command, "--keep-quoted"])
+                self.assertEqual(code, 2)
+                payload = json.loads(stdout)
+                self.assertEqual(payload["error"]["code"], "E_USAGE")
+
 # --------------------------------------------------------------------------- #
-# UT-CLI-17 -- the global --compact flag and the helps (RF-16, RF-84, RF-92)
+# UT-CLI-19 -- the global --compact flag and the helps (RF-16, RF-84, RF-93, AC-108)
 # --------------------------------------------------------------------------- #
 
 
 class CompactFlagTests(_CliTestCase):
-    """UT-CLI-17: ``--compact`` compacts every JSON output and the parse errors."""
+    """UT-CLI-19: ``--compact`` compacts every JSON output and the parse errors."""
 
     def one_line(self, stdout: str) -> dict:
         """Parse one single-line JSON object (no indentation, one trailing LF)."""
@@ -3974,8 +4027,8 @@ class CompactFlagTests(_CliTestCase):
         ("doctor", "--json"),
     )
 
-    def test_ut_cli_17_01_every_json_output_is_compact(self) -> None:
-        """UT-CLI-17.01: the compact object equals the formatted one in every command."""
+    def test_ut_cli_19_01_every_json_output_is_compact(self) -> None:
+        """UT-CLI-19.01: the compact object equals the formatted one in every command."""
         for argv in self.COMPACTS:
             with self.subTest(argv=argv):
                 plain_code, plain_stdout, _ = self.run_cli(argv)
@@ -3990,8 +4043,8 @@ class CompactFlagTests(_CliTestCase):
                     json.dumps(json.loads(plain_stdout), ensure_ascii=False, indent=2) + "\n",
                 )
 
-    def test_ut_cli_17_01_new_and_attachment_are_compact_too(self) -> None:
-        """UT-CLI-17.01: the cursor and the attachment cache keep the same format."""
+    def test_ut_cli_19_01_new_and_attachment_are_compact_too(self) -> None:
+        """UT-CLI-19.01: the cursor and the attachment cache keep the same format."""
         plain_code, plain_stdout, _ = self.run_cli(["new", "--peek", "--limit", "2"])
         compact_code, compact_stdout, _ = self.run_cli(
             ["--compact", "new", "--peek", "--limit", "2"]
@@ -4011,8 +4064,8 @@ class CompactFlagTests(_CliTestCase):
             list(self.one_line(compact_stdout)), list(json.loads(plain_stdout))
         )
 
-    def test_ut_cli_17_01_both_orders_of_the_global_options(self) -> None:
-        """UT-CLI-17.01: ``--compact --log-level LEVEL`` and the reverse give the same object."""
+    def test_ut_cli_19_01_both_orders_of_the_global_options(self) -> None:
+        """UT-CLI-19.01: ``--compact --log-level LEVEL`` and the reverse give the same object."""
         before = self.run_cli(["--compact", "--log-level", "debug", "search", "--since", "2000-01-01"])
         after = self.run_cli(["--log-level", "debug", "--compact", "search", "--since", "2000-01-01"])
         self.assertEqual(before[0], 0, before[2])
@@ -4021,8 +4074,8 @@ class CompactFlagTests(_CliTestCase):
             self.stable(self.one_line(before[1])), self.stable(self.one_line(after[1]))
         )
 
-    def test_ut_cli_17_02_parse_errors_are_compact(self) -> None:
-        """UT-CLI-17.02: usage errors with ``--compact`` before the command are one line."""
+    def test_ut_cli_19_02_parse_errors_are_compact(self) -> None:
+        """UT-CLI-19.02: usage errors with ``--compact`` before the command are one line."""
         cases = (
             (["--compact"], "-", "E_USAGE"),
             (["--compact", "--unknown"], "-", "E_USAGE"),
@@ -4041,8 +4094,8 @@ class CompactFlagTests(_CliTestCase):
                 self.assertEqual(payload["error"]["code"], expected)
                 self.assertEqual(payload["command"], command)
 
-    def test_ut_cli_17_03_misplaced_compact_keeps_the_indented_error(self) -> None:
-        """UT-CLI-17.03: after the command, or as the value of ``--log-level``, it is indented."""
+    def test_ut_cli_19_03_misplaced_compact_keeps_the_indented_error(self) -> None:
+        """UT-CLI-19.03: after the command, or as the value of ``--log-level``, it is indented."""
         for argv in (
             ["search", "--compact"],
             ["--log-level", "--compact", "search"],
@@ -4054,8 +4107,8 @@ class CompactFlagTests(_CliTestCase):
                 payload = self.json_object(stdout)
                 self.assertEqual(payload["error"]["code"], "E_USAGE")
 
-    def test_ut_cli_17_04_no_effect_on_the_non_json_outputs(self) -> None:
-        """UT-CLI-17.04: help, version, the doctor report and ``mcp serve`` ignore it."""
+    def test_ut_cli_19_04_no_effect_on_the_non_json_outputs(self) -> None:
+        """UT-CLI-19.04: help, version, the doctor report and ``mcp serve`` ignore it."""
         for argv in (["-h"], ["--version"], ["doctor"]):
             with self.subTest(argv=argv):
                 code, stdout, _ = self.run_cli(["--compact", *argv])
@@ -4069,8 +4122,8 @@ class CompactFlagTests(_CliTestCase):
             code = cli_mod.main(["--compact", "mcp", "serve"], home=self.fx.home)
         self.assertEqual(code, 0)
 
-    def test_ut_cli_17_05_root_and_mcp_helps_document_the_flag(self) -> None:
-        """UT-CLI-17.05: the helps name ``--compact`` and the automatic MCP format."""
+    def test_ut_cli_19_05_root_and_mcp_helps_document_the_flag(self) -> None:
+        """UT-CLI-19.05: the helps name ``--compact`` and the automatic MCP format."""
         _, root, _ = self.run_cli(["--help"])
         flat_root = " ".join(root.split())
         self.assertIn(

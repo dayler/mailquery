@@ -133,7 +133,7 @@ Requisitos: AC-91, RF-83 · Archivo: `tests/test_show_native_id.py`
 
 #### UT-OUT-04 — Serialización JSON compacta
 
-Requisitos: RF-16, RF-30, RF-92, AC-95 · Archivo: `tests/test_output.py`
+Requisitos: RF-16, RF-30, RF-93, AC-108 · Archivo: `tests/test_output.py`
 
 **Tabla: Casos de UT-OUT-04**
 

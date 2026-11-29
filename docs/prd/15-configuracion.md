@@ -262,6 +262,7 @@ Los valores configurables están en §15.1. Estos son los que se mantienen fijos
 | Uids por llamada de `show` | 50 | Más de 50, contados antes de quitar duplicados, es `E_USAGE` con `show accepts at most 50 uids, got <n>`. |
 | Cuerpo por respuesta de `show` | 60.000 caracteres | Suma de `body_text` de los mensajes entregados; el que haría pasar el tope y los siguientes van a `not_delivered[]`. |
 | HTML → texto | Activado | Según RF-53; para el cuerpo, la búsqueda por contenido y los snippets. |
+| Texto citado | Omitido por defecto en `body_text` y en el `snippet`; cada cita se sustituye por `[quoted text omitted: N chars]` | `--keep-quoted` (MCP: `keep_quoted`) entrega el cuerpo completo y `quoted_chars: 0` (RF-91). |
 | Logs | Rutas (`mailquery.log`, `mailquery.jsonl`) y 5 archivos rotados por formato (§14) | Nivel, tamaño de rotación y formato se configuran en `[logging]`. |
 | Lock | `~/.mailquery/locks/mailquery.lock`; como mucho 5000 ms por pausa entre reintentos | Automático; evita corridas solapadas. Los reintentos, la primera pausa y el factor de crecimiento se configuran en `[lock]` (§15.1, RF-89). |
 | Directorio de adjuntos | `~/.mailquery/attachments/<driver>/<native_id>/` | `native_id` se sustituye por un identificador estable de 32 hex derivado de `uid` solo si `<native_id>` o la ruta exceden los límites de la plataforma (límites y fórmula en §10.3.3). |

@@ -41,6 +41,10 @@ Alias de un `native_id` largo: el principio de la codificación en base32 de su 
 
 Registro SHA-256 por mensaje que valida los aciertos de la caché de adjuntos (§10.3.4).
 
+### Marca de cita
+
+Elemento HTML o línea de texto plano de «Formatos de cita» de RF-91 que delimita texto citado. Una marca envolvente delimita la cita con su contenido; un separador marca el principio de una cita que llega hasta el final del cuerpo.
+
 ### Plugin
 
 Paquete de terceros registrado en `mailquery.backends` que implementa `plugin_api = 1` y declara sus capacidades (RF-33, RF-36).
@@ -48,6 +52,10 @@ Paquete de terceros registrado en `mailquery.backends` que implementa `plugin_ap
 ### Precepto/receta
 
 Regla que el usuario define para una tarea del harness; vive en `docs/recipes/`, no en la app.
+
+### Prueba de respuesta
+
+Dato del mensaje que dice que es una respuesta: las cabeceras `In-Reply-To` o `References`, sus equivalentes de Outlook (`PR_IN_REPLY_TO_ID`, `PR_INTERNET_REFERENCES` o un `PR_CONVERSATION_INDEX` de más de 22 bytes) o un prefijo de respuesta en el asunto (RF-91).
 
 ### Reintento del lock
 
@@ -64,6 +72,10 @@ Proceso `mailquery mcp serve` que lanza el harness para usar los comandos de `ma
 ### Snippet
 
 Extracto de 200 caracteres del cuerpo que `search` y `new` incluyen con `--fields snippet` (RF-68).
+
+### Texto citado
+
+Parte del cuerpo de un mensaje que repite mensajes anteriores del hilo y que una marca de cita delimita. `show`, `search` y `new` la sustituyen por `[quoted text omitted: N chars]` salvo con `--keep-quoted`, en un reenvío, cuando un separador o unas líneas citadas no tienen prueba de respuesta y cuando el cuerpo se quedaría sin texto propio (RF-91).
 
 ### uid
 

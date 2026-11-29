@@ -127,6 +127,12 @@ PR_ADDRTYPE = PROPTAG + "3002001F"
 PR_EMAIL_ADDRESS = PROPTAG + "3003001F"
 PR_ATTACHMENT_HIDDEN = PROPTAG + "7FFE000B"
 PR_TRANSPORT_MESSAGE_HEADERS = PROPTAG + "007D001F"
+PR_IN_REPLY_TO_ID = PROPTAG + "1042001F"
+PR_INTERNET_REFERENCES = PROPTAG + "1039001F"
+PR_CONVERSATION_INDEX = PROPTAG + "00710102"
+
+#: Length, in bytes, of the conversation index of a message that starts a thread.
+CONVERSATION_INDEX_HEADER_BYTES = 22
 
 #: Headers of ``show``, read from the transport headers when present.
 SHOW_HEADER_NAMES = ("From", "To", "Cc", "Subject", "Date", "Message-ID")
@@ -1309,7 +1315,7 @@ class OutlookBackend(MailBackend):
                     f"{self._uid_part(entry_id)} are stored locally; "
                     "the body is never downloaded"
                 )
-            body_text, warnings, hidden_chars = _item_text(item)
+            body_text, warnings, hidden_chars, quote_segments = _item_text(item)
             attachments: list[dict[str, str]] = []
             headers, authentication_results, reply_to = _transport_headers(
                 _get_property(item.PropertyAccessor, PR_TRANSPORT_MESSAGE_HEADERS)
@@ -1330,6 +1336,8 @@ class OutlookBackend(MailBackend):
             hidden_chars=hidden_chars,
             authentication_results=authentication_results,
             reply_to=reply_to,
+            quote_segments=quote_segments,
+            reply_evidence=_reply_evidence(item),
         )
 
     # -- core hooks (looked up with getattr; outside the backend protocol) --- #
@@ -2190,8 +2198,10 @@ def _unlink_quietly(path: Path) -> None:
         pass
 
 
-def _item_text(item: outlook_com.ReadOnlyCom) -> tuple[str, list[str], int]:
-    """Body text, warnings and the count of characters its hidden elements omitted.
+def _item_text(
+    item: outlook_com.ReadOnlyCom,
+) -> tuple[str, list[str], int, tuple[output.QuoteSegment, ...]]:
+    """Body text, warnings, omitted characters and the segments of the body.
 
     The item's ``BodyFormat`` selects the body: ``olFormatHTML`` converts
     ``HTMLBody`` with the common code (a meeting-like item has no ``HTMLBody``
@@ -2214,9 +2224,37 @@ def _item_text(item: outlook_com.ReadOnlyCom) -> tuple[str, list[str], int]:
         else:
             converted = output.html_body_to_text(html)
             if converted.text:
-                return converted.text, [], converted.hidden_chars
-            return "", [HTML_NO_TEXT_WARNING], converted.hidden_chars
-    return _text(item.Body).strip(), [], 0
+                return converted.text, [], converted.hidden_chars, converted.segments
+            return "", [HTML_NO_TEXT_WARNING], converted.hidden_chars, ()
+    body = _text(item.Body).strip()
+    return body, [], 0, output.plain_text_quotes(body)
+
+
+def _reply_evidence(item: outlook_com.ReadOnlyCom) -> bool:
+    """Whether the item says it answers an earlier message.
+
+    Any ``PR_IN_REPLY_TO_ID`` or ``PR_INTERNET_REFERENCES`` value counts, and so
+    does a conversation index longer than the 22-byte header of a thread root.
+    """
+    accessor = item.PropertyAccessor
+    for schema in (PR_IN_REPLY_TO_ID, PR_INTERNET_REFERENCES):
+        if _text(_get_property(accessor, schema)).strip():
+            return True
+    return _conversation_index_bytes(_get_property(accessor, PR_CONVERSATION_INDEX)) > (
+        CONVERSATION_INDEX_HEADER_BYTES
+    )
+
+
+def _conversation_index_bytes(value: Any) -> int:
+    """Length in bytes of a conversation index, whatever form it arrives in."""
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return len(bytes(value))
+    if isinstance(value, str):
+        try:
+            return len(bytes.fromhex(value.strip()))
+        except ValueError:
+            return 0
+    return 0
 
 
 def _transport_headers(raw: Any) -> tuple[dict[str, str], str | None, str | None]:
@@ -2277,6 +2315,8 @@ def _body(
     hidden_chars: int = 0,
     authentication_results: str | None = None,
     reply_to: str | None = None,
+    quote_segments: tuple[output.QuoteSegment, ...] = (),
+    reply_evidence: bool = False,
 ) -> BodyRow:
     """A ``load_body`` result: ``partial`` always false, no ``.emlx``."""
     return {
@@ -2291,6 +2331,8 @@ def _body(
         "hidden_chars": hidden_chars,
         "authentication_results": authentication_results,
         "reply_to": reply_to,
+        "quote_segments": quote_segments,
+        "reply_evidence": reply_evidence,
     }
 
 

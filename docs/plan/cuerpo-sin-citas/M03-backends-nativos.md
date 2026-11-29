@@ -2,9 +2,9 @@
 
 - **Unidad:** `docs/changes/cuerpo-sin-citas.md` (contribuye).
 - **Oleada / lote:** 2 / 1. **Rama del lote:** `feature/cuerpo-sin-citas-lote-1`. **Rama del milestone:** `feature/cuerpo-sin-citas-m03`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `696f1d8` (`feature/cuerpo-sin-citas-lote-1`). **Línea base de la suite:** 1849 tests, `OK (skipped=8)`.
 - **Depende de:** M01 (`QuoteSegment`, `HtmlText.segments`, `plain_text_quotes`), integrado en el lote 1. **Lo usan:** M04.
-- **ACs:** AC-97 (extracción en macOS y Windows), AC-100 (`In-Reply-To`, `References`, `PR_IN_REPLY_TO_ID`, `PR_INTERNET_REFERENCES`, `PR_CONVERSATION_INDEX` 27 vs 22 bytes).
+- **ACs:** AC-93 (extracción en macOS y Windows), AC-96 (`In-Reply-To`, `References`, `PR_IN_REPLY_TO_ID`, `PR_INTERNET_REFERENCES`, `PR_CONVERSATION_INDEX` 27 vs 22 bytes).
 
 ## Objetivo
 
@@ -23,7 +23,7 @@ Extender `BodyRow` con las claves opcionales `quote_segments` y `reply_evidence`
   - En `_item_text`: devolver también `quote_segments` (desde `html_body_to_text` si es HTML o `plain_text_quotes` si es texto plano).
   - En `_load_body`: leer las tres propiedades MAPI vía `_get_property(item.PropertyAccessor, ...)` en el mismo ítem abierto; `reply_evidence` es `True` si `PR_IN_REPLY_TO_ID` o `PR_INTERNET_REFERENCES` tiene valor no vacío, o si `PR_CONVERSATION_INDEX` tiene más de 22 bytes (`== 22` ⇒ `False`). Propagar ambos campos en `_body(...)`.
   - Actualizar el doble de `tests/fakes/outlook.py` para soportar esas tres propiedades MAPI en ítems de prueba.
-- Grupos de tests `UT-BOD-06` y `OL-40`.
+- Grupos de tests `UT-BOD-06` y `OL-41`.
 
 ## Fuera de alcance
 
@@ -41,7 +41,7 @@ Rangos de `docs/changes/cuerpo-sin-citas.md` en el commit `cff21c8`:
 
 - "Pruebas de respuesta": 202-208.
 - "Contrato del driver" (`BodyRow`, reglas de partes y segmentos): 217-236.
-- Criterios: AC-97 (358), AC-100 (364).
+- Criterios: AC-93 (358), AC-96 (364).
 
 ## Puntos de entrada en el código
 
@@ -66,18 +66,18 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Tests `UT-BOD-06` y `OL-40` en rojo | ⚪ |
-| 2 | `BodyRow`, `emlx.py` y `apple_mail.py` | ⚪ |
-| 3 | `outlook.py` y `tests/fakes/outlook.py` | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Tests `UT-BOD-06` y `OL-41` en rojo | 🟢 |
+| 2 | `BodyRow`, `emlx.py` y `apple_mail.py` | 🟢 |
+| 3 | `outlook.py` y `tests/fakes/outlook.py` | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
-- Grupo nuevo `UT-BOD-06 — Segmentos de cita y pruebas de respuesta en Apple Mail` en `tests/test_body_sources.py` (Requisitos: RF-93, ADR-52, AC-97, AC-100); definición en `docs/tests/content.md`, detrás de `UT-BOD-05`:
+- Grupo nuevo `UT-BOD-06 — Segmentos de cita y pruebas de respuesta en Apple Mail` en `tests/test_body_sources.py` (Requisitos: RF-91, ADR-52, AC-93, AC-96); definición en `docs/tests/content.md`, detrás de `UT-BOD-05`:
   - **.01 P.** `.emlx` HTML con `divRplyFwdMsg` entrega `quote_segments` cuya concatenación iguala `body_text`; multiparte HTML une partes con `QuoteSegment("\n", "own")`.
   - **.02 P.** `.emlx` texto plano entrega `quote_segments` de `plain_text_quotes`.
   - **.03 P.** `reply_evidence=True` con `In-Reply-To` solo, con `References` solo, y `False` sin ninguno (o vacíos/espacios).
-- Grupo nuevo `OL-40 — Segmentos de cita y pruebas de respuesta en Outlook` en `tests/test_outlook.py` (Requisitos: RF-93, ADR-52, AC-97, AC-100); definición en `docs/tests/outlook-runtime.md`, detrás de `OL-39` (o el último libre en fase 0):
+- Grupo nuevo `OL-41 — Segmentos de cita y pruebas de respuesta en Outlook` en `tests/test_outlook.py` (Requisitos: RF-91, ADR-52, AC-93, AC-96); definición en `docs/tests/outlook-runtime.md`, detrás de `OL-40`:
   - **.01 P.** Ítem HTML con `divRplyFwdMsg` y texto plano con `>` entregan `quote_segments` con invariante de concatenación.
   - **.02 P.** `reply_evidence=True` con `PR_IN_REPLY_TO_ID`, con `PR_INTERNET_REFERENCES`, y con `PR_CONVERSATION_INDEX` de 27 bytes.
   - **.03 B.** `PR_CONVERSATION_INDEX` de 22 bytes (sin las otras dos propiedades) da `reply_evidence=False`; ítem sin ninguna de las tres da `False`.
@@ -90,7 +90,7 @@ Ninguna (M06).
 
 ## Actualizaciones de la unidad
 
-Propón al orquestador quitar `[pendiente]` de `UT-BOD-06` y `OL-40` en `docs/tests/`.
+Propón al orquestador quitar `[pendiente]` de `UT-BOD-06` y `OL-41` en `docs/tests/`.
 
 ## Gates
 
@@ -102,7 +102,7 @@ Los de `REGLAS.md`.
 
 ## Definition of Done
 
-- Todos los casos de `UT-BOD-06` y `OL-40` pasan solos y en la suite.
+- Todos los casos de `UT-BOD-06` y `OL-41` pasan solos y en la suite.
 - La suite completa no tiene fallos nuevos frente a la línea base.
 - `git diff --stat` solo muestra archivos del alcance de escritura.
 - Ningún comentario de `src/` cita IDs ni documentos.
@@ -114,3 +114,4 @@ Los de `REGLAS.md`.
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1–4 | `UT-BOD-06` y `OL-41` verdes solos; evidencia en `work/M03-evidencia.md`. |

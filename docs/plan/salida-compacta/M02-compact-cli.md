@@ -4,7 +4,7 @@
 - **Oleada / lote:** 1 / 1. **Rama del lote:** `feature/salida-compacta-lote-1`. **Rama del milestone:** `feature/salida-compacta-m02`, creada desde el tip de la rama del lote.
 - **Commit base:** `c96132a` (2026-11-29). **Línea base de la suite:** 1849 tests, `OK (skipped=8)`, sin fallos. **Directorio de logs:** `/tmp/mailquery-logs/salida-compacta/M02/`. **Worktree:** `/tmp/mailquery-wt/salida-compacta-m02` (crear `.vscode/diff/vulsCount.txt` con `0/0` antes del primer commit).
 - **Depende de:** ninguno. **Lo usan:** M03, M04.
-- **ACs:** AC-95, AC-75 (ayuda raíz y ayuda de `mcp` / `mcp serve`).
+- **ACs:** AC-108, AC-75 (ayuda raíz y ayuda de `mcp` / `mcp serve`).
 
 ## Objetivo
 
@@ -21,7 +21,7 @@ Añadir la serialización JSON compacta en una sola línea a `src/mailquery/outp
   - Propagar `compact` a todas las llamadas a `write_json` (`_run_command`, `_emit_doctor_report`, `_report_error`).
   - En `-h`/`--help`, `-v`/`--version`, `doctor` sin `--json` y `mcp serve`, `--compact` no tiene efecto ni da error.
   - Actualizar `_MCP_EPILOG` y `_MCP_SERVE_EPILOG` para indicar que el servidor ejecuta cada proceso hijo con `--compact` y entrega el JSON en formato compacto (una sola línea, sin sangría), en éxito y en error, sin exponer `compact` como parámetro (eliminando el texto obsoleto `returns the same JSON as the CLI` sin mención al formato compacto).
-- Añadir grupos `UT-OUT-04` (`tests/test_output.py`) y `UT-CLI-17` (`tests/test_cli.py`).
+- Añadir grupos `UT-OUT-04` (`tests/test_output.py`) y `UT-CLI-19` (`tests/test_cli.py`).
 
 ## Fuera de alcance
 
@@ -37,10 +37,10 @@ Añadir la serialización JSON compacta en una sola línea a `src/mailquery/outp
 
 Rangos de `docs/changes/salida-compacta.md` en el commit `cff21c8`:
 
-- RF-92 (condiciones de CLI): 86-98.
+- RF-93 (condiciones de CLI): 86-98.
 - "Ayuda": 107-113.
 - Ejemplos de `--compact` y error compacto: 164-186.
-- Criterios: AC-95 (227), AC-75 (234).
+- Criterios: AC-108 (227), AC-75 (234).
 
 ## Puntos de entrada en el código
 
@@ -63,16 +63,16 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Tests `UT-OUT-04` y `UT-CLI-17` en rojo | 🟢 |
+| 1 | Tests `UT-OUT-04` y `UT-CLI-19` en rojo | 🟢 |
 | 2 | `dumps_json`/`write_json` en `output.py` y `--compact` + ayudas en `cli.py` | 🟢 |
 | 3 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
-- Grupo nuevo `UT-OUT-04 — Serialización JSON compacta` en `tests/test_output.py` (Requisitos: RF-16, RF-30, RF-92, AC-95); en `docs/tests/log-output.md`:
+- Grupo nuevo `UT-OUT-04 — Serialización JSON compacta` en `tests/test_output.py` (Requisitos: RF-16, RF-30, RF-93, AC-108); en `docs/tests/log-output.md`:
   - **.01 P.** `dumps_json(payload, compact=True)` emite una sola línea sin espacios tras `,`/`:`, preservando orden de claves y UTF-8 sin escapar (`ensure_ascii=False`); `write_json(..., compact=True)` termina en un único `\n`.
   - **.02 P.** Sin `compact`, la salida conserva la indentación de 2 espacios y equivale semánticamente tras `json.loads`.
-- Grupo nuevo `UT-CLI-17 — Flag global --compact y ayudas` en `tests/test_cli.py` (Requisitos: RF-16, RF-84, RF-92, AC-95, AC-75); en `docs/tests/cli-config.md`:
+- Grupo nuevo `UT-CLI-19 — Flag global --compact y ayudas` en `tests/test_cli.py` (Requisitos: RF-16, RF-84, RF-93, AC-108, AC-75); en `docs/tests/cli-config.md`:
   - **.01 P.** `mailquery --compact <cmd>` (y ambos órdenes con `--log-level`) emite JSON compacto de una línea con el mismo objeto parseado que sin `--compact` en `search` (plana, `--group-by`, `--count`), `new`, `show`, `attachment`, `mailboxes` y `doctor --json`.
   - **.02 P.** Errores JSON previos al despacho y de subcomando salen compactos con `--compact`: sin subcomando, `--unknown`, `--log-level bogus search`, `search --unknown-flag`, `search --since bogus`, `mcp`, `mcp serve extra`.
   - **.03 N.** `mailquery search --compact` y `mailquery --log-level --compact search` devuelven `E_USAGE` (exit 2) en JSON formateado con sangría de 2 espacios.
@@ -87,7 +87,7 @@ Textos de ayuda en `cli.py` (`--help`, `mcp --help`, `mcp serve --help`). El res
 
 ## Actualizaciones de la unidad
 
-Propón al orquestador quitar `[pendiente]` de `UT-OUT-04` y `UT-CLI-17` en `docs/tests/` y pasar a `implementado` las filas RC de CLI/`output.py` (RC-05, RC-10, RC-18, RC-22).
+Propón al orquestador quitar `[pendiente]` de `UT-OUT-04` y `UT-CLI-19` en `docs/tests/` y pasar a `implementado` las filas RC de CLI/`output.py` (RC-05, RC-10, RC-18, RC-22).
 
 ## Gates
 
@@ -99,7 +99,7 @@ Los de `REGLAS.md`, más la salida de `mailquery --help`, `mailquery mcp --help`
 
 ## Definition of Done
 
-- Todos los casos de `UT-OUT-04` y `UT-CLI-17` pasan solos y en la suite.
+- Todos los casos de `UT-OUT-04` y `UT-CLI-19` pasan solos y en la suite.
 - La suite completa no tiene fallos nuevos frente a la línea base.
 - `git diff --stat` solo muestra archivos del alcance de escritura.
 - Ningún comentario de `src/` cita IDs ni documentos.

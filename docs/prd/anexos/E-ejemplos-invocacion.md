@@ -17,6 +17,9 @@ mailquery new
 mailquery new --peek
 mailquery new --limit 200
 
+# Salida compacta para un consumidor máquina
+mailquery --compact search --since 1w --fields mailbox
+
 # Búsquedas por fecha relativa (última semana / mes / etc.)
 mailquery search --since 1w
 mailquery search --since 2w --unread
@@ -37,6 +40,7 @@ mailquery search --since 2w --include-mailbox "Sent Items" --group-by thread --l
 mailquery show apple_mail:83143       # macOS (uid legado también aceptado: mailquery show 83143)
 mailquery show apple_mail:83143 apple_mail:83150   # varios uids en una sola ejecución
 mailquery show outlook:k3f9q2m7xa   # Windows (uid legado: mailquery show k3f9q2m7xa)
+mailquery show apple_mail:83143 --keep-quoted   # cuerpo con el texto citado
 
 # Recuperar adjuntos locales a la caché
 mailquery attachment apple_mail:83143 --index 2

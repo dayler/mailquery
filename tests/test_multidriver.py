@@ -1322,13 +1322,68 @@ class ShowManyDriversTest(ShowPluginTest):
         self.assertEqual(payload["error"]["code"], "E_CLIENT_BUSY")
 
 
+class PluginQuotedBodyTests(MultiDriverCase):
+    """UT-MD-11: quoted text in a plugin driver (``plugin_api = 1``)."""
+
+    BODY = "Nueva nota.\n-----Original Message-----\nDe: Ana\nAsunto: Contrato\nHola.\n"
+
+    def messages(self, plugin: FakePluginBackend) -> list[dict]:
+        return self.run_search(plugin)["messages"]
+
+    def test_ut_md_11_01_reply_subject_cuts_the_plugin_body(self) -> None:
+        """UT-MD-11.01: a reply subject cuts the plugin body and reports the count."""
+        plugin = FakePluginBackend(
+            rows=[
+                self.plugin_row(
+                    "P1",
+                    minutes_ago=5,
+                    subject="RE: Contrato",
+                    body_text=self.BODY,
+                )
+            ]
+        )
+        messages = self.messages(plugin)
+        message = messages[0]
+        self.assertEqual(
+            message["snippet"], "Nueva nota. [quoted text omitted: 57 chars]"
+        )
+        self.assertEqual(message["body"]["quoted_chars"], 57)
+        kept = search.run_search(
+            self.backend,
+            self.config,
+            search.Filters(),
+            drivers={PLUGIN_DRIVER: plugin},
+            fields=("all",),
+            keep_quoted=True,
+        )
+        self.assertIn("-----Original Message-----", kept["messages"][0]["snippet"])
+        self.assertEqual(kept["messages"][0]["body"]["quoted_chars"], 0)
+
+    def test_ut_md_11_02_subject_without_reply_prefix_keeps_the_body(self) -> None:
+        """UT-MD-11.02: a plugin body without a reply prefix stays complete."""
+        plugin = FakePluginBackend(
+            rows=[
+                self.plugin_row(
+                    "P1",
+                    minutes_ago=5,
+                    subject="Contrato",
+                    body_text=self.BODY,
+                    quote_segments=("ignored",),
+                    reply_evidence=True,
+                )
+            ]
+        )
+        message = self.messages(plugin)[0]
+        self.assertEqual(message["body"]["quoted_chars"], 0)
+        self.assertIn("Original Message", message["snippet"])
+
 # --------------------------------------------------------------------------- #
-# UT-MD-11 -- mailbox as a string with plugins (RF-91, AC-93, AC-94)
+# UT-MD-12 -- mailbox as a string with plugins (RF-92, AC-106, AC-107)
 # --------------------------------------------------------------------------- #
 
 
 class PluginMailboxStringTests(MultiDriverCase):
-    """UT-MD-11: the plugin driver reports ``"<label>/<path>"`` like the native one."""
+    """UT-MD-12: the plugin driver reports ``"<label>/<path>"`` like the native one."""
 
     def _plugin_messages(self, payload: dict) -> list[dict]:
         rows = [
@@ -1339,8 +1394,8 @@ class PluginMailboxStringTests(MultiDriverCase):
         self.assertTrue(rows)
         return rows
 
-    def test_ut_md_11_01_the_mailbox_is_the_label_and_path_string(self) -> None:
-        """UT-MD-11.01: ``--fields mailbox``, ``--fields all``, ``new``, ``show`` and the key."""
+    def test_ut_md_12_01_the_mailbox_is_the_label_and_path_string(self) -> None:
+        """UT-MD-12.01: ``--fields mailbox``, ``--fields all``, ``new``, ``show`` and the key."""
         expected = f"{PLUGIN_ACCOUNT_LABEL}/INBOX"
         factory = plugin_factory(rows=[self.plugin_row("P1", minutes_ago=12)])
         registry = registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=factory))

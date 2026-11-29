@@ -2,9 +2,9 @@
 
 - **Unidad:** `docs/changes/cuerpo-sin-citas.md` (contribuye).
 - **Oleada / lote:** 4 / 2. **Rama del lote:** `feature/cuerpo-sin-citas-lote-2`. **Rama del milestone:** `feature/cuerpo-sin-citas-m05`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `4b5c9c1` (`feature/cuerpo-sin-citas-lote-2`). **Línea base de la suite:** 1849 tests, `OK (skipped=8)`.
 - **Depende de:** M04 (`--keep-quoted` en parser y corte para plugins en `search.py`), integrado en el lote 2. **Lo usan:** nadie.
-- **ACs:** AC-107 (parámetro `keep_quoted` en `tools/list`), AC-109 (plugin `plugin_api = 1`).
+- **ACs:** AC-103 (parámetro `keep_quoted` en `tools/list`), AC-105 (plugin `plugin_api = 1`).
 
 ## Objetivo
 
@@ -29,10 +29,10 @@ Verificar y probar que el servidor MCP expone `keep_quoted` (`boolean`) en `sear
 
 Rangos de `docs/changes/cuerpo-sin-citas.md` en el commit `cff21c8`:
 
-- RF-93 (marcas en plugin, prueba en plugin, servidor MCP): 124-126.
+- RF-91 (marcas en plugin, prueba en plugin, servidor MCP): 124-126.
 - "Contrato del driver" (plugins): 219.
 - Ejemplo MCP: 313-317.
-- Criterios: AC-107 (383), AC-109 (387).
+- Criterios: AC-103 (383), AC-105 (387).
 
 ## Puntos de entrada en el código
 
@@ -55,17 +55,17 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Tests `UT-MCP-16` y `UT-MD-11` | ⚪ |
-| 2 | Ajuste mínimo en `mcp_server.py` si algún caso falla | ⚪ |
-| 3 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Tests `UT-MCP-16` y `UT-MD-11` | 🟢 |
+| 2 | Ajuste mínimo en `mcp_server.py` si algún caso falla | 🟢 |
+| 3 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
-- Grupo nuevo `UT-MCP-16 — Parámetro keep_quoted en el servidor MCP` en `tests/test_mcp_server.py` (Requisitos: RF-85, RF-93, AC-107); en `docs/tests/mcp-server.md`:
+- Grupo nuevo `UT-MCP-16 — Parámetro keep_quoted en el servidor MCP` en `tests/test_mcp_server.py` (Requisitos: RF-85, RF-91, AC-103); en `docs/tests/mcp-server.md`:
   - **.01 P.** `tools/list`: `search`, `new` y `show` incluyen `keep_quoted` de tipo `boolean` con la descripción de la ayuda de `--keep-quoted`; `attachment`, `mailboxes` y `doctor` no lo incluyen.
   - **.02 P.** `tools/call` con `"keep_quoted": true` pasa `--keep-quoted` al proceso hijo; con `false` u omitido, no lo pasa.
   - **.03 N.** `"keep_quoted": "yes"` devuelve `E_USAGE` sin proceso hijo.
-- Grupo nuevo `UT-MD-11 — Corte de citas en un driver de plugin (plugin_api = 1)` en `tests/test_multidriver.py` (Requisitos: RF-53, RF-93, ADR-52, AC-109); en `docs/tests/plugins.md`:
+- Grupo nuevo `UT-MD-11 — Corte de citas en un driver de plugin (plugin_api = 1)` en `tests/test_multidriver.py` (Requisitos: RF-53, RF-91, ADR-52, AC-105); en `docs/tests/plugins.md`:
   - **.01 P.** Mensaje de plugin con asunto `RE: Contrato` y `-----Original Message-----` en `body_text` devuelve el texto anterior y `[quoted text omitted: N chars]` con `quoted_chars: N`; con `--keep-quoted`, completo y `quoted_chars: 0`.
   - **.02 P.** El mismo mensaje con asunto `Contrato` (sin prefijo de respuesta) sale completo con `quoted_chars: 0`, aunque el plugin intentara incluir claves no reconocidas (`quote_segments` / `reply_evidence` ignoradas en plugins).
 
@@ -101,3 +101,4 @@ Los de `REGLAS.md`, más el fragmento del esquema `keep_quoted` de `tools/list`.
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1–3 | `UT-MCP-16` y `UT-MD-11` verdes; `mcp_server.py` no necesitó cambios; evidencia en `work/M05-evidencia.md`. |

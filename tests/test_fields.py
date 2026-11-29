@@ -583,7 +583,8 @@ class ShowFieldsTests(_AppleCase):
                 backend, config, uid, fields=("body_text",)
             )
         self.assertEqual(
-            list(run_show_message(payload)), ["uid", "body_text", "body_truncated"]
+            list(run_show_message(payload)),
+            ["uid", "body_text", "body_truncated", "quoted_chars"],
         )
         self.assertTrue(run_show_message(payload)["body_text"])
 
@@ -1179,7 +1180,7 @@ class ShowDefaultRowTests(_AppleCase):
     attachments = True
 
     def test_ut_fld_09_01_default_row_of_apple_mail(self) -> None:
-        """UT-FLD-09.01: exactly seven fields in order, over Apple Mail."""
+        """UT-FLD-09.01: exactly eight fields in order, over Apple Mail."""
         payload = self.run_ok("show", prefixed_uid(2714))
         message = shown_message(payload)
         self.assertEqual(
@@ -1191,6 +1192,7 @@ class ShowDefaultRowTests(_AppleCase):
                 "date_received",
                 "body_text",
                 "body_truncated",
+                "quoted_chars",
                 "attachments",
             ],
         )
@@ -1206,7 +1208,7 @@ class ShowDefaultRowTests(_AppleCase):
         )
 
     def test_ut_fld_09_02_default_row_of_outlook(self) -> None:
-        """UT-FLD-09.02: the same seven fields and values over the Outlook double."""
+        """UT-FLD-09.02: the same eight fields and values over the Outlook double."""
         fake = self._outlook_items()
         backend = self._outlook_backend(fake)
         config = self._outlook_config()
@@ -1227,6 +1229,7 @@ class ShowDefaultRowTests(_AppleCase):
                 "date_received",
                 "body_text",
                 "body_truncated",
+                "quoted_chars",
                 "attachments",
             ],
         )
@@ -1246,10 +1249,12 @@ class ShowDefaultRowTests(_AppleCase):
         self.assertIn("Subject", message["headers"])
 
     def test_ut_fld_09_05_fields_body_text_brings_body_truncated(self) -> None:
-        """UT-FLD-09.05: ``--fields body_text`` gives ``uid``, ``body_text`` and ``body_truncated``."""
+        """UT-FLD-09.05: ``--fields body_text`` gives ``uid``, the body and its two companions."""
         payload = self.run_ok("show", prefixed_uid(2714), "--fields", "body_text")
         message = shown_message(payload)
-        self.assertEqual(list(message), ["uid", "body_text", "body_truncated"])
+        self.assertEqual(
+            list(message), ["uid", "body_text", "body_truncated", "quoted_chars"]
+        )
         self.assertIs(message["body_truncated"], False)
 
     def test_ut_fld_09_06_fields_body_truncated_alone(self) -> None:
@@ -1299,17 +1304,17 @@ class ShowDefaultRowTests(_AppleCase):
 
 
 # --------------------------------------------------------------------------- #
-# UT-FLD-10 -- the mailbox field as a string (RF-91, AC-93)
+# UT-FLD-11 -- the mailbox field as a string (RF-92, AC-106)
 # --------------------------------------------------------------------------- #
 
 
 class MailboxStringTests(_AppleCase):
-    """UT-FLD-10: ``mailbox`` is always ``"<account label>/<path>"``, never an object."""
+    """UT-FLD-11: ``mailbox`` is always ``"<account label>/<path>"``, never an object."""
 
     body_samples = True
 
-    def test_ut_fld_10_01_search_new_and_show_emit_the_string(self) -> None:
-        """UT-FLD-10.01: ``--fields mailbox`` and ``--fields all`` give the string."""
+    def test_ut_fld_11_01_search_new_and_show_emit_the_string(self) -> None:
+        """UT-FLD-11.01: ``--fields mailbox`` and ``--fields all`` give the string."""
         expected = "iCloud (fixture@icloud.com)/INBOX"
         search_payload = self.run_ok("search", "--fields", "mailbox")
         self.assertTrue(search_payload["messages"])
@@ -1352,8 +1357,8 @@ class MailboxStringTests(_AppleCase):
         shown_all = self.run_ok("show", prefixed_uid(2714), "--fields", "all")
         self.assertEqual(shown_message(shown_all)["mailbox"], expected)
 
-    def test_ut_fld_10_02_border_cases_of_the_joined_string(self) -> None:
-        """UT-FLD-10.02: uuid fallback and the four combinations of the two parts."""
+    def test_ut_fld_11_02_border_cases_of_the_joined_string(self) -> None:
+        """UT-FLD-11.02: uuid fallback and the four combinations of the two parts."""
         accounts = {"A": {"uuid": "A", "label": "iCloud", "email": None}}
         bank = search._mailbox_label_path
         self.assertEqual(bank(accounts, {"account_uuid": "A", "path": "INBOX"}), "iCloud/INBOX")
@@ -1365,8 +1370,8 @@ class MailboxStringTests(_AppleCase):
         )
         self.assertEqual(bank(accounts, None), "")
 
-    def test_ut_fld_10_03_no_sanitizing_and_no_compatibility_flag(self) -> None:
-        """UT-FLD-10.03: the identifier is copied verbatim and ``--compact-mailbox`` is gone."""
+    def test_ut_fld_11_03_no_sanitizing_and_no_compatibility_flag(self) -> None:
+        """UT-FLD-11.03: the identifier is copied verbatim and ``--compact-mailbox`` is gone."""
         text = "\x1b[31mhttp://example.test/\u200bINBOX"
         self.assertEqual(
             search._mailbox_label_path(
@@ -1379,3 +1384,98 @@ class MailboxStringTests(_AppleCase):
         self.assertEqual(code, 2)
         self.assertEqual(payload["error"]["code"], "E_USAGE")
         self.assertIn("--compact-mailbox", stderr)
+# UT-FLD-10 — quoted_chars in show and body.quoted_chars (RF-69, RF-72, RF-91)
+# --------------------------------------------------------------------------- #
+
+
+class QuotedCharsFieldTests(_AppleCase):
+    """UT-FLD-10: the quoted-text field and the body object of the row."""
+
+    attachments = True
+
+    def test_ut_fld_10_01_default_row_carries_quoted_chars(self) -> None:
+        """UT-FLD-10.01: the default row of ``show`` has the eight fields in order."""
+        payload = self.run_ok("show", prefixed_uid(2714))
+        message = shown_message(payload)
+        self.assertEqual(
+            list(message),
+            [
+                "uid",
+                "subject",
+                "from",
+                "date_received",
+                "body_text",
+                "body_truncated",
+                "quoted_chars",
+                "attachments",
+            ],
+        )
+        self.assertEqual(message["quoted_chars"], 0)
+
+    def test_ut_fld_10_02_fields_with_and_without_body_text(self) -> None:
+        """UT-FLD-10.02: ``quoted_chars`` comes with ``body_text`` and is valid alone."""
+        payload = self.run_ok("show", prefixed_uid(2714), "--fields", "body_text")
+        message = shown_message(payload)
+        self.assertEqual(
+            list(message), ["uid", "body_text", "body_truncated", "quoted_chars"]
+        )
+        payload = self.run_ok("show", prefixed_uid(2714), "--fields", "quoted_chars")
+        message = shown_message(payload)
+        self.assertEqual(list(message), ["uid", "quoted_chars"])
+        self.assertEqual(message["quoted_chars"], 0)
+        unreadable = self.run_ok(
+            "show", prefixed_uid(UID_ATTACH_SMIME), "--fields", "quoted_chars"
+        )
+        unreadable_message = shown_message(unreadable)
+        self.assertEqual(list(unreadable_message), ["uid", "quoted_chars"])
+        self.assertEqual(unreadable_message["quoted_chars"], 0)
+        self.assertTrue(
+            [warning for warning in unreadable["warnings"] if "W_BODY_UNREADABLE" in warning]
+        )
+
+    def test_ut_fld_10_03_body_object_of_search_and_new(self) -> None:
+        """UT-FLD-10.03: the ``body`` object ends with ``quoted_chars`` in order."""
+        payload = self.run_ok("search", "--fields", "snippet,body", "--limit", "10")
+        bodies = [message["body"] for message in payload["messages"]]
+        self.assertTrue(bodies)
+        for body in bodies:
+            self.assertEqual(
+                list(body),
+                ["available", "readable", "partial", "truncated", "quoted_chars"],
+            )
+
+    def test_ut_fld_10_04_response_cap_with_the_whole_body(self) -> None:
+        """UT-FLD-10.04: with ``--keep-quoted`` the 60,000-character cap lists the fourth uid."""
+        import dataclasses
+
+        from tests.fixtures import make_fixtures
+
+        uids = (2714, 79658, 83142, 83190)
+        for uid in uids:
+            message = self.fx.message(uid)
+            message = dataclasses.replace(
+                message,
+                html=(
+                    "<div>" + "o" * 100 + "</div><div id=\"divRplyFwdMsg\">"
+                    "<b>From:</b> A<br><b>Sent:</b> today<br><b>To:</b> B<br>"
+                    + "q" * 30_000
+                    + "</div>"
+                ),
+                body=None,
+                extra_headers=(("In-Reply-To", "<parent@fixture.example>"),),
+            )
+            make_fixtures._write_emlx_files(self.fx.mail_root, message, self.fx.now)
+        cut = self.run_ok("show", *[prefixed_uid(uid) for uid in uids])
+        self.assertEqual(len(cut["messages"]), 4)
+        self.assertTrue(
+            all(message["body_truncated"] is False for message in cut["messages"])
+        )
+        self.assertEqual(cut["not_delivered"], [])
+        kept = self.run_ok(
+            "show", *[prefixed_uid(uid) for uid in uids], "--keep-quoted"
+        )
+        self.assertEqual(len(kept["messages"]), 3)
+        self.assertTrue(
+            all(message["body_truncated"] is True for message in kept["messages"])
+        )
+        self.assertEqual(kept["not_delivered"], [prefixed_uid(uids[3])])

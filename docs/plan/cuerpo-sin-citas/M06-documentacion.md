@@ -2,9 +2,9 @@
 
 - **Unidad:** `docs/changes/cuerpo-sin-citas.md` (la completa junto con M05).
 - **Oleada / lote:** 4 / 2. **Rama del lote:** `feature/cuerpo-sin-citas-lote-2`. **Rama del milestone:** `feature/cuerpo-sin-citas-m06`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `4b5c9c1` (`feature/cuerpo-sin-citas-lote-2`). **Línea base de la suite:** 1849 tests, `OK (skipped=8)`.
 - **Depende de:** M04 (`--keep-quoted`, `quoted_chars`, ayudas de `cli.py`), integrado en el lote 2. **Lo usan:** nadie.
-- **ACs:** AC-108 (paridad documental), AC-92, RF-73 y documentos consumidores de la unidad.
+- **ACs:** AC-104 (paridad documental), AC-92, RF-73 y documentos consumidores de la unidad.
 
 ## Objetivo
 
@@ -35,7 +35,7 @@ Rangos de `docs/changes/cuerpo-sin-citas.md` en el commit `cff21c8`:
 - "Contrato de salida" y "Contrato del driver": 210-240.
 - "Ayuda": 246-267.
 - "Riesgos": 350-354.
-- Criterios: AC-108 (385), lista final de documentación (391).
+- Criterios: AC-104 (385), lista final de documentación (391).
 - "Documentos consumidores" y `CL-06`: 465-500.
 
 ## Puntos de entrada en el código
@@ -59,14 +59,14 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Actualizar `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` | ⚪ |
-| 2 | Actualizar `docs/INTERFACES.md`, recetas y `docs/security/threat-model.md` | ⚪ |
-| 3 | Tests `DOC-22` en `tests/test_integration.py` | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Actualizar `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` | 🟢 |
+| 2 | Actualizar `docs/INTERFACES.md`, recetas y `docs/security/threat-model.md` | 🟢 |
+| 3 | Tests `DOC-22` en `tests/test_integration.py` | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
-Grupo nuevo `DOC-22 — Documentación de cuerpo sin texto citado` en `tests/test_integration.py` (Requisitos: RF-73, RF-93, AC-108, AC-92); definición en `docs/tests/docs-packaging.md`:
+Grupo nuevo `DOC-22 — Documentación de cuerpo sin texto citado` en `tests/test_integration.py` (Requisitos: RF-73, RF-91, AC-104, AC-92); definición en `docs/tests/docs-packaging.md`:
 
 - **.01 P.** `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y las recetas mencionan `--keep-quoted`, `[quoted text omitted: N chars]` y `quoted_chars`, y explican los tres casos de uso de `--keep-quoted`.
 - **.02 P.** `docs/INTERFACES.md` documenta `quote_segments`, `reply_evidence`, `QuoteSegment` y `plain_text_quotes`; `docs/security/threat-model.md` cubre marcas de cita falsas.
@@ -103,3 +103,4 @@ Los de `REGLAS.md`, más el resultado de la búsqueda de textos obsoletos de `CL
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1–4 | `DOC-22` verde; suite 1889 tests `OK`; `doc_10_06`/`doc_10_08` ya pasan; evidencia en `work/M06-evidencia.md`. |

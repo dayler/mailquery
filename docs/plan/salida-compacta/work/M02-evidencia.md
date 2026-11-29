@@ -7,5 +7,5 @@
 - **`git diff --check`:** limpio. **Alcance:** `src/mailquery/output.py`, `src/mailquery/cli.py`, `tests/test_output.py`, `tests/test_cli.py`; nada fuera.
 - **Textos de ayuda:** `usage: mailquery [-h] [-v] [--log-level LEVEL] [--compact] <command> ...`; `--compact` = `emit compact single-line JSON without indentation (applies to all JSON outputs; always on in mcp serve)`; las notas de `mcp` y `mcp serve` describen la salida compacta automática y que `compact` no es parámetro.
 - **Pruebas manuales:** `mailquery --compact` (sin subcomando), `--compact --unknown`, `--compact --log-level bogus search` y `--compact mcp serve extra` salen compactos; `search --compact` y `--log-level --compact search` salen indentados.
-- **Tests nuevos:** `UT-OUT-04.01`–`.02` y `UT-CLI-17.01`–`.05` (AC-95, AC-75).
+- **Tests nuevos:** `UT-OUT-04.01`–`.02` y `UT-CLI-19.01`–`.05` (AC-108, AC-75).
 - **Deuda:** nada de documentación de usuario (M04).

@@ -752,18 +752,33 @@ sale una sola vez, en la posición de su primera aparición, y `83143` y
 
 Sin `--fields`, cada elemento de `messages[]` lleva la **fila mínima**: `uid`,
 `subject`, `from`, `date_received`, `body_text` (truncado a 20.000 caracteres),
-`body_truncated` y `attachments`. `--fields` **elige** los campos (`uid` siempre
-está incluido) en el orden canónico, y `--fields all` devuelve todos;
-`body_truncated` acompaña siempre a `body_text`, así que `--fields body_text`
-devuelve `uid`, `body_text` y `body_truncated`, y `--fields attachments`
+`body_truncated`, `quoted_chars` y `attachments`. `--fields` **elige** los
+campos (`uid` siempre está incluido) en el orden canónico, y `--fields all`
+devuelve todos; `body_truncated` y `quoted_chars` acompañan siempre a
+`body_text`, así que `--fields body_text` devuelve `uid`, `body_text`,
+`body_truncated` y `quoted_chars`, y `--fields attachments`
 devuelve solo `uid` y `attachments`, leyendo el cuerpo solo para aplicar las
 reglas de S/MIME y de cuerpo ilegible sin entregarlo. Los campos válidos de
 `show --fields` son `uid, message_id, conversation_id, subject, from, to, cc,
 date_sent, date_received, mailbox, is_read, is_flagged, has_attachments,
-size_bytes, headers, body_text, body_truncated, attachments, partial, readable,
-source, all`. En la fila de `search` y `new`, `body` es el estado del cuerpo
-(`{available, readable, partial, truncated}`) y no lleva texto; el texto del
-cuerpo es `body_text`, solo en `show`.
+size_bytes, headers, body_text, body_truncated, quoted_chars, attachments,
+partial, readable, source, all`. En la fila de `search` y `new`, `body` es el
+estado del cuerpo (`{available, readable, partial, truncated, quoted_chars}`) y
+no lleva texto; el texto del cuerpo es `body_text`, solo en `show`.
+`body.quoted_chars` dice cuántos caracteres del cuerpo se quitaron.
+
+**Tabla: Texto citado en el cuerpo entregado**
+
+| Situación | `body_text` / `snippet` | `quoted_chars` |
+|---|---|---|
+| Por defecto, una respuesta con historial citado | la parte nueva y `[quoted text omitted: N chars]` por cita | la suma de los caracteres quitados |
+| `--keep-quoted` | el cuerpo completo, sin marcadores | `0` |
+| Sin una marca reconocida, un reenvío o un cuerpo que se quedaría sin texto propio | el cuerpo completo | `0` |
+
+Cada cita quitada del cuerpo deja el marcador `[quoted text omitted: N chars]`,
+donde `N` cuenta los caracteres de esa cita. Usa `--keep-quoted` cuando el
+mensaje parezca sospechoso, cuando `quoted_chars` sea alto y haga falta el
+contexto del hilo y cuando la parte nueva remita a la cita.
 
 Los cuerpos de una respuesta suman como mucho **60.000 caracteres**: el mensaje
 que haría pasar ese tope, y todos los uids que vienen después, se listan en
@@ -810,6 +825,7 @@ mailquery show outlook:k3f9q2m7xa --show-native-id   # depuración: outlook:<Ent
       "date_received": "2026-11-09T20:50:05-04:00",
       "body_text": "Please find the invoice attached.",
       "body_truncated": false,
+      "quoted_chars": 0,
       "attachments": [
         {"index": 1, "name": "invoice-2026-10.pdf", "cached_path": null}
       ]

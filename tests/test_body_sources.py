@@ -904,3 +904,95 @@ class BodySourceCommandTests(unittest.TestCase):
 
 if __name__ == "__main__":  # pragma: no cover - convenience only
     unittest.main()
+
+
+def _html_parts(first: str, second: str) -> bytes:
+    """Two ``text/html`` body parts in a ``multipart/mixed`` message."""
+    message = _message()
+    message.set_content(first, subtype="html")
+    message.make_mixed()
+    part = EmailMessage()
+    part.set_content(second, subtype="html")
+    message.attach(part)
+    return _payload(message)
+
+
+class AppleMailQuoteSegmentTests(_AppleMailBodyCase):
+    """UT-BOD-06: quote segments and reply evidence in Apple Mail."""
+
+    def test_ut_bod_06_01_html_body_quotes_keep_the_invariant(self) -> None:
+        """UT-BOD-06.01: an HTML .emlx delivers segments that join back to the body."""
+        html = (
+            "<div>Yes.</div><div id=\"divRplyFwdMsg\"><b>From:</b> A<br>"
+            "<b>Sent:</b> today<br><b>To:</b> B<br>old text</div>"
+        )
+        _fx, _store, backend = self.isolated_backend(
+            {UID_BODY_HTML_PLAIN: _container(_html(html))}
+        )
+        found = backend.find_message(UID_BODY_HTML_PLAIN)
+        self.assertIsNotNone(found)
+        body = backend.load_body(found[0])
+        segments = body["quote_segments"]
+        self.assertEqual(
+            "".join(segment.text for segment in segments), body["body_text"]
+        )
+        self.assertEqual(
+            [segment.kind for segment in segments], ["own", "cut"]
+        )
+        _fx2, _store2, backend2 = self.isolated_backend(
+            {
+                UID_BODY_HTML_PLAIN: _container(
+                    _html_parts("<p>Primera.</p>", "<p>Segunda.</p>")
+                )
+            }
+        )
+        found = backend2.find_message(UID_BODY_HTML_PLAIN)
+        body = backend2.load_body(found[0])
+        self.assertEqual(body["body_text"], "Primera.\nSegunda.")
+        separator = [segment for segment in body["quote_segments"] if segment.text == "\n"]
+        self.assertEqual([segment.kind for segment in separator], ["own"])
+        self.assertEqual(
+            "".join(segment.text for segment in body["quote_segments"]),
+            "Primera.\nSegunda.",
+        )
+
+    def test_ut_bod_06_02_plain_text_body_quotes(self) -> None:
+        """UT-BOD-06.02: a plain-text .emlx delivers the segments of its quote marks."""
+        plain = (
+            "Gracias.\n\nEl 25 nov 2026, Ana escribió:\n\n> Hola,\n> adjunto."
+        )
+        _fx, _store, backend = self.isolated_backend(
+            {UID_BODY_HTML_PLAIN: _container(_plain(plain))}
+        )
+        found = backend.find_message(UID_BODY_HTML_PLAIN)
+        body = backend.load_body(found[0])
+        self.assertEqual(body["body_text"].replace("\r\n", "\n"), plain)
+        self.assertEqual(
+            [segment.kind for segment in body["quote_segments"]],
+            ["own", "plain_wrap"],
+        )
+        self.assertEqual(
+            "".join(segment.text for segment in body["quote_segments"]),
+            body["body_text"],
+        )
+
+    def test_ut_bod_06_03_reply_evidence_from_the_emlx_headers(self) -> None:
+        """UT-BOD-06.03: In-Reply-To or References make the message a reply."""
+        for header, value, expected in (
+            ("In-Reply-To", "<parent@fixture.example>", True),
+            ("References", "<first@fixture.example> <parent@fixture.example>", True),
+            ("In-Reply-To", "   ", False),
+        ):
+            with self.subTest(header=header):
+                message = _message()
+                message[header] = value
+                message.set_content("<p>Hola.</p>", subtype="html")
+                _fx, _store, backend = self.isolated_backend(
+                    {UID_BODY_HTML_PLAIN: _container(_payload(message))}
+                )
+                found = backend.find_message(UID_BODY_HTML_PLAIN)
+                body = backend.load_body(found[0])
+                self.assertEqual(body["reply_evidence"], expected)
+        _fx, _store, backend = self.isolated_backend({})
+        found = backend.find_message(UID_BODY_HTML_PLAIN)
+        self.assertFalse(backend.load_body(found[0])["reply_evidence"])

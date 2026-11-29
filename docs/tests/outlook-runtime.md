@@ -246,11 +246,24 @@ Requisitos: RF-68, RF-69, RF-70, AC-82, AC-83, AC-84 · Archivo: `tests/test_out
 | .03 | P | `show <uid> --fields conversation_id` sobre el doble devuelve solo `uid` y `conversation_id` sin leer el cuerpo ni consultar adjuntos. |
 | .04 | P | `search` y `new` sobre el doble sin `--fields` mantienen la fila por defecto de seis campos sin `conversation_id`; con `--fields conversation_id` o `--fields all` incluyen `conversation_id` tras `message_id` con `"outlook:<HEX>"` o `null` sin leer cuerpos. |
 
-#### OL-41 — Paridad de `mailbox` como cadena en Outlook
+#### OL-41 — Segmentos de cita y pruebas de respuesta en Outlook
 
-Requisitos: RF-91, AC-93, AC-94 · Archivo: `tests/test_outlook.py`
+Requisitos: RF-91, ADR-52, AC-93, AC-96 · Archivo: `tests/test_outlook.py`
 
 **Tabla: Casos de OL-41**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Un ítem HTML con `divRplyFwdMsg` y un ítem de texto plano con líneas `>` entregan `quote_segments` que concatenan igual a `body_text`. |
+| .02 | P | `reply_evidence` es `True` con `PR_IN_REPLY_TO_ID`, con `PR_INTERNET_REFERENCES` y con un `PR_CONVERSATION_INDEX` de 27 bytes. |
+| .03 | B | Un `PR_CONVERSATION_INDEX` de 22 bytes sin las otras dos propiedades da `reply_evidence` `False`, y un ítem sin ninguna de las tres también. |
+| .04 | P | `show` sobre el doble de una respuesta HTML con `divRplyFwdMsg` devuelve `Yes. [quoted text omitted: 42 chars]` y `quoted_chars: 42`; con `--keep-quoted`, el cuerpo completo y `quoted_chars: 0`. |
+
+#### OL-42 — Paridad de `mailbox` como cadena en Outlook
+
+Requisitos: RF-92, AC-106, AC-107 · Archivo: `tests/test_outlook.py`
+
+**Tabla: Casos de OL-42**
 
 | Caso | Tipo | Verifica |
 |---|---|---|

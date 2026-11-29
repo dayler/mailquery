@@ -8,14 +8,14 @@
 
 ## Objetivo
 
-Actualizar `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y `docs/INTERFACES.md` para documentar `--compact`, la salida compacta automática del servidor MCP (sin parámetro `compact`) y el formato único `"<etiqueta>/<path>"` de `mailbox`, y verificarlo con `DOC-22`.
+Actualizar `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y `docs/INTERFACES.md` para documentar `--compact`, la salida compacta automática del servidor MCP (sin parámetro `compact`) y el formato único `"<etiqueta>/<path>"` de `mailbox`, y verificarlo con `DOC-23`.
 
 ## Alcance
 
 - `README.md` y `README.es.md` (mismo contenido en inglés y español): documentar `--compact` como opción global para toda salida JSON, la salida JSON compacta automática en `mailquery mcp serve` (sin parámetro `compact`), y `mailbox` como cadena `"<etiqueta>/<path>"` en `search`, `new`, `show` y `--group-by mailbox`.
 - `skills/mailquery/SKILL.md`: documentar `--compact`, la salida compacta automática en MCP y el formato `"<etiqueta>/<path>"` de `mailbox` (incluyendo `--group-by mailbox`).
 - `docs/INTERFACES.md`: documentar `dumps_json`/`write_json(..., compact=...)` y el formato `"<etiqueta>/<path>"` de `mailbox` en los contratos que mencione.
-- Grupo nuevo `DOC-22` en `tests/test_integration.py` verificando la documentación y la ausencia de textos obsoletos de `CL-06` en documentos consumidores.
+- Grupo nuevo `DOC-23` en `tests/test_integration.py` verificando la documentación y la ausencia de textos obsoletos de `CL-06` en documentos consumidores.
 
 ## Fuera de alcance
 
@@ -24,14 +24,14 @@ Actualizar `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y `docs/INTE
 
 ## Alcance de escritura
 
-`README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `docs/INTERFACES.md`, `tests/test_integration.py` (solo grupo `DOC-22` y actualizaciones de `DOC-01`/`DOC-04`); este archivo, `docs/plan/salida-compacta/work/M04-handoff.md`, `docs/plan/salida-compacta/work/M04-propuestas.md`, `docs/plan/salida-compacta/work/M04-evidencia.md`.
+`README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `docs/INTERFACES.md`, `tests/test_integration.py` (solo grupo `DOC-23` y actualizaciones de `DOC-01`/`DOC-04`); este archivo, `docs/plan/salida-compacta/work/M04-handoff.md`, `docs/plan/salida-compacta/work/M04-propuestas.md`, `docs/plan/salida-compacta/work/M04-evidencia.md`.
 
 ## Especificación
 
 Rangos de `docs/changes/salida-compacta.md` en el commit `cff21c8`:
 
 - "Solución elegida" (documentación): 33.
-- RF-92 (documentación): 103.
+- RF-93 (documentación): 103.
 - "Ayuda": 107-113.
 - Criterios: AC-75 (234), lista de documentación (235).
 - "Documentos consumidores" y `CL-06`: 293-330.
@@ -61,12 +61,12 @@ Ninguna.
 | Fase | Tareas | Estado |
 |---|---|---|
 | 1 | Actualizar `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y `docs/INTERFACES.md` | 🟢 |
-| 2 | Tests `DOC-22` en `tests/test_integration.py` | 🟢 |
+| 2 | Tests `DOC-23` en `tests/test_integration.py` | 🟢 |
 | 3 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
-Grupo nuevo `DOC-22 — Documentación de salida compacta y mailbox como cadena` en `tests/test_integration.py` (Requisitos: RF-73, RF-87, RF-91, RF-92, AC-75); definición en `docs/tests/docs-packaging.md`:
+Grupo nuevo `DOC-23 — Documentación de salida compacta y mailbox como cadena` en `tests/test_integration.py` (Requisitos: RF-73, RF-87, RF-92, RF-93, AC-75); definición en `docs/tests/docs-packaging.md`:
 
 - **.01 P.** `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y `docs/INTERFACES.md` documentan `--compact`, la salida JSON compacta automática de MCP (sin parámetro `compact`) y `mailbox` como `"<etiqueta>/<path>"` (incluido `--group-by mailbox`).
 - **.02 N.** Ningún documento consumidor conserva textos obsoletos de `CL-06` (`"mailbox": {"account":` en ejemplos de `search`/`new`/`show`, `returns the same JSON as the CLI` sin mencionar formato compacto).
@@ -79,7 +79,7 @@ Todos los archivos de "Alcance de escritura" fuera de `tests/`.
 
 ## Actualizaciones de la unidad
 
-Propón al orquestador marcar `actualizado` `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y `docs/INTERFACES.md`, quitar `[pendiente]` de `DOC-22` en `docs/tests/` y `[por actualizar]` de `DOC-01.05` y `DOC-04.01`, y pasar a `implementado` RC-09 y RC-13.
+Propón al orquestador marcar `actualizado` `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y `docs/INTERFACES.md`, quitar `[pendiente]` de `DOC-23` en `docs/tests/` y `[por actualizar]` de `DOC-01.05` y `DOC-04.01`, y pasar a `implementado` RC-09 y RC-13.
 
 ## Gates
 
@@ -91,7 +91,7 @@ Los de `REGLAS.md`, más el resultado de la búsqueda de textos obsoletos de `CL
 
 ## Definition of Done
 
-- `DOC-22` pasa solo y en la suite; `doc_14` y `doc_15` pasan.
+- `DOC-23` pasa solo y en la suite; `doc_14` y `doc_15` pasan.
 - `README.md` y `README.es.md` mantienen paridad de contenido; todas las tablas y figuras nuevas llevan título.
 - `git diff --stat` solo muestra archivos del alcance de escritura.
 - Fases en 🟢; `work/M04-propuestas.md` y `work/M04-evidencia.md` confirmados en la rama.
@@ -102,4 +102,4 @@ Los de `REGLAS.md`, más el resultado de la búsqueda de textos obsoletos de `CL
 
 | Fecha | Fase | Nota |
 |---|---|---|
-| 2026-11-29 | 1–3 | `--compact`, MCP compacto y `mailbox` como cadena en los dos README, la skill y `docs/INTERFACES.md`; `DOC-22` verde. |
+| 2026-11-29 | 1–3 | `--compact`, MCP compacto y `mailbox` como cadena en los dos README, la skill y `docs/INTERFACES.md`; `DOC-23` verde. |

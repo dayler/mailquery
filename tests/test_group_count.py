@@ -1554,7 +1554,7 @@ if __name__ == "__main__":  # pragma: no cover - manual runs
 
 
 # --------------------------------------------------------------------------- #
-# UT-GRP-12 -- grouping by mailbox as a string (RF-70, RF-91, AC-94)
+# UT-GRP-12 -- grouping by mailbox as a string (RF-70, RF-92, AC-107)
 # --------------------------------------------------------------------------- #
 
 

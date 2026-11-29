@@ -95,10 +95,10 @@ Requisitos: RF-86, AC-73 · Archivo: `tests/test_mcp_server.py`
 | .02 | N | Un `integer` con texto, un `boolean` con texto o un `array` con un elemento que no es texto ⇒ el mismo resultado. |
 | .03 | N | `show` o `attachment` sin `uid` ⇒ el mismo resultado; `show` con `uid: []` también. |
 | .04 | N | `show` con `show_native_id` ⇒ el mismo resultado. |
-| .05 | N | `[por actualizar]` Un valor con el carácter NUL ⇒ el mismo resultado. |
-| .06 | B | `[por actualizar]` Un argv que supera el límite de longitud de la plataforma ⇒ el mismo resultado, con el `hint` del parámetro más largo (también `uid`). |
+| .05 | N | Un valor con el carácter NUL ⇒ el mismo resultado. |
+| .06 | B | Un argv que supera el límite de longitud de la plataforma ⇒ el mismo resultado, con el `hint` del parámetro más largo (también `uid`). |
 | .07 | N | `tools/call` con una herramienta que no está en `tools/list` ⇒ error JSON-RPC `-32602`. |
-| .08 | P | `[por actualizar]` El JSON de `E_USAGE` tiene las claves, el orden y el formato del JSON de error de la CLI. |
+| .08 | P | El JSON de `E_USAGE` tiene las claves, el orden y el formato del JSON de error de la CLI. |
 
 #### UT-MCP-07 — Llamadas en serie y cierre
 
@@ -214,12 +214,23 @@ Requisitos: RF-85, RF-86, AC-90, AC-72, AC-73 · Archivo: `tests/test_mcp_server
 | .06 | N | Un elemento con NUL: `E_USAGE` sin proceso hijo. |
 | .07 | P | Con el ejecutor real, `show` con 51 uids devuelve el JSON de error de la CLI (`show accepts at most 50 uids, got 51`) con `isError: true`. |
 
+#### UT-MCP-16 — Parámetro `keep_quoted` en el servidor MCP
 
-#### UT-MCP-16 — Salida JSON compacta en el servidor MCP
-
-Requisitos: RF-85, RF-86, RF-92, AC-96, AC-71, AC-72, AC-73 · Archivo: `tests/test_mcp_server.py`
+Requisitos: RF-85, RF-91, AC-103 · Archivo: `tests/test_mcp_server.py`
 
 **Tabla: Casos de UT-MCP-16**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `tools/list` incluye `keep_quoted` de tipo `boolean` con la descripción de la ayuda de `--keep-quoted` en `search`, `new` y `show`, y no lo incluye en `attachment`, `mailboxes` ni `doctor`. |
+| .02 | P | `tools/call` con `"keep_quoted": true` pasa `--keep-quoted` al proceso hijo; con `false` u omitido no lo pasa. |
+| .03 | N | `"keep_quoted": "yes"` devuelve `E_USAGE` sin proceso hijo. |
+
+#### UT-MCP-17 — Salida JSON compacta en el servidor MCP
+
+Requisitos: RF-85, RF-86, RF-93, AC-109, AC-71, AC-72, AC-73 · Archivo: `tests/test_mcp_server.py`
+
+**Tabla: Casos de UT-MCP-17**
 
 | Caso | Tipo | Verifica |
 |---|---|---|

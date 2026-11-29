@@ -16,7 +16,7 @@ tags: [prd]
 
 Toda su configuración, estado y logs viven en `~/.mailquery`; el repositorio del proyecto solo contiene código y documentación.
 
-Devuelve **siempre un objeto JSON** por ejecución (no existe `--format`), con el **mismo contrato en ambas plataformas** (misma forma; las diferencias de valor están en §11.3 y §12.5), pensado para que un harness de agentes lo consuma bajo demanda: resúmenes de correo nuevo, búsquedas por asunto/contenido/remitentes/fechas, seguimiento de remitentes y reportes. Solo lee las cuentas declaradas en `~/.mailquery/config.toml` (alcance: §15).
+Devuelve **siempre un objeto JSON** por ejecución (no existe `--format`), formateado con 2 espacios o, con la opción global `--compact` y siempre en `mcp serve`, en una sola línea sin sangría (RF-93), con el **mismo contrato en ambas plataformas** (misma forma; las diferencias de valor están en §11.3 y §12.5), pensado para que un harness de agentes lo consuma bajo demanda: resúmenes de correo nuevo, búsquedas por asunto/contenido/remitentes/fechas, seguimiento de remitentes y reportes. Solo lee las cuentas declaradas en `~/.mailquery/config.toml` (alcance: §15).
 
 Es deliberadamente pequeño: sin demonio, sin programador interno, sin base de datos propia de mensajes y sin red en el núcleo ni en los backends internos (un plugin externo puede usarla si lo declara, §4). La única fuente de verdad es el cliente de correo local, leído en modo estrictamente read-only.
 
@@ -64,13 +64,14 @@ Nada de esto convierte al correo en contenido "seguro": la inyección de prompt,
 F3 hace que lo barato sea lo que sale por defecto y añade formas de pedir solo lo necesario:
 
 1. **Fila mínima por defecto:** `search` y `new` devuelven `uid`, `subject`, `from`, `date_received`, `is_read` y `has_attachments`, sin leer el cuerpo.
-2. **`--fields`:** en `search` y `new` añade campos a la fila mínima (`--fields snippet`, `--fields all`); en `show` elige los campos que se devuelven (`show <uid> --fields attachments`). `show` acepta uno o más uids (RF-90) y, sin `--fields`, devuelve una fila mínima con `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated` y `attachments` (RF-69).
+2. **`--fields`:** en `search` y `new` añade campos a la fila mínima (`--fields snippet`, `--fields all`); en `show` elige los campos que se devuelven (`show <uid> --fields attachments`). `show` acepta uno o más uids (RF-90) y, sin `--fields`, devuelve una fila mínima con `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated`, `quoted_chars` y `attachments` (RF-69).
 3. **`--group-by`:** `search` agrupa los resultados por remitente, dominio, carpeta, cuenta, día, semana, mes o conversación (hasta dos claves) y devuelve los últimos mensajes de cada grupo.
 4. **`--count`:** `search` devuelve solo el número de mensajes.
 5. **`doctor --failures`:** `doctor` muestra solo los chequeos que fallan.
 6. **Sin *preflight*:** la skill no ejecuta `doctor` ni `mailboxes` antes de usar `mailquery` y diagnostica a partir de los errores; un `search` sin resultados dice en `hint` cuántas carpetas y cuentas buscó y cómo ampliar el alcance.
 7. **`mailboxes` agrupado:** cada cuenta lista sus carpetas una vez, solo con `path` e `included`; el nombre, la URL y los contadores se piden con `--fields`, y sin contadores no se cuenta ningún mensaje.
 8. **Plugins en `doctor`:** `doctor` muestra en una sección propia los chequeos de cada plugin declarado y si sus cuentas y carpetas resuelven, también con `--failures`.
+9. **Cuerpo sin texto citado:** `show`, `search` y `new` entregan el cuerpo sin la conversación anterior que cada respuesta cita; cada cita quitada deja el marcador `[quoted text omitted: N chars]`, el campo `quoted_chars` dice cuántos caracteres se quitaron y `--keep-quoted` entrega el cuerpo completo (RF-91).
 
 `new` y `search --unread` se mantienen (ADR-45).
 
@@ -84,7 +85,7 @@ F3 hace que lo barato sea lo que sale por defecto y añade formas de pedir solo 
 
 1. **`mailquery mcp serve`:** el mismo ejecutable arranca un servidor MCP que habla JSON-RPC por stdin y stdout. El harness lo registra una vez y lo lanza como proceso hijo de su sesión, como a cualquier servidor MCP por stdio (RF-84, RF-87).
 2. **Una herramienta por comando:** `search`, `new`, `show`, `attachment`, `mailboxes` y `doctor`, con un parámetro por opción, generados desde el parser de la CLI (RF-85).
-3. **Cada llamada es una ejecución de la CLI:** el servidor la ejecuta como proceso hijo `mailquery <comando>` y devuelve su JSON tal cual, con cualquier driver declarado, nativo o plugin. El servidor no lee correo ni carga drivers y no añade dependencias (RF-86, ADR-51).
+3. **Cada llamada es una ejecución de la CLI:** el servidor la ejecuta como proceso hijo `mailquery --compact <comando>` y devuelve su JSON compacto tal cual, con cualquier driver declarado, nativo o plugin. El servidor no lee correo ni carga drivers y no añade dependencias (RF-86, ADR-51).
 4. **La skill sigue siendo la puerta de entrada:** usa las herramientas MCP si el servidor está registrado y la CLI si no, con las mismas recetas y reglas (RF-87).
 5. **Log en JSON:** la clave `[logging].json` escribe el log en `mailquery.jsonl`, un objeto JSON por línea; apagada por defecto (RF-88).
 

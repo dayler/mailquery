@@ -4,7 +4,7 @@
 - **Oleada / lote:** 1 / 1. **Rama del lote:** `feature/salida-compacta-lote-1`. **Rama del milestone:** `feature/salida-compacta-m01`, creada desde el tip de la rama del lote.
 - **Commit base:** `c96132a` (2026-11-29). **Línea base de la suite:** 1849 tests, `OK (skipped=8)`, sin fallos. **Directorio de logs:** `/tmp/mailquery-logs/salida-compacta/M01/`. **Worktree:** `/tmp/mailquery-wt/salida-compacta-m01` (crear `.vscode/diff/vulsCount.txt` con `0/0` antes del primer commit).
 - **Depende de:** ninguno. **Lo usan:** M04.
-- **ACs:** AC-93, AC-94.
+- **ACs:** AC-106, AC-107.
 
 ## Objetivo
 
@@ -20,7 +20,7 @@ Emitir `mailbox` siempre como cadena `"<etiqueta>/<path>"` en `search`, `new`, `
   - Mantener la omisión de `mailbox` en `groups[].messages[]` cuando `mailbox` es clave de `--group-by`, incluso con `--fields mailbox` o `--fields all`.
   - Mantener intacto el comando `mailboxes` (`accounts[].mailboxes[]`) y mantener `mailbox` excluido de A2/A4 y señales de enlaces.
 - Actualizar los tests existentes y goldens de `tests/fixtures/expected/` que esperaban el objeto `mailbox` de 6 claves o `{"account", "path"}`.
-- Añadir los grupos `UT-FLD-10` (en `docs/tests/output-shape.md`), `UT-GRP-12` (en `docs/tests/groups.md`), `OL-41` (en `docs/tests/outlook-runtime.md`) y `UT-MD-11` (en `docs/tests/plugin-runtime.md`).
+- Añadir los grupos `UT-FLD-11` (en `docs/tests/output-shape.md`), `UT-GRP-12` (en `docs/tests/groups.md`), `OL-42` (en `docs/tests/outlook-runtime.md`) y `UT-MD-12` (en `docs/tests/plugin-runtime.md`).
 
 ## Fuera de alcance
 
@@ -36,9 +36,9 @@ Emitir `mailbox` siempre como cadena `"<etiqueta>/<path>"` en `search`, `new`, `
 Rangos de `docs/changes/salida-compacta.md` en el commit `cff21c8`:
 
 - "Lo que no cambia": 57-66.
-- RF-91: 70-84.
+- RF-92: 70-84.
 - Ejemplos de `mailbox` y `--group-by mailbox`: 117-180.
-- Criterios: AC-93 (223), AC-94 (225).
+- Criterios: AC-106 (223), AC-107 (225).
 
 ## Puntos de entrada en el código
 
@@ -61,24 +61,24 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Tests `UT-FLD-10`, `UT-GRP-12`, `OL-41`, `UT-MD-11` en rojo | 🟢 |
+| 1 | Tests `UT-FLD-11`, `UT-GRP-12`, `OL-42`, `UT-MD-12` en rojo | 🟢 |
 | 2 | Formato `"<etiqueta>/<path>"` y `--group-by mailbox` en `search.py` | 🟢 |
 | 3 | Actualización de tests existentes y goldens | 🟢 |
 | 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
-- Grupo nuevo `UT-FLD-10 — Campo mailbox como cadena en search, new y show` en `tests/test_fields.py` (Requisitos: RF-52, RF-68, RF-69, RF-91, AC-93); en `docs/tests/output-shape.md`:
+- Grupo nuevo `UT-FLD-11 — Campo mailbox como cadena en search, new y show` en `tests/test_fields.py` (Requisitos: RF-52, RF-68, RF-69, RF-92, AC-106); en `docs/tests/output-shape.md`:
   - **.01 P.** `search --fields mailbox`, `new --fields mailbox`, `show --fields mailbox` y sus variantes `--fields all` emiten `"mailbox": "<etiqueta>/<path>"` (cadena), nunca objeto.
   - **.02 B.** Respaldo con `W_ACCOUNT_LABELS_UNAVAILABLE` o cuenta sin etiqueta usa `<uuid>/<path>`; sin cuenta da `<path>`; sin `path` da `<etiqueta>`; sin ambos da `""` (nunca `null`).
   - **.03 N.** `mailbox` con caracteres de control/URLs no pasa por A2 ni A4 ni dispara señales de enlaces; `--compact-mailbox` no existe (`E_USAGE`).
-- Grupo nuevo `UT-GRP-12 — Agrupación --group-by mailbox como cadena` en `tests/test_group_count.py` (Requisitos: RF-70, RF-91, AC-94); en `docs/tests/groups.md`:
+- Grupo nuevo `UT-GRP-12 — Agrupación --group-by mailbox como cadena` en `tests/test_group_count.py` (Requisitos: RF-70, RF-92, AC-107); en `docs/tests/groups.md`:
   - **.01 P.** `groups[].mailbox` es cadena `"<etiqueta>/<path>"`; empates por fecha ordenan ascendentemente por esa cadena.
   - **.02 P.** `groups[].messages[]` omite `mailbox` incluso con `--fields mailbox` o `--fields all`; `mailboxes` sigue devolviendo `accounts[].mailboxes[]` sin cambios.
   - **.03 N.** Con caracteres invisibles/de control y URLs en la etiqueta de cuenta y en `name`/`path`/`url` de la carpeta, ni `groups[].mailbox` ni `accounts[].mailboxes.{name, path, url}` pasan por A2 ni por A4.
-- Grupo nuevo `OL-41 — Paridad de mailbox como cadena en Outlook` en `tests/test_outlook.py` (Requisitos: RF-91, AC-93, AC-94); en `docs/tests/outlook-runtime.md`:
+- Grupo nuevo `OL-42 — Paridad de mailbox como cadena en Outlook` en `tests/test_outlook.py` (Requisitos: RF-92, AC-106, AC-107); en `docs/tests/outlook-runtime.md`:
   - **.01 P.** `search --fields mailbox`, `new --fields mailbox`, `show --fields mailbox`, sus variantes `--fields all` y `search --group-by mailbox` en Outlook emiten `"<etiqueta>/<path>"`.
-- Grupo nuevo `UT-MD-11 — Paridad de mailbox como cadena en plugins` en `tests/test_multidriver.py` (Requisitos: RF-91, AC-93, AC-94); en `docs/tests/plugin-runtime.md`:
+- Grupo nuevo `UT-MD-12 — Paridad de mailbox como cadena en plugins` en `tests/test_multidriver.py` (Requisitos: RF-92, AC-106, AC-107); en `docs/tests/plugin-runtime.md`:
   - **.01 P.** `search --fields mailbox`, `new --fields mailbox`, `show --fields mailbox`, sus variantes `--fields all` y `search --group-by mailbox` con plugin emiten `"<etiqueta>/<path>"`.
 
 Comando: `-k ut_fld_10 -k ut_grp_12 -k ol_41 -k ut_md_11`.
@@ -89,7 +89,7 @@ Ninguna (M04).
 
 ## Actualizaciones de la unidad
 
-Propón al orquestador quitar `[pendiente]` de `UT-FLD-10`, `UT-GRP-12`, `OL-41`, `UT-MD-11` y `[por actualizar]` de los casos existentes resueltos (`UT-FLD-03.02`, `UT-FLD-04.04`, `UT-GRP-02.05`, `UT-CW-01.04`, `TC-01.04` y `TC-01.10`), y pasar a `implementado` las filas RC de `mailbox` (RC-06, RC-07, RC-08, RC-17, RC-19).
+Propón al orquestador quitar `[pendiente]` de `UT-FLD-11`, `UT-GRP-12`, `OL-42`, `UT-MD-12` y `[por actualizar]` de los casos existentes resueltos (`UT-FLD-03.02`, `UT-FLD-04.04`, `UT-GRP-02.05`, `UT-CW-01.04`, `TC-01.04` y `TC-01.10`), y pasar a `implementado` las filas RC de `mailbox` (RC-06, RC-07, RC-08, RC-17, RC-19).
 
 ## Gates
 

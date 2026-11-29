@@ -1405,13 +1405,63 @@ class ShowUidArrayTests(_ServerCase):
         self.assertFalse((home / "logs").exists())
 
 
+class KeepQuotedParameterTests(_ServerCase):
+    """UT-MCP-16: the ``keep_quoted`` parameter of the three body tools."""
+
+    HELP = (
+        "deliver the body with the text quoted from earlier messages; by default "
+        "each quote is replaced by [quoted text omitted: N chars]"
+    )
+
+    def setUp(self) -> None:
+        self.parser = cli_mod.build_parser()
+        self.defs = {tool["name"]: tool for tool in tool_definitions(self.parser)}
+
+    def test_ut_mcp_16_01_definition_of_the_parameter(self) -> None:
+        """UT-MCP-16.01: the three tools declare a boolean ``keep_quoted`` with the CLI help."""
+        for tool in ("search", "new", "show"):
+            with self.subTest(tool=tool):
+                schema = self.defs[tool]["inputSchema"]["properties"]["keep_quoted"]
+                self.assertEqual(schema["type"], "boolean")
+                self.assertEqual(schema["description"], self.HELP)
+                self.assertNotIn("keep_quoted", self.defs[tool]["inputSchema"]["required"])
+        for tool in ("attachment", "mailboxes", "doctor"):
+            with self.subTest(tool=tool):
+                self.assertNotIn(
+                    "keep_quoted", self.defs[tool]["inputSchema"]["properties"]
+                )
+
+    def test_ut_mcp_16_02_true_passes_the_flag_and_absent_does_not(self) -> None:
+        """UT-MCP-16.02: only ``true`` reaches the child process as ``--keep-quoted``."""
+        self.assertEqual(
+            build_argv("show", {"uid": ["apple_mail:83143"], "keep_quoted": True}),
+            ["show", "--keep-quoted", "--", "apple_mail:83143"],
+        )
+        self.assertEqual(
+            build_argv("show", {"uid": ["apple_mail:83143"], "keep_quoted": False}),
+            ["show", "--", "apple_mail:83143"],
+        )
+        self.assertEqual(
+            build_argv("search", {"keep_quoted": True}), ["search", "--keep-quoted"]
+        )
+        self.assertEqual(build_argv("new", {}), ["new"])
+
+    def test_ut_mcp_16_03_a_string_is_a_usage_error(self) -> None:
+        """UT-MCP-16.03: ``keep_quoted`` as a string is rejected before any child process."""
+        runner = RecordingRunner()
+        _, replies, _ = _session([_call("search", {"keep_quoted": "yes"})], runner)
+        payload = _tool_json(replies[0])
+        self.assertEqual(payload["error"]["code"], "E_USAGE")
+        self.assertTrue(replies[0]["result"]["isError"])
+        self.assertEqual(runner.calls, [])
+
 # --------------------------------------------------------------------------- #
-# UT-MCP-16 -- compact JSON output in the MCP server (RF-85, RF-86, RF-92)
+# UT-MCP-17 -- compact JSON output in the MCP server (RF-85, RF-86, RF-93, AC-109)
 # --------------------------------------------------------------------------- #
 
 
 class CompactOutputTests(_ServerCase):
-    """UT-MCP-16: the server compacts its own errors and always passes ``--compact``."""
+    """UT-MCP-17: the server compacts its own errors and always passes ``--compact``."""
 
     TOOLS = ("search", "new", "show", "attachment", "mailboxes", "doctor")
 
@@ -1432,8 +1482,8 @@ class CompactOutputTests(_ServerCase):
         )
         return parsed
 
-    def test_ut_mcp_16_01_compact_is_not_a_tool_parameter(self) -> None:
-        """UT-MCP-16.01: ``compact`` is hidden in ``tools/list`` and rejected in a call."""
+    def test_ut_mcp_17_01_compact_is_not_a_tool_parameter(self) -> None:
+        """UT-MCP-17.01: ``compact`` is hidden in ``tools/list`` and rejected in a call."""
         _, replies, _ = _session([_request(1, "tools/list")])
         tools = replies[0]["result"]["tools"]
         self.assertEqual([tool["name"] for tool in tools], list(self.TOOLS))
@@ -1451,8 +1501,8 @@ class CompactOutputTests(_ServerCase):
         self.assertEqual(payload["command"], "search")
         self.assertEqual(runner.calls, [])
 
-    def test_ut_mcp_16_02_every_call_passes_compact_and_keeps_the_output(self) -> None:
-        """UT-MCP-16.02: ``--compact`` goes first and the child output is delivered as is."""
+    def test_ut_mcp_17_02_every_call_passes_compact_and_keeps_the_output(self) -> None:
+        """UT-MCP-17.02: ``--compact`` goes first and the child output is delivered as is."""
         payload = '{"ok":true,"command":"search"}\n'
         runner = RecordingRunner(payload, 0)
         _, replies, _ = _session(
@@ -1473,8 +1523,8 @@ class CompactOutputTests(_ServerCase):
             self.assertIs(reply["result"]["isError"], False)
             self.assertEqual(_tool_text(reply), '{"ok":true,"command":"search"}')
 
-    def test_ut_mcp_16_03_the_real_executor_delivers_compact_json(self) -> None:
-        """UT-MCP-16.03: the six tools return one compact line, error included."""
+    def test_ut_mcp_17_03_the_real_executor_delivers_compact_json(self) -> None:
+        """UT-MCP-17.03: the six tools return one compact line, error included."""
         calls = {
             "search": {"since": "1w"},
             "new": {"peek": True},
@@ -1510,8 +1560,8 @@ class CompactOutputTests(_ServerCase):
             )
         self.assertEqual(_tool_text(replies[0]), expected.getvalue()[:-1])
 
-    def test_ut_mcp_16_04_server_errors_are_compact(self) -> None:
-        """UT-MCP-16.04: the server's own ``E_USAGE`` and ``E_INTERNAL`` are one line."""
+    def test_ut_mcp_17_04_server_errors_are_compact(self) -> None:
+        """UT-MCP-17.04: the server's own ``E_USAGE`` and ``E_INTERNAL`` are one line."""
         _, replies, _ = _session([_call("search", {"bogus": 1})])
         usage = replies[0]["result"]
         self.assertIs(usage["isError"], True)

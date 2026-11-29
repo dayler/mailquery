@@ -24,9 +24,9 @@ Ninguna.
 
 | Milestone | Estado | Depende de | ACs | Oleada | Lote | Unidad |
 |---|---|---|---|---|---|---|
-| [M01 — Campo `mailbox` como cadena y `--group-by mailbox`](M01-mailbox-cadena.md) | 🟢 | — | AC-93, AC-94 | 1 | 1 | contribuye |
-| [M02 — Flag global `--compact` y serialización compacta en CLI](M02-compact-cli.md) | 🟢 | — | AC-95, AC-75 (ayuda CLI) | 1 | 1 | contribuye |
-| [M03 — Salida compacta automática en el servidor MCP](M03-compact-mcp.md) | 🟢 | M02 | AC-96, AC-71, AC-72, AC-73 | 2 | 1 | contribuye |
+| [M01 — Campo `mailbox` como cadena y `--group-by mailbox`](M01-mailbox-cadena.md) | 🟢 | — | AC-106, AC-107 | 1 | 1 | contribuye |
+| [M02 — Flag global `--compact` y serialización compacta en CLI](M02-compact-cli.md) | 🟢 | — | AC-108, AC-75 (ayuda CLI) | 1 | 1 | contribuye |
+| [M03 — Salida compacta automática en el servidor MCP](M03-compact-mcp.md) | 🟢 | M02 | AC-109, AC-71, AC-72, AC-73 | 2 | 1 | contribuye |
 | [M04 — Documentación](M04-documentacion.md) | 🟢 | M01, M02 | AC-75 (docs), documentos consumidores | 2 | 1 | la completa con M03 |
 
 ## Dependencias y oleadas
@@ -48,7 +48,7 @@ graph LR
 - **M01:** `src/mailquery/search.py`, `tests/test_fields.py`, `tests/test_group_count.py`, `tests/test_search.py`, `tests/test_outlook.py`, `tests/test_multidriver.py`, `tests/test_content_wiring.py`, `tests/test_integration.py` (solo goldens y aserciones de `mailbox`), `tests/fixtures/expected/`.
 - **M02:** `src/mailquery/output.py`, `src/mailquery/cli.py`, `tests/test_output.py`, `tests/test_cli.py`, `tests/test_doctor.py`.
 - **M03:** `src/mailquery/mcp_server.py`, `tests/test_mcp_server.py`.
-- **M04:** `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `docs/INTERFACES.md`, `tests/test_integration.py` (solo grupo `DOC-22` y actualizaciones de `DOC-01`/`DOC-04`).
+- **M04:** `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `docs/INTERFACES.md`, `tests/test_integration.py` (solo grupo `DOC-23` y actualizaciones de `DOC-01`/`DOC-04`).
 - **Cada milestone:** su brief y sus archivos de `work/`.
 - **Orquestador (documentos compartidos):** los de la lista de `REGLAS.md`.
 

@@ -75,7 +75,7 @@ class ContentCleaningTests(unittest.TestCase):
 
 
 # --------------------------------------------------------------------------- #
-# UT-OUT-04 -- compact JSON serialization (RF-16, RF-30, RF-92, AC-95)
+# UT-OUT-04 -- compact JSON serialization (RF-16, RF-30, RF-93, AC-108)
 # --------------------------------------------------------------------------- #
 
 

@@ -110,6 +110,7 @@ SHOW_FIELDS = (
     "headers",
     "body_text",
     "body_truncated",
+    "quoted_chars",
     "attachments",
     "partial",
     "readable",
@@ -124,7 +125,15 @@ _SEARCH_BODY_FIELDS = frozenset({"snippet", "body"})
 
 #: ``show`` fields that require reading the body, with and without delivering it.
 _SHOW_BODY_READ_FIELDS = frozenset(
-    {"body_text", "body_truncated", "attachments", "partial", "readable", "source"}
+    {
+        "body_text",
+        "body_truncated",
+        "quoted_chars",
+        "attachments",
+        "partial",
+        "readable",
+        "source",
+    }
 )
 _SHOW_BODY_DELIVERED_FIELDS = _SHOW_BODY_READ_FIELDS - {"attachments"}
 
@@ -178,6 +187,7 @@ SHOW_DEFAULT_FIELDS = (
     "date_received",
     "body_text",
     "body_truncated",
+    "quoted_chars",
     "attachments",
 )
 
@@ -187,7 +197,7 @@ def show_message_fields(requested: Sequence[str] | None) -> tuple[str, ...]:
 
     Without a selection the default row is delivered; with ``all``, the whole
     message. Otherwise ``uid`` plus the requested fields, and ``body_truncated``
-    always comes with ``body_text``.
+    and ``quoted_chars`` always come with ``body_text``.
     """
     names = tuple(requested or ())
     if "all" in names:
@@ -197,6 +207,7 @@ def show_message_fields(requested: Sequence[str] | None) -> tuple[str, ...]:
     wanted = {"uid"} | set(names)
     if "body_text" in wanted:
         wanted.add("body_truncated")
+        wanted.add("quoted_chars")
     return tuple(name for name in SHOW_FIELDS if name in wanted)
 
 
@@ -580,6 +591,7 @@ def run_search(
     fields: Sequence[str] | None = None,
     group_by: Sequence[str] | None = None,
     count: bool = False,
+    keep_quoted: bool = False,
 ) -> dict:
     """Return the ``search`` payload.
 
@@ -734,6 +746,7 @@ def run_search(
             loads_body=loads_body,
             cached_bodies=bool(text_terms),
             url_mode=url_mode,
+            keep_quoted=keep_quoted,
             mode=mode,
             candidates=candidates,
             started=started,
@@ -761,6 +774,7 @@ def run_search(
         loads_body=loads_body,
         cached_bodies=bool(text_terms),
         url_mode=url_mode,
+        keep_quoted=keep_quoted,
     )
     warnings.extend(body_warnings)
     messages_read = _counted_reads(runs, opened_before, scan_reads, reads)
@@ -788,6 +802,7 @@ def run_new(
     native: str | None = None,
     url_mode: str = "neutralize",
     fields: Sequence[str] | None = None,
+    keep_quoted: bool = False,
 ) -> dict:
     """Return ``{"count", "messages", "truncated", "scan", "cursor", "warnings"}``.
 
@@ -912,6 +927,7 @@ def run_new(
         loads_body=loads_body,
         cached_bodies=False,
         url_mode=url_mode,
+        keep_quoted=keep_quoted,
     )
     warnings.extend(body_warnings)
     warnings.extend(first_run_warnings)
@@ -966,6 +982,7 @@ def run_show(
     url_mode: str = "neutralize",
     fields: Sequence[str] | None = None,
     show_native_id: bool = False,
+    keep_quoted: bool = False,
 ) -> dict:
     """Return ``{"message", "warnings"}`` for one uid of a declared account.
 
@@ -1047,14 +1064,23 @@ def run_show(
             message_warnings.extend(body.warnings)
     else:
         body, _read = _headers_body(target_backend, row)
-    fields = _content_fields(row, to_list, cc_list, body, delivered_set)
+    fields = _content_fields(
+        row,
+        to_list,
+        cc_list,
+        body,
+        delivered_set,
+        keep_quoted=keep_quoted,
+        internal=target in _INTERNAL_DRIVERS,
+    )
 
     body_text = ""
     body_truncated = False
     if reads_body and body.readable:
         rendered = _rendered_body(fields.body_text, url_mode)
-        body_truncated = len(rendered) > output.SHOW_BODY_MAX_CHARS
-        body_text = rendered[: output.SHOW_BODY_MAX_CHARS]
+        body_text, body_truncated = output.truncate_body(
+            rendered, output.SHOW_BODY_MAX_CHARS
+        )
 
 
     attachments: list[dict] = []
@@ -1078,6 +1104,7 @@ def run_show(
             {
                 "body_text": body_text,
                 "body_truncated": body_truncated,
+                "quoted_chars": fields.quoted_chars,
                 "partial": body.partial,
                 "readable": body.readable,
                 "source": {
@@ -1757,6 +1784,8 @@ def _scan_bodies(
         matched_row["_body_hidden_chars"] = body.hidden_chars
         matched_row["_body_authentication_results"] = body.authentication_results
         matched_row["_body_reply_to"] = body.reply_to
+        matched_row["_body_quote_segments"] = body.quote_segments
+        matched_row["_body_reply_evidence"] = body.reply_evidence
         matched.append(matched_row)
     return matched, warnings, messages_read
 
@@ -1860,10 +1889,41 @@ class _ContentFields(NamedTuple):
     to_list: list[dict]
     cc_list: list[dict]
     body_text: str
+    quoted_chars: int
     hidden_chars: int
     signals: output.UrlSignals
     auth_failure: str | None
     reply_mismatch: bool
+
+
+def _stripped_body(
+    row: dict,
+    body: "_LoadedBody",
+    *,
+    keep_quoted: bool,
+    internal: bool,
+) -> tuple[str, int]:
+    """Body text of one message without its quoted text, and the characters removed.
+
+    A native driver reports the segments and the reply evidence it found while
+    converting its body; for any other driver the quote marks are read from the
+    plain text of the body it delivers and only the subject can prove a reply.
+    """
+    if not body.readable:
+        return "", 0
+    if internal and body.quote_segments:
+        segments = body.quote_segments
+        evidence = body.reply_evidence
+    else:
+        segments = output.plain_text_quotes(body.text)
+        evidence = False
+    stripped = output.strip_quoted_text(
+        segments,
+        reply_evidence=evidence,
+        subject=str(row.get("subject") or ""),
+        keep_quoted=keep_quoted,
+    )
+    return stripped.text, stripped.quoted_chars
 
 
 def _content_fields(
@@ -1872,6 +1932,9 @@ def _content_fields(
     cc_list: list[dict],
     body: "_LoadedBody",
     delivered: Collection[str],
+    *,
+    keep_quoted: bool = False,
+    internal: bool = False,
 ) -> _ContentFields:
     """Sanitize the content fields and count the signals of one message.
 
@@ -1885,7 +1948,9 @@ def _content_fields(
     sender_name = output.sanitize_text(str(row.get("sender_name") or ""))
     to_list = _sanitized_recipients(to_list)
     cc_list = _sanitized_recipients(cc_list)
-    body_text = output.sanitize_text(body.text) if body.readable else ""
+    body_text, quoted_chars = _stripped_body(
+        row, body, keep_quoted=keep_quoted, internal=internal
+    )
     texts: list[str] = []
     if "subject" in delivered:
         texts.append(subject)
@@ -1911,6 +1976,7 @@ def _content_fields(
         to_list=to_list,
         cc_list=cc_list,
         body_text=body_text,
+        quoted_chars=quoted_chars,
         hidden_chars=int(body.hidden_chars) if delivers_body else 0,
         signals=output.count_url_signals(texts, addresses),
         auth_failure=output.sender_auth_failure(body.authentication_results),
@@ -2002,6 +2068,7 @@ def _build_messages(
     loads_body: bool,
     cached_bodies: bool,
     url_mode: str,
+    keep_quoted: bool = False,
 ) -> tuple[list[dict], list[str], "dict[str, int]"]:
     """Build the merged page, reading only the returned page of each driver.
 
@@ -2041,7 +2108,15 @@ def _build_messages(
             body, header_read = _headers_body(run.backend, row)
             if header_read:
                 messages_read[driver] += 1
-        fields_content = _content_fields(row, to_list, cc_list, body, fields)
+        fields_content = _content_fields(
+            row,
+            to_list,
+            cc_list,
+            body,
+            fields,
+            keep_quoted=keep_quoted,
+            internal=driver in _INTERNAL_DRIVERS,
+        )
         message = _message_payload(
             run.accounts,
             row,
@@ -2089,6 +2164,7 @@ def _grouped_search(
     loads_body: bool,
     cached_bodies: bool,
     url_mode: str,
+    keep_quoted: bool = False,
     mode: str,
     candidates: int,
     started: float,
@@ -2132,6 +2208,7 @@ def _grouped_search(
             loads_body=loads_body,
             cached_bodies=cached_bodies,
             url_mode=url_mode,
+            keep_quoted=keep_quoted,
         )
         body_warnings.extend(group_warnings)
         for driver, reads_count in group_reads.items():
@@ -2502,7 +2579,9 @@ def _message_payload(
     if "snippet" in delivered:
         message["snippet"] = _body_snippet(fields.body_text, url_mode)
     if "body" in delivered:
-        message["body"] = _body_payload(body, fields.body_text, url_mode)
+        message["body"] = _body_payload(
+            body, fields.body_text, url_mode, fields.quoted_chars
+        )
     return _ordered_fields(message, delivered)
 
 
@@ -2679,6 +2758,8 @@ class _LoadedBody:
     hidden_chars: int = 0
     authentication_results: str | None = None
     reply_to: str | None = None
+    quote_segments: tuple = ()
+    reply_evidence: bool = False
 
 
 def _load_body(
@@ -2707,6 +2788,8 @@ def _received_body(loaded: "BodyRow") -> _LoadedBody:
         hidden_chars=int(loaded.get("hidden_chars") or 0),
         authentication_results=loaded.get("authentication_results"),
         reply_to=loaded.get("reply_to"),
+        quote_segments=tuple(loaded.get("quote_segments") or ()),
+        reply_evidence=bool(loaded.get("reply_evidence")),
     )
 
 
@@ -2725,6 +2808,8 @@ def _cached_body(row: dict) -> _LoadedBody:
         hidden_chars=int(row.get("_body_hidden_chars") or 0),
         authentication_results=row.get("_body_authentication_results"),
         reply_to=row.get("_body_reply_to"),
+        quote_segments=tuple(row.get("_body_quote_segments") or ()),
+        reply_evidence=bool(row.get("_body_reply_evidence")),
     )
 
 
@@ -2784,13 +2869,19 @@ def _body_snippet(body_text: str, url_mode: str) -> str:
     return output.make_snippet(_rendered_body(body_text, url_mode))
 
 
-def _body_payload(body: "_LoadedBody", body_text: str, url_mode: str) -> dict:
+def _body_payload(
+    body: "_LoadedBody",
+    body_text: str,
+    url_mode: str,
+    quoted_chars: int = 0,
+) -> dict:
     """The ``body`` object of the ``search``/``new`` row."""
     return {
         "available": body.available,
         "readable": body.readable,
         "partial": body.partial,
         "truncated": _snippet_truncated(body_text, url_mode),
+        "quoted_chars": quoted_chars,
     }
 
 

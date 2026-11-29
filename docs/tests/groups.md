@@ -135,7 +135,7 @@ Requisitos: RF-70, AC-83 · Archivo: `tests/test_group_count.py`
 
 #### UT-GRP-12 — Agrupación `--group-by mailbox` como cadena
 
-Requisitos: RF-70, RF-91, AC-94 · Archivo: `tests/test_group_count.py`
+Requisitos: RF-70, RF-92, AC-107 · Archivo: `tests/test_group_count.py`
 
 **Tabla: Casos de UT-GRP-12**
 
