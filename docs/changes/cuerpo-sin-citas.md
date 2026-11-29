@@ -13,7 +13,7 @@ tags: [cambio]
 
 ## Estado
 
-aprobado
+conciliado (2026-11-29)
 
 ## Contexto
 
@@ -77,7 +77,7 @@ Ninguna.
 
 ### Requerimientos
 
-**RF-93. Cuerpo sin texto citado.** Prioridad S.
+**RF-91. Cuerpo sin texto citado.** Prioridad S.
 
 **Como** harness de agentes, **quiero** recibir por defecto solo la parte nueva de cada mensaje, sin el historial que cita, **para** leer un hilo sin pagar en tokens la misma conversación en cada respuesta.
 
@@ -125,7 +125,7 @@ Condiciones:
 - **Prueba en un plugin.** En un mensaje de un driver de plugin, la única prueba de respuesta es el prefijo del asunto.
 - **Servidor MCP.** `--keep-quoted` es el parámetro `keep_quoted`, `boolean`, de las herramientas `search`, `new` y `show`, generado del parser como cualquier indicador (RF-85).
 
-Se comprueba con AC-97, AC-98, AC-99, AC-100, AC-101, AC-102, AC-103, AC-104, AC-105, AC-106, AC-107, AC-108 y AC-109.
+Se comprueba con AC-93, AC-94, AC-95, AC-96, AC-97, AC-98, AC-99, AC-100, AC-101, AC-102, AC-103, AC-104 y AC-105.
 
 ### Decisión de arquitectura
 
@@ -180,7 +180,7 @@ La conversión del cuerpo que comparten los drivers nativos (`output.py`) recono
 
 En texto plano se acepta la etiqueta entre asteriscos (`*From:*`).
 
-**Marcas de reenvío.** Hacen que el mensaje no se corte (RF-93, "Reenvío por el cuerpo" y "Reenvío dentro de una envolvente"). Cada marca es una línea entera.
+**Marcas de reenvío.** Hacen que el mensaje no se corte (RF-91, "Reenvío por el cuerpo" y "Reenvío dentro de una envolvente"). Cada marca es una línea entera.
 
 - Gmail: una de estas frases entre uno o más guiones a cada lado, con espacio en blanco entre los guiones y la frase: "Forwarded message", "Mensaje reenviado", "Message transféré", "Weitergeleitete Nachricht", "Messaggio inoltrato", "Mensagem encaminhada". Ejemplo: `---------- Forwarded message ---------`.
 - Apple Mail: "Begin forwarded message:", "Inicio del mensaje reenviado:", "Début du message réexpédié :", "Anfang der weitergeleiteten Nachricht:", "Inizio messaggio inoltrato:", "Início da mensagem reencaminhada:", "Início da mensagem encaminhada:".
@@ -241,7 +241,7 @@ La conversión compartida da los segmentos:
 
 ### Cadena del cuerpo
 
-La cadena de §12.12 punto 3 queda así: HTML si existe (RF-53) → hojas `<style>` en línea → conversión HTML con marcas de cita → texto con A3 → A2 (por segmento con el corte) → conteo de `W_HIDDEN_CONTENT` → corte del texto citado y marcadores (RF-93, salvo con `--keep-quoted`) → conteos de A5 → A4 → `snippet` (`search` y `new`) o truncado a 20.000 caracteres (`show`).
+La cadena de §12.12 punto 3 queda así: HTML si existe (RF-53) → hojas `<style>` en línea → conversión HTML con marcas de cita → texto con A3 → A2 (por segmento con el corte) → conteo de `W_HIDDEN_CONTENT` → corte del texto citado y marcadores (RF-91, salvo con `--keep-quoted`) → conteos de A5 → A4 → `snippet` (`search` y `new`) o truncado a 20.000 caracteres (`show`).
 
 ### Ayuda
 
@@ -321,7 +321,7 @@ Con `--keep-quoted`, `body_text` es el cuerpo completo, con la conversación ant
 - **Reglas comunes de RF-55–RF-61.** Las señales de URL cuentan el cuerpo entregado, cortado salvo con `--keep-quoted`, en lugar del cuerpo completo.
 - **RF-53.** La última frase dice que A2, A4, A5 y el corte del texto citado se aplican al cuerpo de un plugin.
 - **RF-55.** `W_EXTERNAL_LINKS` se cuenta después del corte del texto citado y antes del recorte del `snippet` o del truncado.
-- **RF-69.** `quoted_chars` es un valor válido de `--fields` en `show`, va después de `body_truncated`, sale siempre que sale `body_text` y entra en la lista de campos que leen el cuerpo. El requisito se comprueba también con AC-107.
+- **RF-69.** `quoted_chars` es un valor válido de `--fields` en `show`, va después de `body_truncated`, sale siempre que sale `body_text` y entra en la lista de campos que leen el cuerpo. El requisito se comprueba también con AC-103.
 - **RF-72.** El punto 1 dice que los conteos de A5 se hacen sobre el cuerpo ya cortado; el punto 2 añade `quoted_chars` a los campos que entregan el cuerpo.
 - **RF-73.** La ayuda de `search`, `new` y `show` describe `--keep-quoted`; la skill, `README.md`, `README.es.md` y las recetas explican el corte por defecto, el marcador, `quoted_chars` y cuándo usar `--keep-quoted`.
 - **ADR-52.** Nueva.
@@ -355,36 +355,36 @@ Con `--keep-quoted`, `body_text` es el cuerpo completo, con la conversación ant
 
 ## Criterios de aceptación
 
-**AC-97.** En macOS y en Windows, `show` de una respuesta HTML con prueba de respuesta, parte nueva "Yes." y un separador `divRplyFwdMsg` devuelve `body_text` `Yes. [quoted text omitted: N chars]` y `quoted_chars` igual a `N`, la longitud de la cita después de A2; con un `U+200B` dentro de la cita, `N` no lo cuenta, y una cita que solo contiene `U+200B` se omite sin marcador y da `quoted_chars: 0`; con `--keep-quoted`, `body_text` es el cuerpo completo convertido (A3, A2, A4), con la cita y sin marcadores, y `quoted_chars` es `0`.
+**AC-93.** En macOS y en Windows, `show` de una respuesta HTML con prueba de respuesta, parte nueva "Yes." y un separador `divRplyFwdMsg` devuelve `body_text` `Yes. [quoted text omitted: N chars]` y `quoted_chars` igual a `N`, la longitud de la cita después de A2; con un `U+200B` dentro de la cita, `N` no lo cuenta, y una cita que solo contiene `U+200B` se omite sin marcador y da `quoted_chars: 0`; con `--keep-quoted`, `body_text` es el cuerpo completo convertido (A3, A2, A4), con la cita y sin marcadores, y `quoted_chars` es `0`.
 
-**AC-98.** Una respuesta HTML con texto propio, una cita `<blockquote type="cite">`, más texto propio y una cita `<div class="gmail_quote gmail_quote_container">` devuelve el texto propio de los dos tramos, en orden, con un marcador en el lugar de cada cita y `quoted_chars` igual a la suma de los dos `N`. Se quitan igual `x_gmail_quote`, `yahoo_quoted`, `protonmail_quote`, `mail-editor-reference-message-container` y `ms-outlook-mobile-reference-message`; `moz-cite-prefix` se quita junto con el `<blockquote type="cite">` que le sigue, con un solo marcador, y una línea "On …, X wrote:" justo delante de un `<blockquote type="cite">`, también. Un `<blockquote type="cite">x</blockquote>` deja `[quoted text omitted: 1 chars]`. Un mensaje sin prueba de respuesta con una cita `<div class="gmail_quote">` también la pierde. Un `<blockquote>` sin atributos no se quita.
+**AC-94.** Una respuesta HTML con texto propio, una cita `<blockquote type="cite">`, más texto propio y una cita `<div class="gmail_quote gmail_quote_container">` devuelve el texto propio de los dos tramos, en orden, con un marcador en el lugar de cada cita y `quoted_chars` igual a la suma de los dos `N`. Se quitan igual `x_gmail_quote`, `yahoo_quoted`, `protonmail_quote`, `mail-editor-reference-message-container` y `ms-outlook-mobile-reference-message`; `moz-cite-prefix` se quita junto con el `<blockquote type="cite">` que le sigue, con un solo marcador, y una línea "On …, X wrote:" justo delante de un `<blockquote type="cite">`, también. Un `<blockquote type="cite">x</blockquote>` deja `[quoted text omitted: 1 chars]`. Un mensaje sin prueba de respuesta con una cita `<div class="gmail_quote">` también la pierde. Un `<blockquote>` sin atributos no se quita.
 
-**AC-99.** Una respuesta de Outlook de escritorio con un `<div style="border:none;border-top:solid #E1E1E1 1.0pt">` cuyo contenido empieza con `<b>De:</b>`, `<b>Enviado el:</b>`, `<b>Para:</b>`, `<b>CC:</b>` y `<b>Asunto:</b>` se corta en ese `div`; con "Enviada em:" en lugar de "Enviado el:", también; el mismo `div` sin bloque de cabeceras no corta.
+**AC-95.** Una respuesta de Outlook de escritorio con un `<div style="border:none;border-top:solid #E1E1E1 1.0pt">` cuyo contenido empieza con `<b>De:</b>`, `<b>Enviado el:</b>`, `<b>Para:</b>`, `<b>CC:</b>` y `<b>Asunto:</b>` se corta en ese `div`; con "Enviada em:" en lugar de "Enviado el:", también; el mismo `div` sin bloque de cabeceras no corta.
 
-**AC-100.** Un mensaje HTML con un `<hr>` seguido de un bloque de cabeceras y sin ninguna prueba de respuesta sale completo, con `quoted_chars: 0`. Se corta en el `<hr>` con cada prueba por separado: en macOS, `In-Reply-To` y `References`; en Windows, `PR_IN_REPLY_TO_ID`, `PR_INTERNET_REFERENCES` y un `PR_CONVERSATION_INDEX` de 27 bytes (con uno de 22 bytes no corta); en los dos, un asunto con cada prefijo de respuesta de "Prefijos del asunto", también con las formas `RE :`, `RE[2]:` y `[EXT] RE:`. Sin prueba de respuesta, un `<hr>` con su bloque de cabeceras seguido de un `<div class="gmail_quote">` conserva el `<hr>` y su bloque como texto y quita la cita `gmail_quote`. Con prueba de respuesta, un `<hr>` seguido de un bloque de cabeceras dentro de un elemento con `display:none` no corta.
+**AC-96.** Un mensaje HTML con un `<hr>` seguido de un bloque de cabeceras y sin ninguna prueba de respuesta sale completo, con `quoted_chars: 0`. Se corta en el `<hr>` con cada prueba por separado: en macOS, `In-Reply-To` y `References`; en Windows, `PR_IN_REPLY_TO_ID`, `PR_INTERNET_REFERENCES` y un `PR_CONVERSATION_INDEX` de 27 bytes (con uno de 22 bytes no corta); en los dos, un asunto con cada prefijo de respuesta de "Prefijos del asunto", también con las formas `RE :`, `RE[2]:` y `[EXT] RE:`. Sin prueba de respuesta, un `<hr>` con su bloque de cabeceras seguido de un `<div class="gmail_quote">` conserva el `<hr>` y su bloque como texto y quita la cita `gmail_quote`. Con prueba de respuesta, un `<hr>` seguido de un bloque de cabeceras dentro de un elemento con `display:none` no corta.
 
-**AC-101.** Un mensaje con prueba de respuesta y un separador sale completo, con `quoted_chars: 0`, si el primer prefijo de su asunto es cualquiera de los prefijos de reenvío de "Prefijos del asunto", o si su texto propio tiene `---------- Forwarded message ---------`, "Begin forwarded message:" o "Inicio del mensaje reenviado:". Sale completo también un reenvío de Gmail con asunto sin prefijo cuya cita `<div class="gmail_quote">` empieza con `---------- Forwarded message ---------`, y un reenvío de Apple Mail cuyo `<blockquote type="cite">` empieza con "Begin forwarded message:". Una respuesta con asunto `RE: FW: Contrato` se corta, y una respuesta `RE:` cuya cita contiene "Begin forwarded message:" después de su línea de atribución también.
+**AC-97.** Un mensaje con prueba de respuesta y un separador sale completo, con `quoted_chars: 0`, si el primer prefijo de su asunto es cualquiera de los prefijos de reenvío de "Prefijos del asunto", o si su texto propio tiene `---------- Forwarded message ---------`, "Begin forwarded message:" o "Inicio del mensaje reenviado:". Sale completo también un reenvío de Gmail con asunto sin prefijo cuya cita `<div class="gmail_quote">` empieza con `---------- Forwarded message ---------`, y un reenvío de Apple Mail cuyo `<blockquote type="cite">` empieza con "Begin forwarded message:". Una respuesta con asunto `RE: FW: Contrato` se corta, y una respuesta `RE:` cuya cita contiene "Begin forwarded message:" después de su línea de atribución también.
 
-**AC-102.** Una respuesta con texto propio, un `<div id="mail-editor-reference-message-container">` que contiene un `<div id="divRplyFwdMsg">`, y texto propio después del contenedor devuelve los dos tramos propios con un solo marcador en el lugar del contenedor. Una respuesta con un separador seguido de un `<blockquote type="cite">` devuelve un solo marcador, desde el separador hasta el final. Una respuesta de texto plano con texto propio y dos líneas `-----Original Message-----` devuelve un solo marcador, desde la primera.
+**AC-98.** Una respuesta con texto propio, un `<div id="mail-editor-reference-message-container">` que contiene un `<div id="divRplyFwdMsg">`, y texto propio después del contenedor devuelve los dos tramos propios con un solo marcador en el lugar del contenedor. Una respuesta con un separador seguido de un `<blockquote type="cite">` devuelve un solo marcador, desde el separador hasta el final. Una respuesta de texto plano con texto propio y dos líneas `-----Original Message-----` devuelve un solo marcador, desde la primera.
 
-**AC-103.** Una respuesta cuyo cuerpo es solo una cita reconocida sale completa, con `quoted_chars: 0`. Un mensaje con cuerpo no disponible o no legible da `quoted_chars: 0`.
+**AC-99.** Una respuesta cuyo cuerpo es solo una cita reconocida sale completa, con `quoted_chars: 0`. Un mensaje con cuerpo no disponible o no legible da `quoted_chars: 0`.
 
-**AC-104.** En una respuesta de texto plano:
+**AC-100.** En una respuesta de texto plano:
 - una atribución "El 25 nov 2026, Ana" con "escribió:" en la línea siguiente, una línea en blanco y líneas `>` se quita con su bloque, que deja un marcador en una línea propia;
 - una respuesta intercalada entre dos bloques `>` se conserva;
 - `-----Mensaje original-----`, una línea "On Mon, 23 Nov 2026, Bob wrote:" sin líneas `>` detrás y la línea de 32 guiones bajos seguida de un bloque `*De:*`, `Envoyé :`, `À :`, `Objet :` cortan hasta el final;
 - la línea de 32 guiones bajos sin bloque de cabeceras no corta.
 El mismo cuerpo en un mensaje sin prueba de respuesta sale completo.
 
-**AC-105.** `search --fields snippet,body` y `new --fields snippet,body` calculan el `snippet` sobre el cuerpo cortado y entregan `body.quoted_chars`; con `--keep-quoted`, el `snippet` sale del cuerpo completo y `body.quoted_chars` es `0`. `search --text` encuentra un mensaje por un texto que solo está en su cita. `new` avanza el cursor igual con `--keep-quoted` o sin él.
+**AC-101.** `search --fields snippet,body` y `new --fields snippet,body` calculan el `snippet` sobre el cuerpo cortado y entregan `body.quoted_chars`; con `--keep-quoted`, el `snippet` sale del cuerpo completo y `body.quoted_chars` es `0`. `search --text` encuentra un mensaje por un texto que solo está en su cita. `new` avanza el cursor igual con `--keep-quoted` o sin él.
 
-**AC-106.** Una respuesta con 100 caracteres propios y una cita de 30.000 caracteres da `body_truncated: false` en `show`. `show` de cuatro respuestas así entrega las cuatro; con `--keep-quoted` entrega tres, con `body_truncated: true`, y pone la cuarta en `not_delivered[]`. Un cuerpo con 19.990 caracteres propios, una cita y más texto propio da en `show` un `body_text` que termina antes del marcador, `body_truncated: true` y `quoted_chars` con la longitud de la cita. Un `snippet` cuyo límite de 200 caracteres cae dentro de un marcador termina justo antes de él, con `…`. Si la cita tiene un elemento oculto, `W_HIDDEN_CONTENT` da el mismo conteo con `--keep-quoted` y sin él. Un enlace externo que solo está en la cita no cuenta en `W_EXTERNAL_LINKS` sin `--keep-quoted` y sí con él.
+**AC-102.** Una respuesta con 100 caracteres propios y una cita de 30.000 caracteres da `body_truncated: false` en `show`. `show` de cuatro respuestas así entrega las cuatro; con `--keep-quoted` entrega tres, con `body_truncated: true`, y pone la cuarta en `not_delivered[]`. Un cuerpo con 19.990 caracteres propios, una cita y más texto propio da en `show` un `body_text` que termina antes del marcador, `body_truncated: true` y `quoted_chars` con la longitud de la cita. Un `snippet` cuyo límite de 200 caracteres cae dentro de un marcador termina justo antes de él, con `…`. Si la cita tiene un elemento oculto, `W_HIDDEN_CONTENT` da el mismo conteo con `--keep-quoted` y sin él. Un enlace externo que solo está en la cita no cuenta en `W_EXTERNAL_LINKS` sin `--keep-quoted` y sí con él.
 
-**AC-107.** Sin `--fields`, cada elemento de `messages[]` de `show` tiene `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated`, `quoted_chars` y `attachments`, en ese orden; `--fields body_text` da `uid`, `body_text`, `body_truncated` y `quoted_chars`; `--fields quoted_chars` da `uid` y `quoted_chars` y emite los warnings del estado del cuerpo. En `tools/list`, `search`, `new` y `show` tienen el parámetro `keep_quoted` de tipo `boolean`.
+**AC-103.** Sin `--fields`, cada elemento de `messages[]` de `show` tiene `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated`, `quoted_chars` y `attachments`, en ese orden; `--fields body_text` da `uid`, `body_text`, `body_truncated` y `quoted_chars`; `--fields quoted_chars` da `uid` y `quoted_chars` y emite los warnings del estado del cuerpo. En `tools/list`, `search`, `new` y `show` tienen el parámetro `keep_quoted` de tipo `boolean`.
 
-**AC-108.** `show --help`, `search --help` y `new --help` muestran el texto de `--keep-quoted` de "Ayuda", y `show --help` muestra el de `--fields`.
+**AC-104.** `show --help`, `search --help` y `new --help` muestran el texto de `--keep-quoted` de "Ayuda", y `show --help` muestra el de `--fields`.
 
-**AC-109.** Con un driver de plugin y `plugin_api = 1`, un mensaje con asunto `RE: Contrato` cuyo `body_text` tiene `-----Original Message-----` devuelve el texto anterior y un marcador; el mismo mensaje con asunto `Contrato` sale completo, con `quoted_chars: 0`.
+**AC-105.** Con un driver de plugin y `plugin_api = 1`, un mensaje con asunto `RE: Contrato` cuyo `body_text` tiene `-----Original Message-----` devuelve el texto anterior y un marcador; el mismo mensaje con asunto `Contrato` sale completo, con `quoted_chars: 0`.
 
 - El criterio AC-89 de `show-varios-uid` (fila mínima de `show`) pasa a decir `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated`, `quoted_chars` y `attachments`, y que `--fields body_text` da `uid`, `body_text`, `body_truncated` y `quoted_chars`.
 - El criterio AC-92 de `show-varios-uid` (ayuda de `show`) comprueba el texto de `--fields` de "Ayuda".
@@ -393,7 +393,7 @@ El mismo cuerpo en un mensaje sin prueba de respuesta sale completo.
 
 ## IDs
 
-- Crea: RF-93, ADR-52, AC-97…AC-109
+- Crea: RF-91, ADR-52, AC-93…AC-105
 - Elimina: —
 
 ## Dependencias
@@ -422,71 +422,72 @@ Términos nuevos del grupo "Términos generales":
 
 | ID | Contrato | Archivo | Ancla | Qué cambia | Estado |
 |---|---|---|---|---|---|
-| RC-01 | Modelo de salida de F3 | `01-resumen.md` | después de `` 8. **Plugins en `doctor`:** `` | Punto 9: el cuerpo sale sin el texto citado por defecto, con un marcador por cita, y `--keep-quoted` lo entrega completo (RF-93). | pendiente |
-| RC-02 | Problemas que resuelve el producto | `02-problema.md` | después de `8. **Herramientas tipadas para el harness:**` | Punto 9: leer un hilo sin recibir en cada respuesta la conversación que ya se leyó (RF-93). | pendiente |
-| RC-03 | Señales de URL | `06-requisitos-funcionales.md` | `Reglas comunes de RF-55–RF-61:` | Las señales de URL cuentan las URLs del cuerpo entregado, sin el texto citado salvo con `--keep-quoted`, en lugar del cuerpo completo (RF-93). | pendiente |
-| RC-04 | Cuerpo de un plugin | `06-requisitos-funcionales.md` | RF-53 | La última frase dice que A2, A4, A5 y el corte del texto citado se aplican al cuerpo de un plugin (RF-93). | pendiente |
-| RC-05 | Momento del conteo de enlaces | `06-requisitos-funcionales.md` | RF-55 | Se cuenta después de A3 y del corte del texto citado, y antes del recorte del `snippet` o del truncado de `show` (RF-93). | pendiente |
-| RC-06 | `--fields` en `show` | `06-requisitos-funcionales.md` | RF-69 | `quoted_chars` es un valor válido, va después de `body_truncated`, entra en la fila mínima, sale siempre que sale `body_text` y lee el cuerpo; el requisito se comprueba también con AC-107. | pendiente |
-| RC-07 | Warnings según lo entregado | `06-requisitos-funcionales.md` | RF-72 | El punto 1 dice que los conteos de A5 se hacen sobre el cuerpo ya cortado, antes del `snippet` y del truncado; el punto 2 añade `quoted_chars` a los campos que entregan el cuerpo (RF-93). | pendiente |
-| RC-08 | Ayuda, skill, README y recetas | `06-requisitos-funcionales.md` | RF-73 | La ayuda de `search`, `new` y `show` describe `--keep-quoted`; la skill, `README.md`, `README.es.md` y las recetas explican el corte por defecto, el marcador, `quoted_chars` y cuándo usar `--keep-quoted`: al revisar un mensaje sospechoso, cuando `quoted_chars` es alto y hace falta el contexto del hilo y cuando la parte nueva remite a la cita (RF-93). | pendiente |
-| RC-09 | Cuerpo sin texto citado | `06-requisitos-funcionales.md` | después de RF-89 | RF-93, después de RF-90 que añade `show-varios-uid`. | pendiente |
-| RC-10 | Marcado y corte de las citas | `08-adr.md` | después de ADR-51 | ADR-52. | pendiente |
-| RC-11 | Módulo de conversión | `09-arquitectura.md` | `` `output.py` `` | La conversión marca las citas y las marcas de reenvío en los segmentos del HTML y del texto plano (ADR-52). | pendiente |
-| RC-12 | Módulo del núcleo | `09-arquitectura.md` | `` `search.py` `` | El armado del cuerpo marca las citas del cuerpo de un plugin, las quita según las pruebas de respuesta, el asunto y `--keep-quoted`, y pone los marcadores y `quoted_chars` (RF-93, ADR-52). | pendiente |
-| RC-13 | Módulo de la CLI | `09-arquitectura.md` | `` `cli.py` `` | Opción `--keep-quoted` en `search`, `new` y `show`. | pendiente |
-| RC-14 | Módulos de los backends nativos | `09-arquitectura.md` | `` `store.py`, `emlx.py`, `accounts.py` ``; `` `backends/outlook.py` `` | `emlx.py` y `backends/outlook.py` entregan `quote_segments` (desde la conversión compartida) y `reply_evidence` en el cuerpo (RF-93, ADR-52). | pendiente |
-| RC-15 | Flujo de un mensaje | `09-arquitectura.md` | `### 9.5 Flujo de un mensaje` | El diagrama pone el corte del texto citado entre A2 (`S`) y el conteo de URLs A5 (`C`), manteniendo `W_HIDDEN_CONTENT` y `--text` desde `S` (RF-93). | pendiente |
-| RC-16 | Entidad Cuerpo | `11-modelo-de-datos.md` | `**Tabla: Entidades del modelo común**` | La fila Cuerpo gana `quote_segments` y `reply_evidence`, claves opcionales que solo entregan los drivers nativos (ADR-52). | pendiente |
-| RC-17 | Pruebas de respuesta por backend | `11-modelo-de-datos.md` | `**Tabla: Correspondencia de cada backend con el modelo común**` | La fila Cuerpo dice de dónde salen las pruebas de respuesta: `In-Reply-To` y `References` del `.emlx`; `PR_IN_REPLY_TO_ID`, `PR_INTERNET_REFERENCES` y la longitud de `PR_CONVERSATION_INDEX` en Outlook (RF-93). | pendiente |
-| RC-18 | Búsqueda en el cuerpo | `12.02-search.md` | `` `--text PATRÓN` `` | El cuerpo incluye el texto citado. | pendiente |
-| RC-19 | Opción de `search` | `12.02-search.md` | después de `` `--strip-links` `` | Fila `--keep-quoted`: entrega el `snippet` calculado sobre el cuerpo con el texto citado (RF-93). | pendiente |
-| RC-20 | Opción de `new` | `12.03-new.md` | después de `` `--strip-links` `` | Fila `--keep-quoted`, como en `search`; el cursor avanza igual (RF-93). | pendiente |
-| RC-21 | Salida de `show` | `12.04-show.md` | `Devuelve` | `body_text` sale sin el texto citado por defecto; `quoted_chars` va después de `body_truncated` en el orden canónico y en la fila mínima, y acompaña siempre a `body_text` (RF-93, RF-69). | pendiente |
-| RC-22 | Opciones de `show` | `12.04-show.md` | `Opciones:` | `--keep-quoted` entrega `body_text` con el texto citado y vale para todos los mensajes de la llamada (RF-93). | pendiente |
-| RC-23 | Objeto `body` | `12.05-1-contrato-json.md` | `` Sin `--group-by` ni `--count`, `count` es ``; `### 12.5 Contrato de salida (JSON)` | `body.truncated` se refiere al `snippet` del cuerpo cortado y `body.quoted_chars` dice cuántos caracteres de cita se quitaron; el ejemplo de la fila completa añade `quoted_chars` a `body` (RF-93). | pendiente |
-| RC-24 | Ejemplos A e I de `show` | `12.05-2-ejemplos-show-attachment.md` | `#### A.`; `#### H.` | El mensaje de `#### A.` y los mensajes del Ejemplo I que añade `show-varios-uid` después de `#### H.` añaden `quoted_chars` después de `body_truncated`. | pendiente |
-| RC-25 | Ejemplo de cuerpo sin texto citado | `12.05-3-ejemplos-contenido-salida.md` | después de `` **Ejemplo — `show --fields`.** `` | Ejemplo nuevo y abreviado: la respuesta de Outlook con `divRplyFwdMsg` de la unidad, con su `body_text` y su `quoted_chars`, y una frase sobre `--keep-quoted` (RF-93); si el archivo supera 300 líneas al conciliar, se parte según el protocolo. | pendiente |
-| RC-26 | Cadena del cuerpo | `12.12-precedencia.md` | `3. Cuerpo:` | La cadena de "Cadena del cuerpo": A2 por segmento con el corte, el corte del texto citado después del conteo de `W_HIDDEN_CONTENT` y antes de los conteos de A5, y los topes sobre el texto cortado sin partir un marcador (RF-93). | pendiente |
-| RC-27 | Búsqueda en el cuerpo | `12.12-precedencia.md` | `5. Búsqueda:` | `--text` compara con el cuerpo completo, con el texto citado. | pendiente |
-| RC-28 | Valores fijos | `15-configuracion.md` | después de `` Cuerpo en `show` `` | Fila "Texto citado": omitido por defecto en `body_text` y `snippet`, con el marcador `[quoted text omitted: N chars]`; `--keep-quoted` lo entrega (RF-93). Va después de las filas que añade `show-varios-uid`. | pendiente |
-| RC-29 | Prompt injection | `16-seguridad.md` | después de `El contenido de los correos (asunto` | Un separador falso, o una marca envolvente HTML, que no exige prueba de respuesta, pueden ocultar al agente texto que la persona ve; el marcador y `quoted_chars` hacen visible el corte, `W_HIDDEN_CONTENT` cuenta sobre todo el cuerpo y un mensaje sospechoso se revisa con `--keep-quoted` (RF-93, RF-73). | pendiente |
-| RC-30 | Alcance de los criterios | `20-criterios-aceptacion.md` | `3. **Plugins, adjuntos` | El punto 3 añade el cuerpo sin texto citado a su enumeración y su rango incluye AC-97…AC-109. | pendiente |
-| RC-31 | Criterios de `show` de `show-varios-uid` | `20-criterios-aceptacion.md` | AC-81 | De los criterios que `show-varios-uid` añade después de AC-81, AC-89 (fila mínima de `show`) y AC-92 (ayuda de `show`) incluyen `quoted_chars`, como dice "Criterios de aceptación". | pendiente |
-| RC-32 | Criterios nuevos | `20-criterios-aceptacion.md` | después de AC-81 | AC-97…AC-109, después de AC-85…AC-92 que añade `show-varios-uid`. | pendiente |
-| RC-33 | Cambios incompatibles de `3.0.0` | `22-versiones.md` | `` `3.0.0` (mayor) `` | El corte del texto citado por defecto en `show`, `search` y `new` entra en la lista de cambios incompatibles para un harness que consume la 2.0.x. | pendiente |
-| RC-34 | Fila de `search` y `new` en los cambios visibles | `22-versiones.md` | `` Fila de `search` y `new` `` | El paréntesis dice que `--fields all --keep-quoted` da la fila anterior, con `quoted_chars` en `body` (RF-93). | pendiente |
-| RC-35 | Cambios visibles del cuerpo | `22-versiones.md` | después de `` Fila de `search` y `new` `` | Fila nueva en la tabla de ambas plataformas: `body_text` y `snippet` sin texto citado por defecto, marcador, `quoted_chars` y `--keep-quoted`; va después de la fila que añade `show-varios-uid`. | pendiente |
-| RC-36 | Opciones en los cambios visibles | `22-versiones.md` | `` Opciones de `search`, `new` y `show` `` | `--keep-quoted` se añade a las opciones de los tres comandos (RF-93). | pendiente |
-| RC-37 | Riesgo de resultados MCP grandes | `23-riesgos.md` | `El harness trunca resultados MCP grandes` | La mitigación añade que el texto citado se quita por defecto (RF-93). | pendiente |
-| RC-38 | Riesgo del reconocimiento de citas | `23-riesgos.md` | después de `El harness trunca resultados MCP grandes` | Fila nueva con los riesgos de "Riesgos": reconocimiento heurístico, contenido oculto tras una marca de cita falsa y cuerpos de plugin, con sus mitigaciones (RF-93). | pendiente |
-| RC-39 | Ejemplos de invocación | `anexos/E-ejemplos-invocacion.md` | después de `mailquery show outlook:k3f9q2m7xa` | Ejemplo `mailquery show apple_mail:83143 --keep-quoted` con el comentario "cuerpo con el texto citado" (RF-93). | pendiente |
+| RC-01 | Modelo de salida de F3 | `01-resumen.md` | después de `` 8. **Plugins en `doctor`:** `` | Punto 9: el cuerpo sale sin el texto citado por defecto, con un marcador por cita, y `--keep-quoted` lo entrega completo (RF-91). | conciliado |
+| RC-02 | Problemas que resuelve el producto | `02-problema.md` | después de `8. **Herramientas tipadas para el harness:**` | Punto 9: leer un hilo sin recibir en cada respuesta la conversación que ya se leyó (RF-91). | conciliado |
+| RC-03 | Señales de URL | `06-requisitos-funcionales.md` | `Reglas comunes de RF-55–RF-61:` | Las señales de URL cuentan las URLs del cuerpo entregado, sin el texto citado salvo con `--keep-quoted`, en lugar del cuerpo completo (RF-91). | conciliado |
+| RC-04 | Cuerpo de un plugin | `06-requisitos-funcionales.md` | RF-53 | La última frase dice que A2, A4, A5 y el corte del texto citado se aplican al cuerpo de un plugin (RF-91). | conciliado |
+| RC-05 | Momento del conteo de enlaces | `06-requisitos-funcionales.md` | RF-55 | Se cuenta después de A3 y del corte del texto citado, y antes del recorte del `snippet` o del truncado de `show` (RF-91). | conciliado |
+| RC-06 | `--fields` en `show` | `06-requisitos-funcionales.md` | RF-69 | `quoted_chars` es un valor válido, va después de `body_truncated`, entra en la fila mínima, sale siempre que sale `body_text` y lee el cuerpo; el requisito se comprueba también con AC-103. | conciliado |
+| RC-07 | Warnings según lo entregado | `06-requisitos-funcionales.md` | RF-72 | El punto 1 dice que los conteos de A5 se hacen sobre el cuerpo ya cortado, antes del `snippet` y del truncado; el punto 2 añade `quoted_chars` a los campos que entregan el cuerpo (RF-91). | conciliado |
+| RC-08 | Ayuda, skill, README y recetas | `06-requisitos-funcionales.md` | RF-73 | La ayuda de `search`, `new` y `show` describe `--keep-quoted`; la skill, `README.md`, `README.es.md` y las recetas explican el corte por defecto, el marcador, `quoted_chars` y cuándo usar `--keep-quoted`: al revisar un mensaje sospechoso, cuando `quoted_chars` es alto y hace falta el contexto del hilo y cuando la parte nueva remite a la cita (RF-91). | conciliado |
+| RC-09 | Cuerpo sin texto citado | `06-requisitos-funcionales.md` | después de RF-89 | RF-91, después de RF-90 que añade `show-varios-uid`. | conciliado |
+| RC-10 | Marcado y corte de las citas | `08-adr.md` | después de ADR-51 | ADR-52. | conciliado |
+| RC-11 | Módulo de conversión | `09-arquitectura.md` | `` `output.py` `` | La conversión marca las citas y las marcas de reenvío en los segmentos del HTML y del texto plano (ADR-52). | conciliado |
+| RC-12 | Módulo del núcleo | `09-arquitectura.md` | `` `search.py` `` | El armado del cuerpo marca las citas del cuerpo de un plugin, las quita según las pruebas de respuesta, el asunto y `--keep-quoted`, y pone los marcadores y `quoted_chars` (RF-91, ADR-52). | conciliado |
+| RC-13 | Módulo de la CLI | `09-arquitectura.md` | `` `cli.py` `` | Opción `--keep-quoted` en `search`, `new` y `show`. | conciliado |
+| RC-14 | Módulos de los backends nativos | `09-arquitectura.md` | `` `store.py`, `emlx.py`, `accounts.py` ``; `` `backends/outlook.py` `` | `emlx.py` y `backends/outlook.py` entregan `quote_segments` (desde la conversión compartida) y `reply_evidence` en el cuerpo (RF-91, ADR-52). | conciliado |
+| RC-15 | Flujo de un mensaje | `09-arquitectura.md` | `### 9.5 Flujo de un mensaje` | El diagrama pone el corte del texto citado entre A2 (`S`) y el conteo de URLs A5 (`C`), manteniendo `W_HIDDEN_CONTENT` y `--text` desde `S` (RF-91). | conciliado |
+| RC-16 | Entidad Cuerpo | `11-modelo-de-datos.md` | `**Tabla: Entidades del modelo común**` | La fila Cuerpo gana `quote_segments` y `reply_evidence`, claves opcionales que solo entregan los drivers nativos (ADR-52). | conciliado |
+| RC-17 | Pruebas de respuesta por backend | `11-modelo-de-datos.md` | `**Tabla: Correspondencia de cada backend con el modelo común**` | La fila Cuerpo dice de dónde salen las pruebas de respuesta: `In-Reply-To` y `References` del `.emlx`; `PR_IN_REPLY_TO_ID`, `PR_INTERNET_REFERENCES` y la longitud de `PR_CONVERSATION_INDEX` en Outlook (RF-91). | conciliado |
+| RC-18 | Búsqueda en el cuerpo | `12.02-search.md` | `` `--text PATRÓN` `` | El cuerpo incluye el texto citado. | conciliado |
+| RC-19 | Opción de `search` | `12.02-search.md` | después de `` `--strip-links` `` | Fila `--keep-quoted`: entrega el `snippet` calculado sobre el cuerpo con el texto citado (RF-91). | conciliado |
+| RC-20 | Opción de `new` | `12.03-new.md` | después de `` `--strip-links` `` | Fila `--keep-quoted`, como en `search`; el cursor avanza igual (RF-91). | conciliado |
+| RC-21 | Salida de `show` | `12.04-show.md` | `Devuelve` | `body_text` sale sin el texto citado por defecto; `quoted_chars` va después de `body_truncated` en el orden canónico y en la fila mínima, y acompaña siempre a `body_text` (RF-91, RF-69). | conciliado |
+| RC-22 | Opciones de `show` | `12.04-show.md` | `Opciones:` | `--keep-quoted` entrega `body_text` con el texto citado y vale para todos los mensajes de la llamada (RF-91). | conciliado |
+| RC-23 | Objeto `body` | `12.05-1-contrato-json.md` | `` Sin `--group-by` ni `--count`, `count` es ``; `### 12.5 Contrato de salida (JSON)` | `body.truncated` se refiere al `snippet` del cuerpo cortado y `body.quoted_chars` dice cuántos caracteres de cita se quitaron; el ejemplo de la fila completa añade `quoted_chars` a `body` (RF-91). | conciliado |
+| RC-24 | Ejemplos A e I de `show` | `12.05-2-ejemplos-show-attachment.md` | `#### A.`; `#### H.` | El mensaje de `#### A.` y los mensajes del Ejemplo I que añade `show-varios-uid` después de `#### H.` añaden `quoted_chars` después de `body_truncated`. | conciliado |
+| RC-25 | Ejemplo de cuerpo sin texto citado | `12.05-3-ejemplos-contenido-salida.md` | después de `` **Ejemplo — `show --fields`.** `` | Ejemplo nuevo y abreviado: la respuesta de Outlook con `divRplyFwdMsg` de la unidad, con su `body_text` y su `quoted_chars`, y una frase sobre `--keep-quoted` (RF-91); si el archivo supera 300 líneas al conciliar, se parte según el protocolo. | conciliado |
+| RC-26 | Cadena del cuerpo | `12.12-precedencia.md` | `3. Cuerpo:` | La cadena de "Cadena del cuerpo": A2 por segmento con el corte, el corte del texto citado después del conteo de `W_HIDDEN_CONTENT` y antes de los conteos de A5, y los topes sobre el texto cortado sin partir un marcador (RF-91). | conciliado |
+| RC-27 | Búsqueda en el cuerpo | `12.12-precedencia.md` | `5. Búsqueda:` | `--text` compara con el cuerpo completo, con el texto citado. | conciliado |
+| RC-28 | Valores fijos | `15-configuracion.md` | después de `` Cuerpo en `show` `` | Fila "Texto citado": omitido por defecto en `body_text` y `snippet`, con el marcador `[quoted text omitted: N chars]`; `--keep-quoted` lo entrega (RF-91). Va después de las filas que añade `show-varios-uid`. | conciliado |
+| RC-29 | Prompt injection | `16-seguridad.md` | después de `El contenido de los correos (asunto` | Un separador falso, o una marca envolvente HTML, que no exige prueba de respuesta, pueden ocultar al agente texto que la persona ve; el marcador y `quoted_chars` hacen visible el corte, `W_HIDDEN_CONTENT` cuenta sobre todo el cuerpo y un mensaje sospechoso se revisa con `--keep-quoted` (RF-91, RF-73). | conciliado |
+| RC-30 | Alcance de los criterios | `20-criterios-aceptacion.md` | `3. **Plugins, adjuntos` | El punto 3 añade el cuerpo sin texto citado a su enumeración y su rango incluye AC-93…AC-105. | conciliado |
+| RC-31 | Criterios de `show` de `show-varios-uid` | `20-criterios-aceptacion.md` | AC-81 | De los criterios que `show-varios-uid` añade después de AC-81, AC-89 (fila mínima de `show`) y AC-92 (ayuda de `show`) incluyen `quoted_chars`, como dice "Criterios de aceptación". | conciliado |
+| RC-32 | Criterios nuevos | `20-criterios-aceptacion.md` | después de AC-81 | AC-93…AC-105, después de AC-85…AC-92 que añade `show-varios-uid`. | conciliado |
+| RC-33 | Cambios incompatibles de `3.0.0` | `22-versiones.md` | `` `3.0.0` (mayor) `` | El corte del texto citado por defecto en `show`, `search` y `new` entra en la lista de cambios incompatibles para un harness que consume la 2.0.x. | conciliado |
+| RC-34 | Fila de `search` y `new` en los cambios visibles | `22-versiones.md` | `` Fila de `search` y `new` `` | El paréntesis dice que `--fields all --keep-quoted` da la fila anterior, con `quoted_chars` en `body` (RF-91). | conciliado |
+| RC-35 | Cambios visibles del cuerpo | `22-versiones.md` | después de `` Fila de `search` y `new` `` | Fila nueva en la tabla de ambas plataformas: `body_text` y `snippet` sin texto citado por defecto, marcador, `quoted_chars` y `--keep-quoted`; va después de la fila que añade `show-varios-uid`. | conciliado |
+| RC-36 | Opciones en los cambios visibles | `22-versiones.md` | `` Opciones de `search`, `new` y `show` `` | `--keep-quoted` se añade a las opciones de los tres comandos (RF-91). | conciliado |
+| RC-37 | Riesgo de resultados MCP grandes | `23-riesgos.md` | `El harness trunca resultados MCP grandes` | La mitigación añade que el texto citado se quita por defecto (RF-91). | conciliado |
+| RC-38 | Riesgo del reconocimiento de citas | `23-riesgos.md` | después de `El harness trunca resultados MCP grandes` | Fila nueva con los riesgos de "Riesgos": reconocimiento heurístico, contenido oculto tras una marca de cita falsa y cuerpos de plugin, con sus mitigaciones (RF-91). | conciliado |
+| RC-39 | Ejemplos de invocación | `anexos/E-ejemplos-invocacion.md` | después de `mailquery show outlook:k3f9q2m7xa` | Ejemplo `mailquery show apple_mail:83143 --keep-quoted` con el comentario "cuerpo con el texto citado" (RF-91). | conciliado |
+| RC-40 | Ayuda de `show` | `12.07-ayuda.md` | `La ayuda de cada comando describe las opciones de RF-73, RF-74 y RF-78.` | La ayuda de `show` describe `--keep-quoted` con su texto y su `--fields` nombra la fila mínima con `quoted_chars` (RF-73, RF-91). | conciliado |
 
 ## Documentos consumidores
 
-- README.md: pendiente
-- README.es.md: pendiente
-- skills/mailquery/SKILL.md: pendiente
-- docs/INTERFACES.md: pendiente
+- README.md: actualizado
+- README.es.md: actualizado
+- skills/mailquery/SKILL.md: actualizado
+- docs/INTERFACES.md: actualizado
 - docs/config.example.toml: sin cambio
-- docs/recipes/: pendiente
-- docs/security/threat-model.md: pendiente
-- docs/tests/TEST-CATALOG.md: pendiente
-- docs/tests/acceptance-matrix.md: pendiente
-- docs/tests/content.md: pendiente
-- docs/tests/content-wiring.md: pendiente
-- docs/tests/cli-config.md: pendiente
-- docs/tests/docs-packaging.md: pendiente
-- docs/tests/end-to-end.md: pendiente
-- docs/tests/mcp-server.md: pendiente
-- docs/tests/outlook-data.md: pendiente
-- docs/tests/outlook-runtime.md: pendiente
-- docs/tests/output-shape.md: pendiente
-- docs/tests/plugins.md: pendiente
-- docs/tests/plugin-runtime.md: pendiente
-- docs/tests/search.md: pendiente
-- docs/tests/smoke.md: pendiente
-- docs/tests/state-backends.md: pendiente
+- docs/recipes/: actualizado
+- docs/security/threat-model.md: actualizado
+- docs/tests/TEST-CATALOG.md: actualizado
+- docs/tests/acceptance-matrix.md: actualizado
+- docs/tests/content.md: actualizado
+- docs/tests/content-wiring.md: actualizado
+- docs/tests/cli-config.md: actualizado
+- docs/tests/docs-packaging.md: actualizado
+- docs/tests/end-to-end.md: actualizado
+- docs/tests/mcp-server.md: actualizado
+- docs/tests/outlook-data.md: actualizado
+- docs/tests/outlook-runtime.md: actualizado
+- docs/tests/output-shape.md: actualizado
+- docs/tests/plugins.md: actualizado
+- docs/tests/plugin-runtime.md: actualizado
+- docs/tests/search.md: actualizado
+- docs/tests/smoke.md: actualizado
+- docs/tests/state-backends.md: actualizado
 
 ## Checklist de conciliación
 
@@ -494,15 +495,15 @@ Términos nuevos del grupo "Términos generales":
 
 | ID | Ítem | Cómo se verifica | Estado |
 |---|---|---|---|
-| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | pendiente |
-| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | pendiente |
-| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | pendiente |
-| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | pendiente |
-| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | pendiente |
-| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: la cadena del cuerpo de §12.12 sin el corte del texto citado; la arista `S --> C[Conteo de URLs A5]` del diagrama de §9.5; la fila mínima de `show` sin `quoted_chars`; `body_truncated always comes with body_text`; listas de campos de `show` sin `quoted_chars`; `body` de `search` y `new` sin `quoted_chars`; "y el cuerpo completo" en las reglas comunes de RF-55–RF-61; "(`--fields all` da la fila anterior)" en §22 | Búsqueda de cada texto | pendiente |
+| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | cumplido |
+| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | cumplido |
+| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | cumplido |
+| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | cumplido |
+| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | cumplido |
+| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: la cadena del cuerpo de §12.12 sin el corte del texto citado; la arista `S --> C[Conteo de URLs A5]` del diagrama de §9.5; la fila mínima de `show` sin `quoted_chars`; `body_truncated always comes with body_text`; listas de campos de `show` sin `quoted_chars`; `body` de `search` y `new` sin `quoted_chars`; "y el cuerpo completo" en las reglas comunes de RF-55–RF-61; "(`--fields all` da la fila anterior)" en §22 | Búsqueda de cada texto | cumplido |
 | CL-07 | El defecto registrado está cerrado | Su entrada de `docs/KNOWN-DEFECTS.md` | no aplica |
-| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | pendiente |
-| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | pendiente |
+| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | cumplido |
+| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | cumplido |
 
 ## Desviaciones aprobadas
 
