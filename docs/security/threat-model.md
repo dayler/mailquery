@@ -177,6 +177,27 @@ Revisado sin hueco: los *tag characters* (`U+E0000..U+E007F`, *ASCII smuggling*)
 
 ---
 
+### 5.1 Contenido oculto tras una marca de cita falsa
+
+El cuerpo entregado por defecto ya no lleva el texto citado: cada cita
+reconocida se sustituye por `[quoted text omitted: N chars]` y `quoted_chars` dice
+cuántos caracteres se quitaron. Un remitente malicioso puede poner contenido que
+la persona **sí** ve detrás de un separador falso (`divRplyFwdMsg`, un `<hr>` con
+un bloque de cabeceras, `-----Original Message-----`) o dentro de una marca
+envolvente HTML, que no exige prueba de respuesta, para que el agente no lo lea.
+Los separadores y las líneas citadas de texto plano solo cuentan con prueba de
+respuesta; las envolventes HTML no la exigen, así que el riesgo residual se
+mitiga así:
+
+- el marcador y `quoted_chars` hacen visible cada corte: el agente ve que se
+  quitó texto y cuánto;
+- `W_HIDDEN_CONTENT` sigue contando el contenido oculto de **todo** el cuerpo,
+  con la cita incluida, con `--keep-quoted` y sin él;
+- un mensaje sospechoso, o uno con `quoted_chars` alto, se revisa con
+  `--keep-quoted` (o `keep_quoted: true` por MCP), que entrega el cuerpo completo;
+- las reglas de reconocimiento son del núcleo y valen igual en Apple Mail, en
+  Outlook y en los plugins, así que no hay un driver que corte de más.
+
 ## 6. Matriz de responsabilidades
 
 **Tabla: Matriz de responsabilidades**
