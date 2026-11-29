@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/cuerpo-sin-citas.md` (contribuye).
 - **Oleada / lote:** 3 / 2. **Rama del lote:** `feature/cuerpo-sin-citas-lote-2`. **Rama del milestone:** `feature/cuerpo-sin-citas-m04`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `1d2fd39` (`feature/cuerpo-sin-citas-lote-2`). **Línea base de la suite:** 1849 tests, `OK (skipped=8)`.
 - **Depende de:** M02 (`strip_quoted_text`, `truncate_body`, `make_snippet`), M03 (`quote_segments`, `reply_evidence` en backends nativos), integrados en el lote 1. **Lo usan:** M05, M06.
 - **ACs:** AC-97, AC-100 (flujo completo), AC-101 (flujo completo), AC-103, AC-105, AC-106, AC-107 (CLI y campos), AC-108, AC-89, AC-92.
 
@@ -66,10 +66,10 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Tests `UT-SR-20`, `UT-FLD-10`, `UT-CW-15`, `UT-CLI-18` en rojo | ⚪ |
-| 2 | Cableado en `search.py` y `--keep-quoted` / ayudas en `cli.py` | ⚪ |
-| 3 | Actualización de tests existentes y goldens afectados | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Tests `UT-SR-20`, `UT-FLD-10`, `UT-CW-15`, `UT-CLI-18` en rojo | 🟢 |
+| 2 | Cableado en `search.py` y `--keep-quoted` / ayudas en `cli.py` | 🟢 |
+| 3 | Actualización de tests existentes y goldens afectados | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
@@ -124,3 +124,4 @@ Los de `REGLAS.md`, más la lista de goldens regenerados y el motivo de cada cam
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1–4 | Grupos nuevos verdes solos; suite 1886 tests con los 3 fallos de documentación que D-08 admite; evidencia en `work/M04-evidencia.md`. |

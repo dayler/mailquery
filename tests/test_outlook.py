@@ -2719,7 +2719,8 @@ _SHOW_FIELDS = [
     "uid", "message_id", "conversation_id", "subject", "from", "to", "cc",
     "date_sent", "date_received",
     "mailbox", "is_read", "is_flagged", "has_attachments", "size_bytes", "headers",
-    "body_text", "body_truncated", "attachments", "partial", "readable", "source",
+    "body_text", "body_truncated", "quoted_chars", "attachments", "partial",
+    "readable", "source",
 ]
 _HEADER_NAMES = ["From", "To", "Cc", "Subject", "Date", "Message-ID"]
 class OutlookFolderLocationTests(_ItemCase):
@@ -3225,7 +3226,13 @@ class OutlookBodyTests(_OutlookCommandCase):
         message, warnings = self.body_of("normal")
         self.assertEqual(message["snippet"], "Cuerpo de normal.")
         self.assertEqual(
-            message["body"], {"available": True, "readable": True, "partial": False, "truncated": False}
+            message["body"], {
+                "available": True,
+                "readable": True,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            }
         )
         self.assertEqual(warnings, [])
         fake = self.use(fk.FakeOutlook.default(), '[scope."ana.perez@example.com"]\n')
@@ -3262,7 +3269,13 @@ class OutlookBodyTests(_OutlookCommandCase):
         message, warnings = self.body_of("html_only")
         self.assertEqual(message["snippet"], "Solo HTML")
         self.assertEqual(
-            message["body"], {"available": True, "readable": True, "partial": False, "truncated": False}
+            message["body"], {
+                "available": True,
+                "readable": True,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            }
         )
         self.assertEqual(warnings, [])
         self.assertEqual(shown_message(self.show("html_only"))["body_text"], "Solo HTML")
@@ -3275,7 +3288,13 @@ class OutlookBodyTests(_OutlookCommandCase):
         message, warnings = self.body_of("meeting_no_body")
         self.assertEqual(message["snippet"], "")
         self.assertEqual(
-            message["body"], {"available": True, "readable": True, "partial": False, "truncated": False}
+            message["body"], {
+                "available": True,
+                "readable": True,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            }
         )
         self.assertEqual(warnings, [])
         self.assertIn(("Item", "BodyFormat"), fake.call_log.members())
@@ -3286,7 +3305,13 @@ class OutlookBodyTests(_OutlookCommandCase):
         message, warnings = self.body_of("html_no_text")
         self.assertEqual(message["snippet"], "")
         self.assertEqual(
-            message["body"], {"available": True, "readable": True, "partial": False, "truncated": False}
+            message["body"], {
+                "available": True,
+                "readable": True,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            }
         )
         self.assertEqual(
             warnings,
@@ -3302,7 +3327,13 @@ class OutlookBodyTests(_OutlookCommandCase):
         message, warnings = self.body_of("header_only")
         self.assertEqual(message["snippet"], "")
         self.assertEqual(
-            message["body"], {"available": False, "readable": False, "partial": False, "truncated": False}
+            message["body"], {
+                "available": False,
+                "readable": False,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            }
         )
         self.assertEqual(len(warnings), 1, warnings)
         self.assertTrue(warnings[0].startswith("W_BODY_NOT_LOCAL: "), warnings)
@@ -3320,7 +3351,13 @@ class OutlookBodyTests(_OutlookCommandCase):
         message, warnings = self.body_of(key)
         self.assertEqual(message["snippet"], "")
         self.assertEqual(
-            message["body"], {"available": True, "readable": False, "partial": False, "truncated": False}
+            message["body"], {
+                "available": True,
+                "readable": False,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            }
         )
         self.assertEqual(warnings, [warning])
         payload = self.show(key, "--fields", "all")
@@ -3351,7 +3388,13 @@ class OutlookBodyTests(_OutlookCommandCase):
                 self.assertEqual(message["snippet"], "")
                 self.assertEqual(
                     message["body"],
-                    {"available": False, "readable": False, "partial": False, "truncated": False},
+                    {
+                "available": False,
+                "readable": False,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            },
                 )
                 self.assertEqual(len(warnings), 1, warnings)
                 self.assertTrue(warnings[0].startswith("W_BODY_UNREADABLE: "), warnings)
