@@ -27,7 +27,7 @@
 | AC-68 | `--show-native-id`: `outlook:<EntryID>` en `messages[].uid`, también con varios uids | M05 | OL-40.03; OL-36.01 (actualizado) | 🟢 |
 | AC-72 | Uids detrás de `--`, en el orden del array | M06 | UT-MCP-15.02, .05 | ⚪ | 🟢 |
 | AC-73 | `show` sin `uid` o con `uid: []`: `E_USAGE` sin proceso hijo | M06 | UT-MCP-15.03 | ⚪ | 🟢 |
-| Documentos | README, README.es y skill con `messages[]`, fila mínima, varios uids, topes, `failed[]` y `not_delivered[]`, sin `W_BODY_TRUNCATED` | M07 | DOC-21.01 a .04 | ⚪ |
+| Documentos | README, README.es y skill con `messages[]`, fila mínima, varios uids, topes, `failed[]` y `not_delivered[]`, sin `W_BODY_TRUNCATED` | M07 | DOC-21.01 a .04 | ⚪ | 🟢 |
 | Suite | La suite completa pasa | Todos | Gates de milestone, de lote y de fase | ⚪ |
 
 Fuera de los AC, de RF-90, RF-69, RF-85, RF-86 y de la regla del uid en los warnings: UT-CLI-16.04, .10, .11, .13, .14, .16 a .19, .21 y .22; UT-SR-18.07 a .10; OL-39.06 y .07; UT-MD-09; UT-SNI-02; UT-FLD-09.06 y .09; OL-40.02, .04 y .05; UT-MD-10; UT-MCP-15.04 y .06.

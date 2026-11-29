@@ -30,9 +30,9 @@ Ninguna.
 | [M04 — Varios uids en `show`](M04-varios-uids.md) | 🟢 | M03 | AC-85 (macOS), AC-86, AC-87, AC-88, AC-91 (orden), AC-92 | 4 | 2 | contribuye |
 | [M05 — Varios uids con Outlook y con plugins](M05-outlook-plugins.md) | 🟢 | M04 | AC-85 (Windows), AC-68 | 5 | 2 | contribuye |
 | [M06 — `uid` de `show` en el servidor MCP](M06-mcp.md) | 🟢 | M04 | AC-90, AC-72, AC-73 | 5 | 2 | contribuye |
-| [M07 — Documentación](M07-documentacion.md) | 🟡 | M04 | — (documentos consumidores) | 5 | 2 | la completa con M05 y M06 |
+| [M07 — Documentación](M07-documentacion.md) | 🟢 | M04 | — (documentos consumidores) | 5 | 2 | la completa con M05 y M06 |
 
-- **Lote 2 abierto:** M04 cerrado; M05, M06 y M07 se lanzan desde `feature/show-varios-uid-lote-2`.
+- **Lote 2 cerrado:** M04 a M07 integrados en `feature/show-varios-uid-lote-2`; queda la fase 3.
 
 ## Dependencias y oleadas
 

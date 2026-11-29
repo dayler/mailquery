@@ -2487,3 +2487,117 @@ class ConversationDocumentationTest(_DocumentationCase):
 
 if __name__ == "__main__":  # pragma: no cover - manual runs
     unittest.main()
+
+
+# --------------------------------------------------------------------------- #
+# DOC-21 — documentation of show with several uids
+# --------------------------------------------------------------------------- #
+
+
+class ShowDocumentationTests(unittest.TestCase):
+    """DOC-21: the READMEs, the skill, the interfaces and the recipes describe `show`."""
+
+    ROOT = Path(__file__).resolve().parents[1]
+
+    def text(self, name: str) -> str:
+        return (self.ROOT / name).read_text(encoding="utf-8")
+
+    def flat(self, name: str) -> str:
+        return " ".join(self.text(name).split())
+
+    def test_doc_21_01_the_readmes_describe_the_response(self) -> None:
+        """DOC-21.01: both READMEs carry the response shape, the row, the caps and the warnings."""
+        for name, cap in (("README.md", "60,000"), ("README.es.md", "60.000")):
+            with self.subTest(name=name):
+                flat = self.flat(name)
+                for needle in (
+                    "messages[]",
+                    "failed[]",
+                    "not_delivered[]",
+                    "uid",
+                    "subject",
+                    "from",
+                    "date_received",
+                    "body_text",
+                    "body_truncated",
+                    "attachments",
+                    "50 uids" if name == "README.md" else "50 uids",
+                    cap,
+                ):
+                    self.assertIn(needle, flat, f"{name} lacks {needle}")
+                self.assertIn("mailquery show apple_mail:2714 apple_mail:83143", flat)
+                self.assertIn("uid completo" if name == "README.es.md" else "full uid", flat)
+
+    def test_doc_21_02_the_skill_describes_the_same(self) -> None:
+        """DOC-21.02: the skill carries the row, several uids, the MCP array and the caps."""
+        flat = self.flat("skills/mailquery/SKILL.md")
+        for needle in (
+            "messages[]",
+            "failed[]",
+            "not_delivered[]",
+            "body_truncated",
+            "50 uids",
+            "60,000",
+            '"uid": [',
+            "one or more messages in one run",
+        ):
+            self.assertIn(needle, flat, f"the skill lacks {needle}")
+
+    def test_doc_21_03_no_obsolete_text_remains(self) -> None:
+        """DOC-21.03: no obsolete text of the previous shape in the consumer documents."""
+        documents = [
+            "README.md",
+            "README.es.md",
+            "skills/mailquery/SKILL.md",
+            "docs/INTERFACES.md",
+            "docs/recipes/01-new-mail-digest.md",
+            "docs/recipes/02-search-invoices.md",
+        ]
+        forbidden = [
+            "W_BODY_TRUNCATED",
+            "show one message by uid",
+            "Show the full detail of one message by uid",
+            "message.uid",
+            "message.attachments",
+            '"message": {',
+        ]
+        for name in documents:
+            text = self.text(name)
+            for needle in forbidden:
+                with self.subTest(name=name, needle=needle):
+                    self.assertNotIn(needle, text)
+
+    def test_doc_21_04_the_readme_example_is_the_new_shape(self) -> None:
+        """DOC-21.04: the `show` JSON example of each README parses with the new keys."""
+        for name in ("README.md", "README.es.md"):
+            with self.subTest(name=name):
+                text = self.text(name)
+                start = text.index("### `mailquery show <uid> [<uid> …]`")
+                block = text.index("```json", start)
+                end = text.index("```", block + len("```json"))
+                payload = json.loads(text[block + len("```json") : end])
+                self.assertEqual(
+                    list(payload),
+                    [
+                        "ok",
+                        "command",
+                        "generated_at",
+                        "content_notice",
+                        "messages",
+                        "failed",
+                        "not_delivered",
+                        "warnings",
+                    ],
+                )
+                self.assertEqual(
+                    list(payload["messages"][0]),
+                    [
+                        "uid",
+                        "subject",
+                        "from",
+                        "date_received",
+                        "body_text",
+                        "body_truncated",
+                        "attachments",
+                    ],
+                )
