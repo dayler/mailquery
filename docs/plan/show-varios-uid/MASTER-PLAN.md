@@ -8,7 +8,7 @@
 
 - **Veredicto del plan:** listo (2026-11-28, 1 revisión independiente de un máximo de 3; 0 bloqueantes, 9 no bloqueantes y 4 preguntas, todas corregidas en el plan sin preguntas al dueño)
 - **Aprobación:** aprobado por Ariel Salazar Hinojosa (2026-11-28)
-- **Veredicto de la implementación:** sin verificar (fecha —, revisiones —)
+- **Veredicto de la implementación:** verificado (fecha 2026-11-29, 2 revisiones independientes de un máximo de 2. Ronda 1 sobre `e298dda`: 3 bloqueantes, 7 no bloqueantes y 0 preguntas, corregidos en `64b2c48` y `f27c6dc`. Ronda 2 sobre `f27c6dc`: 0 bloqueantes, 6 no bloqueantes y 1 pregunta, corregidos en `75faebc` y `aa94d07`; Q-01 se acepta como limitación documentada. Suite final: 1849 tests, `OK (skipped=8)`. Matriz del PR verde, 15/15 jobs, en la corrida `46261424916`.)
 
 ## Preguntas sin resolver
 
