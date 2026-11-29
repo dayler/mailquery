@@ -88,7 +88,7 @@ Por ADR-16, la versión 2.0.0 cambia en macOS exactamente esto; todo lo demás d
 | `uid` en `state.json` | Entero | String prefijado, `schema: 2` (migrado automáticamente) |
 | `show.messages[].attachments[]` | `[{"name": "..."}]` | `[{"index", "name", "cached_path"}]` |
 | Salida de `show` | `message` con el mensaje completo; un solo `uid` | `messages[]`, `failed[]` y `not_delivered[]`; fila mínima sin `--fields`; hasta 50 uids y 60.000 caracteres de cuerpo por llamada; sin warning de truncado |
-| Warnings de un mensaje en `search`, `new` y `show` | Nombran la parte nativa (`for uid 83143`) o ningún uid | Nombran el uid completo del mensaje (`for uid apple_mail:83143`), el mismo valor de su campo `uid` |
+| Warnings de un mensaje en `search`, `new` y `show` | Nombran la parte nativa (`for uid 83143`) o ningún uid | Nombran el uid completo del mensaje (`for uid outlook:k3f9q2m7xa`), el mismo valor de su campo `uid` |
 | `show.messages[].attachments[]` en S/MIME | Nombres del `Envelope Index` (`smime.p7m`) y `W_ATTACHMENTS_UNAVAILABLE` | `[]` sin nombres; el warning queda solo para cuerpo ilegible no S/MIME |
 | `[scope]` | `[scope."<cuenta>"]` | `[scope."<driver>:<cuenta>"]` (el prefijo puede omitirse) |
 | `doctor` | `python`, `home`, chequeos, `config`, `state`, `lock` | `python`, `home`, `driver`, chequeos, `config`, `state`, `lock` |

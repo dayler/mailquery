@@ -228,3 +228,5 @@ Requisitos: RF-90, AC-85, AC-86, AC-87, AC-88, AC-91, AC-92 · Archivo: `tests/t
 | .20 | P | `mailquery --help` muestra `show one or more messages by uid`; `show --help` muestra `UID [UID ...]`, la descripción `Show one or more messages by uid.`, el texto del posicional `message uid (see mailquery search); up to 50 per call`, el de `--fields` y el de `--show-native-id` de la sección "Ayuda" de la unidad (comparados con los espacios normalizados) y el epílogo de ejemplos y notas. |
 | .21 | P | El `event=end` de un `show` con dos mensajes entregados y un uid en `failed[]` lleva `count=2`, y el log no tiene `event=error`. |
 | .22 | B | Cinco cuerpos largos seguidos de `nosuchdriver:1` y de un uid de una cuenta no declarada, pedidos después del cuarto: los dos van a `not_delivered[]`, no a `failed[]`. |
+| .23 | N | `show -- -x`: el separador se conserva y `-x` se valida como uid, que da el `E_USAGE` de formato de `show -x` con `-x` en el mensaje, no el de argumento obligatorio ausente. |
+| .24 | P | Con varios uids, los warnings de cuerpo de cada mensaje salen agrupados en el orden de `messages[]`, y los de la llamada primero. |

@@ -9,7 +9,7 @@ El producto se acepta cuando cumple todo lo siguiente:
 
 1. **Solo lectura en macOS:** tras ejecutar todos los comandos sobre un store, ningún archivo del store cambia de contenido ni de `mtime` y no aparece ningún archivo nuevo en él.
 2. **Solo lectura en Windows:** ningún comando modifica items, carpetas ni stores de Outlook, lo lanza ni provoca descargas; toda operación fuera de la lista blanca se rechaza antes de llegar a Outlook (§9.3); y tras ejecutar todos los comandos contra el Outlook real, los contadores de no leídos del alcance no cambian.
-3. **Plugins, adjuntos, contenido no confiable, salida a medida, agrupación por conversación, servidor MCP, log JSON, reintento del lock y campos de `--fields` en el servidor MCP:** los criterios AC-01…AC-84.
+3. **Plugins, adjuntos, contenido no confiable, salida a medida, agrupación por conversación, servidor MCP, log JSON, reintento del lock, campos de `--fields` en el servidor MCP y varios mensajes por llamada en `show`:** los criterios AC-01…AC-92.
 
 **AC-01.** `apple_mail` y `outlook` se registran como drivers con `driver` válido y único (`[a-z0-9_]{1,64}`) y `plugin_api = 1`; un plugin externo que cumpla el contrato se registra por la misma vía; un driver duplicado, reservado, inválido o con `plugin_api ≠ 1` ⇒ `E_PLUGIN_INCOMPATIBLE` (exit 3).
 
