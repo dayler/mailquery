@@ -6,6 +6,7 @@ Se completa al cerrar cada milestone y cada lote, y con cada relanzamiento.
 
 | Fecha | Milestone o lote | Estado anterior → nuevo | Resultado de la suite | Evidencia | HITL / notas |
 |---|---|---|---|---|---|
+| 2026-11-29 | M07 | 🟡 → 🟢 | 1832 tests, `OK (skipped=10)` | `evidence/M07.md` | READMEs, skill, `docs/INTERFACES.md` y recetas al día; DOC-21 con 4 casos; integrado en el lote 2 con `--no-ff` |
 | 2026-11-29 | M07 | 🔴 → 🟡 | no ejecutada | — | Lanzado sobre `63c5974` (tip del lote 2) |
 | 2026-11-29 | M06 | 🟡 → 🟢 | 1828 tests, `OK (skipped=10)` | `evidence/M06.md` | `uid` de `show` como `array` de strings en el esquema y en el argv; 7 casos nuevos; integrado en el lote 2 con `--no-ff` |
 | 2026-11-29 | M06 | 🔴 → 🟡 | no ejecutada | — | Lanzado sobre `f2ba2df` (tip del lote 2) |

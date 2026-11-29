@@ -330,30 +330,30 @@ Sin cambios
 
 ## Documentos consumidores
 
-- README.md: pendiente
-- README.es.md: pendiente
-- skills/mailquery/SKILL.md: pendiente
-- docs/INTERFACES.md: pendiente
+- README.md: actualizado
+- README.es.md: actualizado
+- skills/mailquery/SKILL.md: actualizado
+- docs/INTERFACES.md: actualizado
 - docs/config.example.toml: sin cambio
-- docs/recipes/: pendiente
+- docs/recipes/: actualizado
 - docs/security/threat-model.md: sin cambio
-- docs/tests/acceptance-matrix.md: pendiente
-- docs/tests/attachments-command.md: pendiente
-- docs/tests/cli-config.md: pendiente
-- docs/tests/content-wiring.md: pendiente
-- docs/tests/docs-packaging.md: pendiente
-- docs/tests/end-to-end.md: pendiente
-- docs/tests/log-output.md: pendiente
-- docs/tests/mcp-server.md: pendiente
-- docs/tests/outlook-data.md: pendiente
-- docs/tests/outlook-runtime.md: pendiente
-- docs/tests/output-shape.md: pendiente
-- docs/tests/packaging.md: pendiente
-- docs/tests/plugin-runtime.md: pendiente
-- docs/tests/plugins.md: pendiente
-- docs/tests/search.md: pendiente
-- docs/tests/smoke.md: pendiente
-- docs/tests/TEST-CATALOG.md: pendiente
+- docs/tests/acceptance-matrix.md: actualizado
+- docs/tests/attachments-command.md: actualizado
+- docs/tests/cli-config.md: actualizado
+- docs/tests/content-wiring.md: actualizado
+- docs/tests/docs-packaging.md: actualizado
+- docs/tests/end-to-end.md: actualizado
+- docs/tests/log-output.md: actualizado
+- docs/tests/mcp-server.md: actualizado
+- docs/tests/outlook-data.md: actualizado
+- docs/tests/outlook-runtime.md: actualizado
+- docs/tests/output-shape.md: actualizado
+- docs/tests/packaging.md: actualizado
+- docs/tests/plugin-runtime.md: actualizado
+- docs/tests/plugins.md: actualizado
+- docs/tests/search.md: actualizado
+- docs/tests/smoke.md: actualizado
+- docs/tests/TEST-CATALOG.md: actualizado
 
 ## Checklist de conciliación
 

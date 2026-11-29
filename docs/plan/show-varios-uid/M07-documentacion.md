@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/show-varios-uid.md` (la completa, con M05 y M06).
 - **Oleada / lote:** 5 / 2. **Rama del lote:** `feature/show-varios-uid-lote-2`. **Rama del milestone:** `feature/show-varios-uid-m07`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `63c5974`. **Línea base de la suite:** 1828 tests, `OK (skipped=10)`.
 - **Directorio de logs:** `/tmp/mailquery-logs/show-varios-uid/M07/` (desviación de entorno de `REGLAS.md`).
 - **Depende de:** M04 (la CLI acepta varios uids: las recetas se ejecutan en TC-04), integrado en el lote 2. **Lo usan:** nadie.
 - **ACs:** ninguno propio; cubre los documentos consumidores de la unidad que no son del PRD ni de `docs/tests/`.
@@ -68,9 +68,9 @@ Ninguna.
 | Fase | Tareas | Estado |
 |---|---|---|
 | 1 | Tests de DOC-21, en rojo | ⚪ |
-| 2 | `README.md` y `README.es.md` | ⚪ |
-| 3 | Skill, `docs/INTERFACES.md` y recetas | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 2 | `README.md` y `README.es.md` | 🟢 |
+| 3 | Skill, `docs/INTERFACES.md` y recetas | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
@@ -116,3 +116,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: las secciones cambiad
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1 | Cuatro casos de DOC-21 en `tests/test_integration.py`. |
+| 2026-11-29 | 2 | Sección de `show` y de warnings de los dos README, con el ejemplo JSON nuevo. |
+| 2026-11-29 | 3 | Skill, contrato de `docs/INTERFACES.md` y las dos recetas. |
+| 2026-11-29 | 4 | Suite 1832 tests `OK (skipped=10)`; textos obsoletos: ninguno. |
