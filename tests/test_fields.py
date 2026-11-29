@@ -18,6 +18,7 @@ import contextlib
 import io
 import json
 import re
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -620,6 +621,138 @@ class ShowFieldsTests(_AppleCase):
                 )
                 self.assertEqual(list(payload["message"]), ["uid", field])
                 self.assertIn("W_EMLX_CORRUPT", _warning_codes(payload["warnings"]))
+
+
+
+# --------------------------------------------------------------------------- #
+# UT-FLD-08 -- conversation_id in search, new and show
+# --------------------------------------------------------------------------- #
+
+
+def _set_conversation_ids(envelope_index: Path, values: dict[int, int | None]) -> None:
+    """Write ``messages.conversation_id`` of the fixture rows before opening the store."""
+    connection = sqlite3.connect(envelope_index)
+    try:
+        for uid, value in values.items():
+            connection.execute(
+                "UPDATE messages SET conversation_id = ? WHERE ROWID = ?", (value, uid)
+            )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+class ConversationIdFieldTests(_AppleCase):
+    """UT-FLD-08: the conversation identifier in the three commands."""
+
+    CONVERSATION = 918_273_645
+    NEGATIVE = -6_123_456_789_012_345_678
+
+    def setUp(self) -> None:
+        super().setUp()
+        _set_conversation_ids(
+            self.fx.envelope_index,
+            {2714: self.CONVERSATION, 79658: self.CONVERSATION, 830: self.NEGATIVE},
+        )
+
+    def test_ut_fld_08_01_default_row_keeps_six_fields(self) -> None:
+        """UT-FLD-08.01: search and new without ``--fields`` do not carry it."""
+        for argv in (("search", "--since", "1mo"), ("new", "--peek", "--limit", "5")):
+            with self.subTest(argv=argv):
+                payload = self.run_ok(*argv)
+                self.assertTrue(payload["messages"])
+                for message in payload["messages"]:
+                    self.assertEqual(list(message), list(DEFAULT_ROW_FIELDS))
+
+    def test_ut_fld_08_02_fields_selects_it_after_uid_and_all_after_message_id(self) -> None:
+        """UT-FLD-08.02: ``--fields conversation_id`` adds it after ``uid``; ``all`` puts it after ``message_id``."""
+        with mock.patch.object(
+            emlx, "_extract_body_text", wraps=emlx._extract_body_text
+        ) as spy:
+            selected = self.run_ok(
+                "search", "--subject", "Invoice 2026-10", "--fields", "conversation_id"
+            )
+            new_selected = self.run_ok(
+                "new", "--peek", "--limit", "1", "--fields", "conversation_id"
+            )
+        self.assertEqual(spy.call_count, 0)
+        full = self.run_ok("search", "--subject", "Invoice 2026-10", "--fields", "all")
+        message = selected["messages"][0]
+        self.assertEqual(
+            list(message),
+            ["uid", "conversation_id", *[name for name in DEFAULT_ROW_FIELDS if name != "uid"]],
+        )
+        self.assertEqual(message["conversation_id"], f"apple_mail:{self.CONVERSATION}")
+        complete = full["messages"][0]
+        self.assertEqual(
+            list(complete).index("conversation_id"),
+            list(complete).index("message_id") + 1,
+        )
+        self.assertEqual(complete["conversation_id"], f"apple_mail:{self.CONVERSATION}")
+        for new_message in new_selected["messages"]:
+            self.assertEqual(
+                list(new_message),
+                ["uid", "conversation_id", *[name for name in DEFAULT_ROW_FIELDS if name != "uid"]],
+            )
+            value = new_message["conversation_id"]
+            self.assertTrue(
+                value is None or re.fullmatch(r"apple_mail:-?[0-9]+", value), value
+            )
+
+    def test_ut_fld_08_03_show_includes_it_after_message_id(self) -> None:
+        """UT-FLD-08.03: ``show`` without ``--fields`` carries it after ``message_id``."""
+        payload = self.run_ok("show", prefixed_uid(2714))
+        keys = list(payload["message"])
+        self.assertEqual(keys, list(SHOW_FIELDS))
+        self.assertEqual(keys.index("conversation_id"), keys.index("message_id") + 1)
+        self.assertEqual(
+            payload["message"]["conversation_id"], f"apple_mail:{self.CONVERSATION}"
+        )
+
+    def test_ut_fld_08_04_show_fields_conversation_id_reads_no_body(self) -> None:
+        """UT-FLD-08.04: only ``uid`` and ``conversation_id``, without body or attachments."""
+        with (
+            mock.patch.object(
+                emlx, "_extract_body_text", wraps=emlx._extract_body_text
+            ) as body_spy,
+            mock.patch.object(
+                AppleMailBackend, "attachment_names", autospec=True
+            ) as names_spy,
+            mock.patch.object(
+                AppleMailBackend, "attachments", autospec=True
+            ) as attachments_spy,
+        ):
+            payload = self.run_ok(
+                "show", prefixed_uid(2714), "--fields", "conversation_id"
+            )
+        self.assertEqual(body_spy.call_count, 0)
+        self.assertEqual(names_spy.call_count, 0)
+        self.assertEqual(attachments_spy.call_count, 0)
+        self.assertEqual(list(payload["message"]), ["uid", "conversation_id"])
+        self.assertEqual(
+            payload["message"]["conversation_id"], f"apple_mail:{self.CONVERSATION}"
+        )
+
+    def test_ut_fld_08_05_invalid_values_are_null(self) -> None:
+        """UT-FLD-08.05: a value outside the native-id format is null, without error."""
+        for value in (
+            123,
+            ["x"],
+            "with space",
+            "line\nbreak",
+            "\x1b[31m",
+            ".abc",
+            "a..b",
+            "x" * 1025,
+        ):
+            with self.subTest(value=value):
+                self.assertIsNone(search._format_conversation_id("apple_mail", value))
+        self.assertIsNone(search._format_conversation_id("apple_mail", None))
+        self.assertIsNone(search._format_conversation_id("apple_mail", ""))
+        self.assertEqual(
+            search._format_conversation_id("apple_mail", str(self.NEGATIVE)),
+            f"apple_mail:{self.NEGATIVE}",
+        )
 
 
 # --------------------------------------------------------------------------- #

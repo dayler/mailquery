@@ -103,6 +103,7 @@ DEFAULT_UIDS = [
 MESSAGE_KEYS = {
     "uid",
     "message_id",
+    "conversation_id",
     "duplicate_count",
     "subject",
     "from",
@@ -1377,6 +1378,7 @@ class ShowTest(SearchFixtureTest):
     SHOW_KEYS = [
         "uid",
         "message_id",
+        "conversation_id",
         "subject",
         "from",
         "to",

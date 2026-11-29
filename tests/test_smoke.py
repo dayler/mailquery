@@ -272,9 +272,10 @@ class SmokeTest(unittest.TestCase):
             self.assertEqual(
                 list(m),
                 [
-                    "uid", "message_id", "duplicate_count", "subject", "from", "to",
-                    "cc", "date_sent", "date_received", "mailbox", "is_read",
-                    "is_flagged", "has_attachments", "size_bytes", "snippet", "body",
+                    "uid", "message_id", "conversation_id", "duplicate_count",
+                    "subject", "from", "to", "cc", "date_sent", "date_received",
+                    "mailbox", "is_read", "is_flagged", "has_attachments",
+                    "size_bytes", "snippet", "body",
                 ],
             )
 

@@ -16,6 +16,7 @@ import contextlib
 import dataclasses
 import io
 import json
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -46,7 +47,13 @@ from tests.fakes.plugin import (
     internal_entry_points,
 )
 from tests.fixtures.make_fixtures import (
+    ACCOUNT_ICLOUD,
     DEFAULT_CONFIG,
+    MAILBOX_GMAIL_ALL_MAIL,
+    MAILBOX_ICLOUD_ARCHIVO,
+    MAILBOX_ICLOUD_FACTURAS,
+    MAILBOX_ICLOUD_INBOX,
+    MAILBOX_URLS,
     GMAIL_LABEL,
     ICLOUD_LABEL,
     LOCAL_LABEL,
@@ -1279,6 +1286,203 @@ class ContentNoticeTests(_AppleCase):
                     ["ok", "command", "generated_at", "content_notice"],
                 )
                 self.assertEqual(payload["content_notice"], output.CONTENT_NOTICE)
+
+
+# --------------------------------------------------------------------------- #
+# UT-GRP-11 -- group by conversation (``--group-by thread``)
+# --------------------------------------------------------------------------- #
+
+
+def _set_conversation_ids(envelope_index: Path, values: dict[int, int | None]) -> None:
+    """Write ``messages.conversation_id`` of the fixture rows before opening the store."""
+    connection = sqlite3.connect(envelope_index)
+    try:
+        for uid, value in values.items():
+            connection.execute(
+                "UPDATE messages SET conversation_id = ? WHERE ROWID = ?", (value, uid)
+            )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def _add_messages(envelope_index: Path, specs: list[tuple[int, int, int, int]]) -> None:
+    """Insert ``(uid, mailbox, received, conversation_id)`` rows without an ``.emlx`` file."""
+    connection = sqlite3.connect(envelope_index)
+    try:
+        subject_id = int(
+            connection.execute("SELECT ROWID FROM subjects LIMIT 1").fetchone()[0]
+        )
+        sender_id = int(
+            connection.execute("SELECT ROWID FROM addresses LIMIT 1").fetchone()[0]
+        )
+        for uid, mailbox, received, conversation in specs:
+            connection.execute(
+                """
+                INSERT INTO messages (
+                    ROWID, message_id, global_message_id, sender, subject, date_sent,
+                    date_received, mailbox, flags, read, flagged, deleted, size,
+                    conversation_id
+                ) VALUES (?, 0, 0, ?, ?, ?, ?, ?, 0, 0, 0, 0, 512, ?)
+                """,
+                (uid, sender_id, subject_id, received, received, mailbox, conversation),
+            )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def _add_sent_mailbox(envelope_index: Path, mailbox_id: int) -> None:
+    """Add a ``Sent`` folder of the iCloud account to the fixture store."""
+    connection = sqlite3.connect(envelope_index)
+    try:
+        connection.execute(
+            "INSERT INTO mailboxes (ROWID, url) VALUES (?, ?)",
+            (mailbox_id, f"imap://{ACCOUNT_ICLOUD}/Sent"),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+class GroupByThreadTests(_AppleCase):
+    """UT-GRP-11: ``--group-by thread`` over the Apple Mail fixture."""
+
+    CONVERSATION = 918_273_645
+    OTHER = 42
+
+    def setUp(self) -> None:
+        super().setUp()
+        _set_conversation_ids(
+            self.fx.envelope_index,
+            {2714: self.CONVERSATION, 79658: self.CONVERSATION, 830: self.OTHER},
+        )
+
+    def thread_group(self, payload: dict, value) -> dict:
+        matches = [group for group in payload["groups"] if group["thread"] == value]
+        self.assertEqual(len(matches), 1, matches)
+        return matches[0]
+
+    def test_ut_grp_11_01_groups_by_conversation_with_order_and_limit(self) -> None:
+        """UT-GRP-11.01: scalar value, newest-first order, ``--limit`` and the 0..50 range."""
+        payload = self.run_ok("search", "--since", "1y", "--group-by", "thread")
+        group = self.thread_group(payload, f"apple_mail:{self.CONVERSATION}")
+        self.assertEqual(group["count"], 2)
+        self.assertEqual(len(group["messages"]), 2)
+        received = [message["date_received"] for message in group["messages"]]
+        self.assertEqual(received, sorted(received, reverse=True))
+        newest = [max(message["date_received"] for message in g["messages"]) for g in payload["groups"] if g["thread"] is not None]
+        self.assertEqual(newest, sorted(newest, reverse=True))
+        limited = self.run_ok(
+            "search", "--since", "1y", "--group-by", "thread", "--limit", "1"
+        )
+        for limited_group in limited["groups"]:
+            self.assertLessEqual(len(limited_group["messages"]), 1)
+        empty = self.run_ok(
+            "search", "--since", "1y", "--group-by", "thread", "--limit", "0"
+        )
+        for empty_group in empty["groups"]:
+            self.assertEqual(empty_group["messages"], [])
+
+    def test_ut_grp_11_02_two_keys_keep_their_order(self) -> None:
+        """UT-GRP-11.02: ``account,thread`` and ``mailbox,thread`` keep the key order."""
+        by_account = self.run_ok(
+            "search", "--since", "1y", "--group-by", "account,thread"
+        )
+        self.assertEqual(list(by_account["groups"][0])[:2], ["account", "thread"])
+        account_group = self.thread_group(by_account, f"apple_mail:{self.CONVERSATION}")
+        self.assertEqual(account_group["count"], 2)
+        by_mailbox = self.run_ok(
+            "search", "--since", "1y", "--group-by", "mailbox,thread"
+        )
+        self.assertEqual(list(by_mailbox["groups"][0])[:2], ["mailbox", "thread"])
+        paths = [
+            group["mailbox"]["path"]
+            for group in by_mailbox["groups"]
+            if group["thread"] == f"apple_mail:{self.CONVERSATION}"
+        ]
+        self.assertEqual(sorted(paths), ["Facturas", "INBOX"])
+
+    def test_ut_grp_11_03_messages_without_conversation_form_one_null_group(self) -> None:
+        """UT-GRP-11.03: every null conversation is one final ``thread: null`` group."""
+        payload = self.run_ok("search", "--since", "1y", "--group-by", "thread")
+        null_groups = [group for group in payload["groups"] if group["thread"] is None]
+        self.assertEqual(len(null_groups), 1)
+        self.assertIs(payload["groups"][-1]["thread"], None)
+        self.assertEqual(null_groups[0]["count"], payload["count"] - 3)
+
+    def test_ut_grp_11_04_conversation_id_is_omitted_from_group_rows(self) -> None:
+        """UT-GRP-11.04: the grouping field is not repeated, even when ``--fields`` asks for it."""
+        for extra in (
+            ("--fields", "conversation_id"),
+            ("--fields", "all"),
+        ):
+            with self.subTest(extra=extra):
+                payload = self.run_ok(
+                    "search", "--since", "1y", "--group-by", "thread", *extra
+                )
+                for group in payload["groups"]:
+                    for message in group["messages"]:
+                        self.assertNotIn("conversation_id", message)
+                if extra[1] == "all":
+                    self.assertIn("message_id", payload["groups"][0]["messages"][0])
+
+    def test_ut_grp_11_05_duplicates_count_once(self) -> None:
+        """UT-GRP-11.05: a message duplicated in two folders counts once in its thread."""
+        _set_conversation_ids(self.fx.envelope_index, {83142: 777, 83143: 777})
+        all_mail = MAILBOX_URLS[MAILBOX_GMAIL_ALL_MAIL]
+        payload = self.run_ok(
+            "search",
+            "--since",
+            "1y",
+            "--include-mailbox",
+            all_mail,
+            "--group-by",
+            "thread",
+        )
+        group = self.thread_group(payload, "apple_mail:777")
+        self.assertEqual(group["count"], 1)
+        self.assertEqual(len(group["messages"]), 1)
+
+    def test_ut_grp_11_06_more_than_fifty_conversations_truncate(self) -> None:
+        """UT-GRP-11.06: over 50 conversations give 50 groups, the warning and the hint."""
+        now = int(self.fx.now.timestamp())
+        _add_messages(
+            self.fx.envelope_index,
+            [
+                (990_000 + index, MAILBOX_ICLOUD_INBOX, now - index * 60, 5000 + index)
+                for index in range(51)
+            ],
+        )
+        payload = self.run_ok(
+            "search", "--since", "1y", "--group-by", "thread", "--limit", "1"
+        )
+        self.assertTrue(payload["truncated"])
+        self.assertEqual(len(payload["groups"]), GROUP_MAX_GROUPS)
+        self.assertIn("W_RESULTS_TRUNCATED", _warning_codes(payload["warnings"]))
+        self.assertIn("more group(s); refine the filters", payload["hint"])
+
+    def test_ut_grp_11_07_inbox_and_another_folder_share_the_thread(self) -> None:
+        """UT-GRP-11.07: a received and a sent message of one conversation share the group."""
+        _add_sent_mailbox(self.fx.envelope_index, 9)
+        now = int(self.fx.now.timestamp())
+        _add_messages(
+            self.fx.envelope_index,
+            [
+                (990_101, MAILBOX_ICLOUD_INBOX, now - 7200, 991_001),
+                (990_102, 9, now - 3600, 991_001),
+            ],
+        )
+        self.configure(f'[scope."{ICLOUD_LABEL}"]\n')
+        payload = self.run_ok(
+            "search", "--since", "1y", "--include-mailbox", "Sent",
+            "--group-by", "thread", "--limit", "2",
+        )
+        group = self.thread_group(payload, "apple_mail:991001")
+        self.assertEqual(group["count"], 2)
+        self.assertEqual(sorted(str(message["uid"]) for message in group["messages"]),
+                         sorted([prefixed_uid(990_101), prefixed_uid(990_102)]))
+
 
 
 # --------------------------------------------------------------------------- #
