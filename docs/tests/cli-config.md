@@ -278,5 +278,5 @@ Requisitos: RF-95, RF-73, AC-122 · Archivo: `tests/test_cli.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | N | [pendiente] `new --not-from x`, `new --not-subject x`, `show --not-from x <uid>`, `attachment <uid> --all --not-from x`, `mailboxes --not-from x` y `doctor --not-from x` dan `E_USAGE` (exit 2). |
-| .02 | P | [pendiente] `search --help` contiene literalmente los textos de "Ayuda" de `--not-from` y `--not-subject`. |
+| .01 | N | `new --not-from x`, `new --not-subject x`, `show --not-from x <uid>`, `attachment <uid> --all --not-from x`, `mailboxes --not-from x` y `doctor --not-from x` dan `E_USAGE` (exit 2). |
+| .02 | P | `search --help` contiene literalmente los textos de "Ayuda" de `--not-from` y `--not-subject`. |

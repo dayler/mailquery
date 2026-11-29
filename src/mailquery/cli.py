@@ -233,7 +233,11 @@ Matching:
   the text. A pattern is not anchored: invoice* also matches "the invoice".
   --subject: words separated by spaces are AND terms, with or without wildcards.
   --text, --from, --to and --cc: the whole value is one pattern, spaces included.
-  Repeating a flag is AND too. An empty value does not filter.
+  Repeating a positive filter is AND too.
+  --not-from excludes messages whose sender name or address matches the value; the
+  whole value is one pattern. --not-subject excludes messages whose subject matches
+  every term of the value. Repeating an exclusion drops a message that matches any
+  of its values. An empty value does not filter.
 
 Examples:
   mailquery search --since 1w
@@ -242,6 +246,7 @@ Examples:
   mailquery search --text "*invoice*" --since 1mo --has-attachments
   mailquery search --since 6mo --subject factura --group-by domain,month --limit 1
   mailquery search --unread --count
+  mailquery search --since 2w --not-from "*@jira.*" --not-subject statuspage
 
 Notes:
   --text needs a narrowing filter: --since, --until, --subject, --from or an extra
@@ -524,6 +529,14 @@ def build_parser() -> argparse.ArgumentParser:
         "are AND; repeatable (AND)",
     )
     search_parser.add_argument(
+        "--not-subject",
+        action="append",
+        metavar="PATTERN",
+        help="exclude messages whose subject matches: substring or wildcards * and ?; "
+        "words separated by spaces are AND; repeatable (a message matching any value "
+        "is excluded)",
+    )
+    search_parser.add_argument(
         "--text",
         action="append",
         metavar="PATTERN",
@@ -537,6 +550,15 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="PATTERN",
         help="sender name or address filter: substring or wildcards; the whole value is "
         "one pattern; repeatable (AND)",
+    )
+    search_parser.add_argument(
+        "--not-from",
+        dest="not_from",
+        action="append",
+        metavar="PATTERN",
+        help="exclude messages whose sender name or address matches: substring or "
+        "wildcards; the whole value is one pattern; repeatable (a message matching "
+        "any value is excluded)",
     )
     search_parser.add_argument(
         "--to",
@@ -2209,6 +2231,8 @@ def _build_filters(
         from_=tuple(args.from_ or ()),
         to=tuple(args.to or ()),
         cc=tuple(args.cc or ()),
+        not_from=tuple(args.not_from or ()),
+        not_subject=tuple(args.not_subject or ()),
         since=since,
         until=until,
         unread=bool(args.unread),

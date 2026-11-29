@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/filtros-de-exclusion.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 1 / 1. **Rama del lote:** `feature/filtros-de-exclusion-lote-1`. **Rama del milestone:** `feature/filtros-de-exclusion-m01`, creada desde el tip del lote.
-- **Commit base:** (lo entrega el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** 1960 tests, `OK (skipped=8)`, 0 fallos en `develop` (`2c68a4c`); el intérprete es el del venv del checkout principal.
+- **Commit base:** `2315619` (`docs(plan): prepare phase 0 for the exclusion filters unit`). **Línea base de la suite:** 1960 tests, `OK (skipped=8)`, 0 fallos en `develop` (`2c68a4c`); el intérprete es el del venv del checkout principal.
 - **Depende de:** —. **Lo usan:** M02, M03, M04.
 - **ACs:** AC-117 (Apple Mail), AC-118, AC-119, AC-120 (Apple Mail), AC-121, AC-122 (CLI y `search --help`).
 
@@ -71,10 +71,10 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Añadir `not_from`/`not_subject` a `Filters` y aplicar exclusiones en `_apply_pattern_filters` (`src/mailquery/search.py`) | ⚪ |
-| 2 | Añadir `--not-from`/`--not-subject`, `_build_filters` y `_SEARCH_EPILOG` en `src/mailquery/cli.py` | ⚪ |
-| 3 | Escribir `UT-SR-23` (`tests/test_search.py`), `UT-CLI-21` y actualizar `UT-ATC-09.04` (`tests/test_cli.py`) | ⚪ |
-| 4 | Gates locales, cobertura, `work/M01-evidencia.md` y `work/M01-propuestas.md` | ⚪ |
+| 1 | Añadir `not_from`/`not_subject` a `Filters` y aplicar exclusiones en `_apply_pattern_filters` (`src/mailquery/search.py`) | 🟢 |
+| 2 | Añadir `--not-from`/`--not-subject`, `_build_filters` y `_SEARCH_EPILOG` en `src/mailquery/cli.py` | 🟢 |
+| 3 | Escribir `UT-SR-23` (`tests/test_search.py`), `UT-CLI-21` y actualizar `UT-ATC-09.04` (`tests/test_cli.py`) | 🟢 |
+| 4 | Gates locales, cobertura, `work/M01-evidencia.md` y `work/M01-propuestas.md` | 🟢 |
 
 ## Tests
 
@@ -137,3 +137,4 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: salida de `search --h
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1–4 | Cerrado con la suite completa verde (`1976 tests`, `OK (skipped=8)`), `UT-SR-23`, `UT-CLI-21`, `UT-ATC-09.04` y `test_tc_03` verdes, cobertura `cli.py` 92.8 % y `search.py` 95.1 %. |

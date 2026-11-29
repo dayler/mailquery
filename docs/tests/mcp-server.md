@@ -260,6 +260,6 @@ Requisitos: RF-95, AC-122 · Archivo: `tests/test_mcp_server.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] En `tools/list`, `search` expone `not_from` y `not_subject` opcionales de tipo `array` de `string` con las descripciones literales de "Ayuda". |
-| .02 | N | [pendiente] `new` y el resto de herramientas distintas de `search` no exponen `not_from` ni `not_subject`; pasarlos a `new` en `tools/call` da `E_USAGE`. |
-| .03 | P | [pendiente] `build_argv` y `tools/call` con `{"since": "2w", "not_from": ["jira"], "not_subject": ["weekly report"]}` generan `--since=2w`, `--not-from=jira` y `--not-subject=weekly report`; un `not_from` que no es `array` da `E_USAGE`. |
+| .01 | P | En `tools/list`, `search` expone `not_from` y `not_subject` opcionales de tipo `array` de `string` con las descripciones literales de "Ayuda". |
+| .02 | N | `new` y el resto de herramientas distintas de `search` no exponen `not_from` ni `not_subject`; pasarlos a `new` en `tools/call` da `E_USAGE`. |
+| .03 | P | `build_argv` y `tools/call` con `{"since": "2w", "not_from": ["jira"], "not_subject": ["weekly report"]}` generan `--since=2w`, `--not-from=jira` y `--not-subject=weekly report`; un `not_from` que no es `array` da `E_USAGE`. |

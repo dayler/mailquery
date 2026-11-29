@@ -9,8 +9,8 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 | Fase | Contenido | Estado |
 |---|---|---|
 | 0 Preparación | Tareas de "Fase 0": dependencias conciliadas en `develop` (D-01 resuelta), IDs de grupo reasignados (D-10), catálogo y matriz preparados, línea base tomada y ramas creadas | 🟢 |
-| 1 Implementación | Oleadas 1 y 2 (M01 a M04) | ⚪ |
-| 2 Integración | Cierre del lote 1, PR único y matriz verde | ⚪ |
+| 1 Implementación | Oleadas 1 y 2 (M01 a M04) | 🟢 |
+| 2 Integración | Cierre del lote 1, PR único y matriz verde | 🟡 |
 | 3 Cierre | Tareas de "Fase 3" | ⚪ |
 
 ### Fase 0
@@ -46,6 +46,7 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 | Este plan | 1 | 3 en el PR + 1 por el push a `develop` del merge | 60 |
 | Un PR por milestone | 5 (4 milestones + conciliación) | 5 en PR + 5 por push a `develop` | 150 |
 
+- **Lote 1 abierto el 2026-11-29** con M01 integrado (`e5e4962`); cerrado el 2026-11-29 con M01–M04 integrados (`e5e4962` M01, `c65ff20` M03, `4932ef0` M02, `6a69c1c` M04) y se integra en la rama de la unidad con `--no-ff`.
 - **Milestone → lote.** Con el gate local verde, el orquestador integra la rama del milestone en la del lote con `--no-ff`. Sin PR por milestone y sin esperar CI. Un milestone no cierra con la suite local roja, con deuda de documentación o sin su evidencia.
 - **Lote → unidad.** Al cerrar el lote 1, su rama se integra en `feature/filtros-de-exclusion` con `--no-ff`.
 - **PR único.** De `feature/filtros-de-exclusion` a `develop`, abierto al cerrar el lote 1. Las correcciones y el commit de conciliación se empujan al mismo PR. Solo se integra con la matriz completa verde.

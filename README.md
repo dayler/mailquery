@@ -568,9 +568,10 @@ name.
 
 ### `mailquery search`
 
-Filters: `--subject`, `--text`, `--from`, `--to`, `--cc`, `--since`, `--until`,
-`--unread`, `--flagged`, `--has-attachments`, `--include-mailbox`, `--limit`
-(default 20, max 200) and `--max-bytes N` (the response cap, see below).
+Filters: `--subject`, `--text`, `--from`, `--to`, `--cc`, `--not-from`,
+`--not-subject`, `--since`, `--until`, `--unread`, `--flagged`,
+`--has-attachments`, `--include-mailbox`, `--limit` (default 20, max 200) and
+`--max-bytes N` (the response cap, see below).
 `--fields` adds fields to the default row (see below).
 `--group-by` groups the results and `--count` returns only how many messages
 match (see below). `--strip-links` replaces every URL of the returned subject,
@@ -580,9 +581,25 @@ case- and accent-insensitive; in `--subject`, space-separated terms are AND.
 Dates: ISO 8601 or relative (`30min`, `24h`, `7d`, `1w`, `1mo`, `1y`, `now`,
 `today`, `yesterday`); `--since` is inclusive and `--until` exclusive.
 
+**Exclusion filters.** `search` also takes `--not-from` and `--not-subject`,
+which discard messages instead of keeping them: the first matches the sender
+name or address and the second the subject, with the same patterns as the
+positive filters (in `--not-subject`, space-separated terms are AND). Repeating
+either option discards a message that matches **any** of its values, unlike the
+positive filters, whose repetition is AND:
+`--not-from "*@jira.*" --not-from "*hubspot*"` discards both senders. They
+exist only in `search`; the MCP tool takes them as the `not_from` and
+`not_subject` array parameters. Exclusions do not narrow: they do not replace
+`--since`/`--until`, `--from` or `--subject` for `--text`, and on Windows
+`--to` and `--cc` still do not narrow it. Prefer a full domain or address
+pattern (`*@jira.*`, `*hubspot*`) over a short one: `--not-from a` discards
+almost every sender, and the output does not say how many messages were
+excluded.
+
 Examples: `mailquery search --since 1w --unread`,
-`mailquery search --text "*invoice*" --since 1mo --has-attachments` and
-`mailquery search --from supplier --since 1mo --fields snippet`.
+`mailquery search --text "*invoice*" --since 1mo --has-attachments`,
+`mailquery search --from supplier --since 1mo --fields snippet` and
+`mailquery search --since 2w --not-from "*@jira.*" --not-subject "[statuspage]"`.
 
 Without `--fields`, each message of `messages[]` has exactly `uid`, `subject`,
 `from`, `date_received`, `is_read` and `has_attachments`, and no body is read:
