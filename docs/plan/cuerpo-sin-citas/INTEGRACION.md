@@ -8,9 +8,9 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 0 Preparación | `show-varios-uid` ya está `conciliado` en `develop` (`c96132a`); D-01 deja de aplicar | 🟡 |
-| 1 Implementación | Oleadas 1 a 4 (M01 a M06) | ⚪ |
-| 2 Integración | Cierre de los lotes 1 y 2, PR único y matriz verde | ⚪ |
+| 0 Preparación | `show-varios-uid` ya está `conciliado` en `develop` (`c96132a`); D-01 deja de aplicar | 🟢 |
+| 1 Implementación | Oleadas 1 a 4 (M01 a M06), todas cerradas | 🟢 |
+| 2 Integración | Lotes 1 y 2 integrados; PR único abierto a la espera de la matriz | 🟡 |
 | 3 Cierre | Tareas de "Fase 3" | ⚪ |
 
 ### Fase 0

@@ -14,3 +14,7 @@ Se rellena al cerrar cada milestone y cada lote, y en cada relanzamiento.
 | 2026-11-29 | M02 | ⚪ → 🟢 | 1866 tests, `OK (skipped=9)` | `work/M02-evidencia.md` | `strip_quoted_text`, `truncate_body` y `make_snippet` seguro; integrado con `--no-ff`. |
 | 2026-11-29 | M03 | ⚪ → 🟢 | 1872 tests, `OK (skipped=9)` | `work/M03-evidencia.md` | `quote_segments` y `reply_evidence` en `BodyRow`, Apple Mail y Outlook; `OL-41` (el `OL-40` del brief estaba tomado); integrado con `--no-ff`. |
 | 2026-11-29 | M04 | ⚪ → 🟢 | 1886 tests con los 3 fallos de documentación que admite D-08 | `work/M04-evidencia.md` | `--keep-quoted`, `quoted_chars`, `body.quoted_chars` y truncado seguro; 8 goldens con una línea nueva; integrado con `--no-ff`. |
+| 2026-11-29 | M05 | ⚪ → 🟢 | 1891 tests con los 3 fallos de documentación de D-08 | `work/M05-evidencia.md` | `UT-MCP-16` y `UT-MD-11`; `mcp_server.py` no necesitó cambios; integrado con `--no-ff`. |
+| 2026-11-29 | M06 | ⚪ → 🟢 | 1889 tests `OK` (rama de M06 sin M05) | `work/M06-evidencia.md` | README, skill, INTERFACES, recetas y threat model; `DOC-22`; cierra la deuda de D-08. |
+| 2026-11-29 | Lote 1 (M01–M03) | ⚪ → 🟢 | 1872 tests, `OK (skipped=9)` | — | Integrado en `feature/cuerpo-sin-citas` con `--no-ff` (`1b6203c`); PR #24 abierto contra `develop`. |
+| 2026-11-29 | Lote 2 (M04–M06) | ⚪ → 🟢 | 1894 tests, `OK (skipped=9)` | `/tmp/mailquery-logs/cuerpo-sin-citas/M06/batch2-suite.log` | Integrado con `--no-ff`; pendiente la corrida de CI en el PR. |
