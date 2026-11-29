@@ -266,12 +266,12 @@ Sin cambios
 | RC-02 | Resumen del formato JSON y del servidor MCP | `01-resumen.md` | `Devuelve **siempre un objeto JSON**`; `` 3. **Cada llamada es una ejecución de la CLI:** `` | Menciona el flag global `--compact` para JSON compacto en CLI y aclara que el servidor MCP ejecuta cada proceso hijo con `--compact` y entrega su JSON compacto sin sangría (RF-92). | pendiente |
 | RC-03 | Problema y contexto (F3) | `02-problema.md` | `4. **Salida proporcional a la pregunta (F3):**` | Añade que las respuestas máquina evitan la sangría (`--compact` y MCP) y no repiten el objeto completo de cuenta y carpeta en cada fila (`mailbox` como cadena, RF-91, RF-92). | pendiente |
 | RC-04 | No objetivos de F3 | `03-objetivos.md` | `- Salida en forma de tabla` | Elimina "o JSON compacto" de la línea de no objetivos de F3. | pendiente |
-| RC-05 | Formato de salida JSON | `06-requisitos-funcionales.md` | RF-16 | Precisa que el JSON sale formateado con 2 espacios por defecto y compacto en una sola línea con `--compact` en la CLI y siempre en `mcp serve` (RF-92). | pendiente |
+| RC-05 | Formato de salida JSON | `06-requisitos-funcionales.md` | RF-16 | Precisa que el JSON sale formateado con 2 espacios por defecto y compacto en una sola línea con `--compact` en la CLI y siempre en `mcp serve` (RF-92). | implementado |
 | RC-06 | Identificadores sin A2 | `06-requisitos-funcionales.md` | RF-52 | Sustituye `mailbox.*` por `mailbox` (en filas y grupos) y `accounts[].mailboxes.*` (campos `name`, `path`, `url` de `mailboxes`) en la lista de identificadores que no pasan por A2 (RF-91). | implementado |
 | RC-07 | Campo `mailbox` en `--fields` de `search`/`new` y `show` | `06-requisitos-funcionales.md` | RF-68; RF-69 | `mailbox` sigue siendo un campo válido y entrega la cadena `"<etiqueta>/<path>"` de RF-91. | implementado |
 | RC-08 | Clave `mailbox` de `--group-by` | `06-requisitos-funcionales.md` | RF-70 | La clave `mailbox` pasa de `{"account": <cuenta>, "path": <ruta>}` a la cadena `"<etiqueta>/<path>"` (RF-91), ordenada ascendentemente como las demás claves escalares. | implementado |
 | RC-09 | Documentación en ayuda, skill y README | `06-requisitos-funcionales.md` | RF-73 | Incluye `--compact`, el formato `"<etiqueta>/<path>"` de `mailbox` (también en `--group-by mailbox`) y la salida compacta automática del servidor MCP en la ayuda, la skill y los README (RF-91, RF-92). | pendiente |
-| RC-10 | `--compact` antes de `mcp` | `06-requisitos-funcionales.md` | RF-84 | El punto 1 precisa que `--compact` se acepta antes de `mcp`: no tiene efecto en `mcp serve` y compacta el `E_USAGE` en `mailquery --compact mcp` o `mailquery --compact mcp serve extra` (RF-92). | pendiente |
+| RC-10 | `--compact` antes de `mcp` | `06-requisitos-funcionales.md` | RF-84 | El punto 1 precisa que `--compact` se acepta antes de `mcp`: no tiene efecto en `mcp serve` y compacta el `E_USAGE` en `mailquery --compact mcp` o `mailquery --compact mcp serve extra` (RF-92). | implementado |
 | RC-11 | Parámetros ocultos y ejemplo en MCP | `06-requisitos-funcionales.md` | RF-85 | El punto 5 (opciones del parser raíz) excluye `--compact` de `tools/list` porque el servidor MCP lo activa siempre; el ejemplo del punto 9 incluye `--compact` (`mailquery --compact search --since=1w --unread --fields=snippet`, RF-92). | pendiente |
 | RC-12 | Ejecución y serialización de respuestas MCP | `06-requisitos-funcionales.md` | RF-86 | El punto 1 añade `--compact` antes del comando en el argv del proceso hijo; los puntos 3 y 5 establecen que los errores propios del servidor (`E_USAGE` y `E_INTERNAL`) se serializan en JSON compacto; el punto 4 precisa que `content[0].text` entrega `stdout` del hijo sin `\n` final (sin re-serializarla), compacta en ejecuciones reales gracias a `--compact` (RF-92). | pendiente |
 | RC-13 | Documentación del servidor MCP | `06-requisitos-funcionales.md` | RF-87 | La ayuda de `mcp`/`mcp serve`, los README y la skill documentan la salida JSON compacta automática del servidor MCP y que `compact` no se expone como parámetro (RF-92). | pendiente |
@@ -279,11 +279,11 @@ Sin cambios
 | RC-15 | ADR de fila mínima y formato | `08-adr.md` | ADR-41 | Matiza la alternativa "JSON compacto": sigue descartado por defecto en la CLI, pero se adopta con `--compact` y de forma automática en el servidor MCP (RF-92). | pendiente |
 | RC-16 | Responsabilidades de módulos y flujo MCP | `09-arquitectura.md` | `` `cli.py` ``; `` `output.py` ``; `` `mcp_server.py` ``; `### 9.6 Flujo de una llamada de` | `cli.py` añade `--compact` global; `output.py` serializa JSON compacto cuando `--compact` está activo; `mcp_server.py` y el diagrama de §9.6 pasan `--compact` al hijo y entregan su JSON compacto en `content[0].text` (RF-92). | pendiente |
 | RC-17 | Entidad Mensaje del modelo común | `11-modelo-de-datos.md` | `Mensaje (fila)` | Precisa que el campo `mailbox` de la salida JSON se emite como cadena `"<etiqueta>/<path>"` (RF-91). | implementado |
-| RC-18 | Opciones comunes de la CLI | `12.01-opciones-comunes.md` | `**Tabla: Opciones comunes**` | Añade la fila `--compact` (opción global antes del subcomando, aplica a toda salida JSON y se ignora sin error en salidas no-JSON y en `mcp serve`, RF-92). | pendiente |
+| RC-18 | Opciones comunes de la CLI | `12.01-opciones-comunes.md` | `**Tabla: Opciones comunes**` | Añade la fila `--compact` (opción global antes del subcomando, aplica a toda salida JSON y se ignora sin error en salidas no-JSON y en `mcp serve`, RF-92). | implementado |
 | RC-19 | Salida de `show` | `12.04-show.md` | `Devuelve` | `mailbox` (pedido con `--fields`) tiene la forma `"<etiqueta>/<path>"` (RF-91). | implementado |
 | RC-20 | Contrato JSON y ejemplo de fila completa | `12.05-1-contrato-json.md` | `Un objeto por ejecución` | Precisa que por defecto va formateado con 2 espacios y con `--compact` o `mcp serve` en una sola línea sin sangría (RF-92), y actualiza `"mailbox"` del ejemplo `search --fields all` a `"iCloud (you@icloud.com)/INBOX"` (RF-91). | pendiente |
 | RC-21 | Ejemplos de `mailbox` compacto y salida compacta | `12.05-3-ejemplos-contenido-salida.md` | `` **Ejemplo — fila por defecto.** ``; `` **Ejemplo — `--group-by`.** `` | Añade ejemplos de `--fields mailbox`, `--group-by mailbox` con `"<etiqueta>/<path>"` y salida compacta con `--compact` / MCP (RF-91, RF-92); si el archivo supera 300 líneas al conciliar, se parte manteniendo el prefijo `12.05-` y actualizando `00-indice.md` (RC-01). | pendiente |
-| RC-22 | Ayuda raíz y ayuda de `mcp` | `12.07-ayuda.md` | `### 12.7 Ayuda` | Actualiza el `usage:` y `Global options:` de la ayuda raíz con `--compact`, y las `Notes` de `mcp` / `mcp serve` con la salida JSON compacta automática (RF-92). | pendiente |
+| RC-22 | Ayuda raíz y ayuda de `mcp` | `12.07-ayuda.md` | `### 12.7 Ayuda` | Actualiza el `usage:` y `Global options:` de la ayuda raíz con `--compact`, y las `Notes` de `mcp` / `mcp serve` con la salida JSON compacta automática (RF-92). | implementado |
 | RC-23 | Criterios de aceptación | `20-criterios-aceptacion.md` | `3. **Plugins, adjuntos`; AC-71; AC-72; AC-73; AC-75; después de AC-81 | Actualiza el alcance del punto 3, ajusta AC-71, AC-72 (paso de `--compact`, ejecutor sustituido literal y real igual a `mailquery --compact search --since=bogus`), AC-73 y AC-75, y añade AC-93…AC-96 después de los criterios que añade `show-varios-uid`. | pendiente |
 | RC-24 | Operación con el servidor MCP | `21-harness.md` | `- **Ejecución:**` | Indica que el servidor MCP ejecuta el hijo con `--compact` y entrega el JSON compacto sin sangría (RF-92). | pendiente |
 | RC-25 | Cambios incompatibles y visibles de `3.0.0` | `22-versiones.md` | `` `3.0.0` (mayor) ``; `` Fila de `search` y `new` `` | Incluye el cambio de forma de `mailbox` en §22.3, matiza `` (`--fields all` da la fila anterior) `` en `` Fila de `search` y `new` `` y añade justo después la fila de `--compact`, salida compacta en MCP y `mailbox` como cadena en la tabla de ambas plataformas (§22.4). | pendiente |
@@ -301,7 +301,7 @@ Sin cambios
 - docs/security/threat-model.md: sin cambio
 - docs/tests/TEST-CATALOG.md: pendiente
 - docs/tests/acceptance-matrix.md: actualizado
-- docs/tests/cli-config.md: pendiente
+- docs/tests/cli-config.md: actualizado
 - docs/tests/content-wiring.md: actualizado
 - docs/tests/content.md: sin cambio
 - docs/tests/docs-packaging.md: pendiente
@@ -309,7 +309,7 @@ Sin cambios
 - docs/tests/doctor.md: sin cambio
 - docs/tests/end-to-end.md: actualizado
 - docs/tests/groups.md: actualizado
-- docs/tests/log-output.md: pendiente
+- docs/tests/log-output.md: actualizado
 - docs/tests/mcp-server.md: pendiente
 - docs/tests/outlook-attachments.md: pendiente
 - docs/tests/outlook-data.md: sin cambio

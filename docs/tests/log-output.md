@@ -139,5 +139,5 @@ Requisitos: RF-16, RF-30, RF-92, AC-95 · Archivo: `tests/test_output.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `[pendiente]` `dumps_json(payload, compact=True)` emite una sola línea sin espacios después de `,` ni de `:`, conserva el orden de claves y no escapa los caracteres no ASCII (`ensure_ascii=False`); `write_json(..., compact=True)` termina en un único `\n`. |
-| .02 | P | `[pendiente]` Sin `compact`, la salida conserva la indentación de 2 espacios y es semánticamente igual tras `json.loads`. |
+| .01 | P | `dumps_json(payload, compact=True)` emite una sola línea sin espacios después de `,` ni de `:`, conserva el orden de claves y no escapa los caracteres no ASCII (`ensure_ascii=False`); `write_json(..., compact=True)` termina en un único `\n`. |
+| .02 | P | Sin `compact`, la salida conserva la indentación de 2 espacios y es semánticamente igual tras `json.loads`. |

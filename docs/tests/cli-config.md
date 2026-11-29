@@ -239,8 +239,8 @@ Requisitos: RF-16, RF-84, RF-92, AC-95, AC-75 · Archivo: `tests/test_cli.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `[pendiente]` `mailquery --compact <cmd>` (y los dos órdenes con `--log-level`) emite JSON compacto de una línea con el mismo objeto parseado que sin `--compact` en `search` (plana, `--group-by`, `--count`), `new`, `show`, `attachment`, `mailboxes` y `doctor --json`. |
-| .02 | P | `[pendiente]` Los errores JSON previos al despacho y los del subcomando salen compactos con `--compact`: sin subcomando, `--unknown`, `--log-level bogus search`, `search --unknown-flag`, `search --since bogus`, `mcp` y `mcp serve extra`. |
-| .03 | N | `[pendiente]` `mailquery search --compact` y `mailquery --log-level --compact search` devuelven `E_USAGE` (exit 2) en JSON formateado con sangría de 2 espacios. |
-| .04 | P | `[pendiente]` Con `-h`/`--help`, `-v`/`--version`, `doctor` sin `--json` y `mailquery --compact mcp serve` (con `stdin` en EOF, exit 0), `--compact` no tiene efecto ni da error. |
-| .05 | P | `[pendiente]` `mailquery --help` muestra `usage: mailquery [-h] [-v] [--log-level LEVEL] [--compact] <command> ...` y el texto de `--compact`; `mailquery mcp --help` y `mailquery mcp serve --help` documentan la salida JSON compacta automática. |
+| .01 | P | `mailquery --compact <cmd>` (y los dos órdenes con `--log-level`) emite JSON compacto de una línea con el mismo objeto parseado que sin `--compact` en `search` (plana, `--group-by`, `--count`), `new`, `show`, `attachment`, `mailboxes` y `doctor --json`. |
+| .02 | P | Los errores JSON previos al despacho y los del subcomando salen compactos con `--compact`: sin subcomando, `--unknown`, `--log-level bogus search`, `search --unknown-flag`, `search --since bogus`, `mcp` y `mcp serve extra`. |
+| .03 | N | `mailquery search --compact` y `mailquery --log-level --compact search` devuelven `E_USAGE` (exit 2) en JSON formateado con sangría de 2 espacios. |
+| .04 | P | Con `-h`/`--help`, `-v`/`--version`, `doctor` sin `--json` y `mailquery --compact mcp serve` (con `stdin` en EOF, exit 0), `--compact` no tiene efecto ni da error. |
+| .05 | P | `mailquery --help` muestra `usage: mailquery [-h] [-v] [--log-level LEVEL] [--compact] <command> ...` y el texto de `--compact`; `mailquery mcp --help` y `mailquery mcp serve --help` documentan la salida JSON compacta automática. |
