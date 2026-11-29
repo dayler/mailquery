@@ -109,6 +109,9 @@ class MessageRow(TypedDict, total=False):
     flagged: int
     size: int
     message_id: str
+    #: Optional conversation identifier of the driver, without its prefix
+    #: (``None`` when the driver has none).
+    conversation_id: str | None
     has_attachments: bool
     # Outlook only: the item's MessageClass, so that ``load_body`` knows an
     # S/MIME item without opening it.
