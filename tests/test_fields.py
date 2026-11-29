@@ -63,6 +63,12 @@ from tests.fixtures.make_fixtures import (
     write_state,
 )
 
+#: Full row of ``search``/``new``, written literally so a change in the module constants shows up here.
+FULL_ROW_FIELDS = (
+    "uid", "message_id", "conversation_id", "duplicate_count", "subject", "from",
+    "to", "cc", "date_sent", "date_received", "mailbox", "is_read", "is_flagged",
+    "has_attachments", "size_bytes", "snippet", "body",
+)
 SEARCH_FIELDS_TEXT = ", ".join((*SEARCH_ROW_FIELDS, "all"))
 SHOW_FIELDS_TEXT = ", ".join((*SHOW_FIELDS, "all"))
 DEFAULT_ROW_TEXT = ", ".join(DEFAULT_ROW_FIELDS)
@@ -935,10 +941,10 @@ class CompatibilityTests(_AppleCase):
     """UT-FLD-07: only ``content_notice`` is new with the full row."""
 
     def test_ut_fld_07_01_only_content_notice_is_new(self) -> None:
-        """UT-FLD-07.01: full rows keep every field and the only new payload key is ``content_notice``."""
+        """UT-FLD-07.01: the full row is 2.0.x plus ``conversation_id`` and the notice is the only new key."""
         search_payload = self.run_ok("search", "--since", "1mo", "--fields", "all")
         for message in search_payload["messages"]:
-            self.assertEqual(list(message), list(SEARCH_ROW_FIELDS))
+            self.assertEqual(list(message), list(FULL_ROW_FIELDS))
         self.assertEqual(
             set(search_payload),
             {
@@ -956,7 +962,7 @@ class CompatibilityTests(_AppleCase):
         )
         new_payload = self.run_ok("new", "--peek", "--fields", "all")
         for message in new_payload["messages"]:
-            self.assertEqual(list(message), list(SEARCH_ROW_FIELDS))
+            self.assertEqual(list(message), list(FULL_ROW_FIELDS))
         self.assertEqual(
             set(new_payload),
             {

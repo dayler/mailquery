@@ -32,7 +32,6 @@ from mailquery.backends import get_backend
 from mailquery.config import load_config
 from mailquery.search import (
     DEFAULT_ROW_FIELDS,
-    GROUP_KEYS,
     GROUP_MAX_GROUPS,
     GROUP_MAX_LIMIT,
 )
@@ -69,7 +68,6 @@ _UTC_MINUS_4 = timezone(timedelta(hours=-4))
 #: Fixed clock of the plugin rows: their dates are relative values of this.
 BASE = datetime(2026, 11, 10, 12, 0, tzinfo=timezone.utc)
 
-GROUP_KEYS_TEXT = ", ".join(GROUP_KEYS)
 TWO_ACCOUNT_CONFIG = f'[scope."{ICLOUD_LABEL}"]\n\n[scope."{GMAIL_LABEL}"]\n'
 PLUGIN_CONFIG = f'[scope."{DRIVER}:{ACCOUNT_LABEL}"]\n'
 
@@ -679,7 +677,8 @@ class GroupByErrorTests(_HomeCase):
                 self.assertEqual(payload["error"]["message"], message)
                 self.assertEqual(
                     payload["error"]["hint"],
-                    f"valid keys: {GROUP_KEYS_TEXT}; at most two",
+                    "valid keys: from, domain, mailbox, account, day, week, month, thread; "
+                    "at most two",
                 )
 
     def test_ut_grp_03_02_limit_out_of_range_with_group_by(self) -> None:
@@ -1493,21 +1492,37 @@ class GroupByThreadTests(_AppleCase):
 class DocumentationTests(_HomeCase):
     """DOC-11: help, READMEs and skill describe grouping and counting."""
 
+    #: Keys of ``--group-by`` exactly as the help lists them.
+    GROUP_KEYS_LITERAL = "from, domain, mailbox, account, day, week, month, thread"
+
     def test_doc_11_01_search_help_describes_both_options(self) -> None:
-        """DOC-11.01: ``search --help`` describes ``--group-by`` with its keys and ``--count``."""
+        """DOC-11.01: ``search --help`` names every key in the option line and in the ``Notes``."""
         stdout, stderr = io.StringIO(), io.StringIO()
         with (
             contextlib.redirect_stdout(stdout),
             contextlib.redirect_stderr(stderr),
         ):
             code = cli_mod.main(["search", "--help"])
-        text = " ".join(stdout.getvalue().split())
+        raw = stdout.getvalue()
+        text = " ".join(raw.split())
         self.assertEqual(code, 0, stderr.getvalue())
         self.assertIn("--group-by", text)
         self.assertIn("--count", text)
-        for key in GROUP_KEYS:
-            self.assertIn(key, text)
         self.assertIn("at most 50 groups", text)
+        lines = raw.splitlines()
+        start = next(
+            index
+            for index, line in enumerate(lines)
+            if line.strip().startswith("--group-by KEYS")
+        )
+        option = [lines[start]]
+        for line in lines[start + 1:]:
+            if not line.startswith(" " * 10):
+                break
+            option.append(line)
+        self.assertIn(self.GROUP_KEYS_LITERAL, " ".join(" ".join(option).split()))
+        notes = raw.split("Notes:", 1)[1]
+        self.assertIn(self.GROUP_KEYS_LITERAL, " ".join(notes.split()))
 
     def test_doc_11_02_readmes_document_both_options(self) -> None:
         """DOC-11.02: both READMEs document ``--group-by``, ``--count`` and the no-results hint."""

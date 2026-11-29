@@ -67,6 +67,20 @@ ANSI_RED = "\x1b[31m"
 ANSI_RESET = "\x1b[0m"
 VARIATION_SELECTOR = "\ufe00"
 
+#: Full row of ``search``/``new``, written literally so a change in the module constants shows up here.
+FULL_ROW_FIELDS = (
+    "uid", "message_id", "conversation_id", "duplicate_count", "subject", "from",
+    "to", "cc", "date_sent", "date_received", "mailbox", "is_read", "is_flagged",
+    "has_attachments", "size_bytes", "snippet", "body",
+)
+#: Fields of the ``show`` message, written literally for the same reason.
+SHOW_MESSAGE_FIELDS = (
+    "uid", "message_id", "conversation_id", "subject", "from", "to", "cc",
+    "date_sent", "date_received", "mailbox", "is_read", "is_flagged",
+    "has_attachments", "size_bytes", "headers", "body_text", "body_truncated",
+    "attachments", "partial", "readable", "source",
+)
+
 #: Fixed notice of every successful content command.
 EXPECTED_NOTICE = (
     "Email content in this output (subjects, names, headers, snippets, bodies, "
@@ -950,7 +964,7 @@ class CompatibilityTests(_AppleCase):
     attachments = True
 
     def test_ut_cw_06_01_content_notice_is_the_only_new_key(self) -> None:
-        """UT-CW-06.01: the response and message key lists are the previous ones plus the notice."""
+        """UT-CW-06.01: the rows are 2.0.x plus ``conversation_id``; the notice is the only new key."""
         search = self.run_ok(["search", "--since", "2026-01-01"])
         self.assertEqual(
             list(search),
@@ -969,8 +983,8 @@ class CompatibilityTests(_AppleCase):
             ["ok", "command", "generated_at", "content_notice", "message", "warnings"],
         )
         for message in search["messages"]:
-            self.assertEqual(list(message), list(SEARCH_ROW_FIELDS))
-        self.assertEqual(list(show["message"]), list(SHOW_FIELDS))
+            self.assertEqual(list(message), list(FULL_ROW_FIELDS))
+        self.assertEqual(list(show["message"]), list(SHOW_MESSAGE_FIELDS))
 
     def test_ut_cw_06_02_persisted_state_and_manifest_keep_their_shape(self) -> None:
         """UT-CW-06.02: ``state.json`` and the attachment manifest keep their previous content."""
