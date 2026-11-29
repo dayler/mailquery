@@ -1,58 +1,4 @@
-# Outlook: ejecución y adjuntos
-
-#### UT-OL-ATT-01 — Metadatos, índice y disponibilidad
-
-Requisitos: AC-07/AC-15 · Archivo: `tests/test_outlook.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | `show` y `attachment` comparten `index` 1..N y `name` original; adjuntos ocultos no se listan. |
-| .02 | P | Un adjunto local devuelve tamaño esperado estable y se extrae. |
-| .03 | N | Un adjunto no descargado (solo propiedades locales) ⇒ `E_ATTACHMENT_UNAVAILABLE` (`not_downloaded`), sin llamada de descarga y sin red. |
-| .04 | N | S/MIME ⇒ `E_ATTACHMENT_UNREADABLE` (`smime`) y `show` devuelve `[]`. |
-| .05 | N | Corrupto/ilegible ⇒ `E_ATTACHMENT_UNREADABLE` (`corrupt`/`unreadable`); tipo no soportado ⇒ `E_ATTACHMENT_UNAVAILABLE` (`unsupported`). |
-| .06 | N | El `CallLog` no registra miembros de descarga ni de red durante los metadatos. |
-| .07 | N | `show` de un item header-only con `has_attachments` ⇒ `attachments: []` y `W_ATTACHMENTS_UNAVAILABLE` (cuerpo ilegible), sin nombres del índice y sin `E_USAGE`; usa `outlook/show_header_only.json`. |
-| .08 | B | El `Size` de Outlook, que incluye la sobrecarga de MAPI, nunca invalida la caché. |
-
-#### UT-OL-ATT-02 — Materialización COM
-
-Requisitos: AC-10/AC-12 · Archivo: `tests/test_outlook.py`
-
-**Tabla: Casos de UT-OL-ATT-02**
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | Un adjunto local se materializa con `SaveAsFile` en el staging `0700`; el archivo es regular, no symlink, `0600`/ACL del perfil; el núcleo lo lee y lo publica con la validación del motor. |
-| .02 | N | La materialización se rechaza si el archivo temporal no está dentro de `tmp/staging` o es un symlink ⇒ `E_ATTACHMENT_UNAVAILABLE` (`unsupported`) antes de publicar, sin código interno. |
-| .03 | N | Un adjunto con contenido ejecutable en el archivo materializado ⇒ mensaje bloqueado, archivo temporal borrado, nada publicado. |
-| .04 | P | El archivo temporal se borra también cuando la extracción falla o el timeout vence. |
-| .05 | N | La lista blanca del proxy solo añade la operación de materialización `SaveAsFile` (`GetTemporaryFilePath` no se autoriza); cualquier otra operación sigue dando `E_INTERNAL` (OL-01). |
-| .06 | N | `object_model_guard` no bloquea la operación de materialización (decisión interna, sin señal observable); el caso solo afirma timeout/permiso y lista blanca, y el riesgo queda documentado. |
-
-#### UT-OL-ATT-03 — Errores, timeout y motivos
-
-Requisitos: AC-15/AC-17 · Archivo: `tests/test_outlook.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | N | `E_ACCESSDENIED` en la materialización ⇒ `E_PERMISSION` (3). |
-| .02 | N | Rechazo transitorio persistente ⇒ `E_CLIENT_BUSY` (5); el doble registra la secuencia de reintentos. |
-| .03 | N | Una llamada COM de materialización que supera 30 s ⇒ `E_CLIENT_TIMEOUT` (3), staging limpio. |
-| .04 | N | El tope configurado de extracción vence aunque cada llamada COM esté por debajo de 30 s ⇒ `E_CLIENT_TIMEOUT`. |
-| .05 | N | Un fallo de materialización en `--all` no produce resultados parciales. |
-| .06 | P | Un adjunto de 0 bytes se materializa y publica con `size_bytes: 0`. |
-
-#### UT-OL-ATT-04 — Solo lectura y log
-
-Requisitos: AC-19, RNF-13 · Archivo: `tests/test_outlook.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | 0 mutaciones del buzón y 0 asignaciones durante todas las extracciones; el `CallLog` muestra solo miembros de la lista blanca. |
-| .02 | P | Ninguna escritura fuera de `~/.mailquery`: store, mensajes y flags intactos. |
-| .03 | N | El log no registra uids, `EntryID`, `StoreID`, nombres, rutas ni cuentas. |
-| .04 | P | `event=end` de `attachment` conserva `count`, `cached`, `bytes`, `duration_ms`. |
+# Outlook: ejecución
 
 #### OL-01 — Proxy de solo lectura
 
@@ -299,3 +245,13 @@ Requisitos: RF-68, RF-69, RF-70, AC-82, AC-83, AC-84 · Archivo: `tests/test_out
 | .02 | P | `search --group-by thread --limit 0` sobre el doble lee `PR_CONVERSATION_ID` desde `GetTable` con `scan.messages_read == 0`, 0 llamadas a `GetItemFromID` y sin mutaciones COM. |
 | .03 | P | `show <uid> --fields conversation_id` sobre el doble devuelve solo `uid` y `conversation_id` sin leer el cuerpo ni consultar adjuntos. |
 | .04 | P | `search` y `new` sobre el doble sin `--fields` mantienen la fila por defecto de seis campos sin `conversation_id`; con `--fields conversation_id` o `--fields all` incluyen `conversation_id` tras `message_id` con `"outlook:<HEX>"` o `null` sin leer cuerpos. |
+
+#### OL-41 — Paridad de `mailbox` como cadena en Outlook
+
+Requisitos: RF-91, AC-93, AC-94 · Archivo: `tests/test_outlook.py`
+
+**Tabla: Casos de OL-41**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `[pendiente]` `search --fields mailbox`, `new --fields mailbox`, `show --fields mailbox`, sus variantes `--fields all` y `search --group-by mailbox` sobre el doble de Outlook emiten `"mailbox": "<etiqueta>/<path>"`. |

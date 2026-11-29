@@ -130,3 +130,14 @@ Requisitos: AC-91, RF-83 · Archivo: `tests/test_show_native_id.py`
 | .01 | P | Plugin con `display_native_id`: los warnings de cuerpo y de contenido de `show --show-native-id` nombran `<driver>:<forma nativa>`, el valor del campo `uid`; sin la opción, `<driver>:<native>`. |
 | .02 | P | Apple Mail, sin el hook: los textos son los mismos con la opción y sin ella. |
 
+
+#### UT-OUT-04 — Serialización JSON compacta
+
+Requisitos: RF-16, RF-30, RF-92, AC-95 · Archivo: `tests/test_output.py`
+
+**Tabla: Casos de UT-OUT-04**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `[pendiente]` `dumps_json(payload, compact=True)` emite una sola línea sin espacios después de `,` ni de `:`, conserva el orden de claves y no escapa los caracteres no ASCII (`ensure_ascii=False`); `write_json(..., compact=True)` termina en un único `\n`. |
+| .02 | P | `[pendiente]` Sin `compact`, la salida conserva la indentación de 2 espacios y es semánticamente igual tras `json.loads`. |

@@ -230,3 +230,17 @@ Requisitos: RF-90, AC-85, AC-86, AC-87, AC-88, AC-91, AC-92 · Archivo: `tests/t
 | .22 | B | Cinco cuerpos largos seguidos de `nosuchdriver:1` y de un uid de una cuenta no declarada, pedidos después del cuarto: los dos van a `not_delivered[]`, no a `failed[]`. |
 | .23 | N | `show -- -x`: el separador se conserva y `-x` se valida como uid, que da el `E_USAGE` de formato de `show -x` con `-x` en el mensaje, no el de argumento obligatorio ausente. |
 | .24 | P | Con varios uids, los warnings de cuerpo de cada mensaje salen agrupados en el orden de `messages[]`, y los de la llamada primero. |
+
+#### UT-CLI-17 — Flag global `--compact` y ayudas
+
+Requisitos: RF-16, RF-84, RF-92, AC-95, AC-75 · Archivo: `tests/test_cli.py`
+
+**Tabla: Casos de UT-CLI-17**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `[pendiente]` `mailquery --compact <cmd>` (y los dos órdenes con `--log-level`) emite JSON compacto de una línea con el mismo objeto parseado que sin `--compact` en `search` (plana, `--group-by`, `--count`), `new`, `show`, `attachment`, `mailboxes` y `doctor --json`. |
+| .02 | P | `[pendiente]` Los errores JSON previos al despacho y los del subcomando salen compactos con `--compact`: sin subcomando, `--unknown`, `--log-level bogus search`, `search --unknown-flag`, `search --since bogus`, `mcp` y `mcp serve extra`. |
+| .03 | N | `[pendiente]` `mailquery search --compact` y `mailquery --log-level --compact search` devuelven `E_USAGE` (exit 2) en JSON formateado con sangría de 2 espacios. |
+| .04 | P | `[pendiente]` Con `-h`/`--help`, `-v`/`--version`, `doctor` sin `--json` y `mailquery --compact mcp serve` (con `stdin` en EOF, exit 0), `--compact` no tiene efecto ni da error. |
+| .05 | P | `[pendiente]` `mailquery --help` muestra `usage: mailquery [-h] [-v] [--log-level LEVEL] [--compact] <command> ...` y el texto de `--compact`; `mailquery mcp --help` y `mailquery mcp serve --help` documentan la salida JSON compacta automática. |

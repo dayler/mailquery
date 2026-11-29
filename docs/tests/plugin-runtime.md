@@ -205,3 +205,13 @@ Requisitos: RF-90 · Archivo: `tests/test_multidriver.py`
 | .03 | N | El plugin no carga: la llamada falla con el error de hoy, sin `messages`. |
 | .04 | N | Un plugin instalado sin bloque `[scope]`: su uid en `failed[]` con `E_ACCOUNT_NOT_IN_SCOPE`, sin cargarlo; los uids de `apple_mail` se entregan. |
 | .05 | N | El plugin da `E_PLUGIN_FAILED` al buscar el segundo de sus uids: la llamada falla con ese error. |
+
+#### UT-MD-11 — Paridad de `mailbox` como cadena en plugins
+
+Requisitos: RF-91, AC-93, AC-94 · Archivo: `tests/test_multidriver.py`
+
+**Tabla: Casos de UT-MD-11**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `[pendiente]` `search --fields mailbox`, `new --fields mailbox`, `show --fields mailbox`, sus variantes `--fields all` y `search --group-by mailbox` con un plugin emiten `"mailbox": "<etiqueta>/<path>"`. |
