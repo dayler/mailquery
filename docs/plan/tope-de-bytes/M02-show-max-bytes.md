@@ -67,9 +67,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Implementar el corte por `--max-bytes` en `run_show` (`src/mailquery/search.py`) | ⚪ |
-| 2 | Escribir `UT-SR-22` en `tests/test_search.py` | ⚪ |
-| 3 | Gates locales, cobertura, `work/M02-evidencia.md` y `work/M02-propuestas.md` | ⚪ |
+| 1 | Implementar el corte por `--max-bytes` en `run_show` (`src/mailquery/search.py`) | 🟡 |
+| 2 | Escribir `UT-SR-22` en `tests/test_search.py` | 🟢 |
+| 3 | Gates locales, cobertura, `work/M02-evidencia.md` y `work/M02-propuestas.md` | 🟡 |
 
 ## Tests
 
@@ -120,3 +120,6 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`.
 | Fecha | Fase | Nota |
 |---|---|---|
 | 2026-11-29 | 1–2 | Arranque: commit base `8ecc68b` y línea base fijados. El corte de `show` vive en `cli.py::_show_call`, fuera del alcance de escritura del brief; se prepara la propuesta y se escriben los casos de `UT-SR-22`. |
+| 2026-11-29 | 1 | Bloqueada: el corte corresponde a `src/mailquery/cli.py` (`_show_call`); propuesta exacta y validada en `work/M02-propuestas.md` §1. |
+| 2026-11-29 | 2 | `UT-SR-22.01`–`.06` en `tests/test_search.py`: verdes con la propuesta aplicada en memoria; rojos en el árbol hasta aplicarla. |
+| 2026-11-29 | 3 | Evidencia, propuestas y handoff en `work/`; `-k ut_sr_21` y `-k test_tc_03` verdes; cobertura pendiente de la implementación. |
