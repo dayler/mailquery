@@ -164,11 +164,30 @@ _CSS_INLINE_UNAVAILABLE = object()
 _css_inline: object = _CSS_INLINE_UNSET
 
 
+class QuoteSegment(NamedTuple):
+    """A stretch of a converted body, with how it relates to quoted text.
+
+    ``kind`` is ``own`` for the text the sender wrote, ``wrap`` for an HTML
+    element that encloses quoted text, ``plain_wrap`` for quoted lines of a
+    plain-text body and ``cut`` for the stretch that starts at a separator.
+    ``forward_mark`` says a line of the stretch marks a forwarded message.
+    """
+
+    text: str
+    kind: str
+    forward_mark: bool = False
+
+
 class HtmlText(NamedTuple):
-    """Visible text of an HTML body and the characters omitted from it."""
+    """Visible text of an HTML body, the characters omitted and its segments.
+
+    The segments are the visible text split by its quote marks, and joining
+    their texts in order gives :attr:`text`.
+    """
 
     text: str
     hidden_chars: int
+    segments: tuple[QuoteSegment, ...] = ()
 
 
 def _load_css_inline() -> object:
@@ -249,16 +268,360 @@ def _hides_element(attrs) -> bool:
     return False
 
 
+#: Kind of a segment: text the sender wrote.
+OWN = "own"
+#: Kind of a segment: an HTML element that encloses quoted text.
+WRAP = "wrap"
+#: Kind of a segment: quoted lines of a plain-text body.
+PLAIN_WRAP = "plain_wrap"
+#: Kind of a segment: a stretch that starts at a separator.
+CUT = "cut"
+
+#: Classes of the HTML elements that enclose quoted text.
+_WRAP_CLASSES = frozenset(
+    {
+        "moz-cite-prefix",
+        "gmail_quote",
+        "gmail_quote_container",
+        "yahoo_quoted",
+        "protonmail_quote",
+        "ms-outlook-mobile-reference-message",
+    }
+)
+
+#: Ids of the HTML elements that enclose quoted text.
+_WRAP_IDS = frozenset({"mail-editor-reference-message-container"})
+
+#: Ids of the HTML elements that open a quote that runs to the end of the body.
+_CUT_IDS = frozenset({"divrplyfwdmsg"})
+
+#: Labels that open the sender line of a quoted message header block.
+_SENDER_LABELS = ("from:", "de:", "von:", "da:")
+
+#: Labels of a quoted message header block, in the six supported languages.
+_HEADER_LABELS = (
+    "from:",
+    "de:",
+    "von:",
+    "da:",
+    "sent:",
+    "date:",
+    "enviado:",
+    "enviado el:",
+    "fecha:",
+    "gesendet:",
+    "datum:",
+    "envoyé :",
+    "inviato:",
+    "data:",
+    "enviada em:",
+    "enviado em:",
+    "to:",
+    "para:",
+    "an:",
+    "à :",
+    "a:",
+    "cc:",
+    "subject:",
+    "asunto:",
+    "betreff:",
+    "objet :",
+    "oggetto:",
+    "assunto:",
+)
+
+#: Line that marks a forwarded message.
+_FORWARD_LINE = re.compile(
+    r"^(?:-+\s*(?:forwarded message|mensaje reenviado|message transféré"
+    r"|weitergeleitete nachricht|messaggio inoltrato|mensagem encaminhada)\s*-+"
+    r"|begin forwarded message:|inicio del mensaje reenviado:"
+    r"|début du message réexpédié\s*:|anfang der weitergeleiteten nachricht:"
+    r"|inizio messaggio inoltrato:|início da mensagem reencaminhada:"
+    r"|início da mensagem encaminhada:)$",
+    re.IGNORECASE,
+)
+
+#: Line that introduces the text quoted from an earlier message.
+_ATTRIBUTION = re.compile(
+    r"^(?:on|el|le|am|il|em)\b.*(?:wrote|escribió|a écrit|schrieb|ha scritto"
+    r"|escreveu).*:\s*$",
+    re.IGNORECASE,
+)
+
+#: Line that introduces a quoted original message.
+_ORIGINAL_MESSAGE = re.compile(
+    r"^-{3,}\s*(?:original message|mensaje original|message d'origine"
+    r"|ursprüngliche nachricht|messaggio originale|mensagem original)\s*-{3,}$",
+    re.IGNORECASE,
+)
+
+#: Line of 32 underscores that introduces a quoted original message.
+_UNDERSCORE_LINE = re.compile(r"^_{32}$")
+
+#: Prefixes of a subject that answer an earlier message.
+_REPLY_PREFIXES = frozenset({"re", "aw", "r", "rif", "res"})
+
+#: Prefixes of a subject that forward an earlier message.
+_FORWARD_PREFIXES = frozenset({"fw", "fwd", "rv", "tr", "wg", "i", "enc"})
+
+#: Leading labels of a subject, before the first prefix.
+_SUBJECT_TAG = re.compile(r"^\s*\[[^\]]*\]")
+
+#: First prefix of a subject, with its optional counter.
+_SUBJECT_PREFIX = re.compile(r"^\s*([A-Za-z]+)\s*(?:\[\d+\])?\s*:")
+
+
+def classify_subject_prefix(subject: str) -> str | None:
+    """Classify the first prefix of a subject.
+
+    Returns ``"reply"`` for a reply prefix, ``"forward"`` for a forwarding one
+    and ``None`` when the subject does not start with a recognized prefix.
+    Leading labels between brackets are skipped, a space before the colon and a
+    counter between brackets are accepted, and only the first prefix counts.
+    """
+    text = "" if subject is None else str(subject)
+    while True:
+        match = _SUBJECT_TAG.match(text)
+        if match is None:
+            break
+        text = text[match.end() :]
+    match = _SUBJECT_PREFIX.match(text)
+    if match is None:
+        return None
+    name = match.group(1).lower()
+    if name in _REPLY_PREFIXES:
+        return "reply"
+    if name in _FORWARD_PREFIXES:
+        return "forward"
+    return None
+
+
+def _header_label(line: str) -> str | None:
+    """The header label a line starts with, or ``None``."""
+    lowered = line.strip().lower().lstrip("*").strip()
+    if not lowered:
+        return None
+    for label in _HEADER_LABELS:
+        if lowered.startswith(label):
+            return label
+    return None
+
+
+def _starts_with_headers(lines: list[str]) -> bool:
+    """Whether these lines start with a quoted message header block.
+
+    The block is three or more consecutive lines that start with a header
+    label, and its first line is the sender one.
+    """
+    index = 0
+    total = len(lines)
+    while index < total and not lines[index].strip():
+        index += 1
+    if index >= total:
+        return False
+    first = _header_label(lines[index])
+    if first not in _SENDER_LABELS:
+        return False
+    count = 1
+    index += 1
+    while index < total:
+        if _header_label(lines[index]) is None:
+            break
+        count += 1
+        index += 1
+    return count >= 3
+
+
+def _is_forward_line(line: str) -> bool:
+    """Whether a line marks a forwarded message."""
+    stripped = line.strip()
+    return bool(stripped) and _FORWARD_LINE.match(stripped) is not None
+
+
+def _is_quote_line(line: str) -> bool:
+    """Whether a plain-text line quotes earlier text."""
+    return line.lstrip().startswith(">")
+
+
+def _is_attribution(line: str) -> bool:
+    """Whether a line introduces quoted text from an earlier message."""
+    return _ATTRIBUTION.match(line.strip()) is not None
+
+
+def _element_tokens(attrs) -> tuple[set[str], set[str]]:
+    """Lowercased classes and ids of a start tag, also without an ``x_`` prefix."""
+    classes: set[str] = set()
+    ids: set[str] = set()
+    for name, value in attrs:
+        name = name.lower()
+        if name not in ("class", "id") or not value:
+            continue
+        tokens = value.split() if name == "class" else [value]
+        target = classes if name == "class" else ids
+        for token in tokens:
+            lowered = token.strip().lower()
+            if not lowered:
+                continue
+            target.add(lowered)
+            if lowered.startswith("x_"):
+                target.add(lowered[2:])
+    return classes, ids
+
+
+def _style_declarations(value: str) -> dict[str, str]:
+    """Declarations of a ``style`` attribute, lowercased and without spaces."""
+    declarations: dict[str, str] = {}
+    for declaration in (value or "").split(";"):
+        name, separator, declared = declaration.partition(":")
+        if not separator:
+            continue
+        cleaned = _IMPORTANT.sub("", declared).strip().lower().replace(" ", "")
+        declarations[name.strip().lower()] = cleaned
+    return declarations
+
+
+def _has_cite(attrs) -> bool:
+    """Whether a start tag declares ``type="cite"``."""
+    for name, value in attrs:
+        if name.lower() == "type" and value and "cite" in value.lower():
+            return True
+    return False
+
+
+def _is_desktop_separator(attrs) -> bool:
+    """Whether a start tag is the Outlook desktop separator ``div``."""
+    for name, value in attrs:
+        if name.lower() != "style" or not value:
+            continue
+        declarations = _style_declarations(value)
+        if declarations.get("border") != "none":
+            return False
+        return "solid" in declarations.get("border-top", "")
+    return False
+
+
+def _is_wrap_tag(tag: str, attrs, classes: set[str], ids: set[str]) -> bool:
+    """Whether a start tag encloses quoted text."""
+    if tag == "blockquote":
+        return _has_cite(attrs) or bool(
+            classes & {"protonmail_quote", "gmail_quote", "yahoo_quoted"}
+        )
+    if tag == "div":
+        return bool(classes & _WRAP_CLASSES) or bool(ids & _WRAP_IDS)
+    return False
+
+
+def _line_ranges(raw: str) -> list[tuple[int, int]]:
+    """Offsets of the lines of a text, without their newline."""
+    ranges: list[tuple[int, int]] = []
+    start = 0
+    for line in raw.split("\n"):
+        ranges.append((start, start + len(line)))
+        start += len(line) + 1
+    return ranges
+
+
+def _forward_lines(raw: str) -> list[tuple[int, int, str]]:
+    """Lines that mark a forwarded message, with their offsets and text."""
+    marks: list[tuple[int, int, str]] = []
+    for start, end in _line_ranges(raw):
+        line = raw[start:end]
+        if _is_forward_line(line):
+            marks.append((start, end, line.strip()))
+    return marks
+
+
 class _BodyTextExtractor(HTMLParser):
-    """Collect visible text and the text omitted by hidden elements."""
+    """Collect visible text, omitted text and the quote segments of an HTML body.
+
+    Text is collected with the kind of segment it belongs to: text inside an
+    element that encloses quoted text is ``wrap``, text after a separator is
+    ``cut`` and the rest is ``own``. Marks inside a wrapping mark, and marks
+    inside an element the conversion omits, do not start a segment of their own.
+    """
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
-        self._visible: list[str] = []
+        self._visible: list[tuple[str, str]] = []
         self._hidden: list[str] = []
         self._skip_depth = 0
         self._hidden_tag: str | None = None
         self._hidden_depth = 0
+        self._length = 0
+        self._tags: list[str] = []
+        self._wrap_at: int | None = None
+        self._wrap_meta: tuple[int, bool] | None = None
+        self._cut_at: int | None = None
+        self._join_from: int | None = None
+        self._wrap_starts: list[int] = []
+        self._cut_candidates: list[tuple[str, int, int | None]] = []
+        self._pending_cut: tuple[int, int] | None = None
+
+    # -- collection ---------------------------------------------------- #
+
+    def _kind(self) -> str:
+        if self._cut_at is not None:
+            return CUT
+        if self._wrap_at is not None:
+            return WRAP
+        return OWN
+
+    def _append(self, text: str) -> None:
+        if not text:
+            return
+        self._visible.append((text, self._kind()))
+        self._length += len(text)
+
+    def _own_from(self, index: int) -> None:
+        for position in range(index, len(self._visible)):
+            text, _kind = self._visible[position]
+            self._visible[position] = (text, OWN)
+
+    def _resolve_join(self, tag: str, attrs) -> None:
+        if tag == "blockquote" and _has_cite(attrs):
+            self._join_from = None
+            return
+        self._close_join()
+
+    def _close_join(self) -> None:
+        if self._join_from is not None:
+            self._own_from(self._join_from)
+        self._join_from = None
+        self._wrap_at = None
+        self._wrap_meta = None
+
+    def _pop_tag(self, tag: str) -> int | None:
+        for index in range(len(self._tags) - 1, -1, -1):
+            if self._tags[index] == tag:
+                del self._tags[index:]
+                return index
+        return None
+
+    def _mark_start(self, tag: str, attrs, position: int) -> None:
+        if self._cut_at is not None:
+            return
+        classes, ids = _element_tokens(attrs)
+        if _is_wrap_tag(tag, attrs, classes, ids):
+            if self._wrap_at is None:
+                self._wrap_at = position
+                self._wrap_meta = (
+                    position,
+                    tag == "div" and "moz-cite-prefix" in classes,
+                )
+                self._wrap_starts.append(self._length)
+            return
+        if self._wrap_at is not None:
+            return
+        if tag == "hr":
+            self._cut_candidates.append(("hr", self._length, None))
+            return
+        if tag == "div" and ids & _CUT_IDS:
+            self._cut_at = position
+            return
+        if tag == "div" and _is_desktop_separator(attrs):
+            self._pending_cut = (position, self._length)
+
+    # -- HTMLParser callbacks ------------------------------------------ #
 
     def handle_starttag(self, tag: str, attrs) -> None:
         if tag in _SKIP_TAGS:
@@ -270,15 +633,20 @@ class _BodyTextExtractor(HTMLParser):
             if tag in _BLOCK_TAGS:
                 self._hidden.append(" ")
             return
-        hidden_element = tag not in _VOID_TAGS and _hides_element(attrs)
-        if tag in _BLOCK_TAGS:
-            if hidden_element:
+        if tag not in _VOID_TAGS and _hides_element(attrs):
+            if tag in _BLOCK_TAGS:
                 self._hidden.append(" ")
-            else:
-                self._visible.append(" ")
-        if hidden_element:
             self._hidden_tag = tag
             self._hidden_depth = 1
+            return
+        if self._join_from is not None:
+            self._resolve_join(tag, attrs)
+        position = len(self._tags)
+        if tag not in _VOID_TAGS:
+            self._tags.append(tag)
+        if tag in _BLOCK_TAGS:
+            self._append("\n")
+        self._mark_start(tag, attrs, position)
 
     def handle_endtag(self, tag: str) -> None:
         if tag in _SKIP_TAGS:
@@ -294,28 +662,328 @@ class _BodyTextExtractor(HTMLParser):
                 self._hidden.append(" ")
             return
         if tag in _BLOCK_TAGS:
-            self._visible.append(" ")
+            self._append("\n")
+        position = self._pop_tag(tag)
+        if position is None:
+            return
+        if self._pending_cut is not None and position == self._pending_cut[0]:
+            start = self._pending_cut[1]
+            self._cut_candidates.append(("style_div", start, self._length))
+            self._pending_cut = None
+        if self._wrap_meta is not None and self._wrap_meta[0] == position:
+            joinable = self._wrap_meta[1]
+            self._wrap_meta = None
+            if joinable:
+                self._join_from = len(self._visible)
+            else:
+                self._wrap_at = None
 
     def handle_data(self, data: str) -> None:
         if self._skip_depth:
             return
         if self._hidden_tag is not None:
             self._hidden.append(data)
-        else:
-            self._visible.append(data)
+            return
+        if self._join_from is not None and data.strip():
+            self._close_join()
+        self._append(data.replace("\r", " ").replace("\n", " "))
+
+    # -- results -------------------------------------------------------- #
 
     def text(self) -> str:
         """Return the visible text with whitespace runs collapsed to one space."""
-        return " ".join("".join(self._visible).split())
+        return " ".join("".join(text for text, _kind in self._visible).split())
 
     def hidden_chars(self) -> int:
         """Return the length of the omitted text after whitespace collapsing."""
         hidden = " ".join("".join(self._hidden).split())
         return len(sanitize_text(hidden))
 
+    def segments(self) -> tuple[QuoteSegment, ...]:
+        """Return the visible text split by its quote marks."""
+        raw = "".join(text for text, _kind in self._visible)
+        if not raw:
+            return ()
+        if (
+            not self._wrap_starts
+            and not self._cut_candidates
+            and self._cut_at is None
+        ):
+            return (QuoteSegment(" ".join(raw.split()), OWN, bool(_forward_lines(raw))),)
+        kinds: list[str] = []
+        for text, kind in self._visible:
+            kinds.extend([kind] * len(text))
+        cut_start = self._first_cut(raw)
+        if cut_start is not None:
+            kinds[cut_start:] = [CUT] * (len(kinds) - cut_start)
+        self._absorb_attributions(raw, kinds)
+        _trim_marks(raw, kinds)
+        return _build_segments(raw, kinds)
+
+    def _first_cut(self, raw: str) -> int | None:
+        for kind, start, end in sorted(self._cut_candidates, key=lambda item: item[1]):
+            if kind == "hr":
+                if _starts_with_headers(raw[start:].split("\n")):
+                    return start
+            elif end is not None and _starts_with_headers(raw[start:end].split("\n")):
+                return start
+        return None
+
+    def _absorb_attributions(self, raw: str, kinds: list[str]) -> None:
+        for start in self._wrap_starts:
+            if start >= len(raw):
+                continue
+            index = start - 1
+            while index >= 0 and kinds[index] == OWN:
+                index -= 1
+            own_start = index + 1
+            if own_start >= start or not raw[own_start:start].strip():
+                continue
+            end = own_start + len(raw[own_start:start].rstrip())
+            block_start = _attribution_start(raw, own_start, end)
+            if block_start is None:
+                continue
+            for position in range(block_start, start):
+                if kinds[position] != CUT:
+                    kinds[position] = WRAP
+
     def result(self) -> HtmlText:
-        """Return the visible text and the omitted character count."""
-        return HtmlText(self.text(), self.hidden_chars())
+        """Return the visible text, the omitted count and the quote segments."""
+        segments = self.segments()
+        return HtmlText(
+            "".join(segment.text for segment in segments),
+            self.hidden_chars(),
+            segments,
+        )
+
+
+def _attribution_start(raw: str, start: int, end: int) -> int | None:
+    """Offset where an attribution line ends just before ``end``, if there is one.
+
+    The phrase may be split over two consecutive visible lines, and blank lines
+    between them are skipped.
+    """
+    if end <= start:
+        return None
+    line_start = raw.rfind("\n", start, end) + 1
+    line = raw[line_start:end].strip()
+    if not line:
+        return None
+    if _is_attribution(line):
+        return line_start
+    previous = _previous_line(raw, start, line_start)
+    if previous is None:
+        return None
+    previous_start, previous_text = previous
+    if _is_attribution(previous_text + " " + line):
+        return previous_start
+    return None
+
+
+def _previous_line(raw: str, start: int, before: int) -> tuple[int, str] | None:
+    """The last non-blank line before ``before``, with the offset it starts at."""
+    index = before - 1
+    while index >= start:
+        line_start = raw.rfind("\n", start, index) + 1
+        text = raw[line_start:index].strip()
+        if text:
+            return line_start, text
+        index = line_start - 1
+    return None
+
+
+def _trim_marks(raw: str, kinds: list[str]) -> None:
+    """Give the whitespace around a mark to the neighbouring own text."""
+    index = 0
+    total = len(raw)
+    while index < total:
+        kind = kinds[index]
+        end = index
+        while end < total and kinds[end] == kind:
+            end += 1
+        if kind != OWN:
+            first = index
+            while first < end and raw[first].isspace():
+                kinds[first] = OWN
+                first += 1
+            last = end - 1
+            while last >= first and raw[last].isspace():
+                kinds[last] = OWN
+                last -= 1
+        index = end
+
+
+def _segment_forward_mark(
+    kind: str,
+    raw_start: int,
+    raw_end: int,
+    raw: str,
+    lines: list[tuple[int, int]],
+    marks: list[tuple[int, int, str]],
+) -> bool:
+    """Whether a segment carries a forwarded-message mark."""
+    if kind == WRAP:
+        for start, end in lines:
+            if end <= raw_start:
+                continue
+            if start >= raw_end:
+                break
+            if raw[start:end].strip():
+                return any(
+                    mark_start < end and mark_end > start for mark_start, mark_end, _ in marks
+                )
+        return False
+    if kind == PLAIN_WRAP:
+        return False
+    return any(
+        mark_start < raw_end and mark_end > raw_start
+        for mark_start, mark_end, _ in marks
+    )
+
+
+def _build_segments(raw: str, kinds: list[str]) -> tuple[QuoteSegment, ...]:
+    """Collapse the text, split it by kind and mark its forwarding lines."""
+    lines = _line_ranges(raw)
+    marks = _forward_lines(raw)
+    chars: list[str] = []
+    char_kinds: list[str] = []
+    sources: list[int] = []
+    index = 0
+    total = len(raw)
+    while index < total:
+        if raw[index].isspace():
+            end = index
+            while end < total and raw[end].isspace():
+                end += 1
+            if chars:
+                chars.append(" ")
+                char_kinds.append(kinds[index])
+                sources.append(index)
+            index = end
+            continue
+        chars.append(raw[index])
+        char_kinds.append(kinds[index])
+        sources.append(index)
+        index += 1
+    while chars and chars[-1] == " ":
+        chars.pop()
+        char_kinds.pop()
+        sources.pop()
+    segments: list[QuoteSegment] = []
+    start = 0
+    total_chars = len(chars)
+    while start < total_chars:
+        end = start
+        while end < total_chars and char_kinds[end] == char_kinds[start]:
+            end += 1
+        kind = char_kinds[start]
+        text = "".join(chars[start:end])
+        raw_start = sources[start]
+        raw_end = sources[end - 1] + 1
+        segments.append(
+            QuoteSegment(
+                text,
+                kind,
+                _segment_forward_mark(kind, raw_start, raw_end, raw, lines, marks),
+            )
+        )
+        start = end
+    return tuple(segments)
+
+
+def plain_text_quotes(text: str) -> tuple[QuoteSegment, ...]:
+    """Split a plain-text body into quote segments.
+
+    Lines that start with ``>`` are ``plain_wrap`` and take the attribution line
+    in front of them. A separator - an attribution with no quoted line behind
+    it, a quoted original message line or a line of 32 underscores followed by
+    a header block - opens a ``cut`` that runs to the end of the body. The rest
+    is ``own``, and the segments join back to ``text``.
+    """
+    if not text:
+        return ()
+    lines = str(text).split("\n")
+    total = len(lines)
+    cut_at = _plain_cut(lines)
+    limit = total if cut_at is None else cut_at
+    kinds = [OWN] * total
+    for start, end in _quoted_blocks(lines, limit):
+        for index in range(start, end):
+            kinds[index] = PLAIN_WRAP
+    if cut_at is not None:
+        for index in range(cut_at, total):
+            kinds[index] = CUT
+    segments: list[QuoteSegment] = []
+    start = 0
+    while start < total:
+        end = start
+        while end < total and kinds[end] == kinds[start]:
+            end += 1
+        kind = kinds[start]
+        chunk = "\n".join(lines[start:end]) + ("\n" if end < total else "")
+        forward = kind in (OWN, CUT) and any(
+            _is_forward_line(line) for line in lines[start:end]
+        )
+        segments.append(QuoteSegment(chunk, kind, forward))
+        start = end
+    return tuple(segments)
+
+
+def _plain_cut(lines: list[str]) -> int | None:
+    """Index of the line that opens the quote that runs to the end, if any."""
+    total = len(lines)
+    for index in range(total):
+        stripped = lines[index].strip()
+        if not stripped or _is_quote_line(lines[index]):
+            continue
+        if _ORIGINAL_MESSAGE.match(stripped):
+            return index
+        if _UNDERSCORE_LINE.match(stripped) and _starts_with_headers(
+            lines[index + 1 :]
+        ):
+            return index
+        width = 0
+        if _is_attribution(stripped):
+            width = 1
+        elif index + 1 < total and _is_attribution(
+            stripped + " " + lines[index + 1].strip()
+        ):
+            width = 2
+        if not width:
+            continue
+        after = index + width
+        if after < total and not lines[after].strip():
+            after += 1
+        if after >= total or not _is_quote_line(lines[after]):
+            return index
+    return None
+
+
+def _quoted_blocks(lines: list[str], limit: int) -> list[tuple[int, int]]:
+    """Ranges of quoted lines, each one with its attribution line."""
+    blocks: list[tuple[int, int]] = []
+    index = 0
+    while index < limit:
+        if not _is_quote_line(lines[index]):
+            index += 1
+            continue
+        start = index
+        end = index
+        while end < limit and _is_quote_line(lines[end]):
+            end += 1
+        back = start - 1
+        if back >= 0 and not lines[back].strip():
+            back -= 1
+        if back >= 0:
+            if _is_attribution(lines[back]):
+                start = back
+            elif back - 1 >= 0 and _is_attribution(
+                lines[back - 1].strip() + " " + lines[back].strip()
+            ):
+                start = back - 1
+        blocks.append((start, end))
+        index = end
+    return blocks
 
 
 def html_body_to_text(html: str) -> HtmlText:
