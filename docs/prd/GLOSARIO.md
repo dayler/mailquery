@@ -21,6 +21,10 @@ Implementación de la interfaz de backend (§9.2) para un origen de correo concr
 
 Base SQLite de `~/.mailquery` que relaciona cada id corto impreso con su `native_id`.
 
+### Conversación
+
+Conjunto de mensajes que el cliente de correo reúne en un mismo hilo. En la salida, los mensajes con el mismo `conversation_id`: `"<driver>:<id>"`, o `null` cuando el mensaje no tiene conversación. `search --group-by thread` agrupa por ella.
+
 ### Cursor
 
 Marca de agua `(fecha de recepción, uid)` que da a `new` su semántica de procesamiento único.

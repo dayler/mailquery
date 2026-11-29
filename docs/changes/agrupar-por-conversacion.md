@@ -13,7 +13,7 @@ tags: [cambio]
 
 ## Estado
 
-implementado
+conciliado (2026-11-29)
 
 ## Contexto
 
@@ -267,27 +267,27 @@ Ninguna.
 
 | ID | Contrato | Archivo | Ancla | Qué cambia | Estado |
 |---|---|---|---|---|---|
-| RC-01 | Resumen de `--group-by` | `01-resumen.md` | `` 3. **`--group-by`:** `` | Añade conversación (`thread`) entre las claves por las que agrupa `search`. | implementado |
-| RC-02 | Objetivo O24 | `03-objetivos.md` | O24 | Añade conversación entre los criterios de `--group-by`. | implementado |
-| RC-03 | No objetivos de F3 | `03-objetivos.md` | `- Agrupar por conversación` | Elimina "por conversación (`thread`)" del punto de exclusiones de `--group-by`; mantiene la exclusión de `to`, `cc`, asunto y otros agregados. | implementado |
-| RC-04 | Identificadores sin A2 | `06-requisitos-funcionales.md` | RF-52 | Añade `conversation_id` a la lista de identificadores que no pasan por A2. | implementado |
-| RC-05 | Campos fuera de la fila por defecto | `06-requisitos-funcionales.md` | RF-67 | Añade `conversation_id` (tras `message_id`) entre los campos que solo salen con `--fields`. | implementado |
-| RC-06 | `--fields` en `search` y `new` | `06-requisitos-funcionales.md` | RF-68 | Añade `conversation_id` tras `message_id` en la lista de campos válidos de `search` y `new`. | implementado |
-| RC-07 | `--fields` en `show` | `06-requisitos-funcionales.md` | RF-69 | Añade `conversation_id` tras `message_id` en la lista de campos válidos de `show`; pedirlo no lee el cuerpo ni consulta adjuntos. | implementado |
-| RC-08 | `--group-by` en `search` | `06-requisitos-funcionales.md` | RF-70 | Añade la clave `thread` (`"<driver>:<id>"` o `null`), su grupo `null` al final, la omisión de `conversation_id` en las filas del grupo y el `hint` con `thread`. | implementado |
-| RC-09 | Ayuda, skill y README de `--group-by` | `06-requisitos-funcionales.md` | RF-73 | Incluye `thread` en las claves de `--group-by` y la omisión de `conversation_id` con `--group-by thread` en la skill y los README. | implementado |
-| RC-10 | ADR de `--group-by` | `08-adr.md` | ADR-43 | Retira la agrupación por conversación de las alternativas descartadas y de su motivo. | implementado |
-| RC-11 | Entidad Mensaje del modelo común | `11-modelo-de-datos.md` | `Mensaje (fila)` | Añade `conversation_id` (tras `message_id`) con formato `"<driver>:<id>"` o `null`. | implementado |
-| RC-12 | Correspondencia de `conversation_id` por backend | `11-modelo-de-datos.md` | después de `` `message_id` `` | Fila nueva `conversation_id`: en Apple Mail, `messages.conversation_id` del `Envelope Index` por detección de columna (`NULL`/`0`/`-1` ⇒ `null`, resto de enteros en decimal); en Outlook clásico, `PR_CONVERSATION_ID` (`0x30130102`) en hex mayúsculas o `null`; en plugins, campo opcional de `MessageRow`. | implementado |
-| RC-13 | Opciones de `search` | `12.02-search.md` | `` `--group-by CLAVES` `` | Añade `thread` al final de la lista de claves de `--group-by`. | implementado |
-| RC-14 | Campos de `show` | `12.04-show.md` | `Devuelve` | Añade `conversation_id` justo después de `message_id` en el orden canónico de `message`. | implementado |
-| RC-15 | Contrato JSON de fila completa | `12.05-1-contrato-json.md` | `Un objeto por ejecución` | El ejemplo de `search --fields all` incluye `"conversation_id"` justo después de `"message_id"`. | implementado |
-| RC-16 | Ejemplo A de `show` | `12.05-2-ejemplos-show-attachment.md` | `#### A.` | Añade `"conversation_id"` justo después de `"message_id"` en el ejemplo A. | implementado |
-| RC-17 | Ejemplos de `--group-by` y campo desconocido | `12.05-3-ejemplos-contenido-salida.md` | `` **Ejemplo — `--group-by`.** ``; `` **Ejemplo — campo desconocido.** `` | Añade un ejemplo de `--group-by thread --limit 1` y actualiza el `hint` de campo desconocido con `conversation_id` tras `message_id`. | implementado |
-| RC-18 | Alcance y criterios de aceptación | `20-criterios-aceptacion.md` | `3. **Plugins, adjuntos`; después de AC-81 | El punto 3 añade la agrupación por conversación a su enumeración y su rango llega a AC-84; se añaden AC-82…AC-84 después de AC-81. | implementado |
-| RC-19 | Cambios visibles de `3.0.0` | `22-versiones.md` | después de `` Fila de `search` y `new` `` | Fila nueva en la tabla de ambas plataformas: campo `conversation_id` (con `--fields` en `search`, `new` y `show`) y clave `thread` en `search --group-by`. | implementado |
-| RC-20 | Riesgos de `conversation_id` | `23-riesgos.md` | después de `` `--group-by` o `--count` sobre muchos mensajes `` | Filas nuevas: mensajes sin `conversation_id` (almacenes PST/IMAP no probados en Outlook, cambio de esquema en macOS, valores de plugin ausentes o fuera de formato) salen con `null` y caen juntos en el grupo `thread: null`; la semántica de `messages.conversation_id` en Apple Mail puede separar recibidos y enviados de un hilo; con más de 50 conversaciones en el alcance, `--group-by thread` sale truncado y hay que acotar los filtros. | implementado |
-| RC-21 | Ejemplos de invocación | `anexos/E-ejemplos-invocacion.md` | `# Incluir carpetas fuera de la configuración` | Añade ejemplo de agrupación por conversación (`mailquery search --since 2w --include-mailbox "Sent Items" --group-by thread --limit 1 --fields mailbox`). | implementado |
+| RC-01 | Resumen de `--group-by` | `01-resumen.md` | `` 3. **`--group-by`:** `` | Añade conversación (`thread`) entre las claves por las que agrupa `search`. | conciliado |
+| RC-02 | Objetivo O24 | `03-objetivos.md` | O24 | Añade conversación entre los criterios de `--group-by`. | conciliado |
+| RC-03 | No objetivos de F3 | `03-objetivos.md` | `- Agrupar por destinatario` | Elimina "por conversación (`thread`)" del punto de exclusiones de `--group-by`; mantiene la exclusión de `to`, `cc`, asunto y otros agregados. | conciliado |
+| RC-04 | Identificadores sin A2 | `06-requisitos-funcionales.md` | RF-52 | Añade `conversation_id` a la lista de identificadores que no pasan por A2. | conciliado |
+| RC-05 | Campos fuera de la fila por defecto | `06-requisitos-funcionales.md` | RF-67 | Añade `conversation_id` (tras `message_id`) entre los campos que solo salen con `--fields`. | conciliado |
+| RC-06 | `--fields` en `search` y `new` | `06-requisitos-funcionales.md` | RF-68 | Añade `conversation_id` tras `message_id` en la lista de campos válidos de `search` y `new`. | conciliado |
+| RC-07 | `--fields` en `show` | `06-requisitos-funcionales.md` | RF-69 | Añade `conversation_id` tras `message_id` en la lista de campos válidos de `show`; pedirlo no lee el cuerpo ni consulta adjuntos. | conciliado |
+| RC-08 | `--group-by` en `search` | `06-requisitos-funcionales.md` | RF-70 | Añade la clave `thread` (`"<driver>:<id>"` o `null`), su grupo `null` al final, la omisión de `conversation_id` en las filas del grupo y el `hint` con `thread`. | conciliado |
+| RC-09 | Ayuda, skill y README de `--group-by` | `06-requisitos-funcionales.md` | RF-73 | Incluye `thread` en las claves de `--group-by` y la omisión de `conversation_id` con `--group-by thread` en la skill y los README. | conciliado |
+| RC-10 | ADR de `--group-by` | `08-adr.md` | ADR-43 | Retira la agrupación por conversación de las alternativas descartadas y de su motivo. | conciliado |
+| RC-11 | Entidad Mensaje del modelo común | `11-modelo-de-datos.md` | `Mensaje (fila)` | Añade `conversation_id` (tras `message_id`) con formato `"<driver>:<id>"` o `null`. | conciliado |
+| RC-12 | Correspondencia de `conversation_id` por backend | `11-modelo-de-datos.md` | después de `` `message_id` `` | Fila nueva `conversation_id`: en Apple Mail, `messages.conversation_id` del `Envelope Index` por detección de columna (`NULL`/`0`/`-1` ⇒ `null`, resto de enteros en decimal); en Outlook clásico, `PR_CONVERSATION_ID` (`0x30130102`) en hex mayúsculas o `null`; en plugins, campo opcional de `MessageRow`. | conciliado |
+| RC-13 | Opciones de `search` | `12.02-search.md` | `` `--group-by CLAVES` `` | Añade `thread` al final de la lista de claves de `--group-by`. | conciliado |
+| RC-14 | Campos de `show` | `12.04-show.md` | `Devuelve` | Añade `conversation_id` justo después de `message_id` en el orden canónico de `message`. | conciliado |
+| RC-15 | Contrato JSON de fila completa | `12.05-1-contrato-json.md` | `Un objeto por ejecución` | El ejemplo de `search --fields all` incluye `"conversation_id"` justo después de `"message_id"`. | conciliado |
+| RC-16 | Ejemplo A de `show` | `12.05-2-ejemplos-show-attachment.md` | `#### A.` | Añade `"conversation_id"` justo después de `"message_id"` en el ejemplo A. | conciliado |
+| RC-17 | Ejemplos de `--group-by` y campo desconocido | `12.05-3-ejemplos-contenido-salida.md` | `` **Ejemplo — `--group-by`.** ``; `` **Ejemplo — campo desconocido.** `` | Añade un ejemplo de `--group-by thread --limit 1` y actualiza el `hint` de campo desconocido con `conversation_id` tras `message_id`. | conciliado |
+| RC-18 | Alcance y criterios de aceptación | `20-criterios-aceptacion.md` | `3. **Plugins, adjuntos`; después de AC-81 | El punto 3 añade la agrupación por conversación a su enumeración y su rango llega a AC-84; se añaden AC-82…AC-84 después de AC-81. | conciliado |
+| RC-19 | Cambios visibles de `3.0.0` | `22-versiones.md` | después de `` Fila de `search` y `new` `` | Fila nueva en la tabla de ambas plataformas: campo `conversation_id` (con `--fields` en `search`, `new` y `show`) y clave `thread` en `search --group-by`. | conciliado |
+| RC-20 | Riesgos de `conversation_id` | `23-riesgos.md` | después de `` `--group-by` o `--count` sobre muchos mensajes `` | Filas nuevas: mensajes sin `conversation_id` (almacenes PST/IMAP no probados en Outlook, cambio de esquema en macOS, valores de plugin ausentes o fuera de formato) salen con `null` y caen juntos en el grupo `thread: null`; la semántica de `messages.conversation_id` en Apple Mail puede separar recibidos y enviados de un hilo; con más de 50 conversaciones en el alcance, `--group-by thread` sale truncado y hay que acotar los filtros. | conciliado |
+| RC-21 | Ejemplos de invocación | `anexos/E-ejemplos-invocacion.md` | `# Incluir carpetas fuera de la configuración` | Añade ejemplo de agrupación por conversación (`mailquery search --since 2w --include-mailbox "Sent Items" --group-by thread --limit 1 --fields mailbox`). | conciliado |
 
 ## Documentos consumidores
 
@@ -317,15 +317,15 @@ Ninguna.
 
 | ID | Ítem | Cómo se verifica | Estado |
 |---|---|---|---|
-| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | pendiente |
-| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | pendiente |
-| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | pendiente |
-| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | pendiente |
-| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | pendiente |
-| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: `Agrupar por conversación (`thread`)` en §3.3; `la conversación no está en el modelo común` en ADR-43; listas de claves de `--group-by` sin `thread`; listas de campos de `search`, `new` y `show` sin `conversation_id` | Búsqueda de cada texto | pendiente |
+| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | cumplido |
+| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | cumplido |
+| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | cumplido |
+| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | cumplido |
+| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | cumplido |
+| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: `Agrupar por conversación (`thread`)` en §3.3; `la conversación no está en el modelo común` en ADR-43; listas de claves de `--group-by` sin `thread`; listas de campos de `search`, `new` y `show` sin `conversation_id` | Búsqueda de cada texto | cumplido |
 | CL-07 | El defecto registrado está cerrado | Su entrada de `docs/KNOWN-DEFECTS.md` | no aplica |
-| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | pendiente |
-| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | pendiente |
+| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | cumplido |
+| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | cumplido |
 
 ## Desviaciones aprobadas
 

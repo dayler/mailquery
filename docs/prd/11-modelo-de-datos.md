@@ -15,7 +15,7 @@ Lo que el núcleo y el JSON conocen; cada backend lo rellena (correspondencias e
 |---------|--------|-------|
 | Cuenta | `uuid`, `label`, `email`, `local` | `uuid` con forma de UUID en los backends internos (§11.3) e identificador opaco y estable en un plugin; `local` = cuenta sin servidor (p. ej. `On My Device`, un PST). |
 | Carpeta | `id` interno, `account_uuid`, `name`, `path`, `url`, `is_inbox`, `is_aggregate`, `total`, `unread` | `id` no se expone en el JSON. |
-| Mensaje (fila) | `uid`, `message_id`, clave global de dedupe, `subject`, remitente `{name, address}`, `date_sent`, `date_received` (epoch), carpeta, `is_read`, `is_flagged`, `has_attachments`, `size_bytes` | `uid`: `str` `"<driver>:<native_id>"` (RF-38). Los campos de contenido se emiten saneados (A2, RF-52); en `search`/`new`, la fila del JSON tiene por defecto seis campos y el resto sale con `--fields` (RF-67, RF-68). |
+| Mensaje (fila) | `uid`, `message_id`, `conversation_id`, clave global de dedupe, `subject`, remitente `{name, address}`, `date_sent`, `date_received` (epoch), carpeta, `is_read`, `is_flagged`, `has_attachments`, `size_bytes` | `uid`: `str` `"<driver>:<native_id>"` (RF-38). Los campos de contenido se emiten saneados (A2, RF-52); en `search`/`new`, la fila del JSON tiene por defecto seis campos y el resto sale con `--fields` (RF-67, RF-68). `conversation_id` se emite como `"<driver>:<id>"` (RF-38) y vale `null` cuando falta o no cumple ese formato; en un plugin es una clave opcional de `MessageRow`. |
 | Cuerpo | `available`, `readable`, `partial`, `headers`, `body_text`, `attachments[{index, name, cached_path}]`, `source{emlx_path, partial}`, `warnings` | Valores por plataforma: §12.5. Selección y conversión del cuerpo: RF-53. |
 
 ### 11.2 Estado local: `~/.mailquery/state.json`
@@ -54,6 +54,7 @@ En todas las plataformas, `last_uid` y los elementos de `emitted_uids` son strin
 |----------|--------------------|---------------------------|
 | `uid` | `"apple_mail:<n>"`: identificador del mensaje en el `Envelope Index` (entero) con el prefijo del driver. | `"outlook:<parte del uid>"`: el id corto de 10 caracteres del `EntryID` permanente del item, con su sufijo cuando lo lleva (RF-80, RF-81) y el prefijo del driver; cambia si el mensaje se mueve de carpeta (§18). |
 | `message_id` | Message-ID del mensaje. | Message-ID de Internet. |
+| `conversation_id` | `messages.conversation_id` del `Envelope Index`, leído solo si la columna existe (detección de columna); `NULL`, `0` y `-1` ⇒ `null` y cualquier otro entero en decimal, sin espacios ni separadores. | `PR_CONVERSATION_ID` (`0x30130102`) del item, leído de la tabla de la carpeta o de `PropertyAccessor.GetProperty`, en hexadecimal en mayúsculas; ausente o vacío ⇒ `null`. |
 | Clave de dedupe (RF-06) | Identificador global del mensaje en Mail; nulo o 0 ⇒ mensaje único. | Message-ID; ausente o vacío ⇒ mensaje único. |
 | `account.uuid` | Identificador de la cuenta en Mail (el mismo que en `Accounts4.sqlite`). | Identificador del store con forma de UUID en mayúsculas (`8-4-4-4-12`): único por store y estable aunque se mueva un PST. |
 | `account.label` | Cuenta IMAP/Exchange: `{proveedor} ({email})` (p. ej. `iCloud (…)`, `Gmail (…)`); cuenta local: `On My Device`; sin email, la descripción disponible. | Según el tipo de store (§15.7). |

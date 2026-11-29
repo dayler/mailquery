@@ -30,6 +30,9 @@ mailquery search --text "*reserva confirmada*" --since 1w
 # Incluir carpetas fuera de la configuración en una sola ejecución
 mailquery search --include-mailbox "Archivo,Facturas" --since 1mo
 
+# Agrupar por conversación y ver si el último mensaje de cada hilo está en enviados
+mailquery search --since 2w --include-mailbox "Sent Items" --group-by thread --limit 1 --fields mailbox
+
 # Detalle de un mensaje (uid tomado de search/new)
 mailquery show apple_mail:83143       # macOS (uid legado también aceptado: mailquery show 83143)
 mailquery show outlook:k3f9q2m7xa   # Windows (uid legado: mailquery show k3f9q2m7xa)

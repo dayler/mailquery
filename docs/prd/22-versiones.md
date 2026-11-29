@@ -65,7 +65,8 @@ Por ADR-16, la versión 2.0.0 cambia en macOS exactamente esto; todo lo demás d
 | Warnings de `search`, `new` y `show` | — | `W_EXTERNAL_LINKS`, `W_SCRIPT_LINK`, `W_LONG_URL`, `W_HIDDEN_CONTENT`, `W_NON_ASCII_DOMAIN`, `W_SENDER_AUTH_FAILED`, `W_REPLY_TO_MISMATCH` |
 | Dependencias instaladas | macOS: ninguna; Windows: `pywin32` | macOS y Windows: `css-inline` `~=0.23.1` (parches: §13.3); Windows: además `pywin32` |
 | Respuestas de éxito de `search`, `new`, `show` y `attachment` | — | Campo `content_notice` con un texto fijo de contenido no confiable |
-| Fila de `search` y `new` | 16 campos, con `snippet` | `uid`, `subject`, `from`, `date_received`, `is_read` y `has_attachments`; el resto, con `--fields` (`--fields all` da la fila anterior) |
+| Fila de `search` y `new` | 16 campos, con `snippet` | `uid`, `subject`, `from`, `date_received`, `is_read` y `has_attachments`; el resto, con `--fields` (`--fields all` da la fila anterior más `conversation_id`) |
+| Campo `conversation_id` y agrupación por conversación | No existen | `conversation_id` con `--fields` en `search`, `new` y `show` (`"<driver>:<id>"` o `null`), y la clave `thread` de `search --group-by`, que omite `conversation_id` en las filas de sus grupos |
 | Opciones de `search`, `new` y `show` | — | `--strip-links` y `--fields` en los tres; `--group-by` y `--count` en `search`; `--show-native-id`, opción de depuración, en `show` |
 | Opciones de `doctor` | `--json` | `--json` y `--failures` |
 | `hint` de `search` sin resultados | `null` | Cuántas carpetas y cuentas se buscaron y cómo ampliar el alcance |

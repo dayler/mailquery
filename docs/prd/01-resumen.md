@@ -65,7 +65,7 @@ F3 hace que lo barato sea lo que sale por defecto y añade formas de pedir solo 
 
 1. **Fila mínima por defecto:** `search` y `new` devuelven `uid`, `subject`, `from`, `date_received`, `is_read` y `has_attachments`, sin leer el cuerpo.
 2. **`--fields`:** en `search` y `new` añade campos a la fila mínima (`--fields snippet`, `--fields all`); en `show` elige los campos que se devuelven (`show <uid> --fields attachments`).
-3. **`--group-by`:** `search` agrupa los resultados por remitente, dominio, carpeta, cuenta, día, semana o mes (hasta dos claves) y devuelve los últimos mensajes de cada grupo.
+3. **`--group-by`:** `search` agrupa los resultados por remitente, dominio, carpeta, cuenta, día, semana, mes o conversación (hasta dos claves) y devuelve los últimos mensajes de cada grupo.
 4. **`--count`:** `search` devuelve solo el número de mensajes.
 5. **`doctor --failures`:** `doctor` muestra solo los chequeos que fallan.
 6. **Sin *preflight*:** la skill no ejecuta `doctor` ni `mailboxes` antes de usar `mailquery` y diagnostica a partir de los errores; un `search` sin resultados dice en `hint` cuántas carpetas y cuentas buscó y cómo ampliar el alcance.
