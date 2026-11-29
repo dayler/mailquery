@@ -67,7 +67,7 @@ Ninguno.
 |---|---|---|
 | 1 | Escribir `OL-43` en `tests/test_outlook.py` | 🟢 |
 | 2 | Verificar `mcp_server.py` y escribir `UT-MCP-18` en `tests/test_mcp_server.py` | 🟢 |
-| 3 | Gates locales, cobertura (si se tocó `mcp_server.py`), `work/M03-evidencia.md` y `work/M03-propuestas.md` | 🟡 |
+| 3 | Gates locales, cobertura (si se tocó `mcp_server.py`), `work/M03-evidencia.md` y `work/M03-propuestas.md` | 🟢 |
 
 ## Tests
 
@@ -121,3 +121,4 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`.
 | 2026-11-29 | 0 | Lanzamiento: base `8ecc68b` y línea base de 1943 tests `OK (skipped=8)` copiados al brief. |
 | 2026-11-29 | 1 | `OL-43` escrito y verde (`-k ol_43`: 2 tests, `OK`). |
 | 2026-11-29 | 2 | `mcp_server.py` verificado sin cambios de esquema; `UT-MCP-18` escrito y verde (`-k ut_mcp_18`: 3 tests, `OK`). |
+| 2026-11-29 | 3 | Gates verdes: `-k ol_43` (2, OK), `-k ut_mcp_18` (3, OK), `-k test_tc_03` (2, OK) y suite completa `Ran 1948 tests` — `OK (skipped=8)`; `git diff --check 8ecc68b` limpio. Evidencia y propuestas confirmadas. |
