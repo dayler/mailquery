@@ -10,7 +10,7 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 |---|---|---|
 | 0 Preparación | Conciliación previa de `show-varios-uid` (D-01), IDs, catálogos y línea base | 🟢 |
 | 1 Implementación | Oleadas 1 y 2 (M01 a M04) | 🟢 |
-| 2 Integración | Cierre del lote 1, PR único y matriz verde | 🟡 (PR abierto; matriz en curso) |
+| 2 Integración | Cierre del lote 1, PR único y matriz verde | 🟢 |
 | 3 Cierre | Tareas de "Fase 3" (pendiente del veredicto del lead) | ⚪ |
 
 ### Fase 0
