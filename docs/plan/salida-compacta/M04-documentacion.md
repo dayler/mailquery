@@ -60,9 +60,9 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Actualizar `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y `docs/INTERFACES.md` | ⚪ |
-| 2 | Tests `DOC-22` en `tests/test_integration.py` | ⚪ |
-| 3 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Actualizar `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y `docs/INTERFACES.md` | 🟢 |
+| 2 | Tests `DOC-22` en `tests/test_integration.py` | 🟢 |
+| 3 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
@@ -102,3 +102,4 @@ Los de `REGLAS.md`, más el resultado de la búsqueda de textos obsoletos de `CL
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1–3 | `--compact`, MCP compacto y `mailbox` como cadena en los dos README, la skill y `docs/INTERFACES.md`; `DOC-22` verde. |

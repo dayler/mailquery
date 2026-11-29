@@ -2591,3 +2591,75 @@ class ShowDocumentationTests(unittest.TestCase):
                         "attachments",
                     ],
                 )
+
+
+# --------------------------------------------------------------------------- #
+# DOC-22 -- documentation of the compact output and the mailbox string
+# --------------------------------------------------------------------------- #
+
+
+class CompactAndMailboxDocumentationTests(unittest.TestCase):
+    """DOC-22: the consumer documents describe `--compact` and the mailbox string."""
+
+    ROOT = Path(__file__).resolve().parents[1]
+
+    def text(self, name: str) -> str:
+        return (self.ROOT / name).read_text(encoding="utf-8")
+
+    def flat(self, name: str) -> str:
+        return " ".join(self.text(name).split())
+
+    def test_doc_22_01_the_documents_describe_the_new_contract(self) -> None:
+        """DOC-22.01: `--compact`, the automatic MCP format and the mailbox string."""
+        for name, shape in (
+            ("README.md", "<account label>/<path>"),
+            ("README.es.md", "<etiqueta de cuenta>/<path>"),
+            ("skills/mailquery/SKILL.md", "<account label>/<path>"),
+            ("docs/INTERFACES.md", "<etiqueta de cuenta>/<path>"),
+        ):
+            with self.subTest(name=name):
+                flat = self.flat(name)
+                self.assertTrue("--compact" in flat, f"{name} lacks --compact")
+                self.assertTrue(shape in flat, f"{name} lacks {shape}")
+        for name in ("README.md", "README.es.md"):
+            with self.subTest(name=name):
+                flat = self.flat(name)
+                self.assertTrue("--group-by mailbox" in flat, f"{name} lacks the key")
+        self.assertTrue(
+            "--group-by mailbox" in self.flat("skills/mailquery/SKILL.md"),
+            "the skill lacks the key",
+        )
+        self.assertTrue(
+            "compact=True" in self.flat("docs/INTERFACES.md"),
+            "docs/INTERFACES.md lacks the parameter",
+        )
+        self.assertTrue(
+            "`compact` is not a tool parameter" in self.flat("README.md"),
+            "README.md does not say compact is not a tool parameter",
+        )
+        self.assertTrue(
+            "`compact` no es un parámetro de herramienta" in self.flat("README.es.md"),
+            "README.es.md does not say compact is not a tool parameter",
+        )
+
+    def test_doc_22_02_no_obsolete_text_of_the_old_contract(self) -> None:
+        """DOC-22.02: no `mailbox` object example and no unqualified MCP claim."""
+        documents = [
+            "README.md",
+            "README.es.md",
+            "skills/mailquery/SKILL.md",
+            "docs/INTERFACES.md",
+            "docs/recipes/01-new-mail-digest.md",
+            "docs/recipes/02-search-invoices.md",
+        ]
+        forbidden = (
+            '"mailbox": {"account":',
+            '`{"account": <account>, "path": <path>}`',
+            '`{"account": <cuenta>, "path": <ruta>}`',
+            "returns the same JSON as the CLI",
+        )
+        for name in documents:
+            text = self.text(name)
+            for needle in forbidden:
+                with self.subTest(name=name, needle=needle):
+                    self.assertFalse(needle in text, f"{name} keeps {needle}")
