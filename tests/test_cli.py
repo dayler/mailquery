@@ -3934,3 +3934,155 @@ class ShowManyUidsTests(_CliTestCase):
             [prefixed_uid(self.LONG_UIDS[3]), prefixed_uid(self.LONG_UIDS[4]), "nosuchdriver:1", undeclared],
         )
         self.assertEqual(payload["failed"], [])
+
+
+# --------------------------------------------------------------------------- #
+# UT-CLI-17 -- the global --compact flag and the helps (RF-16, RF-84, RF-92)
+# --------------------------------------------------------------------------- #
+
+
+class CompactFlagTests(_CliTestCase):
+    """UT-CLI-17: ``--compact`` compacts every JSON output and the parse errors."""
+
+    def one_line(self, stdout: str) -> dict:
+        """Parse one single-line JSON object (no indentation, one trailing LF)."""
+        self.assertTrue(stdout.endswith("}\n"), f"expected one JSON line: {stdout!r}")
+        self.assertEqual(stdout.count("\n"), 1, f"expected one line: {stdout!r}")
+        parsed = json.loads(stdout)
+        self.assertEqual(
+            stdout,
+            json.dumps(parsed, ensure_ascii=False, separators=(",", ":")) + "\n",
+            "the object must be serialized without indentation",
+        )
+        return parsed
+
+    COMPACTS = (
+        ("search", "--since", "2000-01-01"),
+        ("search", "--since", "2000-01-01", "--group-by", "mailbox"),
+        ("search", "--count"),
+        ("show", "2714"),
+        ("mailboxes",),
+        ("doctor", "--json"),
+    )
+
+    def test_ut_cli_17_01_every_json_output_is_compact(self) -> None:
+        """UT-CLI-17.01: the compact object equals the formatted one in every command."""
+        for argv in self.COMPACTS:
+            with self.subTest(argv=argv):
+                plain_code, plain_stdout, _ = self.run_cli(argv)
+                compact_code, compact_stdout, _ = self.run_cli(["--compact", *argv])
+                self.assertEqual(compact_code, plain_code)
+                compact = self.one_line(compact_stdout)
+                plain = json.loads(plain_stdout)
+                for payload in (compact, plain):
+                    if isinstance(payload.get("scan"), dict):
+                        payload["scan"]["duration_ms"] = 0
+                self.assertEqual(compact, plain)
+                self.assertEqual(
+                    plain_stdout,
+                    json.dumps(json.loads(plain_stdout), ensure_ascii=False, indent=2) + "\n",
+                )
+
+    def test_ut_cli_17_01_new_and_attachment_are_compact_too(self) -> None:
+        """UT-CLI-17.01: the cursor and the attachment cache keep the same format."""
+        plain_code, plain_stdout, _ = self.run_cli(["new", "--peek", "--limit", "2"])
+        compact_code, compact_stdout, _ = self.run_cli(
+            ["--compact", "new", "--peek", "--limit", "2"]
+        )
+        self.assertEqual(compact_code, plain_code)
+        self.assertEqual(
+            list(self.one_line(compact_stdout)), list(json.loads(plain_stdout))
+        )
+        plain_code, plain_stdout, _ = self.run_cli(
+            ["attachment", "2714", "--index", "1"]
+        )
+        compact_code, compact_stdout, _ = self.run_cli(
+            ["--compact", "attachment", "2714", "--index", "1"]
+        )
+        self.assertEqual(compact_code, plain_code)
+        self.assertEqual(
+            list(self.one_line(compact_stdout)), list(json.loads(plain_stdout))
+        )
+
+    def test_ut_cli_17_01_both_orders_of_the_global_options(self) -> None:
+        """UT-CLI-17.01: ``--compact --log-level LEVEL`` and the reverse give the same object."""
+        before = self.run_cli(["--compact", "--log-level", "debug", "search", "--since", "2000-01-01"])
+        after = self.run_cli(["--log-level", "debug", "--compact", "search", "--since", "2000-01-01"])
+        self.assertEqual(before[0], 0, before[2])
+        self.assertEqual(after[0], 0, after[2])
+        first, second = self.one_line(before[1]), self.one_line(after[1])
+        for payload in (first, second):
+            if isinstance(payload.get("scan"), dict):
+                payload["scan"]["duration_ms"] = 0
+        self.assertEqual(first, second)
+
+    def test_ut_cli_17_02_parse_errors_are_compact(self) -> None:
+        """UT-CLI-17.02: usage errors with ``--compact`` before the command are one line."""
+        cases = (
+            (["--compact"], "-", "E_USAGE"),
+            (["--compact", "--unknown"], "-", "E_USAGE"),
+            (["--compact", "--log-level", "bogus", "search"], "search", "E_USAGE"),
+            (["--compact", "search", "--unknown-flag"], "search", "E_USAGE"),
+            (["--compact", "search", "--since", "bogus"], "search", "E_BAD_TIME"),
+            (["--compact", "mcp"], "mcp", "E_USAGE"),
+            (["--compact", "mcp", "serve", "extra"], "mcp", "E_USAGE"),
+        )
+        for argv, command, expected in cases:
+            with self.subTest(argv=argv):
+                code, stdout, stderr = self.run_cli(argv)
+                self.assertEqual(code, 2, stderr)
+                payload = self.one_line(stdout)
+                self.assertFalse(payload["ok"])
+                self.assertEqual(payload["error"]["code"], expected)
+                self.assertEqual(payload["command"], command)
+
+    def test_ut_cli_17_03_misplaced_compact_keeps_the_indented_error(self) -> None:
+        """UT-CLI-17.03: after the command, or as the value of ``--log-level``, it is indented."""
+        for argv in (
+            ["search", "--compact"],
+            ["--log-level", "--compact", "search"],
+            ["--log-level", "bogus", "--compact", "search"],
+        ):
+            with self.subTest(argv=argv):
+                code, stdout, stderr = self.run_cli(argv)
+                self.assertEqual(code, 2, stderr)
+                payload = self.json_object(stdout)
+                self.assertEqual(payload["error"]["code"], "E_USAGE")
+
+    def test_ut_cli_17_04_no_effect_on_the_non_json_outputs(self) -> None:
+        """UT-CLI-17.04: help, version, the doctor report and ``mcp serve`` ignore it."""
+        for argv in (["-h"], ["--version"], ["doctor"]):
+            with self.subTest(argv=argv):
+                code, stdout, _ = self.run_cli(["--compact", *argv])
+                self.assertEqual(code, 0)
+                self.assertNotIn('{"ok"', stdout)
+        with (
+            mock.patch.object(sys, "stdin", io.StringIO("")),
+            redirect_stdout(io.StringIO()),
+            redirect_stderr(io.StringIO()),
+        ):
+            code = cli_mod.main(["--compact", "mcp", "serve"], home=self.fx.home)
+        self.assertEqual(code, 0)
+
+    def test_ut_cli_17_05_root_and_mcp_helps_document_the_flag(self) -> None:
+        """UT-CLI-17.05: the helps name ``--compact`` and the automatic MCP format."""
+        _, root, _ = self.run_cli(["--help"])
+        flat_root = " ".join(root.split())
+        self.assertIn(
+            "usage: mailquery [-h] [-v] [--log-level LEVEL] [--compact] <command> ...", flat_root
+        )
+        self.assertIn(
+            "emit compact single-line JSON without indentation (applies to all JSON outputs; "
+            "always on in mcp serve)",
+            flat_root,
+        )
+        for argv in (["mcp", "--help"], ["mcp", "serve", "--help"]):
+            with self.subTest(argv=argv):
+                _, text, _ = self.run_cli(argv)
+                flat = " ".join(text.split())
+                self.assertIn("--compact", flat)
+                self.assertIn("compact form", flat)
+        _, serve, _ = self.run_cli(["mcp", "serve", "--help"])
+        flat_serve = " ".join(serve.split())
+        self.assertIn("not a tool parameter", flat_serve)
+        self.assertIn("one line, no indentation", flat_serve)
