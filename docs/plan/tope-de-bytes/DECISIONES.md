@@ -34,6 +34,8 @@ Ninguna. D-01 quedó resuelta el 2026-11-29 (ver "Decisiones aplicadas").
 - **R-03. Divergencia de 1 o pocos bytes entre lo medido y lo escrito en `stdout`.** Si `scan.duration_ms` cambia de número de dígitos o `generated_at` o el saneado de `warnings[]` se aplican después de medir, la respuesta escrita podría superar `N` por unos bytes. Mitigación: D-04 fija `generated_at` y `scan` antes de medir y aplica exactamente `build_success_envelope` y `serialize_json_line` tanto al medir como al emitir.
 - **R-04. Tamaño de `docs/tests/docs-packaging.md` y `docs/tests/output-shape.md`.** Ya están en 277 y 252 líneas y pueden superar 300 al añadir los grupos nuevos. Mitigación: tarea 4 de la fase 0 parte por prefijo todo archivo que pase de 300 líneas.
 
+- **R-05. `UT-ATC-08.02` es frágil con el id de corrida del log.** El caso prohíbe que el log contenga literales como `83143`, pero `logging_setup` escribe `run=uuid4().hex[:12]`, así que una corrida cuyo id contenga el literal falla sin defecto real. No se corrige aquí: el test y el formato del log no son de esta unidad. Observado en la CI de este PR (`windows-latest`, Python 3.11); el job se re-ejecutó y pasó.
+
 ## Respuestas del dueño
 
 - **2026-11-29 — Tratamiento de `V-01` (dependencias `show-varios-uid` y `salida-compacta` aún `aprobado` en `develop`):** rechazar `V-01` como bloqueante del veredicto del plan (mismo criterio que `salida-compacta`): el plan queda `listo` para aprobarse ahora, manteniendo la fase 0 en 🔴 (D-01) hasta que `show-varios-uid` y `salida-compacta` estén `conciliado` en `develop`.
