@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/cuerpo-sin-citas.md` (contribuye).
 - **Oleada / lote:** 1 / 1. **Rama del lote:** `feature/cuerpo-sin-citas-lote-1`. **Rama del milestone:** `feature/cuerpo-sin-citas-m01`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `d090751` (`feature/cuerpo-sin-citas-lote-1`). **Línea base de la suite:** `develop` en `c96132a`, 1849 tests, `OK (skipped=8)`.
 - **Depende de:** ninguno. **Lo usan:** M02, M03.
 - **ACs:** AC-98 (marcas envolventes HTML), AC-99 (Outlook escritorio), AC-100 (`<hr>` y elemento oculto), AC-101 (marcas de reenvío y prefijos de asunto), AC-102 (marcas anidadas y múltiples separadores), AC-104 (marcas de texto plano).
 
@@ -68,10 +68,10 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Fixtures anonimizados y tests `UT-CNT-10` y `UT-CNT-11` en rojo | ⚪ |
-| 2 | `QuoteSegment`, `HtmlText.segments` y marcado HTML en `output.py` | ⚪ |
-| 3 | `plain_text_quotes` y `classify_subject_prefix` en `output.py` | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Fixtures anonimizados y tests `UT-CNT-10` y `UT-CNT-11` en rojo | 🟢 |
+| 2 | `QuoteSegment`, `HtmlText.segments` y marcado HTML en `output.py` | 🟢 |
+| 3 | `plain_text_quotes` y `classify_subject_prefix` en `output.py` | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
@@ -122,3 +122,4 @@ Los de `REGLAS.md`, más la lista de fixtures anonimizados creados en `tests/fix
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1–4 | `UT-CNT-10` y `UT-CNT-11` verdes solos; suite 1859 tests, `OK`; evidencia en `work/M01-evidencia.md`. |

@@ -32,12 +32,15 @@ from mailquery.output import (
     W_SCRIPT_LINK,
     W_SENDER_AUTH_FAILED,
     HtmlText,
+    QuoteSegment,
     UrlSignals,
     address_domain,
     content_warnings,
+    classify_subject_prefix,
     count_url_signals,
     find_urls,
     html_body_to_text,
+    plain_text_quotes,
     html_to_text,
     render_urls,
     reply_to_mismatch,
@@ -806,3 +809,176 @@ class SenderSignalTests(unittest.TestCase):
         for value in samples.AUTH_RESULTS_WITHOUT_FAILURE:
             with self.subTest(value=value):
                 self.assertIsNone(sender_auth_failure(value))
+
+
+# --------------------------------------------------------------------------- #
+# Quote marks.
+# --------------------------------------------------------------------------- #
+
+_QUOTE_FIXTURES = Path(__file__).resolve().parent / "fixtures" / "quotes"
+
+
+def quote_fixture(name: str) -> str:
+    """An anonymized body of ``tests/fixtures/quotes``."""
+    return (_QUOTE_FIXTURES / name).read_text(encoding="utf-8")
+
+
+class QuoteMarkHtmlTests(unittest.TestCase):
+    """UT-CNT-10: quote and forward marks in an HTML body."""
+
+    def test_ut_cnt_10_01_wrapping_elements_mark_their_content(self) -> None:
+        """UT-CNT-10.01: each wrapping element yields a wrap segment and the invariant holds."""
+        names = (
+            "apple_mail.html",
+            "thunderbird.html",
+            "roundcube.html",
+            "gmail.html",
+            "gmail_prefixed.html",
+            "yahoo.html",
+            "protonmail.html",
+            "outlook_mobile.html",
+        )
+        for name in names:
+            with self.subTest(name=name):
+                html = quote_fixture(name)
+                result = html_body_to_text(html)
+                kinds = [segment.kind for segment in result.segments]
+                self.assertIn("wrap", kinds)
+                self.assertEqual("".join(segment.text for segment in result.segments), result.text)
+                self.assertEqual(kinds[0], "own")
+                self.assertEqual(kinds, ["own", "wrap"])
+
+    def test_ut_cnt_10_02_blockquote_without_attributes_is_own(self) -> None:
+        """UT-CNT-10.02: a bare blockquote is text of the sender."""
+        result = html_body_to_text(quote_fixture("blockquote_bare.html"))
+        self.assertEqual([segment.kind for segment in result.segments], ["own"])
+        self.assertIn("Una cita de un libro.", result.text)
+
+    def test_ut_cnt_10_03_separators_mark_a_cut(self) -> None:
+        """UT-CNT-10.03: the separators cut and a separator without headers does not."""
+        for name in (
+            "outlook_web.html",
+            "outlook_desktop_es.html",
+            "outlook_desktop_pt.html",
+            "hr_headers.html",
+        ):
+            with self.subTest(name=name):
+                result = html_body_to_text(quote_fixture(name))
+                self.assertEqual(
+                    [segment.kind for segment in result.segments], ["own", "cut"]
+                )
+        for name in ("outlook_desktop_no_headers.html", "hr_no_headers.html"):
+            with self.subTest(name=name):
+                result = html_body_to_text(quote_fixture(name))
+                self.assertEqual(["own"], [segment.kind for segment in result.segments])
+
+    def test_ut_cnt_10_04_hidden_separator_does_not_cut(self) -> None:
+        """UT-CNT-10.04: a separator inside a hidden element is not visible."""
+        result = html_body_to_text(quote_fixture("hr_hidden.html"))
+        self.assertEqual([segment.kind for segment in result.segments], ["own"])
+        self.assertNotIn("From:", result.text)
+
+    def test_ut_cnt_10_05_nested_marks_yield_a_single_wrap(self) -> None:
+        """UT-CNT-10.05: a mark inside a wrapping mark produces no segment."""
+        result = html_body_to_text(quote_fixture("outlook_new.html"))
+        kinds = [segment.kind for segment in result.segments]
+        self.assertEqual(kinds, ["own", "wrap", "own"])
+        self.assertIn("Fin del cuerpo propio.", result.text)
+
+    def test_ut_cnt_10_06_forward_marks(self) -> None:
+        """UT-CNT-10.06: forwarded marks are flagged on own, cut and wrap segments only."""
+        own = html_body_to_text(quote_fixture("own_forward.html"))
+        self.assertEqual([segment.kind for segment in own.segments], ["own", "cut"])
+        self.assertTrue(own.segments[0].forward_mark)
+        cut = html_body_to_text(
+            '<div>a</div><div id="divRplyFwdMsg">---------- Forwarded message ---------'
+            "<br>From: A<br>Sent: today<br>To: B</div>"
+        )
+        self.assertEqual(["own", "cut"], [segment.kind for segment in cut.segments])
+        self.assertTrue(cut.segments[1].forward_mark)
+        for name in ("gmail_forward.html", "apple_forward.html"):
+            with self.subTest(name=name):
+                result = html_body_to_text(quote_fixture(name))
+                wraps = [segment for segment in result.segments if segment.kind == "wrap"]
+                self.assertTrue(wraps and wraps[0].forward_mark)
+        behind = html_body_to_text(quote_fixture("wrap_forward_behind_attribution.html"))
+        wraps = [segment for segment in behind.segments if segment.kind == "wrap"]
+        self.assertTrue(wraps)
+        self.assertFalse(wraps[0].forward_mark)
+
+
+class PlainQuoteMarkTests(unittest.TestCase):
+    """UT-CNT-11: quote marks in a plain-text body and subject prefixes."""
+
+    def test_ut_cnt_11_01_quoted_lines_and_their_attribution(self) -> None:
+        """UT-CNT-11.01: a quoted block becomes plain_wrap and the invariant holds."""
+        text = quote_fixture("attribution_es.txt")
+        segments = plain_text_quotes(text)
+        self.assertEqual(
+            ["own", "plain_wrap", "own"], [segment.kind for segment in segments]
+        )
+        self.assertTrue(segments[1].text.startswith("El 25 nov 2026, Ana"))
+        self.assertEqual("".join(segment.text for segment in segments), text)
+        interleaved = quote_fixture("interleaved.txt")
+        segments = plain_text_quotes(interleaved)
+        self.assertEqual(
+            ["own", "plain_wrap", "own", "plain_wrap", "own"],
+            [segment.kind for segment in segments],
+        )
+        self.assertIn("Segunda respuesta.", "".join(s.text for s in segments[1:3]))
+        self.assertEqual("".join(s.text for s in segments), interleaved)
+
+    def test_ut_cnt_11_02_plain_separators(self) -> None:
+        """UT-CNT-11.02: separators cut and the underscore line alone does not."""
+        for name in (
+            "original_en.txt",
+            "original_es.txt",
+            "original_fr.txt",
+            "original_de.txt",
+            "original_it.txt",
+            "original_pt.txt",
+            "attribution_no_quote_fr.txt",
+            "attribution_no_quote_de.txt",
+            "attribution_no_quote_it.txt",
+            "attribution_no_quote_pt.txt",
+            "underscore_headers.txt",
+        ):
+            with self.subTest(name=name):
+                segments = plain_text_quotes(quote_fixture(name))
+                self.assertEqual(["own", "cut"], [segment.kind for segment in segments])
+        alone = plain_text_quotes(quote_fixture("underscore_no_headers.txt"))
+        self.assertEqual(["own"], [segment.kind for segment in alone])
+
+    def test_ut_cnt_11_03_plain_forward_marks(self) -> None:
+        """UT-CNT-11.03: forwarded marks are flagged and quoted lines never are."""
+        for name in (
+            "forward_en.txt",
+            "forward_fr.txt",
+            "forward_de.txt",
+            "forward_it.txt",
+            "forward_pt.txt",
+            "forward_apple_es.txt",
+        ):
+            with self.subTest(name=name):
+                segments = plain_text_quotes(quote_fixture(name))
+                self.assertTrue(any(segment.forward_mark for segment in segments))
+        quoted = plain_text_quotes(quote_fixture("interleaved.txt"))
+        self.assertFalse(
+            any(segment.forward_mark for segment in quoted if segment.kind == "plain_wrap")
+        )
+
+    def test_ut_cnt_11_04_subject_prefixes(self) -> None:
+        """UT-CNT-11.04: only the first prefix of the subject counts."""
+        replies = ("RE: x", "re: x", "AW: x", "R: x", "RIF: x", "RES: x", "RE : x", "RE[2]: x", "[EXT] RE: x")
+        forwards = ("FW: x", "FWD: x", "RV: x", "TR: x", "WG: x", "I: x", "ENC: x", "[EXT] FW: x")
+        for subject in replies:
+            with self.subTest(subject=subject):
+                self.assertEqual(classify_subject_prefix(subject), "reply")
+        for subject in forwards:
+            with self.subTest(subject=subject):
+                self.assertEqual(classify_subject_prefix(subject), "forward")
+        self.assertEqual(classify_subject_prefix("RE: FW: Contrato"), "reply")
+        self.assertEqual(classify_subject_prefix("FW: RE: Contrato"), "forward")
+        for subject in ("Contrato", "", "Revisión: contrato", "  ", "[EXT] Contrato"):
+            with self.subTest(subject=subject):
+                self.assertIsNone(classify_subject_prefix(subject))
