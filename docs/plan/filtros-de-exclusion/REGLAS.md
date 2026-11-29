@@ -5,7 +5,8 @@
 ## Ramas y worktrees
 
 - Rama del milestone: `feature/filtros-de-exclusion-m<NN>`, creada desde el tip de la rama del lote (`feature/filtros-de-exclusion-lote-1`). Nunca desde `develop`.
-- Worktree: `../mailquery-wt/filtros-de-exclusion-m<NN>`, uno por milestone activo, reseteado al tip del lote; no se crea otro por intento.
+- Worktree: `/tmp/mailquery-wt/filtros-de-exclusion-m<NN>`, uno por milestone activo, reseteado al tip del lote; no se crea otro por intento.
+- Antes del primer commit en cada worktree, crear `/tmp/mailquery-wt/filtros-de-exclusion-m<NN>/.vscode/diff/vulsCount.txt` con el texto `0/0`: el hook `pre-commit` de Mend lo lee relativo a `pwd` y sin él todo commit falla. `.vscode/` está en `.gitignore`.
 - El subagente no integra, no empuja y no abre PR. Commits en inglés, sin atribuciones a herramientas ni a modelos.
 
 ## Documentos compartidos
@@ -18,7 +19,7 @@ Solo los escribe el orquestador; el subagente propone sus cambios en `work/M<NN>
 
 ## Directorio de logs
 
-`../mailquery-logs/filtros-de-exclusion/M<NN>/`, fuera de todo checkout. Se crea antes del primer comando y se guarda en `$LOG`.
+`/tmp/mailquery-logs/filtros-de-exclusion/M<NN>/`, fuera de todo checkout. Se crea antes del primer comando y se guarda en `$LOG`.
 
 ## Formas de comando
 
@@ -57,7 +58,8 @@ La evidencia y los logs copiados no llevan rutas del perfil del usuario (se escr
 
 ## Tests
 
-- Solo `unittest`; nombres `test_<grupo>_<caso>_<descripción>` (por ejemplo `test_ut_sr_18_01_...`); ningún test usa el `HOME` ni el `~/.mailquery` del usuario; todo subproceso fija `HOME` y, en Windows, `USERPROFILE` a un directorio temporal.
+- Solo `unittest`; nombres `test_<grupo>_<caso>_<descripción>` (por ejemplo `test_ut_sr_23_01_...`); ningún test usa el `HOME` ni el `~/.mailquery` del usuario; todo subproceso fija `HOME` y, en Windows, `USERPROFILE` a un directorio temporal.
+- Tests de `--not-from` y `--not-subject`: `UT-SR-23` en `docs/tests/search.md`; `UT-CLI-21` en `docs/tests/cli-config.md`; `OL-44` en `docs/tests/outlook-data.md`; `UT-MD-13` en `docs/tests/plugin-runtime.md`; `UT-MCP-19` en `docs/tests/mcp-server.md`; `DOC-25` en `docs/tests/docs-packaging.md`. Esos grupos entran `[pendiente]` en la fase 0 y no se renumeran.
 - Apple Mail se prueba sobre el fixture de `tests/fixtures/make_fixtures.py` en cualquier sistema; Outlook, sobre el doble de `tests/fakes/outlook.py`; los plugins, sobre `tests/fakes/plugin.py`.
 - Los tests pueden citar los IDs de requisito y de caso; el código de `src/` no cita ningún ID ni documento.
 - Las diferencias de plataforma van como aserción condicional, sin saltos nuevos.

@@ -280,3 +280,15 @@ Requisitos: RF-94, AC-110 · Archivo: `tests/test_outlook.py`
 |---|---|---|
 | .01 | P | `search --max-bytes N` sobre el doble de Outlook con acentos y emojis, sin `--compact` y con `--compact`: JSON válido, bytes UTF-8 en `stdout` con el LF final `≤ N`, `truncated: true`, `W_RESULTS_TRUNCATED`, `hint` con `--until` y `--compact` entrega al menos tantas filas como la salida indentada. |
 | .02 | P | Paginación en Outlook repitiendo `search` con el `--until` del `hint` entrega la página siguiente sin duplicados ni omisiones. |
+
+#### OL-44 — Filtros de exclusión en `search` sobre Outlook
+
+Requisitos: RF-95, AC-117, AC-120 · Archivo: `tests/test_outlook.py`
+
+**Tabla: Casos de OL-44**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | [pendiente] `search --not-from` en Outlook: subcadena, comodín, sin mayúsculas ni acentos, repetición OR y combinación con `--from`. |
+| .02 | P | [pendiente] `search --not-subject` en Outlook: términos separados por espacios en AND y repetición OR. |
+| .03 | P | [pendiente] `search --since 2w --to ana --not-from jira` no abre los items de `jira`, y `scan.candidates` y `scan.messages_read` no los cuentan. |

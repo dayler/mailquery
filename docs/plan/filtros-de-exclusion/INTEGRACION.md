@@ -8,21 +8,21 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 0 Preparación | Tareas de "Fase 0" (bloqueada por D-01: las 5 dependencias declaradas siguen `aprobado` y no están `conciliado` en `develop`) | 🔴 |
+| 0 Preparación | Tareas de "Fase 0": dependencias conciliadas en `develop` (D-01 resuelta), IDs de grupo reasignados (D-10), catálogo y matriz preparados, línea base tomada y ramas creadas | 🟢 |
 | 1 Implementación | Oleadas 1 y 2 (M01 a M04) | ⚪ |
 | 2 Integración | Cierre del lote 1, PR único y matriz verde | ⚪ |
 | 3 Cierre | Tareas de "Fase 3" | ⚪ |
 
 ### Fase 0
 
-1. Comprobar que la unidad sigue `aprobado` en `develop` sin cambios desde `cff21c8` y que sus cinco dependencias declaradas (`show-varios-uid`, `cuerpo-sin-citas`, `salida-compacta`, `tope-de-bytes`, `agrupar-por-conversacion`) están `conciliado` en `develop` (D-01). Mientras alguna no lo esté, esta fase permanece 🔴. Si la unidad o los puntos de entrada cambiaron tras integrar las dependencias, recolocar los rangos de línea que citan los briefs.
-2. Comprobar que los IDs de grupo de la sección "Tests" de cada brief (`UT-SR-18`, `UT-CLI-16`, `OL-37`, `UT-MD-08`, `UT-MCP-14`, `DOC-20`) siguen libres en `docs/tests/` y en `tests/` (incluida `docs/tests/retired.md`); si alguna unidad previa tomó alguno, asignar el siguiente libre en el brief, en `TRAZABILIDAD.md` y en este paso.
-3. Escribir en `docs/tests/` las definiciones `[pendiente]` de los grupos nuevos, desde la sección "Tests" de cada brief: `UT-SR-18` en `search.md`; `UT-CLI-16` en `cli-config.md`; `OL-37` en `outlook-data.md`; `UT-MD-08` en `plugins.md`; `UT-MCP-14` en `mcp-server.md`; `DOC-20` en `docs-packaging.md`.
-4. Partir por prefijo cada archivo de `docs/tests/` que pase de 300 líneas con los grupos nuevos (previsiblemente `plugins.md` o `docs-packaging.md`) y actualizar la tabla de prefijos de `TEST-CATALOG.md`.
-5. Añadir a `docs/tests/acceptance-matrix.md` las filas de AC-117 a AC-122 con sus grupos.
-6. Marcar `[por actualizar]` en `docs/tests/attachments-command.md` el caso `UT-ATC-09.04` (ayuda de `search`, D-05) si el epílogo de `search --help` cambia la frase `"Repeating a flag is AND"`.
-7. Tomar la línea base de la suite en `develop` con el intérprete del venv y anotar fallos y saltos conocidos en `REGISTRO.md` y en el brief de M01.
-8. Crear `feature/filtros-de-exclusion` desde `develop` y `feature/filtros-de-exclusion-lote-1` desde ella.
+1. Comprobar que la unidad sigue `aprobado` en `develop` sin cambios desde `cff21c8` y que sus cinco dependencias declaradas (`show-varios-uid`, `cuerpo-sin-citas`, `salida-compacta`, `tope-de-bytes`, `agrupar-por-conversacion`) están `conciliado` en `develop` (D-01). **Hecho el 2026-11-29:** las cinco están `conciliado (2026-11-29)` en `develop` (`2c68a4c`) y la unidad no cambió desde `cff21c8` (D-01 resuelta). Si la unidad o los puntos de entrada cambiaron tras integrar las dependencias, recolocar los rangos de línea que citan los briefs: los subagentes localizan por nombre.
+2. Comprobar que los IDs de grupo de la sección "Tests" de cada brief siguen libres en `docs/tests/` y en `tests/` (incluida `docs/tests/retired.md`). **Hecho el 2026-11-29:** los seis provisionales estaban ocupados (`UT-SR-18` y `UT-CLI-16` por `show-varios-uid`; `OL-37`, `UT-MD-08`, `UT-MCP-14` y `DOC-20` por `agrupar-por-conversacion`). Se asignaron los siguientes libres (D-10): `UT-SR-23`, `UT-CLI-21`, `OL-44`, `UT-MD-13`, `UT-MCP-19` y `DOC-25`; briefs y `TRAZABILIDAD.md` usan esos IDs.
+3. Escribir en `docs/tests/` las definiciones `[pendiente]` de los grupos nuevos, desde la sección "Tests" de cada brief: `UT-SR-23` en `search.md`; `UT-CLI-21` en `cli-config.md`; `OL-44` en `outlook-data.md`; `UT-MD-13` en `plugin-runtime.md` (los grupos `UT-MD` pasaron de `plugins.md` a `plugin-runtime.md` al trocear `salida-compacta`, D-11); `UT-MCP-19` en `mcp-server.md`; `DOC-25` en `docs-packaging.md`. **Hecho el 2026-11-29.**
+4. Partir por prefijo cada archivo de `docs/tests/` que pase de 300 líneas con los grupos nuevos. **Comprobado:** el mayor queda en 294 líneas (`outlook-data.md` y `docs-packaging.md`); no hizo falta partir ninguno.
+5. Añadir a `docs/tests/acceptance-matrix.md` las filas de AC-117 a AC-122 con sus grupos. **Hecho el 2026-11-29.**
+6. Marcar `[por actualizar]` en `docs/tests/attachments-command.md` el caso `UT-ATC-09.04` (ayuda de `search`, D-05) si el epílogo de `search --help` cambia la frase `"Repeating a flag is AND"`. **Hecho:** el epílogo cambia, el caso queda marcado.
+7. Tomar la línea base de la suite en `develop` con el intérprete del venv y anotar fallos y saltos conocidos en `REGISTRO.md` y en el brief de M01. **Hecho:** 1960 tests, `OK (skipped=8)`, 0 fallos (D-12).
+8. Crear `feature/filtros-de-exclusion` desde `develop` y `feature/filtros-de-exclusion-lote-1` desde ella. **Hecho el 2026-11-29.**
 
 ### Fase 3
 

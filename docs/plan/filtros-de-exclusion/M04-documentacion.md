@@ -8,7 +8,7 @@
 
 ## Objetivo
 
-Actualizar `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y `docs/INTERFACES.md` para documentar `--not-from` y `--not-subject` (`not_from` y `not_subject` en MCP), eliminar los textos obsoletos de CL-06 en esos archivos y cubrirlos con `DOC-20`.
+Actualizar `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y `docs/INTERFACES.md` para documentar `--not-from` y `--not-subject` (`not_from` y `not_subject` en MCP), eliminar los textos obsoletos de CL-06 en esos archivos y cubrirlos con `DOC-25`.
 
 ## Alcance
 
@@ -20,7 +20,7 @@ Actualizar `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y `docs/INTE
   - Eliminar el texto obsoleto `"repeatable flags are AND"` (CL-06, línea 92–93).
 - **`docs/INTERFACES.md` (en español):**
   - Actualizar el punto 6 de decisiones técnicas (L2447–2449) eliminando `"Repetir un flag también es AND"` (CL-06) para distinguir filtros positivos y filtros de exclusión, y el punto 7 (L2450–2453) dejando claro que las exclusiones no acotan.
-- **`tests/test_integration.py`:** añadir el grupo `DOC-20`.
+- **`tests/test_integration.py`:** añadir el grupo `DOC-25`.
 
 ## Fuera de alcance
 
@@ -75,14 +75,14 @@ Ninguna adicional; recordar las reglas de `CLAUDE.md` sobre paridad entre `READM
 |---|---|---|
 | 1 | Actualizar `README.md` y `README.es.md` con el mismo contenido | ⚪ |
 | 2 | Actualizar `skills/mailquery/SKILL.md` y `docs/INTERFACES.md` y verificar ausencia de textos obsoletos de CL-06 | ⚪ |
-| 3 | Escribir `DOC-20` en `tests/test_integration.py` | ⚪ |
+| 3 | Escribir `DOC-25` en `tests/test_integration.py` | ⚪ |
 | 4 | Gates locales, `work/M04-evidencia.md` y `work/M04-propuestas.md` | ⚪ |
 
 ## Tests
 
-Confirmar en la fase 0 que `DOC-20` sigue libre; si cambió, usar el ID asignado en el brief.
+ID confirmado en la fase 0 (D-10): `DOC-25` (el provisional `DOC-20` estaba ocupado por `agrupar-por-conversacion`).
 
-- **`DOC-20` (`tests/test_integration.py`, catálogo `docs/tests/docs-packaging.md`, requisitos RF-73, RF-95; comando `-k doc_20`):**
+- **`DOC-25` (`tests/test_integration.py`, catálogo `docs/tests/docs-packaging.md`, requisitos RF-73, RF-95; comando `-k doc_25`):**
   - `.01` (P): `README.md` y `README.es.md` documentan `--not-from`, `--not-subject`, `not_from`, `not_subject`, su semántica de repetición, que solo existen en `search` y la recomendación de patrones de dominio o dirección completos.
   - `.02` (P): `skills/mailquery/SKILL.md` documenta `--not-from`, `--not-subject`, `not_from`, `not_subject`, su repetición, que solo existen en `search` y la recomendación de patrones completos.
   - `.03` (N): no quedan los textos obsoletos de CL-06 en los documentos consumidores, normalizando espacios (`" ".join(text.split())` o regex multilínea `Repetir\s+un\s+flag\s+también\s+es\s+AND` en `docs/INTERFACES.md` y `repeatable\s+flags\s+are\s+AND` en `skills/mailquery/SKILL.md`, ya que el texto se parte en dos líneas).
@@ -96,13 +96,13 @@ Confirmar en la fase 0 que `DOC-20` sigue libre; si cambió, usar el ID asignado
 Proponer en `work/M04-propuestas.md`:
 
 - Marcar como `actualizado` en "Documentos consumidores": `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `docs/INTERFACES.md`, `docs/tests/docs-packaging.md`.
-- Quitar `[pendiente]` de `DOC-20` en `docs/tests/docs-packaging.md`.
+- Quitar `[pendiente]` de `DOC-25` en `docs/tests/docs-packaging.md`.
 
 ## Gates
 
 Comandos de `REGLAS.md` para:
 
-- `-k doc_20`, `-k doc_14`, `-k doc_15`, `-k test_tc_03`.
+- `-k doc_25`, `-k doc_14`, `-k doc_15`, `-k test_tc_03`.
 - Suite completa.
 - Búsqueda multilínea / con espacios normalizados de `Repetir\s+un\s+flag\s+también\s+es\s+AND` en `docs/INTERFACES.md` y `repeatable\s+flags\s+are\s+AND` en `skills/mailquery/SKILL.md` (cero resultados).
 - `git diff --check <base del lote>` y `git diff --stat <base del lote>`.
@@ -114,7 +114,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md` (cobertura: "no aplica"), m�
 ## Definición de terminado
 
 - Todas las fases de M04 en 🟢.
-- `DOC-20`, `-k doc_14`, `-k doc_15` y `-k test_tc_03` verdes; suite completa sin fallos nuevos frente a la línea base.
+- `DOC-25`, `-k doc_14`, `-k doc_15` y `-k test_tc_03` verdes; suite completa sin fallos nuevos frente a la línea base.
 - Paridad verificada entre `README.md` y `README.es.md`.
 - `work/M04-evidencia.md` y `work/M04-propuestas.md` confirmados en la rama.
 

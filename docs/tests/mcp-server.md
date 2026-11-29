@@ -251,3 +251,15 @@ Requisitos: RF-94, RF-85, RF-86, RF-92, AC-116, AC-110 · Archivo: `tests/test_m
 | .01 | P | `tools/list` expone `max_bytes` de tipo `integer` con la descripción literal de "Ayuda" en `search`, `new` y `show`, y no lo expone en `mailboxes`, `attachment` ni `doctor`. |
 | .02 | N | `tools/call` con `max_bytes` no entero (`"4096"`, `true`, `4096.5`) devuelve `E_USAGE` en JSON compacto sin lanzar proceso hijo. |
 | .03 | P | `tools/call` a `search` con `max_bytes: N` y contenido UTF-8 multibyte sobre el servidor real devuelve JSON compacto válido en `content[0].text`, de tamaño `≤ N − 1` bytes UTF-8, y entrega al menos tantas filas como la CLI indentada con el mismo `N`. |
+
+#### UT-MCP-19 — Filtros de exclusión en el servidor MCP
+
+Requisitos: RF-95, AC-122 · Archivo: `tests/test_mcp_server.py`
+
+**Tabla: Casos de UT-MCP-19**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | [pendiente] En `tools/list`, `search` expone `not_from` y `not_subject` opcionales de tipo `array` de `string` con las descripciones literales de "Ayuda". |
+| .02 | N | [pendiente] `new` y el resto de herramientas distintas de `search` no exponen `not_from` ni `not_subject`; pasarlos a `new` en `tools/call` da `E_USAGE`. |
+| .03 | P | [pendiente] `build_argv` y `tools/call` con `{"since": "2w", "not_from": ["jira"], "not_subject": ["weekly report"]}` generan `--since=2w`, `--not-from=jira` y `--not-subject=weekly report`; un `not_from` que no es `array` da `E_USAGE`. |

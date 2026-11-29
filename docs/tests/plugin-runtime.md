@@ -226,3 +226,14 @@ Requisitos: RF-92, AC-106, AC-107 · Archivo: `tests/test_multidriver.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `search --fields mailbox`, `new --fields mailbox`, `show --fields mailbox`, sus variantes `--fields all` y `search --group-by mailbox` con un plugin emiten `"mailbox": "<etiqueta>/<path>"`. |
+
+#### UT-MD-13 — Filtros de exclusión con plugins
+
+Requisitos: RF-95, AC-117 · Archivo: `tests/test_multidriver.py`
+
+**Tabla: Casos de UT-MD-13**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | [pendiente] `search --not-from` y `--not-subject` descartan filas entregadas por un plugin `plugin_api = 1` sin capacidad nueva. |
+| .02 | P | [pendiente] En consulta multi-driver (driver nativo y plugin), las exclusiones filtran las filas de ambos drivers antes de merge, `count`, `--group-by` y `--limit`. |
