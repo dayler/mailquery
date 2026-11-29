@@ -27,12 +27,12 @@ Ninguna.
 | [M01 — Preparación de los tests de `show`](M01-preparacion-tests.md) | 🟢 | — | — (refactor de tests) | 1 | 1 | contribuye |
 | [M02 — Uid completo en los warnings de un mensaje](M02-uid-en-warnings.md) | 🟢 | M01 | AC-91 (textos de los warnings) | 2 | 1 | contribuye |
 | [M03 — Fila mínima y `body_truncated`](M03-fila-minima.md) | 🟢 | M02 | AC-89, AC-48, AC-35 | 3 | 1 | contribuye |
-| [M04 — Varios uids en `show`](M04-varios-uids.md) | 🔴 | M03 | AC-85 (macOS), AC-86, AC-87, AC-88, AC-91 (orden), AC-92 | 4 | 2 | contribuye |
+| [M04 — Varios uids en `show`](M04-varios-uids.md) | 🟡 | M03 | AC-85 (macOS), AC-86, AC-87, AC-88, AC-91 (orden), AC-92 | 4 | 2 | contribuye |
 | [M05 — Varios uids con Outlook y con plugins](M05-outlook-plugins.md) | 🔴 | M04 | AC-85 (Windows), AC-68 | 5 | 2 | contribuye |
 | [M06 — `uid` de `show` en el servidor MCP](M06-mcp.md) | 🔴 | M04 | AC-90, AC-72, AC-73 | 5 | 2 | contribuye |
 | [M07 — Documentación](M07-documentacion.md) | 🔴 | M04 | — (documentos consumidores) | 5 | 2 | la completa con M05 y M06 |
 
-- **Bloqueo vigente:** M04 a M07 no se iniciaron. La sesión de implementación terminó al cerrar el lote 1, con `feature/show-varios-uid` verde y el PR abierto; el relevo está en `work/M04-handoff.md`. M05, M06 y M07 dependen de M04 y quedan bloqueados con el mismo motivo.
+- **Relevo en curso:** M04 se retoma desde `work/M04-handoff.md` sobre `df3207b`; M05, M06 y M07 siguen 🔴 hasta que M04 cierre.
 
 ## Dependencias y oleadas
 
