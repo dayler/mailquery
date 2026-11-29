@@ -23,7 +23,7 @@ Conectar el corte de citas por defecto, `--keep-quoted`, `quoted_chars` y `body.
 - `src/mailquery/cli.py`:
   - Añadir `--keep-quoted` (`action="store_true"`) a `search`, `new` y `show` con el texto literal de "Ayuda" de la unidad; los demás comandos la rechazan con `E_USAGE`.
   - Actualizar la ayuda de `--fields` en `show` con el texto literal de "Ayuda" de la unidad.
-- Actualizar tests existentes (incluidos `_SHOW_FIELDS` y los casos `OL-20` de `tests/test_outlook.py` que comparan el diccionario `body` exacto) y goldens de `tests/fixtures/expected/` afectados por `quoted_chars`, `body.quoted_chars` y el corte por defecto; añadir grupos `UT-SR-19`, `UT-FLD-10`, `UT-CW-15`, `UT-CLI-18`.
+- Actualizar tests existentes (incluidos `_SHOW_FIELDS` y los casos `OL-20` de `tests/test_outlook.py` que comparan el diccionario `body` exacto) y goldens de `tests/fixtures/expected/` afectados por `quoted_chars`, `body.quoted_chars` y el corte por defecto; añadir grupos `UT-SR-20`, `UT-FLD-10`, `UT-CW-15`, `UT-CLI-18`.
 
 ## Fuera de alcance
 
@@ -66,14 +66,14 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Tests `UT-SR-19`, `UT-FLD-10`, `UT-CW-15`, `UT-CLI-18` en rojo | ⚪ |
+| 1 | Tests `UT-SR-20`, `UT-FLD-10`, `UT-CW-15`, `UT-CLI-18` en rojo | ⚪ |
 | 2 | Cableado en `search.py` y `--keep-quoted` / ayudas en `cli.py` | ⚪ |
 | 3 | Actualización de tests existentes y goldens afectados | ⚪ |
 | 4 | Gates, evidencia cruda y propuestas | ⚪ |
 
 ## Tests
 
-- Grupo nuevo `UT-SR-19 — Corte de citas en show, search y new` en `tests/test_search.py` (Requisitos: RF-93, AC-97, AC-100, AC-101, AC-103, AC-105, AC-106); en `docs/tests/search.md`:
+- Grupo nuevo `UT-SR-20 — Corte de citas en show, search y new` en `tests/test_search.py` (Requisitos: RF-93, AC-97, AC-100, AC-101, AC-103, AC-105, AC-106); en `docs/tests/search.md`:
   - **.01 P.** `show` de respuesta HTML con `divRplyFwdMsg` devuelve `Yes. [quoted text omitted: N chars]` y `quoted_chars: N`; con `--keep-quoted`, cuerpo completo y `quoted_chars: 0`.
   - **.02 P.** `search --fields snippet,body` y `new --fields snippet,body`: `snippet` sobre cuerpo cortado y `body.quoted_chars`; con `--keep-quoted`, cuerpo completo y `0`; `new` avanza el cursor igual.
   - **.03 P.** Topes: 4 respuestas con 100 chars propios + 30.000 citados caben las 4 en `show` (`body_truncated: false`); con `--keep-quoted`, entrega 3 (`body_truncated: true`) y la 4.ª va a `not_delivered[]`.
@@ -100,7 +100,7 @@ Solo textos de ayuda de la CLI en `cli.py` (el resto es de M06).
 
 ## Actualizaciones de la unidad
 
-Propón al orquestador quitar `[pendiente]` de `UT-SR-19`, `UT-FLD-10`, `UT-CW-15`, `UT-CLI-18` y `[por actualizar]` de los casos existentes resueltos, y pasar a `implementado` las filas RC de núcleo/CLI que correspondan.
+Propón al orquestador quitar `[pendiente]` de `UT-SR-20`, `UT-FLD-10`, `UT-CW-15`, `UT-CLI-18` y `[por actualizar]` de los casos existentes resueltos, y pasar a `implementado` las filas RC de núcleo/CLI que correspondan.
 
 ## Gates
 
