@@ -2988,7 +2988,7 @@ class OutlookAddressCliTests(_OutlookCommandCase):
         self.assertEqual(searched["from"], expected)
         self.assertEqual(searched["to"], [expected])
         self.assertEqual(searched["cc"], [{"name": "Ana Pérez copia", "address": "ana@example.com"}])
-        shown = self.run_json("show", uid, "--fields", "all")["message"]
+        shown = shown_message(self.run_json("show", uid, "--fields", "all"))
         self.assertEqual(shown["from"], expected)
         self.assertEqual(shown["to"], [expected])
         self.assertEqual(shown["cc"], [{"name": "Ana Pérez copia", "address": "ana@example.com"}])
