@@ -298,3 +298,16 @@ Requisitos: AC-60 · Archivo: `tests/test_mailboxes.py`
 |---|---|---|
 | .01 | P | `mailboxes --help` describe `--fields` con `name, path, url, total, unread, included` y que los contadores solo se calculan con `--fields total` o `unread`. |
 | .02 | P | La ayuda general muestra `list accounts and their folders (counters with --fields)` para `mailboxes`. |
+
+#### UT-FLD-10 — Campo `quoted_chars` en `show` y `body.quoted_chars`
+
+Requisitos: RF-69, RF-72, RF-93, AC-107, AC-89 · Archivo: `tests/test_fields.py`
+
+**Tabla: Casos de UT-FLD-10**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `show` sin `--fields` emite `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated`, `quoted_chars` y `attachments`, en ese orden. [pendiente] |
+| .02 | P | `--fields body_text` da `uid`, `body_text`, `body_truncated` y `quoted_chars`; `--fields quoted_chars` da `uid` y `quoted_chars` y emite los warnings del estado del cuerpo. [pendiente] |
+| .03 | P | El objeto `body` de `search` y `new` tiene, en orden, `available`, `readable`, `partial`, `truncated` y `quoted_chars`. [pendiente] |
+

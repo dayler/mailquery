@@ -475,6 +475,7 @@ Términos nuevos del grupo "Términos generales":
 - docs/tests/acceptance-matrix.md: pendiente
 - docs/tests/content.md: pendiente
 - docs/tests/content-wiring.md: pendiente
+- docs/tests/cli-config.md: pendiente
 - docs/tests/docs-packaging.md: pendiente
 - docs/tests/end-to-end.md: pendiente
 - docs/tests/mcp-server.md: pendiente
@@ -482,6 +483,7 @@ Términos nuevos del grupo "Términos generales":
 - docs/tests/outlook-runtime.md: pendiente
 - docs/tests/output-shape.md: pendiente
 - docs/tests/plugins.md: pendiente
+- docs/tests/plugin-runtime.md: pendiente
 - docs/tests/search.md: pendiente
 - docs/tests/smoke.md: pendiente
 - docs/tests/state-backends.md: pendiente

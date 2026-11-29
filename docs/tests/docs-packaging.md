@@ -289,3 +289,16 @@ Requisitos: RF-90, RF-69 · Archivo: `tests/test_integration.py`
 | .02 | P | La skill documenta lo mismo, un `"uid": [` de la herramienta MCP `show` y leer varios mensajes elegidos en una sola llamada. |
 | .03 | N | Ni los README, ni la skill, ni `docs/INTERFACES.md`, ni `docs/recipes/` contienen `W_BODY_TRUNCATED`, `show one message by uid`, `Show the full detail of one message by uid`, `message.uid`, `message.attachments` ni `"message": {`. |
 | .04 | P | El ejemplo JSON de `show` de cada README se carga como JSON y sus claves de primer nivel son `ok`, `command`, `generated_at`, `content_notice`, `messages`, `failed`, `not_delivered` y `warnings`. |
+
+#### DOC-22 — Documentación de cuerpo sin texto citado
+
+Requisitos: RF-73, RF-93, AC-108, AC-92 · Archivo: `tests/test_integration.py`
+
+**Tabla: Casos de DOC-22**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y las recetas mencionan `--keep-quoted`, `[quoted text omitted: N chars]` y `quoted_chars`, y explican los tres casos de uso de `--keep-quoted`. [pendiente] |
+| .02 | P | `docs/INTERFACES.md` documenta `quote_segments`, `reply_evidence`, `QuoteSegment` y `plain_text_quotes`; `docs/security/threat-model.md` cubre las marcas de cita falsas. [pendiente] |
+| .03 | N | Ningún documento consumidor conserva los textos obsoletos de `CL-06` (`body_truncated always comes with body_text`, la fila mínima de `show` sin `quoted_chars`, el `body` de `search` y `new` sin `quoted_chars`). [pendiente] |
+

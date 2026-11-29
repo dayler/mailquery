@@ -149,3 +149,16 @@ Requisitos: RF-52, RF-54, RF-55, AC-82 · Archivo: `tests/test_content_wiring.py
 |---|---|---|
 | .01 | N | Un `conversation_id` válido que el detector de URLs reconocería si pasara por A4 (`www.example.com`) no se altera en ninguno de los modos de URL (`neutralize`, `keep`, `strip` / `--strip-links`), no pasa por A2/A4 y no genera `W_EXTERNAL_LINKS` ni otras señales de enlaces. |
 | .02 | N | Ejecutar `search --fields conversation_id`, `search --group-by thread` y `show --fields conversation_id` sobre Apple Mail no crea ni abre `~/.mailquery/db/cache.db`. |
+
+#### UT-CW-15 — Señales A5, `W_HIDDEN_CONTENT` y `--text` con corte de citas
+
+Requisitos: RF-55, RF-56, RF-72, RF-93, AC-105, AC-106 · Archivo: `tests/test_content_wiring.py`
+
+**Tabla: Casos de UT-CW-15**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `search --text` encuentra un texto que solo está en la cita. [pendiente] |
+| .02 | P | Un elemento oculto dentro de la cita da el mismo conteo de `W_HIDDEN_CONTENT` con `--keep-quoted` y sin él. [pendiente] |
+| .03 | P | Un enlace externo que solo está en la cita no dispara `W_EXTERNAL_LINKS` sin `--keep-quoted` y sí con `--keep-quoted`. [pendiente] |
+
