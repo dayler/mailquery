@@ -24,6 +24,7 @@ import re
 import sqlite3
 import sys
 import tempfile
+import types
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -2937,6 +2938,10 @@ class MaxBytesSearchTests(unittest.TestCase):
             for message in payload["messages"]
         ]
         self.assertEqual(stamps, sorted(stamps))
+        self.assertEqual(
+            [str(message["uid"]) for message in payload["messages"]],
+            [prefixed_uid(row["uid"], PLUGIN_DRIVER) for row in rows[-payload["count"] :]],
+        )
         codes = [warning.split(":", 1)[0] for warning in payload["warnings"]]
         self.assertLess(codes.index("W_RESULTS_TRUNCATED"), codes.index("W_FIRST_RUN"))
         self.assertEqual(payload["hint"], _NEW_BYTES_HINT)
@@ -2967,6 +2972,28 @@ class MaxBytesSearchTests(unittest.TestCase):
             "raise --limit (max 500) or process the mail across several runs",
         )
 
+    def test_ut_sr_21_13_first_run_row_larger_than_the_cap_is_delivered(self) -> None:
+        """UT-SR-21.13: a first run delivers its newest row whole when it exceeds the cap."""
+        huge = "Estreno grande " + "r" * 6000
+        rows = [
+            _bytes_row("old", seconds_ago=120, subject="Anterior"),
+            _bytes_row("new", seconds_ago=60, subject=huge),
+        ]
+        plugin = FakePluginBackend(rows=rows)
+        raw, payload = self._ok(["new", "--max-bytes", "4096"], plugin)
+        self.assertGreater(self._size(raw), 4096)
+        self.assertIs(payload["truncated"], True)
+        self.assertEqual(payload["count"], 1)
+        self.assertEqual(
+            [str(message["uid"]) for message in payload["messages"]],
+            [prefixed_uid("new", PLUGIN_DRIVER)],
+        )
+        self.assertEqual(payload["messages"][0]["subject"], huge)
+        self.assertIn(
+            _BYTES_WARNING.format(n=1), payload["warnings"]
+        )
+        self.assertEqual(payload["hint"], _NEW_BYTES_HINT)
+
     def test_ut_sr_21_12_first_row_larger_than_the_cap_is_delivered(self) -> None:
         """UT-SR-21.12: the first row is always delivered complete."""
         huge = "Primera " + "q" * 6000
@@ -2985,6 +3012,16 @@ class MaxBytesSearchTests(unittest.TestCase):
 # --------------------------------------------------------------------------- #
 # UT-SR-22 — top of bytes in ``show``
 # --------------------------------------------------------------------------- #
+
+_CANDIDATE_CALL_WARNING = "W_ACCOUNT_LABELS_UNAVAILABLE: " + "z" * 500
+
+
+def _show_entry(written: str, native: str) -> dict:
+    """One ``show`` uid entry as ``cli._show_call`` receives it."""
+    return {"written": written, "error": None, "driver": PLUGIN_DRIVER, "native": native}
+
+
+
 
 _SHOW_MAX_BYTES_CONFIG = f'[scope."{PLUGIN_DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n'
 
@@ -3012,6 +3049,57 @@ def _show_bytes_row(
 
 class ShowMaxBytesTests(unittest.TestCase):
     """UT-SR-22: ``--max-bytes`` in ``show`` over the plugin double."""
+
+    def test_ut_sr_22_07_a_candidate_call_warning_counts_towards_the_cap(self) -> None:
+        """UT-SR-22.07: a call warning added by a candidate makes it overflow the cap."""
+        args = types.SimpleNamespace(
+            show_uids=[_show_entry("graph:a", "a"), _show_entry("graph:b", "b")],
+            fields_selection=None,
+            show_native_id=False,
+            keep_quoted=False,
+            strip_links=False,
+        )
+        config = types.SimpleNamespace(
+            content=types.SimpleNamespace(url_display="neutralize")
+        )
+
+        def fake_run_show(backend, config, native_id, **_kwargs):
+            if native_id == "a":
+                return {
+                    "message": {"uid": "graph:a", "subject": "A"},
+                    "warnings": [],
+                    "call_warnings": [],
+                    "message_warnings": [],
+                }
+            return {
+                "message": {"uid": "graph:b", "subject": "B"},
+                "warnings": [_CANDIDATE_CALL_WARNING],
+                "call_warnings": [_CANDIDATE_CALL_WARNING],
+                "message_warnings": [],
+            }
+
+        with mock.patch.object(cli_mod, "run_show", fake_run_show):
+            payload = cli_mod._show_call(
+                args,
+                config,
+                {PLUGIN_DRIVER: object()},
+                PLUGIN_DRIVER,
+                max_bytes=700,
+                compact=False,
+                generated_at="2026-11-29T00:00:00-04:00",
+            )
+        self.assertEqual([message["uid"] for message in payload["messages"]], ["graph:a"])
+        self.assertEqual(payload["not_delivered"], ["graph:b"])
+        self.assertEqual(payload["warnings"], [])
+        size = cli_mod.json_utf8_size(
+            cli_mod.build_success_envelope(
+                "show",
+                payload,
+                generated_at="2026-11-29T00:00:00-04:00",
+            ),
+            compact=False,
+        )
+        self.assertLessEqual(size, 700)
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()

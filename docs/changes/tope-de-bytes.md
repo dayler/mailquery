@@ -142,7 +142,7 @@ complete item and indicates how to continue
 - **RF-71.** `--count` rechaza también `--max-bytes` con el mensaje actualizado `--count cannot be combined with --fields, --group-by, --limit or --max-bytes`.
 - **RF-73.** La ayuda de `search`, `new` y `show`, la skill y `README.md`/`README.es.md` documentan `--max-bytes`, la continuación con `--until` en `search` y `not_delivered[]` en `show`.
 - **§12.2, §12.3 y §12.4.** Añaden `--max-bytes N` a las tablas/listas de opciones de `search`, `new` y `show`, el orden de validación previa y su convivencia con el tope de 60.000 caracteres y `not_delivered[]` en `show` (RF-94).
-- **§12.5.** Aclara que `hint` también lleva la indicación de continuación cuando `--max-bytes` trunca la respuesta, y añade el ejemplo de `search --max-bytes` en `12.05-3-ejemplos-contenido-salida.md`.
+- **§12.5.** Aclara que `hint` también lleva la indicación de continuación cuando `--max-bytes` trunca la respuesta, y añade el ejemplo de `search --max-bytes` en `12.05-5-ejemplos-tope-bytes.md` (nuevo archivo con el mismo prefijo `12.05-`, porque añadirlo a `12.05-3-ejemplos-contenido-salida.md` habría pasado de 300 líneas; su enlace se añade en la fila de §12.5 de la portada).
 - **§12.10.** La fila de `W_RESULTS_TRUNCATED` incluye el corte por `--max-bytes` en `search` y `new`.
 - **§15.6.** Nueva fila de valores fijos con el rango de `--max-bytes` (`4096` a `10000000` bytes).
 - **§20, §22.4, §23 y Anexo E,** según la tabla de conciliación.

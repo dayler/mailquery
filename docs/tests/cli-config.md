@@ -268,3 +268,4 @@ Requisitos: RF-94, RF-71, RF-73, AC-116, AC-52 · Archivo: `tests/test_cli.py`
 | .02 | N | Orden de validación previa: `search --count --max-bytes 100` da el error de `--count`; `show --fields bogus --max-bytes 100 A` da el de `--fields`; `show --max-bytes 100 bad_uid` da el de `--max-bytes`; `search --group-by from --limit 99 --max-bytes 100` da el de `--limit`. |
 | .03 | N | `mailboxes --max-bytes 4096`, `attachment <uid> --all --max-bytes 4096` y `doctor --max-bytes 4096` devuelven `E_USAGE` (exit 2). |
 | .04 | P | `search --help`, `new --help` y `show --help` contienen literalmente el texto de `--max-bytes` de la sección "Ayuda" y `search --help` ya no contiene la frase obsoleta `it cannot be combined with --fields, --group-by or --limit`. |
+| .05 | P | `show UID --max-bytes 4096 --fields headers UID2` (la opción entre uids) consume su valor, no lo trata como uid y entrega los dos uids en el orden pedido, sin `failed[]` ni `not_delivered[]`. |

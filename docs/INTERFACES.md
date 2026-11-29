@@ -1556,8 +1556,9 @@ fuera de rango ⇒ `E_USAGE` con `invalid --max-bytes <v>: expected 4096 to 1000
 `--group-by` → exclusiones de `--count` → rango de `--limit` con `--group-by` → rango de
 `--max-bytes` en `search`; `--fields` → rango de `--max-bytes` en `new`; `--fields` → rango
 de `--max-bytes` → número y formato de los uids en `show`. `_execute` la pasa como
-`max_bytes=` a `run_search`, `run_new` y `run_show`, junto con `compact=` y un `generated_at=`
-fijado una sola vez. El tope se aplica sobre el JSON definitivo que se escribe en `stdout`
+`max_bytes=` a `run_search` y `run_new`, junto con `compact=` y un `generated_at=` fijado una
+sola vez; en `show`, `max_bytes`, `compact` y `generated_at` llegan a `_show_call`, que mide cada
+respuesta candidata con `output.json_utf8_size` (`run_show` no los recibe). El tope se aplica sobre el JSON definitivo que se escribe en `stdout`
 (`output.build_success_envelope`, `output.serialize_json_line` y `output.json_utf8_size`,
 con el LF final y el formato indentado o compacto) y corta en un elemento completo. En
 `search` y `new` el corte vive en `search.py` (`W_RESULTS_TRUNCATED` con el detalle y el

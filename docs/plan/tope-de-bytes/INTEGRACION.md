@@ -9,7 +9,7 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 | Fase | Contenido | Estado |
 |---|---|---|
 | 0 Preparación | Tareas de "Fase 0" (D-01 resuelta: `show-varios-uid` y `salida-compacta` están `conciliado` en `develop` `e2b87e5`) | 🟢 |
-| 1 Implementación | Oleadas 1 y 2 (M01 a M04) | 🟡 |
+| 1 Implementación | Oleadas 1 y 2 (M01 a M04) | 🟢 |
 | 2 Integración | Cierre del lote 1, PR único y matriz verde | 🟢 |
 | 3 Cierre | Tareas de "Fase 3" | 🟢 |
 
@@ -26,7 +26,7 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 
 ### Fase 3
 
-1. Aplicar a la unidad las transiciones propuestas: filas de conciliación a `implementado`; documentos consumidores a `actualizado` (añadiendo `- docs/tests/outlook-data.md: actualizado` por `OL-43`; `docs/INTERFACES.md`, `docs/config.example.toml`, `docs/recipes/` y `docs/security/threat-model.md` siguen `sin cambio`); desviaciones aprobadas, si las hay; unidad a `implementado`.
+1. Aplicar a la unidad las transiciones propuestas: filas de conciliación a `implementado`; documentos consumidores a `actualizado` (añadiendo `docs/tests/outlook-data.md` por `OL-43` y `docs/tests/groups.md` por `UT-GRP-13`, `docs/INTERFACES.md` por DV-01, y dejando `docs/config.example.toml`, `docs/recipes/`, `docs/security/threat-model.md`, `docs/tests/TEST-CATALOG.md` y `docs/tests/output-shape.md` `sin cambio`); desviaciones aprobadas, si las hay; unidad a `implementado`.
 2. Ejecutar los grupos SMOKE en cada equipo con un cliente de correo real disponible; donde no lo haya, anotar en `REGISTRO.md` que se saltan y por qué (D-08).
 3. Conciliación según `docs/changes/PROTOCOLO.md`, como último commit de la unidad antes del incremento de pre-release, con la búsqueda de textos obsoletos de CL-06 en el PRD y en los documentos consumidores (`--count cannot be combined with --fields, --group-by or --limit`; `it cannot be combined with --fields, --group-by or --limit`; `` con `--fields`, `--group-by` o `--limit` `` en AC-52).
 4. Incrementar `__version__` en `src/mailquery/__init__.py` a `"3.0.0a5"` (D-02, regla de pre-release de `docs/changes/PROTOCOLO.md`: solo cambia `src/mailquery/__init__.py`, sin tocar el PRD ni los documentos consumidores) y verificar la suite (`-k pkg` y suite completa).

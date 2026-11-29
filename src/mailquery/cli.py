@@ -1265,9 +1265,6 @@ def _show_call(
                 fields=getattr(args, "fields_selection", None),
                 show_native_id=bool(getattr(args, "show_native_id", False)),
                 keep_quoted=bool(getattr(args, "keep_quoted", False)),
-                max_bytes=max_bytes,
-                compact=compact,
-                generated_at=generated_at,
             )
         except MailqueryError as exc:
             if exc.code not in _SHOW_UID_ERRORS:
@@ -1302,12 +1299,20 @@ def _show_call(
         new_message_warnings = [
             str(warning) for warning in result.get("message_warnings", ())
         ]
+        new_call_warnings = [
+            str(warning)
+            for warning in result.get("call_warnings", ())
+            if str(warning) not in call_warnings
+        ]
         if delivered and max_bytes is not None:
             candidate = _size(
                 [*delivered, message],
                 failed,
                 _remaining(index),
-                call_warnings + message_warnings + new_message_warnings,
+                call_warnings
+                + new_call_warnings
+                + message_warnings
+                + new_message_warnings,
             )
             if candidate > max_bytes:
                 stopped = True
@@ -1315,9 +1320,7 @@ def _show_call(
                 continue
         body_chars += body_length
         delivered.append(message)
-        for warning in result.get("call_warnings", ()):
-            if warning not in call_warnings:
-                call_warnings.append(str(warning))
+        call_warnings.extend(new_call_warnings)
         message_warnings.extend(new_message_warnings)
     if not delivered:
         if first_error is not None:

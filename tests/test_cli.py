@@ -4238,16 +4238,16 @@ class MaxBytesValidationTests(_CliTestCase):
         )
         self.assertFalse(missing.exists())
 
-    def test_ut_cli_20_02_inclusive_bounds_pass_the_pre_validation(self) -> None:
-        """UT-CLI-20.02: 4096 and 10000000 are accepted and the command runs."""
+    def test_ut_cli_20_01_inclusive_bounds_pass_the_pre_validation(self) -> None:
+        """UT-CLI-20.01: 4096 and 10000000 are accepted and the command runs."""
         code, stdout, stderr = self.run_cli(["search", "--max-bytes", "4096"])
         self.assertEqual(code, 0, f"{stdout} {stderr}")
         self.assertIs(self.json_object(stdout)["ok"], True)
         code, stdout, stderr = self.run_cli(["new", "--max-bytes", "10000000"])
         self.assertEqual(code, 0, f"{stdout} {stderr}")
 
-    def test_ut_cli_20_03_validation_order_stops_at_the_first_error(self) -> None:
-        """UT-CLI-20.03: the pre-validation order of RF-94 is followed."""
+    def test_ut_cli_20_02_validation_order_stops_at_the_first_error(self) -> None:
+        """UT-CLI-20.02: the pre-validation order of RF-94 is followed."""
         cases = (
             (
                 ["search", "--count", "--max-bytes", "100"],
@@ -4275,8 +4275,8 @@ class MaxBytesValidationTests(_CliTestCase):
                 self.assertIn(expected, payload["error"]["message"])
                 self.assertFalse(missing.exists())
 
-    def test_ut_cli_20_04_other_commands_reject_the_option(self) -> None:
-        """UT-CLI-20.04: ``mailboxes``, ``attachment`` and ``doctor`` reject it."""
+    def test_ut_cli_20_03_other_commands_reject_the_option(self) -> None:
+        """UT-CLI-20.03: ``mailboxes``, ``attachment`` and ``doctor`` reject it."""
         for argv in (
             ["mailboxes", "--max-bytes", "4096"],
             ["attachment", "apple_mail:83143", "--all", "--max-bytes", "4096"],
@@ -4287,8 +4287,24 @@ class MaxBytesValidationTests(_CliTestCase):
                 self.assertEqual(code, 2, f"{stdout} {stderr}")
                 self.assertIn("--max-bytes", stderr)
 
-    def test_ut_cli_20_05_help_shows_the_literal_text(self) -> None:
-        """UT-CLI-20.05: the three help texts carry the option text."""
+    def test_ut_cli_20_05_option_between_uids_keeps_the_uid_order(self) -> None:
+        """UT-CLI-20.05: ``--max-bytes`` between uids consumes its value and keeps the order."""
+        write_config(self.fx.home, DEFAULT_CONFIG)
+        first = prefixed_uid(2714)
+        second = prefixed_uid(83143)
+        code, stdout, stderr = self.run_cli(
+            ["show", first, "--max-bytes", "10000000", "--fields", "headers", second]
+        )
+        self.assertEqual(code, 0, stdout + stderr)
+        payload = self.json_object(stdout)
+        self.assertEqual(
+            [message["uid"] for message in payload["messages"]], [first, second]
+        )
+        self.assertEqual(payload["failed"], [])
+        self.assertEqual(payload["not_delivered"], [])
+
+    def test_ut_cli_20_04_help_shows_the_literal_text(self) -> None:
+        """UT-CLI-20.04: the three help texts carry the option text."""
         expected = " ".join(_MAX_BYTES_HELP.split())
         for command in ("search", "new", "show"):
             with self.subTest(command=command):

@@ -36,7 +36,11 @@ Ninguna. D-01 quedó resuelta el 2026-11-29 (ver "Decisiones aplicadas").
 
 - **R-05. `UT-ATC-08.02` es frágil con el id de corrida del log.** El caso prohíbe que el log contenga literales como `83143`, pero `logging_setup` escribe `run=uuid4().hex[:12]`, así que una corrida cuyo id contenga el literal falla sin defecto real. No se corrige aquí: el test y el formato del log no son de esta unidad. Observado en la CI de este PR (`windows-latest`, Python 3.11); el job se re-ejecutó y pasó.
 
+- **D-15. La unidad nombra el archivo de ejemplo que se creó (respuesta del dueño a F-09, 2026-11-29).** `docs/changes/tope-de-bytes.md` decía `12.05-3-ejemplos-contenido-salida.md`, pero el ejemplo se creó en `12.05-5-ejemplos-tope-bytes.md` porque añadirlo al primero habría pasado de 300 líneas. Decisión del dueño: corregir el texto de la unidad para que nombre el archivo real; una unidad conciliada no puede contradecir al PRD que acaba de producir.
+
 ## Respuestas del dueño
 
 - **2026-11-29 — Tratamiento de `V-01` (dependencias `show-varios-uid` y `salida-compacta` aún `aprobado` en `develop`):** rechazar `V-01` como bloqueante del veredicto del plan (mismo criterio que `salida-compacta`): el plan queda `listo` para aprobarse ahora, manteniendo la fase 0 en 🔴 (D-01) hasta que `show-varios-uid` y `salida-compacta` estén `conciliado` en `develop`.
 - **2026-11-29 — Incremento de pre-release:** incluir como última tarea adicional de la fase 3 subir `__version__` en `src/mailquery/__init__.py` a `3.0.0a5` (D-02).
+
+- **2026-11-29 — Revisión independiente de la implementación (F-01…F-09):** un bloqueante (F-01, falta el test de la parte `new` de AC-115) y siete no bloqueantes, todos atendidos en una ronda de correcciones sobre el mismo PR; F-08 se resolvió registrando el defecto como `OBS-04` en `docs/KNOWN-DEFECTS.md` y F-09 por decisión del dueño (D-15).

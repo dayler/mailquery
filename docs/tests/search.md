@@ -246,7 +246,8 @@ Requisitos: RF-94, RF-14, RF-72, RF-82, AC-110, AC-111, AC-113, AC-115 · Archiv
 | .09 | P | `new --max-bytes N` en primera corrida sin cursor: entrega los más recientes de la ventana que quepan en `≤ N` bytes en orden ascendente, con `W_RESULTS_TRUNCATED` antes de `W_FIRST_RUN` y el `hint` literal de RF-94. |
 | .10 | B | `new --max-bytes N --limit L` con `len(merged) > L` y `--max-bytes` recortando aún más: `<n>` cuenta todos los mensajes nuevos no entregados, incluidos los que excedían `--limit`. |
 | .11 | B | `new --max-bytes N` grande que no omite mensajes de la página de `--limit`: mantiene `truncated`, `warnings[]` y `hint` de RF-14. |
-| .12 | B | Primera fila de `search` o de `new` mayor que `N`: se entrega completa y las restantes quedan omitidas con `truncated: true`. |
+| .12 | B | Primera fila de `search` mayor que `N` (y primera corrida de `new`): se entrega completa y las restantes quedan omitidas con `truncated: true`. |
+| .13 | B | Primera corrida de `new --max-bytes 4096` cuyo mensaje más reciente supera `N`: se entrega completo y en último lugar, `count` es 1 y `W_RESULTS_TRUNCATED: <n> more message(s) omitted by --max-bytes` cuenta los omitidos. |
 
 #### UT-SR-22 — Tope de bytes en `show`
 
@@ -262,3 +263,4 @@ Requisitos: RF-94, RF-90, RF-72, AC-114, AC-115 · Archivo: `tests/test_search.p
 | .04 | P | `show --fields headers --max-bytes N`, sin `body_text` en la salida: corta `--max-bytes` y pasa el resto a `not_delivered[]`. |
 | .05 | B | Con al menos un mensaje ya en `messages[]`, un uid fallido siguiente cuya entrada en `failed[]` haría superar `N` pasa a `not_delivered[]` en lugar de `failed[]` y todos los uids posteriores pasan a `not_delivered[]` sin leerse. |
 | .06 | B | Primer mensaje legible mayor que `N`, incluso tras un fallo previo en `failed[]`, se entrega completo en `messages[]` y los uids posteriores van a `not_delivered[]`. |
+| .07 | B | Un warning de llamada que solo aparece con un mensaje candidato (no estaba en los anteriores) cuenta en la medición: si hace superar `N`, ese uid y los posteriores pasan a `not_delivered[]` y la respuesta escrita no supera `N`. |

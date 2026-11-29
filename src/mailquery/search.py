@@ -1091,9 +1091,6 @@ def run_show(
     fields: Sequence[str] | None = None,
     show_native_id: bool = False,
     keep_quoted: bool = False,
-    max_bytes: int | None = None,
-    compact: bool = False,
-    generated_at: str | None = None,
 ) -> dict:
     """Return ``{"message", "warnings"}`` for one uid of a declared account.
 
