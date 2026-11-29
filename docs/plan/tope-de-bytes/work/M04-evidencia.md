@@ -67,12 +67,12 @@ van literales en el test, y las frases obsoletas se comprueban con `assertNotIn`
 
 | Archivo | Líneas |
 |---|---|
-| `README.es.md` | +64 −2 |
-| `README.md` | +63 −2 |
-| `docs/plan/tope-de-bytes/M04-documentacion.md` | +5 −1 |
-| `skills/mailquery/SKILL.md` | +46 −10 |
+| `README.es.md` | +60 −4 |
+| `README.md` | +59 −4 |
+| `docs/plan/tope-de-bytes/M04-documentacion.md` | +8 −4 |
+| `skills/mailquery/SKILL.md` | +37 −9 |
 | `tests/test_integration.py` | +102 −0 |
-| **Total** | **5 archivos, +280 −15** |
+| **Total** | **5 archivos, +266 −21** |
 
 Los archivos de `work/` y el resto del brief se confirman en commits posteriores;
 el `git diff --stat 8ecc68b` final lo mide el orquestador.
