@@ -13,7 +13,7 @@ tags: [prd]
 | `mailboxes` (sin `--fields total` ni `unread`, RF-78) | < 150 ms | < 1 s |
 | `search` metadatos (página de 20, sin `--fields` o con `--fields snippet`, RNF-22) | < 500 ms | < 1 s |
 | `new` (típico ≤ 50 mensajes nuevos) | < 500 ms | < 1 s |
-| `show` | < 150 ms | < 500 ms |
+| `show` (por mensaje; con N uids, N veces el objetivo) | < 150 ms | < 500 ms |
 | `search --text` acotado (≤ 500 candidatos) | < 3 s | < 10 s |
 
 **Pendiente conocido (abierto):** el acierto de caché de `attachment` en Outlook supera su

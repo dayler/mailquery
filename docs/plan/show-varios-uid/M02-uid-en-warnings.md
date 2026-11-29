@@ -2,7 +2,8 @@
 
 - **Unidad:** `docs/changes/show-varios-uid.md` (contribuye).
 - **Oleada / lote:** 2 / 1. **Rama del lote:** `feature/show-varios-uid-lote-1`. **Rama del milestone:** `feature/show-varios-uid-m02`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `2a21e4d`. **Línea base de la suite:** 1750 tests, `OK (skipped=8)`; tras M01, 1750 tests.
+- **Directorio de logs:** `/tmp/mailquery-logs/show-varios-uid/M02/` (desviación de entorno de `REGLAS.md`).
 - **Depende de:** M01 (`tests/show_helpers.py` y los tests ya adaptados). **Lo usan:** M03, M04.
 - **ACs:** AC-91, la frase "En `search`, `new` y `show`, …" (textos de los warnings).
 
@@ -59,10 +60,10 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Tests de UT-SR-18, OL-37, UT-MD-08 y UT-SNI-02, en rojo | ⚪ |
-| 2 | Regla de D-04 en `search.py` para `search`, `new` y `show` | ⚪ |
-| 3 | Tests existentes y goldens con los textos nuevos | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Tests de UT-SR-18, OL-39, UT-MD-09 y UT-SNI-02, en rojo | 🟢 |
+| 2 | Regla de D-04 en `search.py` para `search`, `new` y `show` | 🟢 |
+| 3 | Tests existentes y goldens con los textos nuevos | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
@@ -79,7 +80,7 @@ Grupo nuevo `UT-SR-18 — Uid completo en los warnings de Apple Mail` en `tests/
 - **.09 N.** Los warnings de la llamada (`W_ACCOUNT_LABELS_UNAVAILABLE` sin `Accounts4.sqlite`, `W_NO_ACCOUNTS`) no llevan uid; los de contenido (`W_EXTERNAL_LINKS … in apple_mail:<uid>`) no cambian.
 - **.10 P.** `search --text <término> --fields snippet` cuyo escaneo lee un `.emlx` corrupto de una fila que no coincide: el `W_EMLX_CORRUPT` entregado nombra `apple_mail:<uid>` de esa fila.
 
-Grupo nuevo `OL-37 — Uid completo en los warnings de Outlook` en `tests/test_outlook.py` (Requisitos: AC-91); definición en `docs/tests/outlook-runtime.md`, detrás de OL-36:
+Grupo nuevo `OL-39 — Uid completo en los warnings de Outlook` en `tests/test_outlook.py` (Requisitos: AC-91); definición en `docs/tests/outlook-runtime.md`, detrás de OL-36:
 
 - **.01 P.** S/MIME cifrado y firmado en `show`, `search --fields snippet` y `new --fields snippet`: `… content is not supported in outlook:<id corto>`.
 - **.02 P.** Item con solo cabeceras, en `show`, `search --fields snippet` y `new --fields snippet`: `W_BODY_NOT_LOCAL: only the headers of uid outlook:<id corto> are stored locally; the body is never downloaded`.
@@ -89,7 +90,7 @@ Grupo nuevo `OL-37 — Uid completo en los warnings de Outlook` en `tests/test_o
 - **.06 B.** Un id corto con sufijo (`<id>-2`): el uid nombrado es el completo, con el sufijo.
 - **.07 P.** `show --show-native-id`: los warnings de cuerpo y de contenido nombran `outlook:<EntryID>`; sin la opción, `outlook:<id corto>`.
 
-Grupo nuevo `UT-MD-08 — Uid completo en los warnings de un plugin` en `tests/test_multidriver.py` (Requisitos: AC-91); definición en `docs/tests/plugins.md`, detrás de UT-MD-07:
+Grupo nuevo `UT-MD-09 — Uid completo en los warnings de un plugin` en `tests/test_multidriver.py` (Requisitos: AC-91); definición en `docs/tests/plugins.md`, detrás de UT-MD-07:
 
 - **.01 P.** Un warning de cuerpo del plugin sin uid, en `show` y en `search --fields snippet`: termina en ` in <driver>:<native>`.
 - **.02 P.** Un warning del plugin que dice `for uid <native>`: pasa a `for uid <driver>:<native>`.
@@ -110,7 +111,7 @@ Ninguna (M07).
 
 Propón al orquestador:
 
-- Quitar `[pendiente]` de UT-SR-18, OL-37, UT-MD-08 y UT-SNI-02, y `[por actualizar]` de los casos existentes que resolviste, con sus IDs.
+- Quitar `[pendiente]` de UT-SR-18, OL-39, UT-MD-09 y UT-SNI-02, y `[por actualizar]` de los casos existentes que resolviste, con sus IDs.
 - RC-24 y RC-26 (uid en los warnings de un mensaje y textos de S/MIME): de `pendiente` a `implementado` cuando M07 haya puesto al día los documentos consumidores; hasta entonces, anótalo como pendiente de M07.
 - Cualquier texto de warning que no salga como fija la unidad, como desviación para el dueño.
 
@@ -124,7 +125,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: por cada golden cambi
 
 ## Definition of Done
 
-- Los casos de UT-SR-18, OL-37, UT-MD-08 y UT-SNI-02 pasan solos y en la suite.
+- Los casos de UT-SR-18, OL-39, UT-MD-09 y UT-SNI-02 pasan solos y en la suite.
 - La suite completa no tiene fallos nuevos frente a la línea base.
 - `src/mailquery/backends/` y `src/mailquery/emlx.py` no cambian.
 - `git diff --stat` solo muestra archivos del alcance de escritura.
@@ -137,3 +138,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: por cada golden cambi
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1 | Cuatro grupos nuevos: UT-SR-18 (10 casos), OL-39 (7), UT-MD-09 (3) y UT-SNI-02 (2). |
+| 2026-11-29 | 2 | Regla de D-04 en `_message_warning_uid`, aplicada en `_build_messages`, `_scan_bodies` y `run_show`. |
+| 2026-11-29 | 3 | Nueve tests existentes actualizados; cinco goldens regenerados con un solo cambio de warning cada uno. |
+| 2026-11-29 | 4 | Suite 1778 tests `OK (skipped=8)`; seis gates de grupo verdes; cobertura de `search.py` 90,1 %. |

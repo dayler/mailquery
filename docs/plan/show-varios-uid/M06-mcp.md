@@ -2,7 +2,8 @@
 
 - **Unidad:** `docs/changes/show-varios-uid.md` (contribuye).
 - **Oleada / lote:** 5 / 2. **Rama del lote:** `feature/show-varios-uid-lote-2`. **Rama del milestone:** `feature/show-varios-uid-m06`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `f2ba2df`. **Línea base de la suite:** 1821 tests, `OK (skipped=10)`.
+- **Directorio de logs:** `/tmp/mailquery-logs/show-varios-uid/M06/` (desviación de entorno de `REGLAS.md`).
 - **Depende de:** M04 (posicional `uid` de varios valores y descripción de `show` en el parser), integrado en el lote 2. **Lo usan:** nadie.
 - **ACs:** AC-90, AC-72 (uids detrás de `--` en el orden del array), AC-73 (`uid` ausente o `[]`).
 
@@ -56,14 +57,14 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Tests de UT-MCP-14, en rojo | ⚪ |
-| 2 | Esquema y argv de `uid` | ⚪ |
-| 3 | Tests existentes de `show` con `uid` `array` | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Tests de UT-MCP-15, en rojo | 🟢 |
+| 2 | Esquema y argv de `uid` | 🟢 |
+| 3 | Tests existentes de `show` con `uid` `array` | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
-Grupo nuevo `UT-MCP-14 — uid de show como array` en `tests/test_mcp_server.py` (Requisitos: RF-85, RF-86, AC-90, AC-72, AC-73); definición en `docs/tests/mcp-server.md`, detrás de UT-MCP-13:
+Grupo nuevo `UT-MCP-15 — uid de show como array` en `tests/test_mcp_server.py` (Requisitos: RF-85, RF-86, AC-90, AC-72, AC-73); definición en `docs/tests/mcp-server.md`, detrás de UT-MCP-13:
 
 - **.01 P.** `tools/list`: el `uid` de `show` es `{"type": "array", "items": {"type": "string"}, …}` y está en `required`; el de `attachment` es `{"type": "string", …}` y está en `required`; la descripción de `show` es `Show one or more messages by uid.`; ninguno lleva `minItems` ni `maxItems`.
 - **.02 P.** `show` con `{"uid": ["A", "B"], "fields": ["subject", "body_text"]}`: el argv termina en `show`, `--fields=subject`, `--fields=body_text`, `--`, `A`, `B`.
@@ -83,7 +84,7 @@ Ninguna (la skill y los README son de M07).
 
 Propón al orquestador:
 
-- Quitar `[pendiente]` de UT-MCP-14 y `[por actualizar]` de los casos resueltos de UT-MCP-04 y UT-MCP-06, con sus IDs.
+- Quitar `[pendiente]` de UT-MCP-15 y `[por actualizar]` de los casos resueltos de UT-MCP-04 y UT-MCP-06, con sus IDs.
 - RC-09 y RC-10 (parámetros y validación previa del servidor MCP): de `pendiente` a `implementado` cuando M07 haya cerrado.
 
 ## Gates
@@ -96,7 +97,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: el esquema de `show` 
 
 ## Definition of Done
 
-- Los siete casos de UT-MCP-14 pasan solos y en la suite.
+- Los siete casos de UT-MCP-15 pasan solos y en la suite.
 - La suite completa no tiene fallos nuevos frente a la línea base.
 - `git diff --stat` solo muestra archivos del alcance de escritura.
 - Ningún comentario de `src/` cita IDs ni documentos.
@@ -108,3 +109,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: el esquema de `show` 
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1 | Siete casos de UT-MCP-15. |
+| 2026-11-29 | 2 | Tipo derivado del `nargs` y `build_argv` con `--` y un argumento por elemento. |
+| 2026-11-29 | 3 | Llamadas MCP a `show` con `uid` de un elemento y SMOKE-MCP.02. |
+| 2026-11-29 | 4 | Suite 1828 tests `OK (skipped=10)`. |

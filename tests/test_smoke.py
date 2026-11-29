@@ -24,6 +24,7 @@ from pathlib import Path
 
 import mailquery
 from mailquery.output import CONTENT_NOTICE
+from tests.show_helpers import shown_message
 
 ROOT = Path(__file__).resolve().parent.parent
 REAL_HOME = Path.home()
@@ -301,7 +302,11 @@ class SmokeTest(unittest.TestCase):
         self.assertEqual(payload["content_notice"], CONTENT_NOTICE)
 
     def _local_attachment_uid(self):
-        """Uid of a message whose first attachment can be recovered locally, or None."""
+        """Uid of a message whose first attachment can be recovered locally.
+
+        Fails when there is none: a silent ``None`` would turn the SMOKE cases
+        that use it into no-ops.
+        """
         rc, out, _err, _ = self._run(
             ["search", "--has-attachments", "--since", "1y", "--limit", "10"]
         )
@@ -317,8 +322,8 @@ class SmokeTest(unittest.TestCase):
             if rc != 0:
                 continue
             try:
-                entries = (json.loads(shown).get("message") or {}).get("attachments") or ()
-            except ValueError:
+                entries = shown_message(json.loads(shown))["attachments"]
+            except (ValueError, AssertionError):
                 continue
             if not entries:
                 continue
@@ -338,14 +343,14 @@ class SmokeTest(unittest.TestCase):
             return None
         for message in messages:
             uid = message["uid"]
-            rc, shown, _err, _ = self._run(["show", uid])
+            rc, shown, _err, _ = self._run(["show", uid, "--fields", "all"])
             if rc != 0:
                 continue
             try:
                 payload = json.loads(shown)
             except ValueError:
                 continue
-            entry = payload.get("message") or {}
+            entry = shown_message(payload) or {}
             source = (entry.get("source") or {}).get("emlx_path")
             if not source or not entry.get("body_text"):
                 continue
@@ -461,8 +466,10 @@ class SmokeTest(unittest.TestCase):
         self.assertTrue(found["messages"], "no message in the last week to show")
         uid = found["messages"][0]["uid"]
         data = self._json(["show", str(uid)], "show", record="show")
-        self.assertIn("message", data)
-        self.assertEqual(data["message"]["uid"], uid)
+        self.assertIn("messages", data)
+        self.assertEqual(data["failed"], [])
+        self.assertEqual(data["not_delivered"], [])
+        self.assertEqual(shown_message(data)["uid"], uid)
         self.assertIn("warnings", data)
 
     def test_smoke_new_06_unread_counters_unchanged(self):
@@ -598,14 +605,12 @@ class SmokeTest(unittest.TestCase):
         self._assert_content_notice(grouped)
         self.assertIn("groups", grouped)
         attachment_uid = self._local_attachment_uid()
-        if attachment_uid is None:
-            print(
-                "\nSMOKE-NEW.08: no locally recoverable attachment; "
-                "attachment content_notice not measured"
-            )
-        else:
-            recovered = self._json(["attachment", attachment_uid, "--index", "1"], "attachment")
-            self._assert_content_notice(recovered)
+        self.assertIsNotNone(
+            attachment_uid,
+            "no locally recoverable attachment found in the last year",
+        )
+        recovered = self._json(["attachment", attachment_uid, "--index", "1"], "attachment")
+        self._assert_content_notice(recovered)
         after = self._counters()
         self.assertTrue(set(after) == set(before), "the included folders changed")
         for url, (total_before, unread_before) in before.items():
@@ -625,13 +630,13 @@ class SmokeTest(unittest.TestCase):
         uid, shown = found
         self.assertIs(shown["ok"], True)
         self._assert_content_notice(shown)
-        message = shown["message"]
+        message = shown_message(shown)
         self.assertEqual(message["uid"], uid)
         self.assertIs(message["readable"], True)
         self.assertIsInstance(message["body_text"], str)
         self.assertTrue(message["body_text"].strip())
         again = self._json(["show", uid], "show")
-        self.assertEqual(again["message"]["body_text"], message["body_text"])
+        self.assertEqual(shown_message(again)["body_text"], message["body_text"])
         after = self._counters()
         self.assertTrue(set(after) == set(before), "the included folders changed")
         for url, (total_before, unread_before) in before.items():
@@ -680,7 +685,7 @@ class SmokeTest(unittest.TestCase):
         uid = str(found["messages"][0]["uid"])
         self._json(["show", uid], "show")
         self.assertTrue((self.home / ".mailquery" / "db" / "cache.db").is_file())
-        native = self._json(["show", uid, "--show-native-id"], "show")["message"][
+        native = shown_message(self._json(["show", uid, "--show-native-id"], "show"))[
             "uid"
         ]
         self.assertRegex(native, r"^outlook:[0-9A-F]+$")
@@ -960,7 +965,7 @@ class SmokeAttAppleMail(unittest.TestCase):
                 rc, shown, _err = cls._run(["show", uid])
                 if rc != 0:
                     continue
-                attachments = json.loads(shown).get("message", {}).get("attachments") or []
+                attachments = shown_message(json.loads(shown))["attachments"]
                 if not attachments:
                     continue
                 rc, _out, _err = cls._run(["attachment", uid, "--index", "1"])
@@ -1008,7 +1013,7 @@ class SmokeAttAppleMail(unittest.TestCase):
     def test_smoke_att_am_01_show_lists_the_local_attachment(self) -> None:
         """SMOKE-ATT-AM.01: show <uid> ⇒ exit 0 and attachments[] with index/name."""
         payload = self._json(["show", str(self.uid)])
-        attachments = payload["message"]["attachments"]
+        attachments = shown_message(payload)["attachments"]
         self.assertTrue(attachments)
         self.assertEqual(attachments[0]["index"], 1)
         self.assertIsInstance(attachments[0]["name"], str)
@@ -1018,7 +1023,9 @@ class SmokeAttAppleMail(unittest.TestCase):
 
     def test_smoke_att_am_02_attachment_recovers_the_local_file(self) -> None:
         """SMOKE-ATT-AM.02: attachment --index 1 ⇒ saved 0600 file; sha256 and store unchanged."""
-        source = self._json(["show", str(self.uid)])["message"]["source"]["emlx_path"]
+        source = shown_message(
+            self._json(["show", str(self.uid), "--fields", "all"])
+        )["source"]["emlx_path"]
         before = _snapshot(Path(source).parent) if source else None
         payload = self._recover()
         entry = payload["attachments"][0]
@@ -1172,9 +1179,14 @@ class SmokeMcpTest(unittest.TestCase):
                 list(row),
                 ["uid", "subject", "from", "date_received", "is_read", "has_attachments"],
             )
-        show = self._payload("show", {"uid": search["messages"][0]["uid"]})
+        first_uid = search["messages"][0]["uid"]
+        show = self._payload("show", {"uid": [first_uid]})
         self.assertTrue(show["ok"], show)
-        self.assertFalse(self.client.call("show", {"uid": search["messages"][0]["uid"]})["result"]["isError"])
+        self.assertIn("messages", show)
+        self.assertEqual(len(show["messages"]), 1)
+        self.assertFalse(
+            self.client.call("show", {"uid": [first_uid]})["result"]["isError"]
+        )
 
     def test_smoke_mcp_03_new_advances_the_cursor_without_repeats(self) -> None:
         """SMOKE-MCP.03: two new calls advance the cursor and do not repeat messages."""

@@ -55,6 +55,7 @@ from tests.fakes.plugin import (
     plugin_factory,
 )
 from tests.fixtures.make_fixtures import DEFAULT_CONFIG, build_store, write_config
+from tests.show_helpers import shown_message
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC_ROOT = REPO_ROOT / "src" / "mailquery"
@@ -917,8 +918,8 @@ class NativeIdContextTests(_PluginCommandCase):
         self.assertEqual(instance.printed_calls, [[part]])
         self.assertTrue(cache_path(self.fx.home).is_file())
         shown = self.assert_success("show", f"{DRIVER}:{part}", registry=registry)
-        self.assertEqual(shown["message"]["uid"], f"{DRIVER}:{part}")
-        self.assertEqual(shown["message"]["subject"], "Plugin message")
+        self.assertEqual(shown_message(shown)["uid"], f"{DRIVER}:{part}")
+        self.assertEqual(shown_message(shown)["subject"], "Plugin message")
         self.assertEqual(self.instances[-1].resolved, [(part, "B")])
 
     def test_ut_pl_05_02_each_plugin_only_sees_the_rows_of_its_driver(self) -> None:

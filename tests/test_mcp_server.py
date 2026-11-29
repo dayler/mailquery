@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
 import io
 import json
 import os
@@ -39,6 +40,7 @@ from mailquery.mcp_server import (
 )
 from mailquery.output import dumps_json
 from mailquery.search import MAILBOX_FIELDS, SEARCH_ROW_FIELDS, SHOW_FIELDS
+from tests.show_helpers import shown_message
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _TOOL_NAMES = ("search", "new", "show", "attachment", "mailboxes", "doctor")
@@ -423,7 +425,7 @@ class ArgumentTests(_ServerCase):
     def test_ut_mcp_04_04_uid_goes_last_after_double_dash(self) -> None:
         """UT-MCP-04.04: uid is the last argument, after --."""
         self.assertEqual(
-            build_argv("show", {"uid": "-weird-uid"}), ["show", "--", "-weird-uid"]
+            build_argv("show", {"uid": ["-weird-uid"]}), ["show", "--", "-weird-uid"]
         )
 
     def test_ut_mcp_04_05_doctor_always_gets_json(self) -> None:
@@ -583,7 +585,7 @@ class ValidationTests(_ServerCase):
         """UT-MCP-06.04: show with show_native_id ⇒ E_USAGE without a child."""
         runner = RecordingRunner()
         _, replies, _ = _session(
-            [_call("show", {"uid": "apple_mail:1", "show_native_id": True})], runner
+            [_call("show", {"uid": ["apple_mail:1"], "show_native_id": True})], runner
         )
         self.assertEqual(_tool_json(replies[0])["error"]["code"], "E_USAGE")
         self.assertEqual(runner.calls, [])
@@ -600,7 +602,7 @@ class ValidationTests(_ServerCase):
         limit = 32_767 if sys.platform == "win32" else mcp_server._arg_max()
         cases = (
             ("search", {"since": "x" * (limit + 1_000_000)}),
-            ("show", {"uid": "u" * (limit + 1_000_000)}),
+            ("show", {"uid": ["u" * (limit + 1_000_000)]}),
         )
         for tool, arguments in cases:
             with self.subTest(tool=tool):
@@ -805,10 +807,12 @@ class ConversationToolsTests(_ServerCase):
         for group in grouped["groups"]:
             for message in group["messages"]:
                 self.assertNotIn("conversation_id", message)
-        shown = self.call("show", {"uid": "apple_mail:2714", "fields": ["conversation_id"]})
+        shown = self.call(
+            "show", {"uid": ["apple_mail:2714"], "fields": ["conversation_id"]}
+        )
         self.assertTrue(shown["ok"], shown)
-        self.assertEqual(shown["message"]["conversation_id"], f"apple_mail:{self.HEX}")
-        self.assertEqual(list(shown["message"]), ["uid", "conversation_id"])
+        self.assertEqual(shown_message(shown)["conversation_id"], f"apple_mail:{self.HEX}")
+        self.assertEqual(list(shown_message(shown)), ["uid", "conversation_id"])
 
 
 if __name__ == "__main__":  # pragma: no cover - manual runs
@@ -1297,3 +1301,94 @@ class LockConfigServerTests(_ProcessCase):
         self.assertEqual(error["code"], "E_CONFIG_INVALID")
         self.assertIn("0..10", error["hint"])
         self.assertEqual(self.stop(proc)[0], 0)
+
+
+class ShowUidArrayTests(_ServerCase):
+    """UT-MCP-15: the ``uid`` of ``show`` is an array of strings."""
+
+    def test_ut_mcp_15_01_tools_list_has_the_array_and_the_string(self) -> None:
+        """UT-MCP-15.01: ``show`` takes an array of strings and ``attachment`` a string."""
+        defs = {tool["name"]: tool for tool in tool_definitions(cli_mod.build_parser())}
+        show_schema = defs["show"]["inputSchema"]
+        uid = show_schema["properties"]["uid"]
+        self.assertEqual(uid["type"], "array")
+        self.assertEqual(uid["items"], {"type": "string"})
+        self.assertIn("uid", show_schema["required"])
+        self.assertNotIn("minItems", uid)
+        self.assertNotIn("maxItems", uid)
+        attachment = defs["attachment"]["inputSchema"]["properties"]["uid"]
+        self.assertEqual(attachment["type"], "string")
+        self.assertIn("uid", defs["attachment"]["inputSchema"]["required"])
+        self.assertEqual(defs["show"]["description"], "Show one or more messages by uid.")
+
+    def test_ut_mcp_15_02_argv_puts_every_uid_behind_the_separator(self) -> None:
+        """UT-MCP-15.02: two uids reach the child behind ``--``, in order."""
+        self.assertEqual(
+            build_argv("show", {"uid": ["A", "B"], "fields": ["subject", "body_text"]}),
+            ["show", "--fields=subject", "--fields=body_text", "--", "A", "B"],
+        )
+
+    def test_ut_mcp_15_03_missing_or_empty_uid_is_usage_without_a_child(self) -> None:
+        """UT-MCP-15.03: ``show`` without ``uid`` or with ``[]`` is E_USAGE without a child."""
+        for arguments in ({}, {"uid": []}):
+            with self.subTest(arguments=arguments):
+                runner = RecordingRunner()
+                _, replies, _ = _session([_call("show", arguments)], runner)
+                payload = _tool_json(replies[0])
+                self.assertEqual(payload["error"]["code"], "E_USAGE")
+                self.assertEqual(payload["command"], "show")
+                self.assertIn("uid", payload["error"]["hint"])
+                self.assertIs(replies[0]["result"]["isError"], True)
+                self.assertEqual(runner.calls, [])
+
+    def test_ut_mcp_15_04_a_wrong_type_is_usage_without_a_child(self) -> None:
+        """UT-MCP-15.04: a string for ``show`` and an array for ``attachment`` are type errors."""
+        for tool, arguments in (
+            ("show", {"uid": "A"}),
+            ("attachment", {"uid": ["A"]}),
+        ):
+            with self.subTest(tool=tool):
+                runner = RecordingRunner()
+                _, replies, _ = _session([_call(tool, arguments)], runner)
+                payload = _tool_json(replies[0])
+                self.assertEqual(payload["error"]["code"], "E_USAGE")
+                self.assertIn("uid", payload["error"]["hint"])
+                self.assertEqual(runner.calls, [])
+
+    def test_ut_mcp_15_05_a_dash_element_reaches_the_child(self) -> None:
+        """UT-MCP-15.05: an element that starts with ``-`` arrives behind ``--``."""
+        self.assertEqual(build_argv("show", {"uid": ["-x"]}), ["show", "--", "-x"])
+
+    def test_ut_mcp_15_06_an_element_with_nul_is_usage(self) -> None:
+        """UT-MCP-15.06: an element with NUL is E_USAGE without a child."""
+        runner = RecordingRunner()
+        _, replies, _ = _session([_call("show", {"uid": ["a\u0000b"]})], runner)
+        payload = _tool_json(replies[0])
+        self.assertEqual(payload["error"]["code"], "E_USAGE")
+        self.assertEqual(runner.calls, [])
+
+    def test_ut_mcp_15_07_the_real_executor_returns_the_cli_error(self) -> None:
+        """UT-MCP-15.07: 51 uids give the CLI error JSON as an ``isError`` result."""
+        argv = build_argv("show", {"uid": ["apple_mail:1"] * 51})
+        self.assertEqual(argv[-1], "apple_mail:1")
+        self.assertEqual(len([item for item in argv if item == "apple_mail:1"]), 51)
+        with tempfile.TemporaryDirectory(prefix="mailquery-mcp-") as tmp:
+            home = Path(tmp) / "home"
+            home.mkdir(parents=True)
+            (home / "config.toml").write_text(
+                '[scope."nobody@example.com"]\n', encoding="utf-8"
+            )
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with (
+                mock.patch.dict(os.environ, {"HOME": str(home), "USERPROFILE": str(home)}),
+                contextlib.redirect_stdout(stdout),
+                contextlib.redirect_stderr(stderr),
+            ):
+                code = cli_mod.main(argv, home=home)
+        self.assertEqual(code, 2, stderr.getvalue())
+        payload = json.loads(stdout.getvalue())
+        self.assertEqual(
+            payload["error"]["message"], "show accepts at most 50 uids, got 51"
+        )
+        self.assertEqual(payload["error"]["hint"], "split the uids into several calls")
+        self.assertFalse((home / "logs").exists())

@@ -44,6 +44,7 @@ from tests.fixtures.make_fixtures import (
 )
 
 from mailquery import cli
+from tests.show_helpers import shown_message
 
 
 def _sha256(path: Path) -> str:
@@ -196,6 +197,8 @@ class ReadOnlyStoreTest(unittest.TestCase):
             (("new", "--strip-links"), "new"),
             (("new", "--strip-links"), "new"),
             (("new", "--peek", "--strip-links"), "new"),
+            (("show", "2714", "83143", "99999", "--strip-links"), "show"),
+            (("show", "83143", "2714", "--fields", "subject"), "show"),
             (("show", "2714", "--strip-links"), "show"),
             (("show", "2714", "--fields", "attachments"), "show"),
             (("show", "79658", "--strip-links"), "show"),
@@ -239,8 +242,15 @@ class ReadOnlyStoreTest(unittest.TestCase):
                 for account in payloads["mailboxes"][0]["accounts"]
             )
         )
-        self.assertEqual(payloads["show"][0]["message"]["uid"], prefixed_uid(2714))
-        self.assertEqual(payloads["show"][3]["message"]["uid"], prefixed_uid(83170))
+        multi = payloads["show"][0]
+        self.assertEqual(
+            [message["uid"] for message in multi["messages"]],
+            [prefixed_uid(2714), prefixed_uid(83143)],
+        )
+        self.assertEqual(len(multi["failed"]), 1)
+        self.assertEqual(multi["not_delivered"], [])
+        self.assertEqual(shown_message(payloads["show"][2])["uid"], prefixed_uid(2714))
+        self.assertEqual(shown_message(payloads["show"][5])["uid"], prefixed_uid(83170))
         # First run: emits the window and writes only the state; then nothing new.
         self.assertTrue(payloads["new"][0]["messages"])
         self.assertTrue(
@@ -252,7 +262,11 @@ class ReadOnlyStoreTest(unittest.TestCase):
         self.assertEqual(payloads["new"][3]["count"], 0)
         # S/MIME messages are listed but their body is never read.
         for result in payloads["show"][-2:]:
-            self.assertIs(result["message"]["readable"], False)
+            self.assertEqual(shown_message(result)["body_text"], "")
+            self.assertTrue(
+                any("S/MIME" in warning for warning in result["warnings"]),
+                result["warnings"],
+            )
 
         # Out of scope: only iCloud declared, a Gmail uid is rejected (exit 2).
         write_config(self.fx.home, f'[scope."{ICLOUD_LABEL}"]\n')

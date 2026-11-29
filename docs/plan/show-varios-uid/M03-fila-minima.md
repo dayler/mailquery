@@ -2,7 +2,8 @@
 
 - **Unidad:** `docs/changes/show-varios-uid.md` (contribuye).
 - **Oleada / lote:** 3 / 1. **Rama del lote:** `feature/show-varios-uid-lote-1`. **Rama del milestone:** `feature/show-varios-uid-m03`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `052804c`. **Línea base de la suite:** 1787 tests, `OK (skipped=8)`; el noveno salto de SMOKE depende del store real.
+- **Directorio de logs:** `/tmp/mailquery-logs/show-varios-uid/M03/` (desviación de entorno de `REGLAS.md`).
 - **Depende de:** M01 (ayudante y `--fields all` en los tests), M02 (mismo `search.py`, textos de warnings ya cambiados). **Lo usan:** M04.
 - **ACs:** AC-89; AC-48 (fila de `--fields attachments` y fila sin `--fields`); AC-35 (`--fields all` en `show`).
 
@@ -58,14 +59,14 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Tests de UT-FLD-08, en rojo | ⚪ |
-| 2 | Fila mínima, `body_truncated` y fin de `W_BODY_TRUNCATED` | ⚪ |
-| 3 | Tests existentes y goldens | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Tests de UT-FLD-09, en rojo | 🟢 |
+| 2 | Fila mínima, `body_truncated` y fin de `W_BODY_TRUNCATED` | 🟢 |
+| 3 | Tests existentes y goldens | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
-Grupo nuevo `UT-FLD-08 — Fila mínima de show` en `tests/test_fields.py` (Requisitos: RF-69, AC-89, AC-48, AC-35); definición en `docs/tests/output-shape.md`, detrás de UT-FLD-07. Los mensajes se leen con `tests/show_helpers.py`:
+Grupo nuevo `UT-FLD-09 — Fila mínima de show` en `tests/test_fields.py` (Requisitos: RF-69, AC-89, AC-48, AC-35); definición en `docs/tests/output-shape.md`, detrás de UT-FLD-07. Los mensajes se leen con `tests/show_helpers.py`:
 
 - **.01 P.** Sin `--fields`, Apple Mail: el mensaje tiene exactamente `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated` y `attachments`, en ese orden.
 - **.02 P.** Lo mismo con el doble de Outlook.
@@ -87,7 +88,7 @@ Ninguna (la ayuda de `--fields` es de M04; los documentos, de M07).
 
 Propón al orquestador:
 
-- Quitar `[pendiente]` de UT-FLD-08 y `[por actualizar]` de los casos resueltos, con sus IDs.
+- Quitar `[pendiente]` de UT-FLD-09 y `[por actualizar]` de los casos resueltos, con sus IDs.
 - RC-06, RC-07, RC-25, RC-27 y RC-28 (fila mínima, fin de `W_BODY_TRUNCATED`, truncado): de `pendiente` a `implementado` cuando M07 haya puesto al día los documentos consumidores; hasta entonces, anótalo como pendiente de M07.
 
 ## Gates
@@ -100,7 +101,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: las claves de cada go
 
 ## Definition of Done
 
-- Los nueve casos de UT-FLD-08 pasan solos y en la suite.
+- Los nueve casos de UT-FLD-09 pasan solos y en la suite.
 - La suite completa no tiene fallos nuevos frente a la línea base.
 - `W_BODY_TRUNCATED` no aparece en `src/`.
 - `git diff --stat` solo muestra archivos del alcance de escritura.
@@ -113,3 +114,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: las claves de cada go
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1 | Nueve casos de UT-FLD-09. |
+| 2026-11-29 | 2 | `SHOW_DEFAULT_FIELDS`, `show_message_fields` y fin de `W_BODY_TRUNCATED`. |
+| 2026-11-29 | 3 | 22 tests existentes y 8 goldens con la fila mínima. |
+| 2026-11-29 | 4 | Suite 1787 tests `OK (skipped=9)`; cobertura de `search.py` 89,7 %. |

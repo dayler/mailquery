@@ -253,9 +253,39 @@ Requisitos: RF-83, AC-68 · Archivo: `tests/test_outlook.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `show <uid> --show-native-id` ⇒ `message.uid` es `outlook:<EntryID>`; las demás claves y valores, `cache.db` y `cached_path` son los mismos que sin la opción. |
+| .01 | P | `show <uid> --show-native-id` ⇒ `messages[].uid` es `outlook:<EntryID>`; las demás claves y valores, `cache.db` y `cached_path` son los mismos que sin la opción. |
 | .02 | N | Ese `outlook:<EntryID>`, o el `EntryID` sin prefijo, como entrada de `show` o de `attachment` ⇒ `E_USAGE`. |
 | .03 | P | Los textos de warnings y errores siguen llevando el uid corto. |
+
+#### OL-39 — Uid completo en los warnings de Outlook
+
+Requisitos: AC-91 · Archivo: `tests/test_outlook.py`
+
+**Tabla: Casos de OL-39**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | S/MIME cifrado y firmado en `show`, `search --fields snippet` y `new --fields snippet`: `… content is not supported in outlook:<id corto>`. |
+| .02 | P | Item con solo cabeceras, en `show`, `search --fields snippet` y `new --fields snippet`: `W_BODY_NOT_LOCAL: only the headers of uid outlook:<id corto> are stored locally; the body is never downloaded`. |
+| .03 | P | Item que no se encuentra o no se puede abrir al leer el cuerpo, en `show`, `search --fields snippet` y `new --fields snippet`: `W_BODY_UNREADABLE: the Outlook item for uid outlook:<id corto> was not found` y `… cannot be opened`. |
+| .04 | P | HTML sin texto, en `show`, `search --fields snippet` y `new --fields snippet`: `W_HTML_NO_TEXT: HTML body produced no plain text in outlook:<id corto>`. |
+| .05 | P | `show` de un item ilegible con `has_attachments`: `W_ATTACHMENTS_UNAVAILABLE: the message has attachments, but their names cannot be read because the item could not be read in outlook:<id corto>`. |
+| .06 | B | Un id corto con sufijo (`<id>-2`): el uid nombrado es el completo, con el sufijo. |
+| .07 | P | `show --show-native-id`: los warnings de cuerpo y de contenido nombran `outlook:<EntryID>`; sin la opción, `outlook:<id corto>`. |
+
+#### OL-40 — Varios uids en Outlook
+
+Requisitos: RF-90, AC-85, AC-68 · Archivo: `tests/test_outlook.py`
+
+**Tabla: Casos de OL-40**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `show A B C A` sobre el doble, con `C` un id corto que no está en la caché de ids nativos: exit 0, `messages[]` con `A` y `B` una vez cada uno, `failed[]` con el `code`, `message` y `hint` de `show C`, `not_delivered: []` y `content_notice`; el número de raíces de store leídas no crece con los uids de la llamada. |
+| .02 | P | El id corto legado y `outlook:<id corto>` del mismo mensaje: un solo elemento en `messages[]`. |
+| .03 | P | `--show-native-id` con dos uids: cada `messages[].uid` es `outlook:<EntryID>` de su mensaje y sus warnings lo nombran. |
+| .04 | N | Un uid de un store excluido: en `failed[]` con `E_ACCOUNT_NOT_IN_SCOPE` y el motivo de la exclusión; los demás se entregan. |
+| .05 | N | Un fallo de COM al leer el segundo uid ⇒ `E_INTERNAL` y la llamada entera falla, sin `messages` ni `warnings`. |
 
 #### OL-38 — `conversation_id` y `--group-by thread` en Outlook punta a punta
 

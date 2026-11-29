@@ -258,7 +258,9 @@ Los valores configurables están en §15.1. Estos son los que se mantienen fijos
 | Stores de Outlook | stores locales del perfil cargado en el Outlook en ejecución | §15.7; sin selección de perfil. |
 | Alcance base | Cuentas declaradas en `[scope.*]` | Reglas en §15. |
 | Snippet | 200 caracteres | Solo con `--fields snippet` (o `all`) en `search`/`new` (RF-67, RF-68). |
-| Cuerpo en `show` | 20.000 caracteres | Truncado con aviso en el JSON. |
+| Cuerpo en `show` | 20.000 caracteres | Truncado, con `body_truncated: true` en el JSON. |
+| Uids por llamada de `show` | 50 | Más de 50, contados antes de quitar duplicados, es `E_USAGE` con `show accepts at most 50 uids, got <n>`. |
+| Cuerpo por respuesta de `show` | 60.000 caracteres | Suma de `body_text` de los mensajes entregados; el que haría pasar el tope y los siguientes van a `not_delivered[]`. |
 | HTML → texto | Activado | Según RF-53; para el cuerpo, la búsqueda por contenido y los snippets. |
 | Logs | Rutas (`mailquery.log`, `mailquery.jsonl`) y 5 archivos rotados por formato (§14) | Nivel, tamaño de rotación y formato se configuran en `[logging]`. |
 | Lock | `~/.mailquery/locks/mailquery.lock`; como mucho 5000 ms por pausa entre reintentos | Automático; evita corridas solapadas. Los reintentos, la primera pausa y el factor de crecimiento se configuran en `[lock]` (§15.1, RF-89). |

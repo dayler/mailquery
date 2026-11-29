@@ -25,6 +25,7 @@ from mailquery.native_ids import cache_path
 
 from tests.fakes.plugin import (
     ACCOUNT_LABEL as PLUGIN_ACCOUNT_LABEL,
+    DEFAULT_ROWS,
     DRIVER,
     FakeEntryPoint,
     FakePluginBackend,
@@ -33,6 +34,7 @@ from tests.fakes.plugin import (
     plugin_factory,
 )
 from tests.fixtures.make_fixtures import build_store, prefixed_uid, write_config
+from tests.show_helpers import shown_message
 
 #: Config with only the plugin account declared: the native driver is never opened.
 PLUGIN_SCOPE = f'[scope."{DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n'
@@ -149,7 +151,7 @@ class AppleMailShowNativeIdTests(_ShowCase):
         without = self.assert_success("show", uid)
         with_option = self.assert_success("show", uid, "--show-native-id")
         self.assertEqual(_normalized(with_option), _normalized(without))
-        self.assertEqual(with_option["message"]["uid"], uid)
+        self.assertEqual(shown_message(with_option)["uid"], uid)
 
     def test_ut_sni_01_07_show_help_describes_the_debugging_option(self) -> None:
         """UT-SNI-01.07: ``show --help`` documents ``--show-native-id`` as debugging only."""
@@ -159,8 +161,8 @@ class AppleMailShowNativeIdTests(_ShowCase):
         self.assertIn("--show-native-id", raw)
         flat = " ".join(raw.split())
         self.assertIn(
-            "debugging option: show the driver's native id in message.uid instead of "
-            "the short uid; the native id is not accepted as input",
+            "debugging option: show the driver's native id in messages[].uid instead "
+            "of the short uid; the native id is not accepted as input",
             flat,
         )
         self.assertFalse(unused_home.exists(), "--help must not touch the filesystem")
@@ -183,13 +185,13 @@ class PluginShowNativeIdTests(_ShowCase):
         after = self.assert_success(
             "show", f"{DRIVER}:B", "--fields", "all", "--show-native-id", registry=registry
         )
-        self.assertEqual(after["message"]["uid"], f"{DRIVER}:{NATIVE_FORM}")
+        self.assertEqual(shown_message(after)["uid"], f"{DRIVER}:{NATIVE_FORM}")
         self.assertEqual(self.instances[-1].display_calls, ["B"])
         expected = _normalized(before)
-        expected["message"]["uid"] = f"{DRIVER}:{NATIVE_FORM}"
+        shown_message(expected)["uid"] = f"{DRIVER}:{NATIVE_FORM}"
         self.assertEqual(_normalized(after), expected)
         self.assertEqual(_cache_state(self.fx.home), cache_after_first)
-        self.assertIn("cached_path", json.dumps(after["message"]))
+        self.assertIn("cached_path", json.dumps(shown_message(after)))
 
     def test_ut_sni_01_03_plugin_without_the_hook_is_unchanged(self) -> None:
         """UT-SNI-01.03: a driver without ``display_native_id`` gives the same response."""
@@ -201,7 +203,7 @@ class PluginShowNativeIdTests(_ShowCase):
             "show", f"{DRIVER}:B", "--fields", "all", "--show-native-id", registry=registry
         )
         self.assertEqual(_normalized(with_option), _normalized(without))
-        self.assertEqual(with_option["message"]["uid"], f"{DRIVER}:B")
+        self.assertEqual(shown_message(with_option)["uid"], f"{DRIVER}:B")
 
     def test_ut_sni_01_04_invalid_native_form_is_plugin_failed(self) -> None:
         """UT-SNI-01.04: an invalid ``<native_id>`` ⇒ E_PLUGIN_FAILED (exit 3), no message."""
@@ -248,5 +250,57 @@ class PluginShowNativeIdTests(_ShowCase):
         payload = self.assert_success(
             "show", f"{DRIVER}:B", "--fields", "subject", "--show-native-id", registry=registry
         )
-        self.assertEqual(list(payload["message"]), ["uid", "subject"])
-        self.assertEqual(payload["message"]["uid"], f"{DRIVER}:{NATIVE_FORM}")
+        self.assertEqual(list(shown_message(payload)), ["uid", "subject"])
+        self.assertEqual(shown_message(payload)["uid"], f"{DRIVER}:{NATIVE_FORM}")
+
+
+class PluginNativeWarningUidTests(_ShowCase):
+    """UT-SNI-02: the uid named by the warnings follows ``--show-native-id``."""
+
+    def body_warning_row(self) -> list[dict]:
+        row = dict(DEFAULT_ROWS[0])
+        row["body_text"] = "Revisa https://evil.example/pay"
+        row["warnings"] = ["W_BODY_UNREADABLE: the plugin body is not readable"]
+        return [row]
+
+    def show_warnings(self, *extra: str, registry=None) -> list[str]:
+        payload = self.assert_success(
+            "show", f"{DRIVER}:B", "--fields", "body_text", *extra, registry=registry
+        )
+        return payload["warnings"]
+
+    def test_ut_sni_02_01_the_warnings_name_the_value_of_the_uid_field(self) -> None:
+        """UT-SNI-02.01: with the hook the warnings name the native form; without it, the short uid."""
+        self.use_plugin_config()
+        registry = self.registry(
+            self.plugin_entry(rows=self.body_warning_row(), results={"display_native_id": NATIVE_FORM})
+        )
+        plain = self.show_warnings(registry=registry)
+        native = self.show_warnings("--show-native-id", registry=registry)
+        self.assertIn(
+            "W_BODY_UNREADABLE: the plugin body is not readable in "
+            f"{DRIVER}:B",
+            plain,
+        )
+        self.assertIn(
+            "W_BODY_UNREADABLE: the plugin body is not readable in "
+            f"{DRIVER}:{NATIVE_FORM}",
+            native,
+        )
+        self.assertTrue(any("W_EXTERNAL_LINKS" in w for w in plain), plain)
+        for warning in native:
+            self.assertNotIn(f"{DRIVER}:B in", warning)
+            if warning.startswith("W_EXTERNAL_LINKS"):
+                self.assertIn(f"{DRIVER}:{NATIVE_FORM}", warning)
+
+    def test_ut_sni_02_02_apple_mail_names_the_same_uid_with_and_without_the_option(self) -> None:
+        """UT-SNI-02.02: a driver without the hook names the same uid either way."""
+        write_config(self.fx.home)
+        without = self.assert_success("show", "83170", "--fields", "body_text")
+        with_option = self.assert_success(
+            "show", "83170", "--fields", "body_text", "--show-native-id"
+        )
+        self.assertEqual(without["warnings"], with_option["warnings"])
+        self.assertTrue(without["warnings"], without)
+        for warning in without["warnings"]:
+            self.assertIn("apple_mail:83170", warning)

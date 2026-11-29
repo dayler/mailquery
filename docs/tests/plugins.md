@@ -1,4 +1,4 @@
-# Plugins, drivers y multi-driver
+# Plugins, drivers y API de plugin
 
 #### UT-DRV-01 — Esquema de `[scope]`
 
@@ -13,6 +13,7 @@ Requisitos: AC-03 · Archivo: `tests/test_config.py`
 | .05 | N | Driver bien formado pero no instalado ⇒ `E_DRIVER_UNKNOWN`; todos los comandos de datos fallan (no se ignora). |
 | .06 | P | Dos bloques que resuelven a la misma `(driver, cuenta)` combinan `mailbox_list`. |
 
+
 #### UT-DRV-02 — Resolución de cuentas por driver
 
 Requisitos: AC-03 · Archivo: `tests/test_config.py`
@@ -24,6 +25,7 @@ Requisitos: AC-03 · Archivo: `tests/test_config.py`
 | .03 | N | Cuenta inexistente ⇒ `E_CONFIG_ACCOUNT_UNKNOWN`; ambigua ⇒ `E_ACCOUNT_AMBIGUOUS`. |
 | .04 | N | Store excluido de Outlook declarado ⇒ `W_STORE_EXCLUDED` con la etiqueta/ruta, sin abortar. |
 
+
 #### UT-DRV-03 — Driver instalado no declarado
 
 Requisitos: AC-03 · Archivo: `tests/test_config.py`
@@ -33,6 +35,7 @@ Requisitos: AC-03 · Archivo: `tests/test_config.py`
 | .01 | N | Los comandos de datos no consultan un driver instalado sin bloques `[scope]`. |
 | .02 | N | El helper de alcance devuelve `E_ACCOUNT_NOT_IN_SCOPE` (exit 2) para un driver instalado sin bloque `[scope]`, con el hint de declarar la cuenta. Los comandos `show` y `attachment` con ese prefijo se prueban en UT-UID-02 y UT-ATC-02. |
 | .03 | N | Un prefijo de driver no instalado ⇒ `E_DRIVER_UNKNOWN` (exit 2). |
+
 
 #### UT-DRV-04 — `[attachments]`
 
@@ -45,6 +48,7 @@ Requisitos: AC-14, RF-40, RF-47 · Archivo: `tests/test_config.py`
 | .03 | N | `enabled` no booleano; `max_file_size_mb` 0, 501, `"100"`, `true`; `max_total_size_mb` 0, 1025; `max_count` 0, 501 ⇒ `E_CONFIG_INVALID`. |
 | .04 | N | `max_total_size_mb < max_file_size_mb` ⇒ `E_CONFIG_INVALID` con hint. |
 | .05 | N | Clave desconocida en `[attachments]` o sección desconocida ⇒ `E_CONFIG_INVALID`. |
+
 
 #### UT-DRV-05 — `doctor driver`
 
@@ -61,131 +65,6 @@ Requisitos: AC-02, AC-18 · Archivo: `tests/test_cli.py`
 | .07 | N | `driver` y `schema`/`stores` fallan a la vez ⇒ `config` informa `not evaluated: driver failed` (el driver se evalúa primero); `schema`/`stores` conservan su dependencia del backend nativo. |
 | .08 | P | `driver` aparece exactamente en la posición 3 de la lista ordenada, tanto en macOS como en Windows (plataforma parcheada). |
 
-#### UT-ERR-01 — Mapeo `reason`→`code`/exit
-
-Requisitos: AC-16 · Archivo: `tests/test_plugins.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | Tabla completa en operación de adjuntos: `invalid_uid`/`not_found` ⇒ `E_USAGE` (2); `not_local`/`not_downloaded`/`unsupported`/`network` ⇒ `E_ATTACHMENT_UNAVAILABLE` (3); `corrupt`/`smime`/`unreadable` ⇒ `E_ATTACHMENT_UNREADABLE` (3); `permission`/`auth` ⇒ `E_PERMISSION` (3); `busy` ⇒ `E_CLIENT_BUSY` (5); `timeout` ⇒ `E_CLIENT_TIMEOUT` (3). |
-| .02 | P | Tabla completa en el resto de operaciones: `invalid_uid`/`not_found` ⇒ `E_USAGE`; el resto de motivos de adjunto ⇒ `E_PLUGIN_FAILED`; `permission`/`auth`, `busy`, `timeout` conservan su código. |
-| .03 | N | `reason` desconocido, vacío o no string ⇒ `E_PLUGIN_FAILED` (3), nunca `E_INTERNAL`. |
-| .04 | N | El plugin intenta fijar `code`/`exit` (p. ej. atributo extra o excepción con código propio) ⇒ se ignora; el código pertenece siempre al conjunto cerrado del núcleo. |
-| .05 | P | El objeto `error` es `{code, message, hint}` y `command` y `generated_at` siguen el contrato de salida (§12.5). |
-
-#### UT-ERR-02 — Saneado, límites y plantillas
-
-Requisitos: AC-16/AC-19 · Archivo: `tests/test_plugins.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | `hint` de 301 bytes, `detail` de 201 y `log_message` de 201 se truncan a ≤ 300/200/200 bytes sin partir un carácter. |
-| .02 | N | Controles (`\x00`, `\r`, `\n`, ANSI, `\u202e`) en `hint`/`detail`/`log_message` se eliminan. |
-| .03 | P | El `message` usa la plantilla del motivo y añade el `detail` saneado después de `: `; table-driven con las plantillas de §12.6 (`not available in the local store`, `could not be retrieved from its origin`, `cannot be recovered by driver '<driver>'`, `is corrupt or unreadable`, `is S/MIME protected and cannot be extracted`, `cannot be read: permission denied`, `is temporarily unavailable`, `did not respond within the timeout`) y sus motivos (`not_local`, `not_downloaded`, `unsupported`, `network`, `corrupt`, `unreadable`, `smime`, `permission`, `busy`, `timeout`). |
-| .04 | P | El log registra el `log_message` saneado y nunca el `hint` ni el `detail`. |
-| .05 | N | `hint`/`detail` con uid, nombre de archivo, ruta, cuenta o término **nunca** llegan al log; el `log_message` se sanea (controles, ≤ 200 bytes). La obligación de que el plugin no incluya PII en `log_message` se prueba en el doble, no como saneado del núcleo. |
-| .06 | P | Los `hint` de §12.6 se respetan: `E_DRIVER_UNKNOWN` lista los drivers instalados e indica `pipx inject mailquery <paquete>`; `E_PLUGIN_FAILED` sugiere `run "mailquery doctor"`; el hint de un motivo de adjunto es el del motivo. |
-
-#### UT-ERR-03 — Fallos no mapeados
-
-Requisitos: AC-16 · Archivo: `tests/test_multidriver.py`, `tests/test_plugins.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | N | Excepción no mapeada en una operación ⇒ `E_PLUGIN_FAILED` (3), sin traceback de plugin en el JSON. |
-| .02 | N | Tipos de retorno inválidos (fila no dict, `native_id` no string, lista de adjuntos mal formada) ⇒ `E_PLUGIN_FAILED`. |
-| .03 | P | Un fallo inesperado del núcleo (no del plugin) sigue siendo `E_INTERNAL` (exit 1), sin cambio. |
-| .04 | N | El comando falla sin resultados parciales y cierra los drivers abiertos. |
-
-#### UT-ERR-04 — Timeout de metadatos
-
-Requisitos: AC-17, RNF-21 · Archivo: `tests/test_multidriver.py`, `tests/test_plugins.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | N | Una operación de metadatos de plugin que supera 30 s (plazo inyectado) ⇒ `E_CLIENT_TIMEOUT` (3), sin reintento automático. |
-| .02 | N | El timeout no deja resultados parciales ni estado escrito. |
-| .03 | P | Una operación por debajo del plazo no se interrumpe. |
-| .04 | N | Una operación de metadatos del backend nativo también está envuelta: con plazo inyectado superado ⇒ `E_CLIENT_TIMEOUT` (3), sin tocar el watchdog COM de Outlook. |
-| .05 | N | El timeout de una operación durante el merge cierra los drivers abiertos y no emite `messages[]` parcial. |
-
-#### UT-MD-01 — Carga y fail-fast
-
-Requisitos: AC-04 · Archivo: `tests/test_multidriver.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | Solo se cargan los drivers declarados (más el nativo si hay bloques sin prefijo); los no declarados no se importan. |
-| .02 | N | Un driver declarado no carga ⇒ el comando falla con su código y sin resultados parciales. |
-| .03 | N | Un driver falla en runtime a mitad del merge ⇒ el comando falla con el código mapeado; no hay `messages[]` parcial. |
-| .04 | P | Todos los drivers se cierran aunque el comando falle. |
-
-#### UT-MD-02 — Merge y orden
-
-Requisitos: AC-04 · Archivo: `tests/test_multidriver.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | `search` con dos drivers: orden `(date_received DESC, driver ASC, native_order_key DESC)`. |
-| .02 | P | `new` con dos drivers: orden ascendente; el cursor avanza con el último emitido. |
-| .03 | P | Mismo `message_id` en dos drivers ⇒ dos resultados, `duplicate_count` independiente por driver. |
-| .04 | P | Duplicado dentro de un driver sigue eligiendo la copia canónica (INBOX/carpeta normal) y `duplicate_count: 2`. |
-| .05 | B | Misma fecha y mismo driver, distinto `native_order_key` numérico y textual ⇒ desempate estable y determinista. |
-| .06 | B | Misma fecha y distinto driver ⇒ desempata por `driver` ascendente. |
-
-#### UT-MD-03 — `mailboxes` multi-driver
-
-Requisitos: AC-04 · Archivo: `tests/test_multidriver.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | `accounts[]` (cada uno con su `mailboxes[]`) y `excluded_stores[]` concatenados en el orden de los bloques `[scope]`. |
-| .02 | P | Un plugin devuelve `excluded_stores: []` y `accounts[]` con `label`/`uuid` opacos y sus carpetas en `mailboxes[]`. |
-| .03 | B | Un driver sin cuentas declaradas no aporta bloques y no rompe el comando. |
-
-#### UT-MD-04 — Cursor y lookback
-
-Requisitos: AC-04 · Archivo: `tests/test_multidriver.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | Un único cursor global; cada driver se consulta con el mismo `last_date_received` y `lookback`. |
-| .02 | P | Primera corrida: ventana sobre el conjunto fusionado y anillo con uids prefijados. |
-| .03 | N | `cursor.last_uid` de un driver instalado pero no declarado: el cursor se conserva, se usa la fecha como marca y los uids de ese driver no se comparan. |
-| .04 | P | Los uids de drivers no declarados permanecen en el anillo sin romper `new`. |
-
-#### UT-MD-05 — Límites y `scan`
-
-Requisitos: AC-04 · Archivo: `tests/test_multidriver.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | `--limit` se aplica tras el merge; `truncated`/`hint` se calculan sobre el resultado fusionado. |
-| .02 | P | `scan.candidates` suma por driver; `scan.messages_read` suma las lecturas. |
-| .03 | B | `--limit` mayor que el total ⇒ sin `truncated` ni `hint`. |
-
-#### UT-MD-06 — Log multi-driver
-
-Requisitos: AC-19 · Archivo: `tests/test_multidriver.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | `event=start` registra `backend=<nativo>` y `drivers=<lista declarada>`. |
-| .02 | N | El log no registra uids, `native_id`, cuentas, rutas, asuntos ni términos. |
-| .03 | P | Un comando con solo un driver declarado registra `drivers=` con ese driver y `backend=` con el nativo. |
-
-#### UT-MD-07 — `show` con driver externo declarado
-
-Requisitos: AC-05, AC-07 · Archivo: `tests/test_multidriver.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | `show <plugin>:<native_id>` carga el plugin declarado y devuelve uid prefijado, cuerpo (`body_local: true` o `false`) y `attachments[]` con `{index, name, cached_path}`; `cached_path` es `null` si no hay caché. |
-| .02 | P | Un plugin con `body_local: false` obtiene el cuerpo del plugin; si no está disponible, aplica `W_BODY_NOT_LOCAL`/`W_BODY_UNREADABLE` (§12.10). |
-| .03 | N | `show` de un plugin instalado pero no declarado ⇒ `E_ACCOUNT_NOT_IN_SCOPE` (exit 2) sin importar/cargar el plugin. |
-| .04 | N | `show` de un plugin con `attachments: "none"` ⇒ `attachments: []`; no se llama a la operación de adjuntos. |
-| .05 | N | `show` de un plugin con `attachments: "remote"` y `network: true` devuelve solo nombres (sin red en el núcleo); `show` no escribe ni descarga. |
-| .06 | P | `native_order_key` del plugin se usa en el orden de `search`/`show` con la capacidad `native_order` declarada. |
 
 #### UT-PL-01 — Registro de drivers
 
@@ -204,6 +83,7 @@ Requisitos: AC-01, RF-33 · Archivo: `tests/test_plugins.py`
 | .09 | P | Orden alfabético en `drivers:` con dos drivers (plugin fake + nativo) y filtrado por plataforma de los internos. |
 | .10 | N | `driver` duplicado (interno + plugin o dos plugins) ⇒ `E_PLUGIN_INCOMPATIBLE`, exit 3. |
 
+
 #### UT-PL-02 — Capacidades
 
 Requisitos: AC-02, RF-36 · Archivo: `tests/test_plugins.py`
@@ -216,6 +96,7 @@ Requisitos: AC-02, RF-36 · Archivo: `tests/test_plugins.py`
 | .04 | N | `attachments: "remote"` sin `network: true` ⇒ `E_PLUGIN_INCOMPATIBLE`. |
 | .05 | N | `body_local: false` sin `network: true` ⇒ `E_PLUGIN_INCOMPATIBLE`. |
 | .06 | P | Varios drivers, cada uno con su mapa, se validan por separado. |
+
 
 #### UT-PL-03 — `--version`
 
@@ -230,6 +111,7 @@ Requisitos: AC-18 · Archivo: `tests/test_plugins.py`
 | .05 | N | No importa módulos de plugin (metadata de distribución); un plugin instalado sin metadata de plataforma no se filtra. |
 | .06 | P | Sin paquete instalado (modo desarrollo), `--version` usa la versión de `__version__`/metadata de respaldo y no falla. |
 
+
 #### UT-PL-04 — API de plugin y archivos autónomos
 
 Requisitos: AC-01, RF-37 · Archivo: `tests/test_plugins.py`
@@ -240,6 +122,7 @@ Requisitos: AC-01, RF-37 · Archivo: `tests/test_plugins.py`
 | .02 | N | El núcleo no lee `~/.mailquery/<driver>.toml` ni `~/.mailquery/logs/<driver>.log`: con esos archivos presentes, comandos y `doctor` se comportan igual. |
 | .03 | N | El núcleo no crea, rota ni borra `<driver>.toml`, `logs/<driver>.log` ni `tmp/plugin-<driver>/`. |
 | .04 | P | Escaneo de imports: `src/mailquery/plugins/**` y `backends/registry.py` solo usan stdlib y el propio paquete (RNF-12). |
+
 
 #### UT-PL-05 — Contexto de plugin con la caché de ids nativos
 
@@ -255,6 +138,7 @@ Requisitos: RF-80, RF-36, AC-69, AC-70 · Archivo: `tests/test_plugins.py`
 | .04 | P | `from mailquery.plugins import short_id` funciona y es la función de la librería, importando primero `mailquery.plugins` o primero `mailquery.native_ids`; `PLUGIN_API` sigue siendo 1. |
 | .05 | N | Con un plugin declarado, `mailboxes`, `doctor` y `--version` no crean `~/.mailquery/db/` ni `cache.db`. |
 | .06 | N | Durante `search`, el `printed_messages` del plugin registra en una base bloqueada, sin permiso o inválida, sin capturar el error ⇒ `E_CLIENT_BUSY` (exit 5), `E_PERMISSION` (exit 3) o `E_PLUGIN_FAILED` (exit 3), sin mensajes en la salida. |
+
 
 #### UT-PL-06 — Ganchos opcionales y aviso de mensajes impresos
 
@@ -275,15 +159,3 @@ Requisitos: RF-82, RF-83, RF-36, AC-65, AC-70 · Archivo: `tests/test_plugins.py
 
 Test sin ID en `tests/test_cli.py`: un backend inyectado como driver nativo (interno) cuyo `find_message` lanza `MessageNotFound("<hint>")` hace que `show` y `attachment` respondan con su error de "no encontrado" actual (código, mensaje y exit) y ese hint; sin la excepción, los textos no cambian.
 
-#### UT-MD-08 — `conversation_id` y `--group-by thread` en plugins y multi-driver
-
-Requisitos: RF-36, RF-38, RF-68, RF-70, AC-82, AC-83 · Archivo: `tests/test_multidriver.py`
-
-**Tabla: Casos de UT-MD-08**
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | Plugin API 1 con `conversation_id` válido: `search` y `new` sin `--fields` mantienen la fila por defecto de seis campos sin `conversation_id`; con `--fields conversation_id` o `--fields all` y `show` sin `--fields` incluyen `"<plugin>:<id>"` tras `message_id`; `show --fields conversation_id` devuelve solo `uid` y `conversation_id` sin leer cuerpo ni adjuntos. |
-| .02 | N | Plugin API 1 que omite `conversation_id`, devuelve `None`, `""`, un valor no cadena (`123`) o un valor fuera del formato de RF-38 (espacio, salto de línea, `ESC`, `.abc`, `a..b` o más de 1.024 caracteres) emite `conversation_id: null` sin error ni warning, y sus mensajes sin conversación caen en un único grupo `"thread": null` al final. |
-| .03 | P | Multi-driver (`apple_mail` + plugin): con el mismo id nativo de conversación (`"999"`) en ambos drivers, `search --group-by thread` produce dos grupos distintos (`"apple_mail:999"` y `"<plugin>:999"`) sin mezclarlos. |
-| .04 | P | `search --group-by thread` con un plugin respeta `--limit`, el tope de 50 grupos y la omisión de `conversation_id` en las filas de grupo. |

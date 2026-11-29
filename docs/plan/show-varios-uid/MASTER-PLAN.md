@@ -8,7 +8,7 @@
 
 - **Veredicto del plan:** listo (2026-11-28, 1 revisión independiente de un máximo de 3; 0 bloqueantes, 9 no bloqueantes y 4 preguntas, todas corregidas en el plan sin preguntas al dueño)
 - **Aprobación:** aprobado por Ariel Salazar Hinojosa (2026-11-28)
-- **Veredicto de la implementación:** sin verificar (fecha —, revisiones —)
+- **Veredicto de la implementación:** verificado (fecha 2026-11-29, 2 revisiones independientes de un máximo de 2. Ronda 1 sobre `e298dda`: 3 bloqueantes, 7 no bloqueantes y 0 preguntas, corregidos en `64b2c48` y `f27c6dc`. Ronda 2 sobre `f27c6dc`: 0 bloqueantes, 6 no bloqueantes y 1 pregunta, corregidos en `75faebc` y `aa94d07`; Q-01 se acepta como limitación documentada. Suite final: 1849 tests, `OK (skipped=8)`. Matriz del PR verde, 15/15 jobs, en la corrida `46261424916`.)
 
 ## Preguntas sin resolver
 
@@ -24,13 +24,15 @@ Ninguna.
 
 | Milestone | Estado | Depende de | ACs | Oleada | Lote | Unidad |
 |---|---|---|---|---|---|---|
-| [M01 — Preparación de los tests de `show`](M01-preparacion-tests.md) | ⚪ | — | — (refactor de tests) | 1 | 1 | contribuye |
-| [M02 — Uid completo en los warnings de un mensaje](M02-uid-en-warnings.md) | ⚪ | M01 | AC-91 (textos de los warnings) | 2 | 1 | contribuye |
-| [M03 — Fila mínima y `body_truncated`](M03-fila-minima.md) | ⚪ | M02 | AC-89, AC-48, AC-35 | 3 | 1 | contribuye |
-| [M04 — Varios uids en `show`](M04-varios-uids.md) | ⚪ | M03 | AC-85 (macOS), AC-86, AC-87, AC-88, AC-91 (orden), AC-92 | 4 | 2 | contribuye |
-| [M05 — Varios uids con Outlook y con plugins](M05-outlook-plugins.md) | ⚪ | M04 | AC-85 (Windows), AC-68 | 5 | 2 | contribuye |
-| [M06 — `uid` de `show` en el servidor MCP](M06-mcp.md) | ⚪ | M04 | AC-90, AC-72, AC-73 | 5 | 2 | contribuye |
-| [M07 — Documentación](M07-documentacion.md) | ⚪ | M04 | — (documentos consumidores) | 5 | 2 | la completa con M05 y M06 |
+| [M01 — Preparación de los tests de `show`](M01-preparacion-tests.md) | 🟢 | — | — (refactor de tests) | 1 | 1 | contribuye |
+| [M02 — Uid completo en los warnings de un mensaje](M02-uid-en-warnings.md) | 🟢 | M01 | AC-91 (textos de los warnings) | 2 | 1 | contribuye |
+| [M03 — Fila mínima y `body_truncated`](M03-fila-minima.md) | 🟢 | M02 | AC-89, AC-48, AC-35 | 3 | 1 | contribuye |
+| [M04 — Varios uids en `show`](M04-varios-uids.md) | 🟢 | M03 | AC-85 (macOS), AC-86, AC-87, AC-88, AC-91 (orden), AC-92 | 4 | 2 | contribuye |
+| [M05 — Varios uids con Outlook y con plugins](M05-outlook-plugins.md) | 🟢 | M04 | AC-85 (Windows), AC-68 | 5 | 2 | contribuye |
+| [M06 — `uid` de `show` en el servidor MCP](M06-mcp.md) | 🟢 | M04 | AC-90, AC-72, AC-73 | 5 | 2 | contribuye |
+| [M07 — Documentación](M07-documentacion.md) | 🟢 | M04 | — (documentos consumidores) | 5 | 2 | la completa con M05 y M06 |
+
+- **Lote 2 cerrado:** M04 a M07 integrados en `feature/show-varios-uid-lote-2` y el lote en la rama de la unidad; `develop` (`0c9ab0a`) integrado en la rama; fase 3 cerrada con la conciliación del PRD y la matriz verde del PR.
 
 ## Dependencias y oleadas
 

@@ -2,7 +2,8 @@
 
 - **Unidad:** `docs/changes/show-varios-uid.md` (contribuye: refactor previo, sin cambio de comportamiento).
 - **Oleada / lote:** 1 / 1. **Rama del lote:** `feature/show-varios-uid-lote-1`. **Rama del milestone:** `feature/show-varios-uid-m01`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `88dd601`. **Línea base de la suite:** 1750 tests, `OK (skipped=8)` en `develop` `b92e4a0`.
+- **Directorio de logs:** `/tmp/mailquery-logs/show-varios-uid/M01/` (desviación de entorno de `REGLAS.md`).
 - **Depende de:** nada. **Lo usan:** M02, M03 y M04.
 - **ACs:** ninguno; prepara los tests que cambian con AC-85…AC-89.
 
@@ -60,11 +61,11 @@ Este milestone es una: solo tests, sin cambio de comportamiento. Ningún test ca
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | `tests/show_helpers.py` y sus usos en `test_search.py`, `test_fields.py`, `test_cli.py` | ⚪ |
-| 2 | Usos en `test_outlook.py` | ⚪ |
-| 3 | Usos en el resto de archivos del alcance | ⚪ |
-| 4 | `--fields all` donde el test no trata de la fila por defecto | ⚪ |
-| 5 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | `tests/show_helpers.py` y sus usos en `test_search.py`, `test_fields.py`, `test_cli.py` | 🟢 |
+| 2 | Usos en `test_outlook.py` | 🟢 |
+| 3 | Usos en el resto de archivos del alcance | 🟢 |
+| 4 | `--fields all` donde el test no trata de la fila por defecto | 🟢 |
+| 5 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
@@ -99,3 +100,6 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: el número de lectura
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1-3 | `tests/show_helpers.py` creado; 204 lecturas de la salida de `show` sustituidas en 16 archivos; ningún `["message"]` fuera del ayudante. |
+| 2026-11-29 | 4 | `--fields all` en 13 tests que leen campos fuera de la fila mínima; 8 tests de la fila por defecto dejados para M03. |
+| 2026-11-29 | 5 | Suite completa 1750 tests `OK (skipped=8)`; seis gates de grupo verdes; evidencia y propuestas confirmadas. |

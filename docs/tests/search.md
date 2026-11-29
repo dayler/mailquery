@@ -127,14 +127,14 @@ Requisitos: RF-03 · Archivo: `tests/test_search.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | uid de una cuenta declarada en una carpeta de `mailbox_list` ⇒ éxito, campos en el orden de §12.4 (con `conversation_id` tras `message_id`). |
+| .01 | P | uid de una cuenta declarada en una carpeta de `mailbox_list` ⇒ éxito, con la fila mínima en su orden; con `--fields all`, los campos de §12.4 en el suyo (con `conversation_id` tras `message_id`). |
 | .02 | P | uid de una cuenta declarada fuera de `mailbox_list` ⇒ éxito. |
 | .03 | N | Sin cuentas declaradas ⇒ `E_ACCOUNT_NOT_IN_SCOPE`. |
 | .04 | N | uid inexistente ⇒ `E_USAGE` `message uid … was not found`. |
 | .05 | N | uid de un mensaje borrado ⇒ ídem. |
 | .06 | N | `[scope]` con una cuenta desconocida ⇒ el mismo error que `search`, aunque el mensaje no esté en esa cuenta. |
 | .07 | N | `mailbox_list` con una carpeta inexistente ⇒ `E_MAILBOX_NOT_FOUND`. |
-| .08 | B | Cuerpo de 20.000 y de 20.001 caracteres ⇒ `body_truncated` `false` y `true` (con `W_BODY_TRUNCATED`). |
+| .08 | B | Cuerpo de 20.000 y de 20.001 caracteres ⇒ `body_truncated` `false` y `true`, sin `W_BODY_TRUNCATED`. |
 
 #### UT-SR-12 — `show`: adjuntos con cuerpo ilegible
 
@@ -191,4 +191,23 @@ Requisitos: RF-28, PRD §12.5 · Archivo: `tests/test_search.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | Las claves de cada fila de `search` sobre el store sintético son exactamente `SEARCH_ROW_FIELDS`, en ese orden. |
-| .02 | P | Las claves de `message` de `show` son exactamente `SHOW_FIELDS`, en ese orden, sobre el store sintético y sobre el doble de Outlook. |
+| .02 | P | Con `--fields all`, las claves del mensaje de `show` son exactamente `SHOW_FIELDS`, en ese orden, sobre el store sintético y sobre el doble de Outlook. |
+
+#### UT-SR-18 — Uid completo en los warnings de Apple Mail
+
+Requisitos: AC-91 · Archivo: `tests/test_search.py`
+
+**Tabla: Casos de UT-SR-18**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `show` de los mensajes S/MIME cifrado y firmado del fixture: `W_BODY_UNREADABLE: S/MIME encrypted content is not supported in apple_mail:<uid>` y `W_BODY_UNREADABLE: S/MIME signed content is not supported in apple_mail:<uid>`, literales. |
+| .02 | P | `search --fields snippet` y `new --fields snippet` que entregan esos mensajes: los mismos textos. |
+| .03 | P | Un mensaje cuyo HTML no da texto: `W_HTML_NO_TEXT: HTML body produced no plain text in apple_mail:<uid>` en `show`, `search --fields snippet` y `new --fields snippet`. |
+| .04 | P | Un mensaje sin `.emlx`: `W_EMLX_MISSING: no .emlx file for uid apple_mail:<uid>` en `show`, `search --fields snippet` y `new --fields snippet`. |
+| .05 | P | Un `.emlx` corrupto y uno que no se puede leer, en `show`, `search --fields snippet` y `new --fields snippet`: cada `W_EMLX_CORRUPT` y `W_BODY_UNREADABLE` nombra `apple_mail:<uid>` una sola vez y no contiene `uid <n>` con la parte nativa sola. |
+| .06 | P | `show` de un mensaje con cuerpo ilegible y nombres de adjuntos en el `Envelope Index`: `W_ATTACHMENTS_UNAVAILABLE: attachment names come from the envelope index; the message body could not be read in apple_mail:<uid>`. |
+| .07 | B | `show <n>` con el uid legado: los warnings nombran `apple_mail:<n>`. |
+| .08 | B | Un warning de driver que nombra `uid 831430` en el mensaje `83143` no se reescribe como ese uid: conserva su texto y termina en ` in apple_mail:83143`. |
+| .09 | N | Los warnings de la llamada (`W_ACCOUNT_LABELS_UNAVAILABLE` sin `Accounts4.sqlite`, `W_NO_ACCOUNTS`) no llevan uid; los de contenido (`W_EXTERNAL_LINKS … in apple_mail:<uid>`) no cambian. |
+| .10 | P | `search --text <término> --fields snippet` cuyo escaneo lee un `.emlx` corrupto de una fila que no coincide: el `W_EMLX_CORRUPT` entregado nombra `apple_mail:<uid>` de esa fila. |

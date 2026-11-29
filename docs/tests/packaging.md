@@ -1,0 +1,40 @@
+# Empaquetado y metadatos
+
+#### PKG-01 — Empaquetado y entry points
+
+Requisitos: AC-01 · Archivo: `tests/test_packaging.py`
+
+**Tabla: Casos de PKG-01**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `pyproject.toml` declara el grupo `mailquery.backends` con `apple_mail` y `outlook`. |
+| .02 | P | Con el paquete instalado, `importlib.metadata` expone ambos entry points; sin instalación, la metadata inyectada y el fallback estático producen el mismo resultado. El caso instalado se salta con motivo si el paquete no está instalado (CI no lo instala). |
+| .03 | P | `pyproject.toml` toma la versión de `mailquery.__version__` y el console script `mailquery` no cambia. |
+
+
+#### PKG-02 — Empaquetado
+
+Requisitos: AC-18, RF-33, PRD §22.3 · Archivo: `tests/test_install_scripts.py`, `tests/test_packaging.py`
+
+**Tabla: Casos de PKG-02**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `pyproject.toml` toma la versión de `__version__`, que lleva el mayor en desarrollo; grupo `mailquery.backends` con `apple_mail` y `outlook`; console script intacto. |
+| .02 | P | Los tests de instaladores construyen `GOOD_VERSION` con `mailquery.__version__` pero como línea completa de `-v` (`mailquery <v> (backend outlook; Python 3.14.0; Windows 10.0.26200 AMD64)`), no solo la versión. |
+| .03 | P | `SMOKE-INSTALL.02` acepta la salida de `-v` de la versión actual sin fijar un literal (se deriva de `__version__`). |
+
+
+#### PKG-03 — Dependencia `css-inline`
+
+Requisitos: AC-36 · Archivo: `tests/test_packaging.py`
+
+**Tabla: Casos de PKG-03**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | La entrada de `css-inline` es literalmente `css-inline~=0.23.1`: rango de parches `0.23.x` desde `0.23.1`, sin `==`, sin `>=` abierto y sin marcador de plataforma. |
+| .02 | N | `pywin32` es la única dependencia con marcador `sys_platform == "win32"`. |
+| .03 | P | `[tool.coverage.report].fail_under = 85` y `[tool.coverage.run].branch = true`; `coverage` no está en `[project].dependencies`. |
+

@@ -282,21 +282,28 @@ Notes:
 _SHOW_EPILOG = """\
 Examples:
   mailquery show 83143
+  mailquery show 83143 83150 83151
   mailquery show 83143 --fields attachments
   mailquery show 83143 --show-native-id
 
 Notes:
-  The body is truncated to 20,000 characters; headers and attachment names are
-  included. Only messages of accounts declared in config.toml can be shown; use
-  the uid reported by search or new.
+  Up to 50 uids per call, read in one run; a repeated uid is shown once. Each
+  body is truncated to 20,000 characters and the bodies of one response add up
+  to at most 60,000 characters: the uids past that cap are listed in
+  not_delivered. A uid that is not found, not in scope or of an unknown driver
+  is listed in failed with its error; the call fails only when no message is
+  delivered. Only messages of accounts declared in config.toml can be shown;
+  use the uids reported by search or new.
   --show-native-id is a debugging option: it shows the driver's native id in
-  message.uid instead of the short uid; the native id is not accepted as input.
-  The URLs of the subject, the names, the headers and the body are neutralized by
-  default ([content].url_display = "keep" keeps the exact text) and --strip-links
-  replaces them with [link omitted].
-  --fields selects the fields of message (uid is always included), comma-separated
-  or with the option repeated; without it, or with --fields all, the whole message
-  is returned.
+  messages[].uid instead of the short uid; the native id is not accepted as
+  input.
+  The URLs of the subject, the names, the headers and the body are neutralized
+  by default ([content].url_display = "keep" keeps the exact text) and
+  --strip-links replaces them with [link omitted].
+  Without --fields each message carries uid, subject, from, date_received,
+  body_text, body_truncated and attachments; --fields selects the fields of
+  each message (uid is always included), comma-separated or with the option
+  repeated, and --fields all returns every field.
 """
 
 
@@ -615,8 +622,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     show_parser = subparsers.add_parser(
         "show",
-        help="show one message by uid",
-        description="Show the full detail of one message by uid.",
+        help="show one or more messages by uid",
+        description="Show one or more messages by uid.",
         epilog=_SHOW_EPILOG,
         formatter_class=_HelpFormatter,
     )
@@ -631,18 +638,25 @@ def build_parser() -> argparse.ArgumentParser:
         "--fields",
         action="append",
         metavar="LIST",
-        help="selects the fields of message (uid is always included); "
-        "comma-separated or repeatable; all selects every field; valid fields: "
+        help="selects the fields of each message (uid is always included); without "
+        "--fields: uid, subject, from, date_received, body_text, body_truncated, "
+        "attachments; body_truncated always comes with body_text; comma-separated or "
+        "repeatable; all selects every field; valid fields: "
         f"{_SHOW_FIELDS_TEXT}",
     )
     show_parser.add_argument(
         "--show-native-id",
         action="store_true",
-        help="debugging option: show the driver's native id in message.uid instead of "
-        "the short uid; the native id is not accepted as input",
+        help="debugging option: show the driver's native id in messages[].uid instead "
+        "of the short uid; the native id is not accepted as input",
     )
     # The uid format is validated in main() by _parse_command_uid, not by argparse.
-    show_parser.add_argument("uid", metavar="UID", help="message uid (see `mailquery search`)")
+    show_parser.add_argument(
+        "uid",
+        metavar="UID",
+        nargs="+",
+        help="message uid (see mailquery search); up to 50 per call",
+    )
 
     attachment_parser = subparsers.add_parser(
         "attachment",
@@ -752,7 +766,7 @@ def _main(
     configure_streams()
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     try:
-        args = build_parser().parse_args(raw_argv)
+        args = build_parser().parse_args(_reorder_show_argv(raw_argv))
     except SystemExit as exc:  # --help / argparse exits
         return _system_exit_code(exc)
     except MailqueryError as exc:
@@ -779,7 +793,17 @@ def _main(
             args.attachment_indices = _attachment_selection(args)
         except MailqueryError as exc:
             return _report_error(exc, command)
-    if command in ("show", "attachment"):
+    if command == "show":
+        # Before the home is created, the config is read or the store is opened:
+        # the number of uids, then the syntax of each one plus the installed
+        # driver and, for the native driver, its ``parse_native_id``.
+        try:
+            args.show_uids = _show_selection(
+                args.uid, mail_root, accounts_db, backend, registry
+            )
+        except MailqueryError as exc:
+            return _report_error(exc, command)
+    if command == "attachment":
         # Before the home is created, the config is read or the store is opened:
         # generic uid syntax plus the installed driver and,
         # for the native driver, its ``parse_native_id`` (pure, offline).
@@ -845,6 +869,126 @@ def _native_id_parser(
     ).parse_native_id
 
 
+_SHOW_MAX_UIDS = 50
+
+#: Errors of one uid that do not abort a ``show`` call.
+_SHOW_UID_ERRORS = frozenset({"E_USAGE", "E_DRIVER_UNKNOWN", "E_ACCOUNT_NOT_IN_SCOPE"})
+
+#: Options of ``show`` that consume the following token as their value.
+_SHOW_VALUE_OPTIONS = ("--fields",)
+
+
+def _show_command_index(argv: Sequence[str]) -> int | None:
+    """Index of the ``show`` command token, or ``None`` for another command."""
+    skipping_value = False
+    for index, token in enumerate(argv):
+        if skipping_value:
+            skipping_value = False
+            continue
+        if token == "--log-level":
+            skipping_value = True
+            continue
+        if token in COMMANDS:
+            return index if token == "show" else None
+    return None
+
+
+def _reorder_show_argv(argv: Sequence[str]) -> list[str]:
+    """Move the positional uids of ``show`` after its options.
+
+    ``show A --fields subject B`` and ``show --fields subject A B`` describe the
+    same call: the uids are collected in the order they appear, wherever they
+    are, and the options keep their own order. The ``--`` separator ends the
+    options and every token after it is a uid.
+    """
+    index = _show_command_index(argv)
+    if index is None:
+        return list(argv)
+    head, rest = list(argv[: index + 1]), list(argv[index + 1 :])
+    options: list[str] = []
+    uids: list[str] = []
+    separator = False
+    position = 0
+    while position < len(rest):
+        token = rest[position]
+        if token == "--":
+            separator = True
+            uids.extend(rest[position + 1 :])
+            break
+        if token.startswith("-") and token != "-":
+            options.append(token)
+            if token in _SHOW_VALUE_OPTIONS:
+                if position + 1 < len(rest):
+                    options.append(rest[position + 1])
+                    position += 2
+                    continue
+            position += 1
+            continue
+        uids.append(token)
+        position += 1
+    return head + options + (["--"] if separator else []) + uids
+
+
+def _show_selection(
+    raw_uids: Sequence[str],
+    mail_root: Path | None,
+    accounts_db: Path | None,
+    backend: Any,
+    registry: BackendRegistry,
+) -> list[dict[str, Any]]:
+    """Validate the uids of a ``show`` call before the home exists.
+
+    More than :data:`_SHOW_MAX_UIDS` uids, counted before deduplicating, is
+    ``E_USAGE``. Each uid is validated in the order asked, stopping at the first
+    invalid one; the prefix of a driver that is not installed is kept as a
+    failure of that uid instead of failing the call. Repeated uids collapse to
+    their first appearance, comparing the driver and the native part as written.
+    """
+    total = len(raw_uids)
+    if total > _SHOW_MAX_UIDS:
+        raise MailqueryError(
+            "E_USAGE",
+            f"show accepts at most {_SHOW_MAX_UIDS} uids, got {total}",
+            "split the uids into several calls",
+        )
+    entries: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for raw in raw_uids:
+        written = str(raw)
+        driver, _separator, native_text = written.partition(":")
+        try:
+            native, parsed_driver, native_id = _parse_command_uid(
+                raw, mail_root, accounts_db, backend, registry
+            )
+        except MailqueryError as exc:
+            if exc.code != "E_DRIVER_UNKNOWN":
+                raise
+            entry = {
+                "written": written,
+                "driver": driver,
+                "native_id": native_text,
+                "native": None,
+                "error": exc,
+            }
+            key = (driver, native_text)
+        else:
+            entry = {
+                "written": written,
+                "driver": parsed_driver,
+                "native_id": native_id,
+                "native": native,
+                "error": None,
+            }
+            key = (str(parsed_driver), str(native_id))
+        if key in seen:
+            continue
+        seen.add(key)
+        entries.append(entry)
+    if entries and all(entry["error"] is not None for entry in entries):
+        raise entries[0]["error"]
+    return entries
+
+
 def _parse_command_uid(
     raw: Any,
     mail_root: Path | None,
@@ -891,6 +1035,162 @@ def _require_command_driver_in_scope(
     if not config.scopes and driver == native_name:
         return
     require_driver_in_scope(config, driver, native=native_name or None)
+
+
+def _apply_show_scope(
+    args: argparse.Namespace, config: Config, native_name: str
+) -> None:
+    """Reject, uid by uid, a driver that is installed but not declared.
+
+    Runs after ``config.toml`` is read and before any driver is opened, so a
+    driver with no ``[scope]`` block is reported in ``failed[]`` without being
+    loaded. A config with no blocks at all keeps the 2.0.1 path for the native
+    driver: it is opened and ``run_show`` rejects the message.
+    """
+    for entry in getattr(args, "show_uids", []):
+        if entry["error"] is not None:
+            continue
+        driver = str(entry["driver"])
+        if not config.scopes and driver == native_name:
+            continue
+        try:
+            require_driver_in_scope(config, driver, native=native_name or None)
+        except MailqueryError as exc:
+            entry["error"] = exc
+
+
+def _validate_show_native_ids(
+    args: argparse.Namespace, opened: Mapping[str, Any], native_name: str
+) -> None:
+    """Validate the native part of each plugin uid, uid by uid.
+
+    Only the ``invalid_uid`` and ``not_found`` reasons of a driver (``E_USAGE``)
+    become a failure of that uid; any other driver failure aborts the call.
+    """
+    for entry in getattr(args, "show_uids", []):
+        if entry["error"] is not None:
+            continue
+        driver = str(entry["driver"])
+        if driver == native_name:
+            continue
+        instance = opened.get(driver)
+        if instance is None:  # pragma: no cover - every readable driver is opened
+            continue
+        parser = getattr(instance, "parse_native_id", None)
+        if not callable(parser):
+            entry["native"] = str(entry["native_id"])
+            continue
+        try:
+            entry["native"] = call_driver(
+                "parse_native_id",
+                lambda parser=parser, entry=entry: parser(str(entry["native_id"])),
+                driver=driver,
+            )
+        except MailqueryError as exc:
+            if exc.code == "E_USAGE":
+                entry["error"] = exc
+                continue
+            raise
+
+
+def _show_failure(entry: Mapping[str, Any]) -> dict[str, Any]:
+    """``failed[]`` element of one uid, from the error object of its own call."""
+    error = entry["error"]
+    payload = error.to_payload("show")["error"]
+    return {
+        "uid": entry["written"],
+        "code": payload["code"],
+        "message": payload["message"],
+        "hint": payload.get("hint"),
+    }
+
+
+def _show_call(
+    args: argparse.Namespace,
+    config: Config,
+    opened: Mapping[str, Any],
+    native_name: str,
+) -> dict[str, Any]:
+    """Run ``show`` for every requested uid in one execution.
+
+    The uids are read in the order asked; each one is delivered in
+    ``messages[]``, listed in ``failed[]`` with its own error, or listed in
+    ``not_delivered[]`` when the delivered bodies already fill the response cap
+    (from that uid on, the rest are not read). The caller opens every driver
+    once, so the config, the lock and each driver are used once. The call
+    warnings come first, once; the warnings of each delivered message follow in
+    delivery order.
+    """
+    from mailquery.search import SHOW_BODY_TOTAL_CHARS
+
+    delivered: list[dict[str, Any]] = []
+    failed: list[dict[str, Any]] = []
+    not_delivered: list[str] = []
+    call_warnings: list[str] = []
+    message_warnings: list[str] = []
+    body_chars = 0
+    first_error: MailqueryError | None = None
+    body_cap = SHOW_BODY_TOTAL_CHARS
+    beyond_cap = False
+    for entry in getattr(args, "show_uids", []):
+        if beyond_cap:
+            # Past the cap every remaining uid is listed without being read, whatever
+            # its state: the position of each uid is decided in the order asked.
+            not_delivered.append(str(entry["written"]))
+            continue
+        if entry["error"] is not None:
+            failed.append(_show_failure(entry))
+            if first_error is None:
+                first_error = entry["error"]
+            continue
+        driver = str(entry["driver"])
+        instance = opened.get(driver)
+        try:
+            result = run_show(
+                instance if driver == native_name else None,
+                config,
+                entry["native"],
+                driver=driver,
+                drivers=None if driver == native_name else opened,
+                native=native_name,
+                url_mode=_url_mode(config, args),
+                fields=getattr(args, "fields_selection", None),
+                show_native_id=bool(getattr(args, "show_native_id", False)),
+            )
+        except MailqueryError as exc:
+            if exc.code not in _SHOW_UID_ERRORS:
+                raise
+            entry["error"] = exc
+            failed.append(_show_failure(entry))
+            if first_error is None:
+                first_error = exc
+            continue
+        message = result["message"]
+        body_length = len(str(message.get("body_text") or ""))
+        if body_cap and body_length and body_chars + body_length > body_cap:
+            beyond_cap = True
+            not_delivered.append(str(entry["written"]))
+            continue
+        body_chars += body_length
+        delivered.append(message)
+        for warning in result.get("call_warnings", ()):
+            if warning not in call_warnings:
+                call_warnings.append(str(warning))
+        message_warnings.extend(str(warning) for warning in result.get("message_warnings", ()))
+    if not delivered:
+        if first_error is not None:
+            raise first_error
+        raise MailqueryError(
+            "E_USAGE",
+            "no message was delivered",
+            "split the uids into several calls",
+        )
+    return {
+        "messages": delivered,
+        "failed": failed,
+        "not_delivered": not_delivered,
+        "warnings": call_warnings + message_warnings,
+    }
 
 
 def _platform_override(mail_root: Path | None, accounts_db: Path | None) -> str | None:
@@ -1130,12 +1430,20 @@ def _run_command(
     contexts: dict[str, PluginContext] = {}
     try:
         if command == "show":
-            _require_command_driver_in_scope(args, config, native_name)
+            _apply_show_scope(args, config, native_name)
         if command == "attachment":
             _require_attachments_enabled(config)
             _require_command_driver_in_scope(args, config, native_name)
         with RunLock(home_path, config.lock):
-            if command in ("show", "attachment"):
+            if command == "show":
+                names = tuple(
+                    dict.fromkeys(
+                        str(entry["driver"])
+                        for entry in getattr(args, "show_uids", [])
+                        if entry["error"] is None
+                    )
+                )
+            elif command == "attachment":
                 names = (str(getattr(args, "uid_driver", "") or native_name),)
             else:
                 names = _declared_driver_names(config, native_name)
@@ -1162,7 +1470,7 @@ def _run_command(
                 )
                 _validate_command_native_id(args, opened, native_name)
             if command == "show":
-                _validate_command_native_id(args, opened, native_name)
+                _validate_show_native_ids(args, opened, native_name)
             log_event(
                 logger,
                 logging.INFO,
@@ -1194,7 +1502,8 @@ def _run_command(
                     "the command returned an invalid payload",
                     "run `mailquery doctor` and check the technical log",
                 )
-            payload = _with_count(payload)
+            if command != "show":
+                payload = _with_count(payload)
     except MailqueryError as exc:
         _log_error(logger, command, exc)
         return _report_error(exc, command)
@@ -1240,13 +1549,19 @@ def _run_command(
     warnings = payload.get("warnings") or ()
     raw_scan = payload.get("scan")
     scan: dict[str, Any] = raw_scan if isinstance(raw_scan, dict) else {}
+    payload_messages = payload.get("messages")
+    delivered_count = (
+        len(payload_messages)
+        if isinstance(payload_messages, list) and command == "show"
+        else payload.get("count", 0)
+    )
     log_event(
         logger,
         logging.INFO,
         (
             ("command", command),
             ("exit_code", 0),
-            ("count", payload.get("count", 0)),
+            ("count", delivered_count),
             ("truncated", bool(payload.get("truncated", False))),
             ("warnings", len(warnings)),
             ("warning_codes", ",".join(_warning_code(warning) for warning in warnings) or "-"),
@@ -1321,29 +1636,8 @@ def _execute(
             **extra,
         )
     elif command == "show":
-        uid_driver = str(getattr(args, "uid_driver", "") or "")
-        show_native_id = bool(getattr(args, "show_native_id", False))
-        if backend is None or uid_driver != str(native or ""):
-            payload = run_show(
-                backend,
-                config,
-                args.uid,
-                driver=uid_driver or None,
-                drivers=mapping or None,
-                native=native,
-                url_mode=_url_mode(config, args),
-                fields=fields,
-                show_native_id=show_native_id,
-            )
-        else:
-            payload = run_show(
-                backend,
-                config,
-                args.uid,
-                url_mode=_url_mode(config, args),
-                fields=fields,
-                show_native_id=show_native_id,
-            )
+        opened = {str(native or ""): backend, **(mapping or {})}
+        payload = _show_call(args, config, opened, str(native or ""))
     else:  # pragma: no cover - argparse prevents this
         raise MailqueryError(
             "E_USAGE",

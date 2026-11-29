@@ -59,6 +59,7 @@ from tests.fixtures.make_fixtures import (
     prefixed_uid,
     write_config,
 )
+from tests.show_helpers import shown_message, shown_messages
 
 #: Characters the sanitizer removes and the attachment name rules keep.
 ZERO_WIDTH = "\u200b"
@@ -486,9 +487,9 @@ class ContentFieldsTests(_CliCase):
         """UT-CW-01.02: ``show`` sanitizes subject, names, each header value, body and attachment names."""
         _write_scope(self.home)
         payload = self.run_ok(
-            ["show", PLUGIN_REMOTE_UID], plugin=self.content_plugin()
+            ["show", PLUGIN_REMOTE_UID, "--fields", "all"], plugin=self.content_plugin()
         )
-        message = payload["message"]
+        message = shown_message(payload)
         self.assertEqual(message["subject"], "Factura de octubre")
         self.assertEqual(message["from"]["name"], "Banco olpmejE")
         self.assertEqual(message["to"][0]["name"], "Ana D\u00edaz")
@@ -594,8 +595,8 @@ class ContentFieldsTests(_CliCase):
         )
         cached.parent.mkdir(parents=True, exist_ok=True)
         cached.write_bytes(b"cached bytes")
-        show = self.run_ok(["show", PLUGIN_REMOTE_UID], plugin=plugin)
-        shown = show["message"]
+        show = self.run_ok(["show", PLUGIN_REMOTE_UID, "--fields", "all"], plugin=plugin)
+        shown = shown_message(show)
         self.assertEqual(shown["source"]["emlx_path"], emlx_path)
         self.assertEqual(shown["message_id"], row["message_id"])
         self.assertEqual(shown["mailbox"]["path"], mailbox_path)
@@ -770,7 +771,10 @@ class WarningsAndErrorsTests(_CliCase):
             ]
         )
         new = self.run_ok(["new", "--peek"], plugin=new_plugin)
-        self.assertIn("W_BODY_UNREADABLE: body", new["warnings"])
+        self.assertTrue(
+            any(w.startswith("W_BODY_UNREADABLE: body") for w in new["warnings"]),
+            new["warnings"],
+        )
         for warning in new["warnings"]:
             self.assertEqual(warning, sanitize_text(warning))
 
@@ -977,14 +981,23 @@ class CompatibilityTests(_AppleCase):
             ["ok", "command", "generated_at", "content_notice", "count",
              "truncated", "hint", "messages", "scan", "cursor", "warnings"],
         )
-        show = self.run_ok(["show", "apple_mail:2714"])
+        show = self.run_ok(["show", "apple_mail:2714", "--fields", "all"])
         self.assertEqual(
             list(show),
-            ["ok", "command", "generated_at", "content_notice", "message", "warnings"],
+            [
+                "ok",
+                "command",
+                "generated_at",
+                "content_notice",
+                "messages",
+                "failed",
+                "not_delivered",
+                "warnings",
+            ],
         )
         for message in search["messages"]:
             self.assertEqual(list(message), list(FULL_ROW_FIELDS))
-        self.assertEqual(list(show["message"]), list(SHOW_MESSAGE_FIELDS))
+        self.assertEqual(list(shown_message(show)), list(SHOW_MESSAGE_FIELDS))
 
     def test_ut_cw_06_02_persisted_state_and_manifest_keep_their_shape(self) -> None:
         """UT-CW-06.02: ``state.json`` and the attachment manifest keep their previous content."""
@@ -1030,11 +1043,11 @@ class ContentModeTests(_CliCase):
             for argv in (
                 ["search", "--since", "2020-01-01"],
                 ["new", "--peek"],
-                ["show", PLUGIN_REMOTE_UID],
+                ["show", PLUGIN_REMOTE_UID, "--fields", "all"],
             ):
                 with self.subTest(mode=mode, argv=argv[0]):
                     payload = self.run_ok(argv, plugin=_url_plugin())
-                    message = payload.get("messages", [payload.get("message")])[0]
+                    message = shown_messages(payload)[0]
                     self.assertEqual(message["subject"], output.render_urls(URL_SUBJECT, mode))
                     self.assertEqual(
                         message["from"]["name"],
@@ -1062,11 +1075,11 @@ class ContentModeTests(_CliCase):
 
         _write_scope(self.home, url_display="keep")
         stripped = self.run_ok(
-            ["show", PLUGIN_REMOTE_UID, "--strip-links"], plugin=_url_plugin()
+            ["show", PLUGIN_REMOTE_UID, "--strip-links", "--fields", "all"], plugin=_url_plugin()
         )
-        self.assertEqual(stripped["message"]["subject"], "Pago pendiente: [link omitted]")
+        self.assertEqual(shown_message(stripped)["subject"], "Pago pendiente: [link omitted]")
         self.assertEqual(
-            stripped["message"]["headers"]["Subject"], "Pago pendiente: [link omitted]"
+            shown_message(stripped)["headers"]["Subject"], "Pago pendiente: [link omitted]"
         )
 
     def test_ut_cw_08_02_identifiers_warnings_and_errors_are_never_transformed(self) -> None:
@@ -1080,8 +1093,8 @@ class ContentModeTests(_CliCase):
                 ]
             )
             search = self.run_ok(["search", "--since", "2020-01-01"], plugin=plugin)
-            show = self.run_ok(["show", PLUGIN_REMOTE_UID], plugin=plugin)
-            message = show["message"]
+            show = self.run_ok(["show", PLUGIN_REMOTE_UID, "--fields", "all"], plugin=plugin)
+            message = shown_message(show)
             self.assertEqual(message["uid"], PLUGIN_REMOTE_UID)
             self.assertEqual(message["from"]["address"], "plugin@example.com")
             self.assertEqual(message["attachments"][0]["name"], URL_ATTACHMENT_NAME)
@@ -1130,17 +1143,17 @@ class ContentModeTests(_CliCase):
 
         _write_scope(self.home, url_display="keep")
         kept = self.run_ok(["show", PLUGIN_REMOTE_UID], plugin=plugin)
-        self.assertTrue(kept["message"]["body_truncated"])
-        self.assertEqual(len(kept["message"]["body_text"]), output.SHOW_BODY_MAX_CHARS)
-        self.assertIn(
+        self.assertTrue(shown_message(kept)["body_truncated"])
+        self.assertEqual(len(shown_message(kept)["body_text"]), output.SHOW_BODY_MAX_CHARS)
+        self.assertNotIn(
             "W_BODY_TRUNCATED", _warning_codes(kept["warnings"])
         )
 
         _write_scope(self.home, url_display="neutralize")
         neutralized = self.run_ok(["show", PLUGIN_REMOTE_UID], plugin=plugin)
-        self.assertFalse(neutralized["message"]["body_truncated"])
+        self.assertFalse(shown_message(neutralized)["body_truncated"])
         self.assertEqual(
-            neutralized["message"]["body_text"],
+            shown_message(neutralized)["body_text"],
             output.render_urls(body, "neutralize"),
         )
         self.assertNotIn("W_BODY_TRUNCATED", _warning_codes(neutralized["warnings"]))
@@ -1154,9 +1167,9 @@ class StripLinksTests(_CliCase):
         _write_scope(self.home)
         shown = self.run_ok(["show", PLUGIN_REMOTE_UID], plugin=_url_plugin())
         self.assertEqual(
-            shown["message"]["body_text"], output.render_urls(URL_BODY, "neutralize")
+            shown_message(shown)["body_text"], output.render_urls(URL_BODY, "neutralize")
         )
-        self.assertIn("hxxps://example.com/factura", shown["message"]["body_text"])
+        self.assertIn("hxxps://example.com/factura", shown_message(shown)["body_text"])
 
     def test_ut_cw_09_02_the_configuration_selects_keep_or_strip(self) -> None:
         """UT-CW-09.02: [content].url_display keep and strip are honored."""
@@ -1165,13 +1178,13 @@ class StripLinksTests(_CliCase):
                 _write_scope(self.home, url_display=mode)
                 shown = self.run_ok(["show", PLUGIN_REMOTE_UID], plugin=_url_plugin())
                 self.assertEqual(
-                    shown["message"]["body_text"], output.render_urls(URL_BODY, mode)
+                    shown_message(shown)["body_text"], output.render_urls(URL_BODY, mode)
                 )
                 if mode == "keep":
-                    self.assertEqual(shown["message"]["body_text"], URL_BODY)
+                    self.assertEqual(shown_message(shown)["body_text"], URL_BODY)
                 else:
                     self.assertEqual(
-                        shown["message"]["body_text"],
+                        shown_message(shown)["body_text"],
                         "Revisa [link omitted] antes del 30/11.",
                     )
 
@@ -1185,7 +1198,7 @@ class StripLinksTests(_CliCase):
         ):
             with self.subTest(argv=argv[0]):
                 payload = self.run_ok(argv, plugin=_url_plugin())
-                message = payload.get("messages", [payload.get("message")])[0]
+                message = shown_messages(payload)[0]
                 self.assertEqual(
                     message["subject"], "Pago pendiente: [link omitted]"
                 )
@@ -1268,11 +1281,11 @@ class HiddenContentWarningsTests(_AppleCase):
     def test_ut_cw_07_04_all_hidden_html_has_no_text_and_keeps_both_warnings(self) -> None:
         """UT-CW-07.04: an all-hidden HTML gives W_HTML_NO_TEXT and W_HIDDEN_CONTENT; --text misses it."""
         uid = prefixed_uid(UID_BODY_ALL_HIDDEN)
-        shown = self.run_ok(["show", uid])
+        shown = self.run_ok(["show", uid, "--fields", "all"])
         codes = _warning_codes(shown["warnings"])
         self.assertIn("W_HTML_NO_TEXT", codes)
         self.assertIn("W_HIDDEN_CONTENT", codes)
-        self.assertEqual(shown["message"]["body_text"], "")
+        self.assertEqual(shown_message(shown)["body_text"], "")
 
         apple = self.run_ok(
             [
@@ -1314,7 +1327,7 @@ class HiddenContentWarningsTests(_AppleCase):
         outlook_codes = _warning_codes(shown_outlook["warnings"])
         self.assertIn("W_HTML_NO_TEXT", outlook_codes)
         self.assertIn("W_HIDDEN_CONTENT", outlook_codes)
-        self.assertEqual(shown_outlook["message"]["body_text"], "")
+        self.assertEqual(shown_message(shown_outlook)["body_text"], "")
 
     def _outlook_hidden(self):
         """Outlook home and double with an HTML body that hides every word of text."""
@@ -1360,10 +1373,10 @@ class LinkSignalWarningsTests(_CliCase):
         expected = "W_EXTERNAL_LINKS: 2 external link(s) in graph:row-1"
         search = self.run_ok(["search", "--since", "2020-01-01"], plugin=plugin)
         self.assertEqual(search["warnings"], [expected])
-        shown = self.run_ok(["show", PLUGIN_REMOTE_UID], plugin=plugin)
+        shown = self.run_ok(["show", PLUGIN_REMOTE_UID, "--fields", "all"], plugin=plugin)
         self.assertEqual(shown["warnings"], [expected])
         self.assertEqual(
-            shown["message"]["headers"]["Subject"],
+            shown_message(shown)["headers"]["Subject"],
             output.render_urls(subject, "neutralize"),
         )
 
@@ -1382,7 +1395,7 @@ class LinkSignalWarningsTests(_CliCase):
             for argv in (
                 ["search", "--since", "2020-01-01"],
                 ["new", "--peek"],
-                ["show", PLUGIN_REMOTE_UID],
+                ["show", PLUGIN_REMOTE_UID, "--fields", "all"],
             ):
                 with self.subTest(mode=mode, argv=argv[0]):
                     payload = self.run_ok(argv, plugin=plugin)
@@ -1407,7 +1420,7 @@ class LinkSignalWarningsTests(_CliCase):
                 )
             ]
         )
-        shown = self.run_ok(["show", PLUGIN_REMOTE_UID], plugin=plugin)
+        shown = self.run_ok(["show", PLUGIN_REMOTE_UID, "--fields", "all"], plugin=plugin)
         self.assertEqual(
             shown["warnings"],
             [
@@ -1416,9 +1429,9 @@ class LinkSignalWarningsTests(_CliCase):
             ],
         )
         self.assertEqual(
-            shown["message"]["body_text"], "Entra en hxxps://xn--pypal-4ve.com/login"
+            shown_message(shown)["body_text"], "Entra en hxxps://xn--pypal-4ve.com/login"
         )
-        self.assertEqual(shown["message"]["from"]["address"], "soporte@pаypal.com")
+        self.assertEqual(shown_message(shown)["from"]["address"], "soporte@pаypal.com")
 
     def test_ut_cw_10_04_the_commands_report_the_same_counts_and_new_keeps_first_run_last(self) -> None:
         """UT-CW-10.04: search, new and show give the same link warnings; W_FIRST_RUN is last."""
@@ -1430,7 +1443,7 @@ class LinkSignalWarningsTests(_CliCase):
         expected = "W_EXTERNAL_LINKS: 2 external link(s) in graph:row-1"
         search = self.run_ok(["search", "--since", "2020-01-01"], plugin=plugin)
         new = self.run_ok(["new", "--peek"], plugin=plugin)
-        shown = self.run_ok(["show", PLUGIN_REMOTE_UID], plugin=plugin)
+        shown = self.run_ok(["show", PLUGIN_REMOTE_UID, "--fields", "all"], plugin=plugin)
         self.assertEqual(search["warnings"], [expected])
         self.assertEqual(shown["warnings"], [expected])
         self.assertEqual(new["warnings"][:-1], [expected])
@@ -1466,7 +1479,7 @@ class LinkSignalWarningsTests(_CliCase):
         for argv in (
             ["search", "--since", "2020-01-01"],
             ["new", "--peek"],
-            ["show", PLUGIN_REMOTE_UID],
+            ["show", PLUGIN_REMOTE_UID, "--fields", "all"],
         ):
             with self.subTest(argv=argv[0]):
                 payload = self.run_ok(argv, plugin=plugin)
@@ -1476,9 +1489,9 @@ class LinkSignalWarningsTests(_CliCase):
                     if not warning.startswith("W_FIRST_RUN")
                 ]
                 self.assertEqual(content, expected)
-        shown = self.run_ok(["show", PLUGIN_REMOTE_UID], plugin=plugin)
+        shown = self.run_ok(["show", PLUGIN_REMOTE_UID, "--fields", "all"], plugin=plugin)
         self.assertEqual(
-            shown["message"]["body_text"],
+            shown_message(shown)["body_text"],
             "JAVASCRIPT[:]x VbScript[:]x DATA[:]text/html,x ｊａｖａｓｃｒｉｐｔ[:]x",
         )
 
@@ -1496,11 +1509,11 @@ class LinkSignalWarningsTests(_CliCase):
                 )
             ]
         )
-        shown = self.run_ok(["show", PLUGIN_REMOTE_UID], plugin=plugin)
+        shown = self.run_ok(["show", PLUGIN_REMOTE_UID, "--fields", "all"], plugin=plugin)
         self.assertEqual(
             shown["warnings"],
             [
-                "W_BODY_UNREADABLE: the body is not readable",
+                "W_BODY_UNREADABLE: the body is not readable in graph:row-1",
                 "W_EXTERNAL_LINKS: 1 external link(s) in graph:row-1",
             ],
         )
@@ -1765,18 +1778,18 @@ class SenderSignalTests(_AppleCase):
     def test_ut_cw_11_04_show_headers_keep_their_six_values(self) -> None:
         """UT-CW-11.04: show.headers keeps From, To, Cc, Subject, Date and Message-ID."""
         uid = prefixed_uid(UID_BODY_SENDER_HEADERS)
-        shown = self.run_ok(["show", uid])
+        shown = self.run_ok(["show", uid, "--fields", "all"])
         self.assertEqual(
-            list(shown["message"]["headers"]),
+            list(shown_message(shown)["headers"]),
             ["From", "To", "Cc", "Subject", "Date", "Message-ID"],
         )
-        self.assertNotIn("Reply-To", shown["message"]["headers"])
-        self.assertNotIn("Authentication-Results", shown["message"]["headers"])
+        self.assertNotIn("Reply-To", shown_message(shown)["headers"])
+        self.assertNotIn("Authentication-Results", shown_message(shown)["headers"])
 
     def test_ut_cw_11_05_an_smime_message_of_apple_mail_still_reports_the_failure(self) -> None:
         """UT-CW-11.05: the S/MIME exclusion of Outlook does not apply to Apple Mail."""
         uid = prefixed_uid(UID_BODY_SMIME_AUTH)
-        shown = self.run_ok(["show", uid])
+        shown = self.run_ok(["show", uid, "--fields", "all"])
         self.assertIn(
             f"W_SENDER_AUTH_FAILED: spf=pass dkim=none dmarc=fail in {uid}",
             shown["warnings"],
@@ -1803,7 +1816,7 @@ class LogContentTests(_CliCase):
         for argv in (
             ["search", "--since", "2020-01-01"],
             ["new", "--peek"],
-            ["show", PLUGIN_REMOTE_UID],
+            ["show", PLUGIN_REMOTE_UID, "--fields", "all"],
         ):
             self.run_ok(argv, plugin=plugin)
         log = (self.home / "logs" / "mailquery.log").read_text(encoding="utf-8")
@@ -1864,7 +1877,7 @@ class DeterminismTests(_CliCase):
             plugin = _url_plugin()
             for argv in (
                 ["search", "--since", "2020-01-01"],
-                ["show", PLUGIN_REMOTE_UID],
+                ["show", PLUGIN_REMOTE_UID, "--fields", "all"],
             ):
                 with self.subTest(mode=mode, argv=argv[0]):
                     first = self.run_ok(argv, plugin=plugin)

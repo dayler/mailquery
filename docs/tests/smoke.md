@@ -55,7 +55,7 @@ Con la instalación y la config de SMOKE-INSTALL.
 | .02 | P | `new --peek --fields all` valida la fila completa; `new` valida la fila por defecto de seis campos y el contrato de salida; `cursor` no cambia con `--fields`. |
 | .03 | P | `search --since 1w` valida la fila por defecto; la misma consulta con `--fields all` valida la fila completa. |
 | .04 | P | `search --text "*e*" --since 1d` valida la fila por defecto y `scan.mode: text`; con `--fields all`, la fila completa. |
-| .05 | P | `show <messages[0].uid del search>` ⇒ exit 0 y el contrato de salida del mensaje. |
+| .05 | P | `show` de `<messages[0].uid del search>` ⇒ exit 0 y `messages[]` con la fila mínima, `failed: []` y `not_delivered: []`. |
 | .06 | N | `unread` de cada carpeta incluida (`mailboxes --fields url,total,unread`, sobre `accounts[].mailboxes[]`), antes y después ⇒ sin cambios. |
 | .07 | B | `doctor`, `mailboxes` sin contadores, `search` con la fila mínima, `search --fields snippet`, `new`, `show` y `search --text` (si `scan.candidates ≤ 500`) dentro del presupuesto de §19 de su plataforma; `mailboxes --fields total,unread` se mide sin aserción; se informa del tamaño del store (mensajes y carpetas, solo recuentos). |
 | .08 | P | `search`, `new`, `show` y, si hay un adjunto local recuperable, `attachment` llevan `content_notice` justo después de `generated_at`; las filas de `search`/`new` tienen los seis campos; `search --count` y `search --group-by from --limit 1` salen con exit 0; los contadores de no leídos no cambian. |

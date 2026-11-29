@@ -17,6 +17,7 @@ Requisitos: AC-55, AC-39 · Archivo: `tests/test_fields.py`
 | .07 | N | Cada nombre de una lista `--fields <lista>` que sigue a `search`, `new`, `show` o `mailboxes` en la skill está en la lista de ese comando. |
 | .08 | P | Los dos README escriben la lista de `show` con el texto de su hint (con `conversation_id` tras `message_id`), contienen `--fields body_text`, explican que `body` es el estado del cuerpo y dicen que la descripción de cada parámetro MCP es la línea de ayuda de su opción. |
 
+
 #### DOC-11 — Documentación de `--group-by` y `--count`
 
 Requisitos: AC-55 · Archivo: `tests/test_group_count.py`
@@ -26,6 +27,7 @@ Requisitos: AC-55 · Archivo: `tests/test_group_count.py`
 | .01 | P | `search --help` describe `--group-by` con sus ocho claves (incluida `thread`) y `--count`. |
 | .02 | P | Los dos README documentan `--group-by` con sus claves (incluida `thread`), `--count` con ejemplos (`domain,month`) y el `hint` de cero resultados. |
 | .03 | P | La skill explica `--group-by` (con `thread`) y `--count` y que `new` no los admite. |
+
 
 #### DOC-13 — Documentación de `mailboxes`
 
@@ -38,6 +40,7 @@ Requisitos: AC-59, AC-60 · Archivo: `tests/test_mailboxes.py`
 | .01 | P | Los dos README muestran la salida agrupada (ejemplo del PRD sección 12.5) y `--fields total,unread` para los contadores; ningún README describe un `mailboxes[]` de primer nivel con `account`. |
 | .02 | P | La skill usa `mailboxes` sin `--fields` para ver carpetas y `--fields total,unread` solo cuando hacen falta los contadores. |
 | .03 | P | `docs/config.example.toml` explica que `mailbox_list` acepta el `path` que muestra `mailboxes` (y el nombre o la URL de `--fields name,url`). |
+
 
 #### DOC-12 — Diagnóstico sin *preflight*
 
@@ -52,6 +55,7 @@ Requisitos: AC-55, AC-57 · Archivo: `tests/test_doctor.py`
 | .03 | P | La skill indica `mailquery doctor --json --failures` en los casos de RF-75, `mailboxes` solo para editar la configuración o tras un `search` sin resultados, y su primer ejemplo es un `search`. |
 | .04 | P | Los dos README describen `doctor` como verificación tras instalar o actualizar y como diagnóstico de un fallo, con `--failures` y la sección de plugins. |
 
+
 #### DOC-01 — `README.md`
 
 Requisitos: AC-21 · Archivo: `tests/test_integration.py`
@@ -64,7 +68,8 @@ Requisitos: AC-21 · Archivo: `tests/test_integration.py`
 | .02 | P | Describe el `uid` como string prefijado y la aceptación del uid legado; no hay ejemplos con uid entero. |
 | .03 | P | Documenta `[scope."<driver>:<cuenta>"]`, `[attachments]`, `attachment`, `show.attachments`, `doctor driver`, `--version drivers` y los exit codes/errores nuevos. |
 | .04 | N | No contiene marcas obsoletas: `five commands`, `baseline` como concepto vigente, `retention_days`, uid entero en JSON, `attachments` solo con `name`, `preflight`, `list accounts, folders, counters`, `standard library only`, ni presenta `3.0.0` como versión publicada. |
-| .05 | P | Los bloques de ejemplo de JSON y comandos coinciden con el contrato implementado (uid string, `cached_path`, `drivers:`). |
+| .05 | P | Los bloques de ejemplo de JSON y comandos coinciden con el contrato implementado (uid string, `cached_path`, `drivers:` y la salida `show` con `messages[]`, `failed[]` y `not_delivered[]`). |
+
 
 #### DOC-02 — `README.es.md`
 
@@ -76,6 +81,7 @@ Requisitos: AC-21 · Archivo: `tests/test_integration.py`
 | .02 | N | No contiene las mismas marcas obsoletas que DOC-01.04, incluidas `solo biblioteca estándar` y `list accounts, folders, counters`. |
 | .03 | P | Los ejemplos de uid y de `attachment` usan el formato prefijado. |
 
+
 #### DOC-03 — Coherencia entre documentos
 
 Requisitos: AC-21 · Archivo: `tests/test_integration.py`
@@ -86,6 +92,7 @@ Requisitos: AC-21 · Archivo: `tests/test_integration.py`
 | .02 | N | Ningún documento promete escribir fuera de `~/.mailquery` ni abrir red desde el núcleo. |
 | .03 | P | Donde se muestra `--version`, el ejemplo usa el marcador `<version>` (o `<versión>`) en lugar de un número y la forma con `drivers:`; no se anuncia `3.0.0` como publicado. |
 
+
 #### DOC-04 — `skills/mailquery/SKILL.md`
 
 Requisitos: AC-21 · Archivo: `tests/test_integration.py`
@@ -94,9 +101,10 @@ Requisitos: AC-21 · Archivo: `tests/test_integration.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Tabla de comandos con `attachment` y el uso de las herramientas MCP; uid string; `show.attachments` con `cached_path`; errores nuevos. |
+| .01 | P | Tabla de comandos con `attachment` y el uso de las herramientas MCP; uid string; `show` con varios uids y `messages[].attachments[]` con `cached_path`; errores nuevos. |
 | .02 | P | Indica que el harness no debe ejecutar ni abrir los archivos recuperados y que el bloqueo es del mensaje completo. |
 | .03 | N | No presenta el uid como entero ni omite `attachment`. |
+
 
 #### DOC-05 — Ayudas del CLI
 
@@ -111,6 +119,7 @@ Requisitos: AC-21 · Archivo: `tests/test_integration.py`
 | .03 | P | La ayuda raíz, las siete ayudas de subcomando y `mcp serve --help` (9 invocaciones) pasan `parse_args` (sin invocar el store). |
 | .04 | N | Ninguna ayuda menciona cinco comandos, un formato de uid entero, `preflight`, `list accounts, folders, counters` ni `standard library only`. |
 
+
 #### DOC-06 — `config.example.toml`
 
 Requisitos: AC-21 · Archivo: `tests/test_integration.py`
@@ -123,6 +132,7 @@ Requisitos: AC-21 · Archivo: `tests/test_integration.py`
 | .04 | P | El ejemplo contiene el bloque comentado `# [content]` con `# url_display = "neutralize"`; una copia en un temporal con ese bloque descomentado se carga con el cargador real y da `url_display == "neutralize"`. |
 | .05 | P | Dentro del bloque comentado `# [attachments]` existe la línea `# timeout_seconds = 60 …`; una copia en un temporal con el bloque descomentado (como en DOC-06.01) da `timeout_seconds == 60` con el cargador real. El ejemplo sigue con todas las secciones comentadas. |
 
+
 #### DOC-07 — Actualización de seguridad de `css-inline` en los README
 
 Requisitos: AC-38 · Archivo: `tests/test_packaging.py`
@@ -133,6 +143,7 @@ Requisitos: AC-38 · Archivo: `tests/test_packaging.py`
 | .02 | P | `README.es.md`: lo mismo dentro de "Instalar, actualizar y desinstalar", subsección "Actualización de seguridad de `css-inline`". |
 | .03 | P | Los dos README nombran `css-inline` en la introducción, en los requisitos y en las instrucciones de tests, y estas incluyen `coverage run` y `coverage report`. |
 | .04 | N | Ningún README conserva "standard library only" / "solo biblioteca estándar". |
+
 
 #### DOC-08 — Reglas de seguridad
 
@@ -147,6 +158,7 @@ Requisitos: AC-39 · Archivo: `tests/test_content_wiring.py`
 | .05 | P | La skill describe `content_notice` en "Output contract" y lista `--strip-links` entre las opciones de `search`, `new` y `show`. |
 | .06 | P | `README.md` y `README.es.md` describen en su sección de seguridad los seis controles de quien opera el harness (puntos 2, 4, 7, 9, 10 y 11 de RF-66), con una aserción por control en cada idioma. |
 
+
 #### DOC-09 — Documentación de F2 y A7
 
 Requisitos: AC-39, documentación de AC-40/AC-45 · Archivo: `tests/test_remote_attachments.py`
@@ -155,6 +167,7 @@ Requisitos: AC-39, documentación de AC-40/AC-45 · Archivo: `tests/test_remote_
 |---|---|---|
 | .01 | P | Los dos README documentan `timeout_seconds` (10–600, 60 por defecto), los drivers `"remote"` en `attachment` y `W_ATTACHMENT_ACTIVE_CONTENT`. |
 | .02 | P | La skill nombra `W_ATTACHMENT_ACTIVE_CONTENT` en "Security rules", recupera los adjuntos de drivers `"remote"` y ya no dice que no se pueden recuperar. |
+
 
 #### DOC-14 — Estructura del PRD
 
@@ -175,6 +188,7 @@ Requisitos: — (estructura de la documentación) · Archivo: `tests/test_prd_st
 | .09 | P | Todo archivo de `docs/prd/` tiene frontmatter con `aliases` y la etiqueta `prd`. |
 | .10 | P | Los términos del glosario están en orden alfabético dentro de cada grupo. |
 | .11 | N | Ningún archivo de `docs/prd/` empieza por BOM. |
+
 
 #### DOC-15 — Estructura de las unidades de cambio
 
@@ -198,35 +212,6 @@ Requisitos: — (estructura de la documentación) · Archivo: `tests/test_change
 | .12 | P | Unidades de ejemplo válidas de cada forma (aprobada con IDs nuevos y decisiones, que depende de una conciliada que creó el mismo ID en su época; dependiente que define más IDs, dependiente con un ancla en un ID de su dependencia, borrador con marcadores, criterio de aceptación con ID, eliminación de un ID del PRD, filas en distinto estado, ancla de texto y contenido nuevo, archivo nuevo, implementada, sin documentos consumidores, errata, versión de parche, defecto sin conciliación, checklist con ítems propios o que no aplican, y conciliada) no producen ningún problema. |
 | .13 | N | Cada defecto de estructura de una unidad de ejemplo lo informa su comprobación. |
 
-#### PKG-01 — Empaquetado y entry points
-
-Requisitos: AC-01 · Archivo: `tests/test_packaging.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | `pyproject.toml` declara el grupo `mailquery.backends` con `apple_mail` y `outlook`. |
-| .02 | P | Con el paquete instalado, `importlib.metadata` expone ambos entry points; sin instalación, la metadata inyectada y el fallback estático producen el mismo resultado. El caso instalado se salta con motivo si el paquete no está instalado (CI no lo instala). |
-| .03 | P | `pyproject.toml` toma la versión de `mailquery.__version__` y el console script `mailquery` no cambia. |
-
-#### PKG-02 — Empaquetado
-
-Requisitos: AC-18, RF-33, PRD §22.3 · Archivo: `tests/test_install_scripts.py`, `tests/test_packaging.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | `pyproject.toml` toma la versión de `__version__`, que lleva el mayor en desarrollo; grupo `mailquery.backends` con `apple_mail` y `outlook`; console script intacto. |
-| .02 | P | Los tests de instaladores construyen `GOOD_VERSION` con `mailquery.__version__` pero como línea completa de `-v` (`mailquery <v> (backend outlook; Python 3.14.0; Windows 10.0.26200 AMD64)`), no solo la versión. |
-| .03 | P | `SMOKE-INSTALL.02` acepta la salida de `-v` de la versión actual sin fijar un literal (se deriva de `__version__`). |
-
-#### PKG-03 — Dependencia `css-inline`
-
-Requisitos: AC-36 · Archivo: `tests/test_packaging.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | La entrada de `css-inline` es literalmente `css-inline~=0.23.1`: rango de parches `0.23.x` desde `0.23.1`, sin `==`, sin `>=` abierto y sin marcador de plataforma. |
-| .02 | N | `pywin32` es la única dependencia con marcador `sys_platform == "win32"`. |
-| .03 | P | `[tool.coverage.report].fail_under = 85` y `[tool.coverage.run].branch = true`; `coverage` no está en `[project].dependencies`. |
 
 #### DOC-16 — Documentos del uid corto de Outlook y de la versión
 
@@ -241,6 +226,7 @@ Requisitos: RF-73, RF-81, RF-83, AC-68 · Archivo: `tests/test_packaging.py`
 | .03 | P | La versión se declara solo en `mailquery.__version__`: `pyproject.toml` no tiene `version` propio, y ni los README, ni `docs/INTERFACES.md`, ni `docs/security/`, ni el PRD (salvo `HISTORIAL.md` y el Anexo D) contienen un número de pre-release de la versión en curso. |
 | .04 | P | Los dos README describen la carpeta `~/.mailquery/db/` con `cache.db` y dicen que desinstalar no la borra. |
 
+
 #### DOC-17 — Documentación del servidor MCP
 
 Requisitos: RF-87, AC-75 · Archivo: `tests/test_packaging.py`
@@ -253,6 +239,7 @@ Requisitos: RF-87, AC-75 · Archivo: `tests/test_packaging.py`
 | .02 | P | `skills/mailquery/SKILL.md` dice que usa las herramientas MCP de `mailquery` si están disponibles y la CLI si no, con las mismas recetas y reglas, y que con MCP el código de salida se deduce de `error.code`. |
 | .03 | N | `README.md`, `README.es.md`, `SKILL.md`, `skills/README.md` y las ayudas no contienen "six commands" ni "seis comandos". |
 
+
 #### DOC-18 — Documentación del log en JSON
 
 Requisitos: RF-88, AC-77 · Archivo: `tests/test_packaging.py`, `tests/test_integration.py`
@@ -263,6 +250,7 @@ Requisitos: RF-88, AC-77 · Archivo: `tests/test_packaging.py`, `tests/test_inte
 |---|---|---|
 | .01 | P | `README.md` y `README.es.md` documentan `[logging].json`, el archivo `mailquery.jsonl` y que cada ejecución escribe solo en el archivo del formato activo. |
 | .02 | P | `docs/config.example.toml` tiene `# json = false` dentro del bloque comentado `[logging]`; una copia con el bloque descomentado se carga con el cargador real y da `json` `false`. |
+
 
 #### DOC-19 — Documentación del reintento del lock
 
@@ -276,6 +264,7 @@ Requisitos: RF-89 · Archivo: `tests/test_integration.py`
 | .02 | P | `docs/config.example.toml` se lee con el cargador real, y su sección `[lock]` declara los valores por defecto de `LockConfig`. |
 | .03 | N | Ni los README ni `docs/security/threat-model.md` describen `E_LOCKED` como rechazo inmediato del lock de ejecución ni "más `E_LOCKED`" como efecto de varias sesiones; `docs/INTERFACES.md` no describe el lock como no bloqueante. |
 
+
 #### DOC-20 — Documentación de `conversation_id` y `--group-by thread`
 
 Requisitos: RF-73, AC-82, AC-83 · Archivo: `tests/test_integration.py`
@@ -286,3 +275,17 @@ Requisitos: RF-73, AC-82, AC-83 · Archivo: `tests/test_integration.py`
 |---|---|---|
 | .01 | P | `skills/mailquery/SKILL.md` documenta `--group-by thread`, la omisión de `conversation_id` en las filas de grupo, el ejemplo `--group-by thread --limit 1 --fields mailbox`, `--include-mailbox` para incluir los enviados y el truncado al pasar de 50 hilos. |
 | .02 | P | `README.md` y `README.es.md` documentan `conversation_id` (en el orden canónico de `search`/`new` y de `show`), `thread` en `--group-by` (con la omisión de `conversation_id` en las filas) y un ejemplo con `--group-by thread`. |
+
+
+#### DOC-21 — Documentación de `show` con varios uids
+
+Requisitos: RF-90, RF-69 · Archivo: `tests/test_integration.py`
+
+**Tabla: Casos de DOC-21**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `README.md` y `README.es.md` documentan `messages`, `failed`, `not_delivered`, la fila mínima (`uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated`, `attachments`), un ejemplo `mailquery show` con dos o más uids, el tope de 50 uids, el de 60.000 caracteres (`60,000` o `60.000`), que `body_truncated` acompaña siempre a `body_text` y que todo warning de un mensaje nombra el uid completo. |
+| .02 | P | La skill documenta lo mismo, un `"uid": [` de la herramienta MCP `show` y leer varios mensajes elegidos en una sola llamada. |
+| .03 | N | Ni los README, ni la skill, ni `docs/INTERFACES.md`, ni `docs/recipes/` contienen `W_BODY_TRUNCATED`, `show one message by uid`, `Show the full detail of one message by uid`, `message.uid`, `message.attachments` ni `"message": {`. |
+| .04 | P | El ejemplo JSON de `show` de cada README se carga como JSON y sus claves de primer nivel son `ok`, `command`, `generated_at`, `content_notice`, `messages`, `failed`, `not_delivered` y `warnings`. |

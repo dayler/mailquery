@@ -1386,9 +1386,9 @@ contadores, `driver.mailboxes()`. Un plugin entrega sus filas como hoy y el
 núcleo omite los contadores no pedidos. El driver nativo sin bloques no aporta
 nada y, sin ningún bloque `[scope]`, se conserva el listado 2.0.1 con
 `W_NO_ACCOUNTS`.
-`run_show` despacha por el driver del prefijo: resuelve solo los bloques de ese
-driver, llama a su `find_message`/`load_body` y a su operación `attachments()`
-(API 1) para componer `message.attachments[]` (RF-41/AC-07):
+`run_show` lee un uid y despacha por el driver de su prefijo: resuelve solo los
+bloques de ese driver, llama a su `find_message`/`load_body` y a su operación
+`attachments()` (API 1) para componer `messages[].attachments[]` (RF-41/AC-07):
 `[{index, name, cached_path}]` con el nombre **original**, el índice estable
 1..N del driver y `cached_path` calculado con `attachments.cache.cached_path`
 — `null` si el nombre dispara `classify_name` (regla de nombre) o si la
@@ -2157,7 +2157,7 @@ class StagedAttachment:
 
 Contrato final (PRD §12.5). Todo `uid` emitido es
 el string prefijado `"<driver>:<native_id>"`; `state.json` usa `schema: 2` y
-migra desde `schema: 1`; `show.message.attachments[]` es
+migra desde `schema: 1`; `show.messages[].attachments[]` es
 `{index, name, cached_path}` y el comando `attachment` devuelve el payload de
 §12.11. El error se mantiene cerrado en `{code, message, hint}`. `native_order_key`
 es interno (viaja en la fila del backend y no se emite), y el log añade
@@ -2245,7 +2245,7 @@ Igual que `search` más:
 
 ### `show`
 ```json
-{"message": {"uid": "apple_mail:83143", "message_id": "...", "conversation_id": "apple_mail:918273645", "subject": "...",
+{"messages": [{"uid": "apple_mail:83143", "subject": "...",
   "from": {"name": "", "address": ""}, "to": [{"name": "", "address": ""}],
   "cc": [], "date_sent": "<ISO>", "date_received": "<ISO>",
   "mailbox": {"account": {"uuid": "", "label": "", "email": ""},
@@ -2256,8 +2256,17 @@ Igual que `search` más:
   "body_text": "", "body_truncated": false,
   "attachments": [{"index": 1, "name": "<original_name>", "cached_path": "<abs path>|null"}],
   "partial": true, "readable": true,
-  "source": {"emlx_path": "/...", "partial": true}}}
+  "source": {"emlx_path": "/...", "partial": true}}],
+ "failed": [{"uid": "", "code": "", "message": "", "hint": null|""}],
+ "not_delivered": [""]}
 ```
+
+Sin `--fields`, cada elemento de `messages[]` lleva la fila mínima `uid`,
+`subject`, `from`, `date_received`, `body_text`, `body_truncated` y
+`attachments`; `--fields` elige los campos y `--fields all` devuelve todos.
+`failed[]` lleva la forma escrita del uid y el objeto de error de su `show`
+aislado; `not_delivered[]` los uids que no caben en el tope de 60.000 caracteres
+de cuerpo. Nunca hay `message` ni `count`.
 
 `index` es la posición 1..N estable que comparte con `attachment`; `name` es el
 nombre original del driver y `cached_path` la ruta absoluta del archivo de caché

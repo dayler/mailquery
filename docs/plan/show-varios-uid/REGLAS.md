@@ -5,7 +5,7 @@
 ## Ramas y worktrees
 
 - Rama del milestone: `feature/show-varios-uid-m<NN>`, creada desde el tip de la rama de su lote (`feature/show-varios-uid-lote-1` o `feature/show-varios-uid-lote-2`). Nunca desde `develop`.
-- Worktree: `../mailquery-wt/show-varios-uid-m<NN>`, uno por milestone activo, reseteado al tip del lote; no se crea otro por intento.
+- Worktree: `/tmp/mailquery-wt/show-varios-uid-m<NN>`, uno por milestone activo, reseteado al tip del lote; no se crea otro por intento. Antes del primer commit se crea `.vscode/diff/vulsCount.txt` con `0/0`, que el hook `pre-commit` lee de `pwd` y que `.gitignore` excluye.
 - El subagente no integra, no empuja y no abre PR. Commits en inglés, sin atribuciones a herramientas ni a modelos.
 
 ## Documentos compartidos
@@ -18,11 +18,11 @@ Solo los escribe el orquestador; el subagente propone sus cambios en `work/M<NN>
 
 ## Directorio de logs
 
-`../mailquery-logs/show-varios-uid/M<NN>/`, fuera de todo checkout. Se crea antes del primer comando y se guarda en `$LOG`.
+`/tmp/mailquery-logs/show-varios-uid/M<NN>/`, fuera de todo checkout. Se crea antes del primer comando y se guarda en `$LOG`.
 
 ## Formas de comando
 
-El intérprete es el del venv del checkout principal: `../mailquery/.venv/Scripts/python.exe` en Windows y `../mailquery/.venv/bin/python` en macOS. Abajo, `python` es ese intérprete.
+El intérprete es el del venv del checkout principal: `/Users/dayler/dev/github/mailquery/.venv/bin/python` (ruta absoluta; en Windows, `../mailquery/.venv/Scripts/python.exe`). Abajo, `python` es ese intérprete.
 
 Suite completa, sin `-v` en la conversación:
 

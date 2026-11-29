@@ -18,7 +18,7 @@ La herramienta no programa nada: no hay frecuencias ni cron internos; el harness
 | CU-02 | Buscar facturas/recibos por contenido | `mailquery search --text "*factura*" --since 1mo` | Bajo demanda |
 | CU-03 | Correos de un remitente específico | `mailquery search --from "*@banco.com*" --since 2w` | Bajo demanda |
 | CU-04 | Correos no leídos de un periodo | `mailquery search --unread --since 1w` | Bajo demanda |
-| CU-05 | Ver un correo completo | `mailquery show <uid>` (uid tomado de `search`/`new`) | Bajo demanda |
+| CU-05 | Ver uno o varios correos completos | `mailquery show <uid> [<uid> …]` (uids tomados de `search`/`new`) | Bajo demanda |
 | CU-06 | Descubrir cuentas y carpetas (contadores con `--fields total,unread`) | `mailquery mailboxes` | Al configurar o tras un `search` sin resultados |
 | CU-07 | Verificar la instalación o diagnosticar un fallo | `mailquery doctor` | Al instalar o actualizar, o tras un fallo |
 | CU-08 | Recuperar adjuntos locales de un correo a disco | `mailquery attachment <uid> --index 2` o `--all` | Bajo demanda, tras inspeccionar el correo con `show <uid>`. |
