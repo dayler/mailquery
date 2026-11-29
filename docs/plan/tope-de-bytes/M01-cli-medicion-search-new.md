@@ -3,7 +3,7 @@
 - **Unidad:** `docs/changes/tope-de-bytes.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 1 / 1. **Rama del lote:** `feature/tope-de-bytes-lote-1`. **Rama del milestone:** `feature/tope-de-bytes-m01`, creada desde el tip del lote.
 - **Directorio de logs:** `../mailquery-logs/tope-de-bytes/M01/`.
-- **Commit base:** `e2b87e5` (tip de `feature/tope-de-bytes-lote-1` al lanzar; el orquestador confirma el sha real de lanzamiento y tú lo copias aquí en tu primer commit). **Línea base de la suite:** 1922 tests, `OK (skipped=8)`, sin fallos ni saltos nuevos, medida en `develop` `e2b87e5`.
+- **Commit base:** `7cad7ed` (tip de `feature/tope-de-bytes-lote-1` al lanzar; cópialo en tu primer commit). **Línea base de la suite:** 1922 tests, `OK (skipped=8)`, sin fallos ni saltos nuevos, medida en `develop` `e2b87e5`.
 - **Depende de:** —. **Lo usan:** M02, M03, M04.
 - **ACs:** AC-110 (macOS CLI y `--compact`), AC-111, AC-112, AC-113, AC-115 (`search`, `--group-by`, `new`), AC-116 (CLI y `--help`), AC-52.
 
