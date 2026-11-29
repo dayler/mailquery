@@ -3956,6 +3956,15 @@ class CompactFlagTests(_CliTestCase):
         )
         return parsed
 
+    @staticmethod
+    def stable(payload: dict) -> dict:
+        """Drop the fields that change between two runs of the same command."""
+        payload = dict(payload)
+        payload.pop("generated_at", None)
+        if isinstance(payload.get("scan"), dict):
+            payload["scan"] = dict(payload["scan"], duration_ms=0)
+        return payload
+
     COMPACTS = (
         ("search", "--since", "2000-01-01"),
         ("search", "--since", "2000-01-01", "--group-by", "mailbox"),
@@ -3973,11 +3982,9 @@ class CompactFlagTests(_CliTestCase):
                 compact_code, compact_stdout, _ = self.run_cli(["--compact", *argv])
                 self.assertEqual(compact_code, plain_code)
                 compact = self.one_line(compact_stdout)
-                plain = json.loads(plain_stdout)
-                for payload in (compact, plain):
-                    if isinstance(payload.get("scan"), dict):
-                        payload["scan"]["duration_ms"] = 0
-                self.assertEqual(compact, plain)
+                self.assertEqual(
+                    self.stable(compact), self.stable(json.loads(plain_stdout))
+                )
                 self.assertEqual(
                     plain_stdout,
                     json.dumps(json.loads(plain_stdout), ensure_ascii=False, indent=2) + "\n",
@@ -4010,11 +4017,9 @@ class CompactFlagTests(_CliTestCase):
         after = self.run_cli(["--log-level", "debug", "--compact", "search", "--since", "2000-01-01"])
         self.assertEqual(before[0], 0, before[2])
         self.assertEqual(after[0], 0, after[2])
-        first, second = self.one_line(before[1]), self.one_line(after[1])
-        for payload in (first, second):
-            if isinstance(payload.get("scan"), dict):
-                payload["scan"]["duration_ms"] = 0
-        self.assertEqual(first, second)
+        self.assertEqual(
+            self.stable(self.one_line(before[1])), self.stable(self.one_line(after[1]))
+        )
 
     def test_ut_cli_17_02_parse_errors_are_compact(self) -> None:
         """UT-CLI-17.02: usage errors with ``--compact`` before the command are one line."""
