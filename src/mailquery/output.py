@@ -1856,8 +1856,17 @@ def now_iso() -> str:
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-def dumps_json(payload: dict) -> str:
-    """Serialize a payload as JSON: 2-space indent, one field per line, no ASCII escaping."""
+def dumps_json(payload: dict, compact: bool = False) -> str:
+    """Serialize a payload as JSON without ASCII escaping.
+
+    Without ``compact``: 2-space indent and one field per line. With ``compact``:
+    one single line, with no whitespace after ``,`` or ``:`` and the same key
+    order.
+    """
+    if compact:
+        return json.dumps(
+            payload, ensure_ascii=False, separators=(",", ":"), sort_keys=False
+        )
     return json.dumps(payload, ensure_ascii=False, indent=2, separators=(",", ": "), sort_keys=False)
 
 
@@ -1869,8 +1878,8 @@ def configure_streams() -> None:
             reconfigure(encoding="utf-8", newline="\n")
 
 
-def write_json(payload: dict) -> None:
-    """Write one formatted JSON object to ``stdout`` followed by a single LF."""
-    sys.stdout.write(dumps_json(payload))
+def write_json(payload: dict, compact: bool = False) -> None:
+    """Write one JSON object to ``stdout`` followed by a single LF."""
+    sys.stdout.write(dumps_json(payload, compact))
     sys.stdout.write("\n")
     sys.stdout.flush()

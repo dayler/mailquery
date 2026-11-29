@@ -217,3 +217,12 @@ Requisitos: RF-53, RF-91, ADR-52, AC-105 · Archivo: `tests/test_multidriver.py`
 | .01 | P | Un mensaje de plugin con asunto `RE: Contrato` y `-----Original Message-----` en su `body_text` devuelve el texto anterior y `[quoted text omitted: N chars]` con `quoted_chars: N`; con `--keep-quoted`, el cuerpo completo y `quoted_chars: 0`. |
 | .02 | P | El mismo mensaje con asunto `Contrato` sale completo con `quoted_chars: 0` aunque el plugin entregue `quote_segments` o `reply_evidence`, que se ignoran en los plugins. |
 
+#### UT-MD-12 — Paridad de `mailbox` como cadena en plugins
+
+Requisitos: RF-92, AC-106, AC-107 · Archivo: `tests/test_multidriver.py`
+
+**Tabla: Casos de UT-MD-12**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `search --fields mailbox`, `new --fields mailbox`, `show --fields mailbox`, sus variantes `--fields all` y `search --group-by mailbox` con un plugin emiten `"mailbox": "<etiqueta>/<path>"`. |

@@ -6,7 +6,7 @@ tags: [prd]
 # PRD — mailquery
 
 **Producto:** `mailquery` — CLI de solo lectura para leer y buscar el correo del cliente de escritorio local desde un harness de agentes (DeepSeek u otro similar): **Apple Mail en macOS** y **Outlook clásico en Windows**, ampliable con plugins de backend.
-**Versión del documento:** 2.13 (un solo PRD para todas las plataformas, en un archivo por sección; incorpora plugins de backend, la recuperación local de adjuntos, el endurecimiento del contenido no confiable, la corrección de defectos de adjuntos, la salida a medida, el id corto de mensaje en Outlook, el servidor MCP por stdio, el log en JSON, la espera del lock de ejecución, la versión del paquete en un solo archivo, los campos de `--fields` documentados en la ayuda, el servidor MCP y la skill, la agrupación por conversación, la dirección del usuario de una cuenta Exchange en Outlook y varios mensajes por llamada en `show` con fila mínima y el cuerpo sin el texto citado por defecto).
+**Versión del documento:** 2.14 (un solo PRD para todas las plataformas, en un archivo por sección; incorpora plugins de backend, la recuperación local de adjuntos, el endurecimiento del contenido no confiable, la corrección de defectos de adjuntos, la salida a medida, el id corto de mensaje en Outlook, el servidor MCP por stdio, el log en JSON, la espera del lock de ejecución, la versión del paquete en un solo archivo, los campos de `--fields` documentados en la ayuda, el servidor MCP y la skill, la agrupación por conversación, la dirección del usuario de una cuenta Exchange en Outlook y varios mensajes por llamada en `show` con fila mínima, el cuerpo sin el texto citado por defecto, la salida compacta con `--compact` y en el servidor MCP y el campo `mailbox` como cadena).
 **Versión del paquete:** `3.0.0` (en `develop` se anuncia una pre-release de `3.0.0`; sin publicar, §22.3).
 **Fecha:** 2026-11-29.
 **Repositorio:** <https://github.com/dayler/mailquery>.
@@ -34,7 +34,7 @@ tags: [prd]
 | 3 Objetivos | [03-objetivos.md](03-objetivos.md) | O1…O28 |
 | 4 Garantía de solo lectura | [04-solo-lectura.md](04-solo-lectura.md) | — |
 | 5 Usuarios y casos de uso | [05-usuarios.md](05-usuarios.md) | CU-01…CU-10 |
-| 6 Requisitos funcionales | [06-requisitos-funcionales.md](06-requisitos-funcionales.md) | RF-01…RF-91 |
+| 6 Requisitos funcionales | [06-requisitos-funcionales.md](06-requisitos-funcionales.md) | RF-01…RF-93 |
 | 7 Requisitos no funcionales | [07-requisitos-no-funcionales.md](07-requisitos-no-funcionales.md) | RNF-01…RNF-22 |
 | 8 Decisiones de arquitectura | [08-adr.md](08-adr.md) | ADR-01…ADR-52 |
 | 9 Arquitectura | [09-arquitectura.md](09-arquitectura.md) | — |
@@ -45,7 +45,7 @@ tags: [prd]
 | 12.2 `search` | [12.02-search.md](12.02-search.md) | — |
 | 12.3 `new` | [12.03-new.md](12.03-new.md) | — |
 | 12.4 `show` | [12.04-show.md](12.04-show.md) | — |
-| 12.5 Contrato de salida (JSON) | [reglas](12.05-1-contrato-json.md) · [ejemplos A–I](12.05-2-ejemplos-show-attachment.md) · [ejemplos de contenido y salida](12.05-3-ejemplos-contenido-salida.md) | — |
+| 12.5 Contrato de salida (JSON) | [reglas](12.05-1-contrato-json.md) · [ejemplos A–I](12.05-2-ejemplos-show-attachment.md) · [ejemplos de contenido y salida](12.05-3-ejemplos-contenido-salida.md) · [ejemplos de salida compacta y `mailbox`](12.05-4-ejemplos-compactos.md) | — |
 | 12.6 Códigos de salida y errores | [12.06-errores.md](12.06-errores.md) | `E_*` |
 | 12.7 Ayuda | [12.07-ayuda.md](12.07-ayuda.md) | — |
 | 12.8 `doctor` | [12.08-doctor.md](12.08-doctor.md) | — |
@@ -60,7 +60,7 @@ tags: [prd]
 | 17 Comportamiento ante errores | [17-comportamiento-errores.md](17-comportamiento-errores.md) | — |
 | 18 Procesamiento único e idempotencia | [18-procesamiento-unico.md](18-procesamiento-unico.md) | — |
 | 19 Rendimiento | [19-rendimiento.md](19-rendimiento.md) | — |
-| 20 Criterios de aceptación | [20-criterios-aceptacion.md](20-criterios-aceptacion.md) | AC-01…AC-105 |
+| 20 Criterios de aceptación | [20-criterios-aceptacion.md](20-criterios-aceptacion.md) | AC-01…AC-109 |
 | 21 Operación con el harness | [21-harness.md](21-harness.md) | — |
 | 22 Versiones | [22-versiones.md](22-versiones.md) | — |
 | 23 Riesgos y mitigaciones | [23-riesgos.md](23-riesgos.md) | — |
@@ -83,6 +83,6 @@ El PRD solo cambia al conciliar una unidad de cambio de `docs/changes/`. Cuándo
 
 | O | CU | RF | RNF | ADR | AC |
 |---|---|---|---|---|---|
-| O29 | CU-11 | RF-92 | RNF-23 | ADR-53 | AC-106 |
+| O29 | CU-11 | RF-94 | RNF-23 | ADR-53 | AC-110 |
 
 Esta tabla se actualiza al conciliar una unidad de cambio.

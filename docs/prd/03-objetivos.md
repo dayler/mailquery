@@ -90,7 +90,7 @@ Entregar una herramienta local, simple y auditable, que permita a un harness de 
 - Sustituir `new` por `search --unread` o mover el cursor a `search`.
 - `--group-by` y `--count` en `new`: un límite por grupo dejaría mensajes sin emitir que el cursor saltaría.
 - Agrupar por destinatario (`to`, `cc`) o por asunto, o agregados distintos del recuento (tamaños, medias).
-- Salida en forma de tabla, omitir valores neutros o JSON compacto.
+- Salida en forma de tabla u omitir valores neutros.
 - Un valor por defecto de `--fields` en `config.toml`.
 - Quitar campos de la fila mínima de `search` y `new`.
 - Ejecutar los chequeos de `doctor` dentro de otros comandos o añadir el alcance buscado a cada respuesta.

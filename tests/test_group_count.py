@@ -615,12 +615,12 @@ class GroupMailboxKeysTests(_AppleCase):
     """UT-GRP-02: ``mailbox`` and ``account`` group keys over the synthetic store."""
 
     def test_ut_grp_02_05_mailbox_and_account_keys(self) -> None:
-        """UT-GRP-02.05: ``mailbox`` gives account and path; ``account`` gives the label."""
+        """UT-GRP-02.05: ``mailbox`` gives the label and path string; ``account`` gives the label."""
         mailbox = self.run_ok("search", "--group-by", "mailbox")
         in_cloud = next(
             group
             for group in mailbox["groups"]
-            if group["mailbox"] == {"account": ICLOUD_LABEL, "path": "INBOX"}
+            if group["mailbox"] == f"{ICLOUD_LABEL}/INBOX"
         )
         self.assertEqual(in_cloud["count"], 8)
         for group in mailbox["groups"]:
@@ -1396,11 +1396,14 @@ class GroupByThreadTests(_AppleCase):
         )
         self.assertEqual(list(by_mailbox["groups"][0])[:2], ["mailbox", "thread"])
         paths = [
-            group["mailbox"]["path"]
+            group["mailbox"]
             for group in by_mailbox["groups"]
             if group["thread"] == f"apple_mail:{self.CONVERSATION}"
         ]
-        self.assertEqual(sorted(paths), ["Facturas", "INBOX"])
+        self.assertEqual(
+            sorted(paths),
+            [f"{ICLOUD_LABEL}/Facturas", f"{ICLOUD_LABEL}/INBOX"],
+        )
 
     def test_ut_grp_11_03_messages_without_conversation_form_one_null_group(self) -> None:
         """UT-GRP-11.03: every null conversation is one final ``thread: null`` group."""
@@ -1548,3 +1551,135 @@ class DocumentationTests(_HomeCase):
 
 if __name__ == "__main__":  # pragma: no cover - manual runs
     unittest.main()
+
+
+# --------------------------------------------------------------------------- #
+# UT-GRP-12 -- grouping by mailbox as a string (RF-70, RF-92, AC-107)
+# --------------------------------------------------------------------------- #
+
+
+class GroupMailboxStringTests(_AppleCase):
+    """UT-GRP-12: ``groups[].mailbox`` is ``"<label>/<path>"`` and the rows omit it."""
+
+    def test_ut_grp_12_01_groups_hold_the_string(self) -> None:
+        """UT-GRP-12.01: every group carries the string, not the old object."""
+        payload = self.run_ok("search", "--since", "1y", "--group-by", "mailbox")
+        values = [group["mailbox"] for group in payload["groups"]]
+        self.assertTrue(values)
+        for value in values:
+            self.assertIsInstance(value, str)
+        self.assertIn(f"{ICLOUD_LABEL}/INBOX", values)
+        self.assertIn(f"{ICLOUD_LABEL}/Facturas", values)
+
+    def test_ut_grp_12_02_rows_omit_mailbox_and_mailboxes_is_unchanged(self) -> None:
+        """UT-GRP-12.02: the rows never repeat the key and ``mailboxes`` keeps its shape."""
+        for extra in (("--fields", "mailbox"), ("--fields", "all")):
+            with self.subTest(extra=extra):
+                payload = self.run_ok("search", "--since", "1y", "--group-by", "mailbox", *extra)
+                for group in payload["groups"]:
+                    self.assertIsInstance(group["mailbox"], str, extra)
+                    for message in group["messages"]:
+                        self.assertNotIn("mailbox", message, extra)
+        boxes = self.run_ok("mailboxes")
+        self.assertTrue(boxes["accounts"])
+        for account in boxes["accounts"]:
+            self.assertEqual(
+                list(account), ["uuid", "label", "email", "declared", "mailboxes"]
+            )
+            for folder in account["mailboxes"]:
+                self.assertEqual(list(folder), ["path", "included"])
+
+
+class GroupMailboxTieTests(_PluginCase):
+    """UT-GRP-12: equal newest dates order the groups by the mailbox string."""
+
+    mailboxes = [
+        {
+            "id": "tie-inbox",
+            "account_uuid": ACCOUNT_UUID,
+            "name": "INBOX",
+            "path": "INBOX",
+            "url": "graph://tie/INBOX",
+            "is_inbox": True,
+            "is_aggregate": False,
+            "total": 1,
+            "unread": 1,
+        },
+        {
+            "id": "tie-archivo",
+            "account_uuid": ACCOUNT_UUID,
+            "name": "Archivo",
+            "path": "Archivo",
+            "url": "graph://tie/Archivo",
+            "is_inbox": False,
+            "is_aggregate": False,
+            "total": 1,
+            "unread": 1,
+        },
+    ]
+
+    def test_ut_grp_12_01_ties_ascend_by_the_string(self) -> None:
+        """UT-GRP-12.01: two groups with the same newest date come in ascending order."""
+        rows = [
+            _row("one", received=_ago(10), mailbox_id="tie-inbox"),
+            _row("two", received=_ago(10), mailbox_id="tie-archivo"),
+        ]
+        write_config(
+            self.home,
+            f'[scope."{DRIVER}:{ACCOUNT_LABEL}"]\nmailbox_list = ["Archivo"]\n',
+        )
+        payload = self.run_plugin(
+            self.plugin(rows), "--group-by", "mailbox", "--since", "2000-01-01"
+        )
+        self.assertEqual(
+            [group["mailbox"] for group in payload["groups"]],
+            [f"{ACCOUNT_LABEL}/Archivo", f"{ACCOUNT_LABEL}/INBOX"],
+        )
+
+
+class GroupMailboxUnsanitizedTests(_PluginCase):
+    """UT-GRP-12: the identifiers keep invisible characters and URLs verbatim."""
+
+    LABEL = "Graph\u200b (http://example.test/user)"
+    PATH = "INBOX\u200b/Archivo\u200b"
+    NAME = "Archivo\u200b"
+    URL = "graph://example.test/INBOX\u200b"
+
+    def test_ut_grp_12_03_identifiers_are_not_sanitized(self) -> None:
+        """UT-GRP-12.03: no A2/A4 over the group key nor over the mailboxes folder."""
+        accounts = [
+            {"uuid": ACCOUNT_UUID, "label": self.LABEL, "email": None, "local": False}
+        ]
+        mailboxes = [
+            {
+                "id": "raw-folder",
+                "account_uuid": ACCOUNT_UUID,
+                "name": self.NAME,
+                "path": self.PATH,
+                "url": self.URL,
+                "is_inbox": True,
+                "is_aggregate": False,
+                "total": 1,
+                "unread": 1,
+            }
+        ]
+        rows = [_row("one", received=_ago(10), mailbox_id="raw-folder")]
+        plugin = FakePluginBackend(rows=rows, accounts=accounts, mailboxes=mailboxes)
+        write_config(self.home, f'[scope."{DRIVER}:{self.LABEL}"]\n')
+        grouped = self.run_plugin(
+            plugin, "--group-by", "mailbox", "--since", "2000-01-01"
+        )
+        self.assertEqual(grouped["groups"][0]["mailbox"], f"{self.LABEL}/{self.PATH}")
+        self.assertEqual(
+            [w for w in grouped["warnings"] if w.startswith("W_")],
+            [],
+        )
+        code, boxes, stderr = _plugin_cli(
+            self.home, ["mailboxes", "--fields", "name,url"], plugin
+        )
+        self.assertEqual(code, 0, stderr)
+        assert boxes is not None
+        folder = boxes["accounts"][0]["mailboxes"][0]
+        self.assertEqual(folder["name"], self.NAME)
+        self.assertEqual(folder["path"], self.PATH)
+        self.assertEqual(folder["url"], self.URL)

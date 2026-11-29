@@ -16,7 +16,7 @@ tags: [prd]
 
 Toda su configuración, estado y logs viven en `~/.mailquery`; el repositorio del proyecto solo contiene código y documentación.
 
-Devuelve **siempre un objeto JSON** por ejecución (no existe `--format`), con el **mismo contrato en ambas plataformas** (misma forma; las diferencias de valor están en §11.3 y §12.5), pensado para que un harness de agentes lo consuma bajo demanda: resúmenes de correo nuevo, búsquedas por asunto/contenido/remitentes/fechas, seguimiento de remitentes y reportes. Solo lee las cuentas declaradas en `~/.mailquery/config.toml` (alcance: §15).
+Devuelve **siempre un objeto JSON** por ejecución (no existe `--format`), formateado con 2 espacios o, con la opción global `--compact` y siempre en `mcp serve`, en una sola línea sin sangría (RF-93), con el **mismo contrato en ambas plataformas** (misma forma; las diferencias de valor están en §11.3 y §12.5), pensado para que un harness de agentes lo consuma bajo demanda: resúmenes de correo nuevo, búsquedas por asunto/contenido/remitentes/fechas, seguimiento de remitentes y reportes. Solo lee las cuentas declaradas en `~/.mailquery/config.toml` (alcance: §15).
 
 Es deliberadamente pequeño: sin demonio, sin programador interno, sin base de datos propia de mensajes y sin red en el núcleo ni en los backends internos (un plugin externo puede usarla si lo declara, §4). La única fuente de verdad es el cliente de correo local, leído en modo estrictamente read-only.
 
@@ -85,7 +85,7 @@ F3 hace que lo barato sea lo que sale por defecto y añade formas de pedir solo 
 
 1. **`mailquery mcp serve`:** el mismo ejecutable arranca un servidor MCP que habla JSON-RPC por stdin y stdout. El harness lo registra una vez y lo lanza como proceso hijo de su sesión, como a cualquier servidor MCP por stdio (RF-84, RF-87).
 2. **Una herramienta por comando:** `search`, `new`, `show`, `attachment`, `mailboxes` y `doctor`, con un parámetro por opción, generados desde el parser de la CLI (RF-85).
-3. **Cada llamada es una ejecución de la CLI:** el servidor la ejecuta como proceso hijo `mailquery <comando>` y devuelve su JSON tal cual, con cualquier driver declarado, nativo o plugin. El servidor no lee correo ni carga drivers y no añade dependencias (RF-86, ADR-51).
+3. **Cada llamada es una ejecución de la CLI:** el servidor la ejecuta como proceso hijo `mailquery --compact <comando>` y devuelve su JSON compacto tal cual, con cualquier driver declarado, nativo o plugin. El servidor no lee correo ni carga drivers y no añade dependencias (RF-86, ADR-51).
 4. **La skill sigue siendo la puerta de entrada:** usa las herramientas MCP si el servidor está registrado y la CLI si no, con las mismas recetas y reglas (RF-87).
 5. **Log en JSON:** la clave `[logging].json` escribe el log en `mailquery.jsonl`, un objeto JSON por línea; apagada por defecto (RF-88).
 

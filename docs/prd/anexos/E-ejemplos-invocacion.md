@@ -17,6 +17,9 @@ mailquery new
 mailquery new --peek
 mailquery new --limit 200
 
+# Salida compacta para un consumidor máquina
+mailquery --compact search --since 1w --fields mailbox
+
 # Búsquedas por fecha relativa (última semana / mes / etc.)
 mailquery search --since 1w
 mailquery search --since 2w --unread

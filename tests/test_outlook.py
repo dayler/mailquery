@@ -3188,7 +3188,7 @@ class OutlookDedupeTests(_OutlookCommandCase):
         message = self.message_of(payload, "duplicate_inbox")
         self.assertEqual(message["duplicate_count"], 2)
         self.assertEqual(message["message_id"], "<duplicado-1@example.com>")
-        self.assertEqual(message["mailbox"]["path"], "INBOX")
+        self.assertEqual(message["mailbox"], "Exchange (ana@example.com)/INBOX")
         self.assertEqual(self.message_of(payload, "facturas_recent")["duplicate_count"], 1)
         self.assert_read_only()
 
@@ -3255,8 +3255,7 @@ class OutlookBodyTests(_OutlookCommandCase):
         self.assertIs(shown["partial"], False)
         self.assertIs(shown["readable"], True)
         self.assertEqual(shown["source"], {"emlx_path": None, "partial": False})
-        self.assertEqual(shown["mailbox"]["path"], "INBOX")
-        self.assertTrue(shown["mailbox"]["url"].startswith("outlook://"))
+        self.assertEqual(shown["mailbox"], "Exchange (ana.perez@example.com)/INBOX")
         self.assertEqual(shown["from"], {"name": "Proveedor SA", "address": "facturas@proveedor.example"})
         self.assertEqual(shown["to"], [{"name": "Ana Pérez", "address": "ana.perez@example.com"}])
         self.assertEqual(shown["size_bytes"], 48213)
@@ -3547,7 +3546,9 @@ class OutlookShowUidTests(_OutlookCommandCase):
         fake = self.use(fk.FakeOutlook.item_matrix(_ITEMS_NOW), '[scope."ana@example.com"]\n')
         payload = self.show("duplicate_facturas", "--fields", "all")
         self.assertEqual(shown_message(payload)["uid"], _uid(fake.item("duplicate_facturas").entry_id))
-        self.assertEqual(shown_message(payload)["mailbox"]["path"], "INBOX/Facturas")
+        self.assertEqual(
+            shown_message(payload)["mailbox"], "Exchange (ana@example.com)/INBOX/Facturas"
+        )
         self.assertEqual(shown_message(payload)["body_text"], "Cuerpo de duplicate_facturas.")
 
 
@@ -3632,8 +3633,7 @@ class OutlookCandidateStoreTests(_CommandScenarioCase):
         self.assertEqual(payload["count"], 1, payload)
         message = payload["messages"][0]
         self.assertEqual(message["uid"], _uid(fake.item(f"{key}_message").entry_id))
-        account = message["mailbox"]["account"]
-        self.assertEqual(account, {"uuid": self.uuid_of(key), "label": label, "email": email})
+        self.assertEqual(message["mailbox"], f"{label}/INBOX")
         self.assertEqual(payload["warnings"], [])
         shown = shown_message(self.run_json("show", message["uid"], "--fields", "all"))
         self.assertEqual(shown["uid"], message["uid"])
@@ -4140,7 +4140,7 @@ class OutlookRoundTripTests(_CommandScenarioCase):
         fake = self.two_accounts()
         fake.call_log.clear()
         shown = shown_message(self.show("first_message", "--fields", "all"))
-        self.assertEqual(shown["mailbox"]["path"], "INBOX")
+        self.assertEqual(shown["mailbox"], "Exchange (ana@example.com)/INBOX")
         # One walk for the scope; finding the message reuses it.
         self.assertEqual(fake.call_log.count(kind="Store", member="GetRootFolder"), 1)
         self.assertEqual(fake.call_log.count(kind="Folder", member="GetTable"), 0)
@@ -4750,7 +4750,9 @@ class OutlookNewTests(_NewCase):
         self.assertNotEqual(new_uid, old_uid)
         moved = self.new()  # run_json asserts exit 0
         self.assertEqual(self.uids(moved), [_uid(new_uid)])
-        self.assertEqual(moved["messages"][0]["mailbox"]["path"], "INBOX/Archivo")
+        self.assertEqual(
+            moved["messages"][0]["mailbox"], "Exchange (ana.perez@example.com)/INBOX/Archivo"
+        )
         self.assertEqual(moved["messages"][0]["message_id"], "<factura-2026-10@proveedor.example>")
         state = self.state()
         self.assertEqual(state["emitted_uids"], [_uid(old_uid), _uid(new_uid)])
@@ -7077,12 +7079,15 @@ class OutlookThreadGroupingTests(_OutlookCommandCase):
                 self.assertNotIn("conversation_id", message)
         paths = {
             group["thread"]: sorted(
-                {message["mailbox"]["path"] for message in group["messages"]}
+                {message["mailbox"] for message in group["messages"]}
             )
             for group in payload["groups"]
             if group["thread"] is not None
         }
-        self.assertEqual(paths[f"outlook:{self.HEX_A}"], ["INBOX", "Sent Items"])
+        self.assertEqual(
+            paths[f"outlook:{self.HEX_A}"],
+            ["Exchange (ana@example.com)/INBOX", "Exchange (ana@example.com)/Sent Items"],
+        )
 
     def test_ol_38_02_limit_zero_reads_the_table_without_opening_items(self) -> None:
         """OL-38.02: ``--limit 0`` reads the table (three thread groups) and opens nothing."""
@@ -7455,3 +7460,50 @@ class OutlookQuotedShowTests(_OutlookCommandCase):
         kept = self.show("quoted", "--keep-quoted")["messages"][0]
         self.assertIn("old conversation", kept["body_text"])
         self.assertEqual(kept["quoted_chars"], 0)
+
+# --------------------------------------------------------------------------- #
+# OL-42 -- mailbox as a string in Outlook (RF-92, AC-106, AC-107)
+# --------------------------------------------------------------------------- #
+
+
+class OutlookMailboxStringTests(_OutlookCommandCase):
+    """OL-42: Outlook reports ``"<account label>/<path>"`` in rows and groups."""
+
+    def test_ol_42_01_the_mailbox_is_the_label_and_path_string(self) -> None:
+        """OL-42.01: ``--fields mailbox``, ``new``, ``show`` and ``--group-by``."""
+        self.items()
+        expected = "Exchange (ana@example.com)/INBOX"
+
+        both_folders = {expected, "Exchange (ana@example.com)/INBOX/Facturas"}
+
+        searched = self.run_json("search", *_SINCE_ALL, "--fields", "mailbox")
+        self.assertTrue(searched["messages"])
+        self.assertEqual({message["mailbox"] for message in searched["messages"]}, both_folders)
+
+        full = self.run_json("search", *_SINCE_ALL, "--fields", "all")
+        for message in full["messages"]:
+            self.assertIsInstance(message["mailbox"], str)
+        self.assertEqual({message["mailbox"] for message in full["messages"]}, both_folders)
+
+        new = self.run_json("new", "--peek", "--fields", "mailbox")
+        self.assertTrue(new["messages"])
+        self.assertLessEqual(
+            {message["mailbox"] for message in new["messages"]}, both_folders
+        )
+
+        shown = self.run_json("show", self.uid_of("normal"), "--fields", "mailbox")
+        self.assertEqual(shown_message(shown)["mailbox"], expected)
+        shown_all = self.run_json("show", self.uid_of("normal"), "--fields", "all")
+        self.assertEqual(shown_message(shown_all)["mailbox"], expected)
+
+        grouped = self.run_json(
+            "search", "--since", "2026-01-01", "--group-by", "mailbox"
+        )
+        values = [group["mailbox"] for group in grouped["groups"]]
+        self.assertTrue(values)
+        for value in values:
+            self.assertIsInstance(value, str)
+        self.assertIn(expected, values)
+        for group in grouped["groups"]:
+            for message in group["messages"]:
+                self.assertNotIn("mailbox", message)

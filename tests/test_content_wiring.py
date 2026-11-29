@@ -583,12 +583,7 @@ class ContentFieldsTests(_CliCase):
         self.assertEqual(message["message_id"], row["message_id"])
         self.assertEqual(message["from"]["address"], row["sender_address"])
         self.assertEqual(message["to"][0]["address"], f"ana{ZERO_WIDTH}@example.com")
-        self.assertEqual(message["mailbox"]["account"]["uuid"], account_uuid)
-        self.assertEqual(message["mailbox"]["account"]["label"], label)
-        self.assertEqual(message["mailbox"]["account"]["email"], email)
-        self.assertEqual(message["mailbox"]["name"], mailbox_name)
-        self.assertEqual(message["mailbox"]["path"], mailbox_path)
-        self.assertEqual(message["mailbox"]["url"], mailbox_url)
+        self.assertEqual(message["mailbox"], f"{label}/{mailbox_path}")
 
         cached = attachment_path(
             self.home, PLUGIN_REMOTE_UID, sanitize_name(attachment_name, 1)
@@ -599,7 +594,7 @@ class ContentFieldsTests(_CliCase):
         shown = shown_message(show)
         self.assertEqual(shown["source"]["emlx_path"], emlx_path)
         self.assertEqual(shown["message_id"], row["message_id"])
-        self.assertEqual(shown["mailbox"]["path"], mailbox_path)
+        self.assertEqual(shown["mailbox"], f"{label}/{mailbox_path}")
         self.assertEqual(shown["attachments"][0]["cached_path"], str(cached))
 
     def test_ut_cw_01_05_copied_account_and_folder_labels_resolve(self) -> None:

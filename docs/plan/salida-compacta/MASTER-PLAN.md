@@ -8,7 +8,7 @@
 
 - **Veredicto del plan:** listo (2026-11-28, 2 revisiones independientes de un máximo de 3; ronda 1: 3 bloqueantes y 5 no bloqueantes corregidos; ronda 2: 0 bloqueantes, 3 no bloqueantes corregidos y 1 rechazado)
 - **Aprobación:** aprobado por Ariel Salazar Hinojosa (2026-11-29)
-- **Veredicto de la implementación:** sin verificar (fecha —, revisiones —)
+- **Veredicto de la implementación:** verificado (fecha 2026-11-29, 1 revisión independiente: 0 bloqueantes, 15 no bloqueantes y 1 pregunta —el cambio del ancla `RC-11` de `tope-de-bytes`, aprobado por el lead como desviación equivalente—, todo corregido o resuelto en `4222464`. Suite final: 1922 tests, `OK (skipped=8)`. PRD 2.14 conciliado; matriz del PR verde, 15/15 jobs, en la corrida `46279747964`.)
 
 ## Preguntas sin resolver
 
@@ -24,10 +24,10 @@ Ninguna.
 
 | Milestone | Estado | Depende de | ACs | Oleada | Lote | Unidad |
 |---|---|---|---|---|---|---|
-| [M01 — Campo `mailbox` como cadena y `--group-by mailbox`](M01-mailbox-cadena.md) | ⚪ | — | AC-93, AC-94 | 1 | 1 | contribuye |
-| [M02 — Flag global `--compact` y serialización compacta en CLI](M02-compact-cli.md) | ⚪ | — | AC-95, AC-75 (ayuda CLI) | 1 | 1 | contribuye |
-| [M03 — Salida compacta automática en el servidor MCP](M03-compact-mcp.md) | ⚪ | M02 | AC-96, AC-71, AC-72, AC-73 | 2 | 1 | contribuye |
-| [M04 — Documentación](M04-documentacion.md) | ⚪ | M01, M02 | AC-75 (docs), documentos consumidores | 2 | 1 | la completa con M03 |
+| [M01 — Campo `mailbox` como cadena y `--group-by mailbox`](M01-mailbox-cadena.md) | 🟢 | — | AC-106, AC-107 | 1 | 1 | contribuye |
+| [M02 — Flag global `--compact` y serialización compacta en CLI](M02-compact-cli.md) | 🟢 | — | AC-108, AC-75 (ayuda CLI) | 1 | 1 | contribuye |
+| [M03 — Salida compacta automática en el servidor MCP](M03-compact-mcp.md) | 🟢 | M02 | AC-109, AC-71, AC-72, AC-73 | 2 | 1 | contribuye |
+| [M04 — Documentación](M04-documentacion.md) | 🟢 | M01, M02 | AC-75 (docs), documentos consumidores | 2 | 1 | la completa con M03 |
 
 ## Dependencias y oleadas
 
@@ -48,7 +48,7 @@ graph LR
 - **M01:** `src/mailquery/search.py`, `tests/test_fields.py`, `tests/test_group_count.py`, `tests/test_search.py`, `tests/test_outlook.py`, `tests/test_multidriver.py`, `tests/test_content_wiring.py`, `tests/test_integration.py` (solo goldens y aserciones de `mailbox`), `tests/fixtures/expected/`.
 - **M02:** `src/mailquery/output.py`, `src/mailquery/cli.py`, `tests/test_output.py`, `tests/test_cli.py`, `tests/test_doctor.py`.
 - **M03:** `src/mailquery/mcp_server.py`, `tests/test_mcp_server.py`.
-- **M04:** `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `docs/INTERFACES.md`, `tests/test_integration.py` (solo grupo `DOC-21` y actualizaciones de `DOC-01`/`DOC-04` si corresponde).
+- **M04:** `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `docs/INTERFACES.md`, `tests/test_integration.py` (solo grupo `DOC-23` y actualizaciones de `DOC-01`/`DOC-04`).
 - **Cada milestone:** su brief y sus archivos de `work/`.
 - **Orquestador (documentos compartidos):** los de la lista de `REGLAS.md`.
 

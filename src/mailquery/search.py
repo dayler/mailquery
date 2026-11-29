@@ -2272,10 +2272,10 @@ def _group_value(key: str, row: dict, run: "_DriverRun") -> Any:
     ``from`` is the sender address in lowercase (``null`` without an address),
     ``domain`` its part after the last ``@`` (``null`` without an address or an
     ``@``), ``day``/``week``/``month`` come from ``date_received`` in the local
-    zone (``null`` without a valid date), ``mailbox``/``account`` use the label
-    of the account of the reported mailbox (or its uuid) and ``thread`` is the
-    conversation of the row as ``"<driver>:<native_id>"`` (``null`` without a
-    valid native id).
+    zone (``null`` without a valid date), ``mailbox`` is ``"<label>/<path>"`` and
+    ``account`` the label of the account of the reported mailbox (or its uuid),
+    and ``thread`` is the conversation of the row as ``"<driver>:<native_id>"``
+    (``null`` without a valid native id).
     """
     if key in ("from", "domain"):
         address = str(row.get("sender_address") or "")
@@ -2290,16 +2290,13 @@ def _group_value(key: str, row: dict, run: "_DriverRun") -> Any:
     if key == "thread":
         return _format_conversation_id(run.driver, row.get("conversation_id"))
     mailbox = _display_mailbox(row, run.mailbox_map, run.allowed_ids, run.label_map)
-    payload = _mailbox_payload(run.accounts, mailbox)
     if key == "account":
-        return payload["account"]["label"]
-    return {"account": payload["account"]["label"], "path": payload["path"]}
+        return _account_label(run.accounts, mailbox)
+    return _mailbox_label_path(run.accounts, mailbox)
 
 
 def _group_identity(key: str, value: Any) -> Any:
-    """Hashable identity of one grouping value (a mailbox is its account and path)."""
-    if key == "mailbox" and value is not None:
-        return ("mailbox", str(value["account"]), str(value["path"]))
+    """Hashable identity of one grouping value."""
     return (key, value)
 
 
@@ -2350,8 +2347,6 @@ def _group_sort_value(key: str, value: Any) -> tuple[int, Any]:
     """Ascending sort value of one key, with ``null`` last."""
     if value is None:
         return (1, "")
-    if key == "mailbox":
-        return (0, (str(value["account"]), str(value["path"])))
     return (0, str(value))
 
 
@@ -2631,7 +2626,7 @@ def _message_metadata(
         "cc": _rendered_recipients(fields.cc_list, url_mode),
         "date_sent": output.iso_timestamp(row.get("date_sent")),
         "date_received": output.iso_timestamp(row.get("date_received")),
-        "mailbox": _mailbox_payload(accounts, mailbox),
+        "mailbox": _mailbox_label_path(accounts, mailbox),
         "is_read": bool(row.get("read")),
         "is_flagged": bool(row.get("flagged")),
         "has_attachments": bool(row.get("has_attachments")),
@@ -2680,22 +2675,29 @@ def _mailbox_priority(mailbox: "MailboxRow") -> int:
     return 1
 
 
-def _mailbox_payload(
+def _mailbox_label_path(
     accounts: "dict[str, AccountRow]", mailbox: "MailboxRow | None"
-) -> dict:
+) -> str:
+    """``"<account label>/<path>"`` of a mailbox, joining only its non-empty parts.
+
+    The label falls back to the account uuid and an empty part is left out, so a
+    folder without an account is ``"<path>"``, an account without a path is
+    ``"<label>"`` and a message with neither is ``""``.
+    """
     if mailbox is None:  # pragma: no cover - defensive, the backend maps every row
-        return {
-            "account": {"uuid": "", "label": "", "email": None},
-            "name": "",
-            "path": "",
-            "url": "",
-        }
-    return {
-        "account": _account_payload(accounts, mailbox["account_uuid"]),
-        "name": mailbox["name"],
-        "path": mailbox["path"],
-        "url": mailbox["url"],
-    }
+        return ""
+    label = _account_label(accounts, mailbox)
+    path = str(mailbox["path"] or "")
+    return "/".join(part for part in (label, path) if part)
+
+
+def _account_label(
+    accounts: "dict[str, AccountRow]", mailbox: "MailboxRow | None"
+) -> str:
+    """Label of the account of a mailbox, or its uuid (``""`` without a mailbox)."""
+    if mailbox is None:  # pragma: no cover - defensive, the backend maps every row
+        return ""
+    return str(_account_payload(accounts, mailbox["account_uuid"])["label"])
 
 
 def _account_payload(accounts: "dict[str, AccountRow]", uuid: str) -> dict:

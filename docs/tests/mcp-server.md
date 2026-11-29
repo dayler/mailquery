@@ -226,3 +226,16 @@ Requisitos: RF-85, RF-91, AC-103 · Archivo: `tests/test_mcp_server.py`
 | .02 | P | `tools/call` con `"keep_quoted": true` pasa `--keep-quoted` al proceso hijo; con `false` u omitido no lo pasa. |
 | .03 | N | `"keep_quoted": "yes"` devuelve `E_USAGE` sin proceso hijo. |
 
+#### UT-MCP-17 — Salida JSON compacta en el servidor MCP
+
+Requisitos: RF-85, RF-86, RF-93, AC-109, AC-71, AC-72, AC-73 · Archivo: `tests/test_mcp_server.py`
+
+**Tabla: Casos de UT-MCP-17**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `--compact` es una opción del parser raíz y ningún subcomando la declara, así que `tools/list` no la incluye en ninguna de las 6 herramientas; `tools/call` con `{"compact": true}` devuelve `E_USAGE` en JSON compacto de una línea con `isError: true`, sin lanzar proceso hijo. |
+| .02 | P | Cada `tools/call` pasa `--compact` al proceso hijo antes del comando (y antes de `--log-level` cuando lo hay) y entrega en `content[0].text` la salida del ejecutor sustituido sin el `\n` final, sin re-serializarla. |
+| .03 | P | Con el ejecutor en proceso sobre el fixture, las 6 herramientas devuelven `content[0].text` en JSON compacto de una sola línea, idéntico literalmente a `mailquery --compact <cmd> …` sin el `\n` final (incluido `search` con `{"since": "bogus"}` con `isError: true`). |
+| .04 | P | Los errores propios del servidor (`E_USAGE` de validación previa y `E_INTERNAL` cuando el hijo no emite un objeto JSON) salen en JSON compacto de una sola línea con `isError: true`. |
+| .05 | P | Con `SubprocessToolRunner` y un proceso hijo `mailquery` real, `content[0].text` de `doctor` es una sola línea JSON compacta, sin el `\n` final, con el mismo objeto que `mailquery --compact doctor --json` (campos de ejecución enmascarados). |

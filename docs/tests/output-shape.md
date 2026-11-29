@@ -113,138 +113,30 @@ Requisitos: RF-69, AC-89, AC-48, AC-35 · Archivo: `tests/test_fields.py`
 | .08 | P | `--fields attachments` sobre un mensaje con cuerpo ilegible y adjuntos: `uid` y `attachments`, sin `body_text` ni warnings del cuerpo. |
 | .09 | N | `--fields subject`: `uid` y `subject`, sin `body_truncated`. |
 
-#### UT-GRP-01 — `--group-by from`
+#### UT-FLD-10 — Campo `quoted_chars` en `show` y `body.quoted_chars`
 
-Requisitos: AC-46, AC-49 · Archivo: `tests/test_group_count.py`
+Requisitos: RF-69, RF-72, RF-91, AC-103, AC-89 · Archivo: `tests/test_fields.py`
 
-**Tabla: Casos de UT-GRP-01**
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | Un grupo por remitente (dirección en minúsculas) con su `count` y sus 5 mensajes más recientes, de más reciente a más antiguo, sin `from` en las filas. |
-| .02 | P | Los grupos van ordenados por su mensaje más reciente. |
-| .03 | B | `--limit 0` → `messages: []` en cada grupo y `count` correcto. |
-| .04 | P | `--fields snippet` añade `snippet` a las filas de los grupos. |
-| .05 | P | La deduplicación se aplica antes de agrupar (el duplicado Gmail/INBOX del store sintético cuenta una vez). |
-| .06 | P | Con `[search].default_limit = 20` en la configuración, `--group-by from` sin `--limit` da 5 mensajes por grupo (RF-70: `default_limit` no aplica). |
-
-#### UT-GRP-02 — Dos claves y fechas
-
-Requisitos: AC-46, AC-50 · Archivo: `tests/test_group_count.py`
-
-**Tabla: Casos de UT-GRP-02**
+**Tabla: Casos de UT-FLD-10**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `--group-by domain,month` y `--group-by domain --group-by month` dan el mismo resultado: un grupo plano por combinación con mensajes, con `domain` y `month` en ese orden (ejemplo del PRD sección 12.5). |
-| .02 | P | `day`, `week`, `month` usan la zona local (`output.LOCAL_ZONE` inyectada): un mensaje a las 02:00 UTC cae en el día anterior con UTC−4. |
-| .03 | B | Semana ISO en el cambio de año: 2026-12-31 y 2027-01-01 → `2026-W53`; 2027-01-04 → `2027-W01`. |
-| .04 | B | Mensajes sin fecha (nula, 0 o no representable) forman el grupo `null` de `day`/`week`/`month` y van al final; mensajes sin dirección del remitente, el grupo `null` de `from`/`domain`. |
-| .05 | P | `mailbox` da `{"account": <etiqueta>, "path": <ruta>}` sin `mailbox` en las filas; `account` da la etiqueta (o el `uuid` sin etiqueta). |
-| .06 | B | A igualdad de mensaje más reciente, los grupos se ordenan por sus claves ascendentes; un grupo sin fechas va después de los que tienen. |
-| .07 | B | Remitente con una dirección sin `@`: `from` = la dirección en minúsculas y `domain` = `null`. |
-| .08 | B | `--group-by domain,month` con dos grupos del mismo dominio, uno con `month: null`: el grupo con `null` va después de los grupos sin claves `null`, ordenado por claves ascendentes con `null` al final. |
+| .01 | P | `show` sin `--fields` emite `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated`, `quoted_chars` y `attachments`, en ese orden. |
+| .02 | P | `--fields body_text` da `uid`, `body_text`, `body_truncated` y `quoted_chars`; `--fields quoted_chars` da `uid` y `quoted_chars` y emite los warnings del estado del cuerpo. |
+| .03 | P | El objeto `body` de `search` y `new` tiene, en orden, `available`, `readable`, `partial`, `truncated` y `quoted_chars`. |
+| .04 | P | Con `--keep-quoted`, cuatro respuestas de 100 caracteres propios y 30.000 citados dan tres cuerpos truncados a 20.000 y el cuarto uid en `not_delivered[]`; sin la opción se entregan los cuatro con `body_truncated: false`. |
 
-#### UT-GRP-03 — Errores de `--group-by` y `--limit`
+#### UT-FLD-11 — Campo `mailbox` como cadena en `search`, `new` y `show`
 
-Requisitos: AC-50 · Archivo: `tests/test_group_count.py`
+Requisitos: RF-52, RF-68, RF-69, RF-92, AC-106 · Archivo: `tests/test_fields.py`
+
+**Tabla: Casos de UT-FLD-11**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | N | Tres claves, una repetida, una desconocida: `E_USAGE`, exit 2, con los mensajes y el hint literales (`valid keys: from, domain, mailbox, account, day, week, month, thread; at most two`). |
-| .02 | N | `--limit 51` y `--limit -1` con `--group-by`: `E_USAGE` con el mensaje y el hint literales. |
-| .03 | B | Los errores ocurren antes de crear el home y sin abrir el store. |
-| .04 | B | `--limit 50` con `--group-by` es válido (hasta 50 mensajes por grupo). |
-| .05 | N | D-24: `--group-by ""` y `--group-by from,` ⇒ `unknown key '' in --group-by`; `--group-by FROM` ⇒ `unknown key 'FROM' in --group-by`; `--group-by "from, month"` equivale a `--group-by from,month`. |
-
-#### UT-GRP-04 — Más de 50 grupos
-
-Requisitos: AC-51 · Archivo: `tests/test_group_count.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | Con 53 remitentes: 50 grupos, `truncated: true`, hint `3 more group(s); refine the filters`, warning `W_RESULTS_TRUNCATED: 3 more group(s); refine the filters`; `count` es el total de mensajes de los 53 grupos. |
-| .02 | B | Exactamente 50 remitentes: 50 grupos, `truncated: false`, sin `W_RESULTS_TRUNCATED`. |
-| .03 | B | 51 remitentes: 50 grupos, `truncated: true`, `1 more group(s); refine the filters`. |
-
-#### UT-GRP-05 — `--count`
-
-Requisitos: AC-52, AC-58 · Archivo: `tests/test_group_count.py`
-
-**Tabla: Casos de UT-GRP-05**
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | Respuesta con exactamente `ok`, `command`, `generated_at`, `content_notice`, `count`, `hint`, `warnings`, `scan`, en ese orden; `hint: null` con resultados. |
-| .02 | P | Con 250 mensajes (plugin falso) el `count` es 250, sin el límite de 200 ni de `--limit`, y después de deduplicar. |
-| .03 | P | Cero resultados → `count: 0`, hint de RF-76, exit 0. |
-| .04 | N | `--count` con `--fields`, con `--group-by` y con `--limit` ⇒ `E_USAGE` con el mensaje y el hint literales. |
-| .05 | N | `--count --text x` sin filtro de acotamiento ⇒ `E_UNBOUNDED_SCAN`; con más candidatos que `[search].max_scan` ⇒ `E_SCAN_TOO_LARGE`. |
-
-#### UT-GRP-06 — `new` sin agrupación ni recuento
-
-Requisitos: AC-53 · Archivo: `tests/test_group_count.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | N | `new --group-by from` y `new --count` ⇒ `E_USAGE`, exit 2, y `state.json` no cambia (ni se crea si no existía). |
-
-#### UT-GRP-07 — Lecturas
-
-Requisitos: AC-46 · Archivo: `tests/test_group_count.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | `--group-by` sin `--text`: ninguna extracción de cuerpo; cabeceras leídas solo de los mensajes emitidos (con `--limit 1`, una por grupo; con `--limit 0`, ninguna). |
-| .02 | P | `--count` sin `--text`: ni cuerpos ni cabeceras; `scan.messages_read: 0` (Apple Mail y doble de Outlook, sin `--to`/`--cc`; el doble no abre ningún item). |
-| .03 | P | `--group-by from --text <patrón>`: los cuerpos se leen para filtrar, los grupos solo contienen mensajes que cumplen el patrón y las filas no llevan `snippet` sin `--fields snippet`. |
-
-#### UT-GRP-08 — `hint` de `search` sin resultados
-
-Requisitos: AC-58 · Archivo: `tests/test_group_count.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | macOS, Windows y plugin: dos cuentas declaradas con solo INBOX → `no messages matched in 2 folder(s) of 2 account(s); run "mailquery mailboxes" to see other folders, or add --include-mailbox`. |
-| .02 | P | `<n>` cuenta INBOX, `mailbox_list` y `--include-mailbox`; también con `--group-by` y con `--count`; una cuenta declarada sin ninguna carpeta cuenta como leída con 0 carpetas. |
-| .03 | B | Una cuenta declarada cuyo store está excluido (`W_STORE_EXCLUDED`) no cuenta en `<m>` ni sus carpetas en `<n>`. |
-| .04 | N | Sin cuentas leídas (ninguna declarada o todas excluidas) → `hint: null` y `W_NO_ACCOUNTS`. |
-| .05 | N | Con resultados, `hint` como antes; `new` sin correo nuevo → `hint: null`. |
-| .06 | B | El hint no contiene nombres de carpetas ni de cuentas, y la secuencia de llamadas al driver es la misma que la de la misma búsqueda sin calcular el hint (comparación del `CallLog` del doble y de las llamadas del plugin falso). |
-| .07 | B | D-23: una cuenta con INBOX también en `mailbox_list` y una carpeta en `mailbox_list` y en `--include-mailbox` cuenta cada carpeta una vez (`<n>` = carpetas únicas por cuenta). |
-
-#### UT-GRP-09 — Warnings con `--count` y `--group-by`
-
-Requisitos: AC-54 · Archivo: `tests/test_group_count.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | Con `--count`, solo warnings de alcance (`W_NO_ACCOUNTS`, `W_STORE_EXCLUDED`, `W_ACCOUNT_LABELS_UNAVAILABLE`), aunque los mensajes tengan URLs o fallos de autenticación (Apple Mail y plugin falso). |
-| .02 | P | Con `--group-by`, `W_SENDER_AUTH_FAILED` de un mensaje emitido aparece; el conteo de URLs del cuerpo solo con `--fields snippet`. |
-
-#### UT-GRP-10 — `content_notice` con cualquier opción
-
-Requisitos: AC-39 · Archivo: `tests/test_group_count.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | `search --count` y `search --group-by from` de éxito llevan `content_notice` tras `generated_at`. |
-
-#### UT-GRP-11 — Agrupar por conversación (`--group-by thread`)
-
-Requisitos: RF-70, AC-83 · Archivo: `tests/test_group_count.py`
-
-**Tabla: Casos de UT-GRP-11**
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | `search --group-by thread` agrupa los mensajes por `conversation_id` (escalar `"apple_mail:<n>"`), ordena los grupos por su mensaje más reciente descendente y respeta `--limit` (5 por defecto, 0 a 50). |
-| .02 | P | La combinación de dos claves (`--group-by account,thread` y `--group-by mailbox,thread`) funciona y conserva el orden de las claves. |
-| .03 | B | Todos los mensajes con `conversation_id: null` forman un único grupo `"thread": null` al final de `groups[]`. |
-| .04 | P | Con `--group-by thread --fields conversation_id` y `--group-by thread --fields all`, `conversation_id` se omite de las filas de `groups[].messages[]`. |
-| .05 | P | Deduplicación antes de agrupar: un mensaje duplicado en dos carpetas se cuenta una sola vez en su grupo `thread`. |
-| .06 | B | Más de 50 conversaciones trunca a 50 grupos con `truncated: true`, `W_RESULTS_TRUNCATED` y el `hint` de RF-70. |
-| .07 | P | Mensajes recibidos (`INBOX`) y enviados (`Sent`, con `--include-mailbox`) que comparten `conversation_id` quedan reunidos en el mismo grupo `thread`. |
+| .01 | P | `search --fields mailbox`, `new --fields mailbox`, `show --fields mailbox` y sus variantes `--fields all` emiten `"mailbox": "<etiqueta>/<path>"` (cadena), nunca un objeto. |
+| .02 | B | Respaldo con `W_ACCOUNT_LABELS_UNAVAILABLE` o una cuenta sin etiqueta usa `<uuid>/<path>`; sin cuenta da `"<path>"`; sin `path` da `"<etiqueta>"`; sin ambos da `""` (nunca `null`). |
+| .03 | N | `mailbox` con caracteres de control y URLs no pasa por A2 ni por A4 ni dispara señales de enlaces; `--compact-mailbox` no existe (`E_USAGE`). |
 
 #### UT-MBX-01 — Forma por defecto
 
@@ -298,17 +190,3 @@ Requisitos: AC-60 · Archivo: `tests/test_mailboxes.py`
 |---|---|---|
 | .01 | P | `mailboxes --help` describe `--fields` con `name, path, url, total, unread, included` y que los contadores solo se calculan con `--fields total` o `unread`. |
 | .02 | P | La ayuda general muestra `list accounts and their folders (counters with --fields)` para `mailboxes`. |
-
-#### UT-FLD-10 — Campo `quoted_chars` en `show` y `body.quoted_chars`
-
-Requisitos: RF-69, RF-72, RF-91, AC-103, AC-89 · Archivo: `tests/test_fields.py`
-
-**Tabla: Casos de UT-FLD-10**
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | `show` sin `--fields` emite `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated`, `quoted_chars` y `attachments`, en ese orden. |
-| .02 | P | `--fields body_text` da `uid`, `body_text`, `body_truncated` y `quoted_chars`; `--fields quoted_chars` da `uid` y `quoted_chars` y emite los warnings del estado del cuerpo. |
-| .03 | P | El objeto `body` de `search` y `new` tiene, en orden, `available`, `readable`, `partial`, `truncated` y `quoted_chars`. |
-| .04 | P | Con `--keep-quoted`, cuatro respuestas de 100 caracteres propios y 30.000 citados dan tres cuerpos truncados a 20.000 y el cuarto uid en `not_delivered[]`; sin la opción se entregan los cuatro con `body_truncated: false`. |
-

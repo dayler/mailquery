@@ -286,7 +286,8 @@ cuando no es `null`; un `hint` nulo sigue siendo `null` en el JSON. `code` no
 cambia y los mensajes de `stderr` usan esos mismos textos saneados.
 
 ### `output.py`
-`dumps_json(payload) -> str`, `write_json(payload)`, `configure_streams()`,
+`dumps_json(payload, compact=False) -> str`, `write_json(payload, compact=False)`,
+`configure_streams()`,
 `iso_timestamp(epoch) -> str | None`, `now_iso()`,
 `sanitize_text(text, *, max_chars=None)`, `make_snippet(body_text,
 max_chars=200)`, `CONTENT_NOTICE`, `HtmlText`, `html_body_to_text(html) ->
@@ -306,8 +307,15 @@ keep_quoted=False) -> StrippedBody`, `quoted_marker(chars) -> str` y
 `content_warnings(uid, hidden_chars, signals, auth_failure, reply_mismatch) ->
 list[str]`.
 
+- `--compact` (opción global de la CLI, antes del subcomando): `cli.main`
+  propaga el flag a `write_json` y a `dumps_json` de toda salida JSON, incluidos
+  los errores; los errores de parseo previos al despacho lo detectan con
+  `_wants_compact(raw_argv)`. El formato compacto está en la línea siguiente.
 - `dumps_json`: JSON **formateado** (indentación de 2 espacios, un campo por
-  línea, `ensure_ascii=False`); `write_json` añade un único LF final.
+  línea, `ensure_ascii=False`); `write_json` añade un único LF final. Con
+  `compact=True`, una sola línea sin espacios tras `,` ni `:`
+  (`separators=(",", ":")`), mismo orden de claves y `ensure_ascii=False`;
+  `write_json` sigue añadiendo un único LF final.
 - `configure_streams()`: fuerza UTF-8 y LF en `stdout`/`stderr` (RF-30), también
   con pipes en Windows; `cli.main` la llama al empezar.
 - `iso_timestamp`: ISO 8601 en hora local con offset; `None`, valores ≤ 0 o no
@@ -1391,10 +1399,11 @@ menos `conversation_id` cuando la clave es `thread`. `from` es la
 dirección en minúsculas (`null` sin dirección), `domain` la parte tras el último `@` (`null`
 sin dirección o sin `@`), `day`/`week`/`month` salen de `date_received` en
 `output.LOCAL_ZONE` (`null` sin fecha válida: nula, ≤ 0 o no representable) y
-`mailbox`/`account` usan la etiqueta de la cuenta de la carpeta reportada (o su `uuid`).
+`mailbox` es la cadena `"<etiqueta de cuenta>/<path>"` de la carpeta reportada (el `uuid` como
+etiqueta cuando no hay) y `account` usa esa misma etiqueta.
 Orden: grupos sin claves `null` por su mensaje más reciente descendente, los grupos sin
 fechas después y, al final, los grupos con alguna clave `null`; a igualdad, claves
-ascendentes con `null` al final (`mailbox` por cuenta y ruta). Más de 50 grupos ⇒
+ascendentes con `null` al final (`mailbox` como cadena). Más de 50 grupos ⇒
 `truncated: true`, `W_RESULTS_TRUNCATED: <n> more group(s); refine the filters` y hint
 `<n> more group(s); refine the filters`; `count` sigue siendo el total de mensajes. Con
 `count`, `run_search` devuelve `{count, hint, warnings, scan}` sin `messages` ni
@@ -2292,8 +2301,7 @@ Igual que `search` más:
 {"messages": [{"uid": "apple_mail:83143", "subject": "...",
   "from": {"name": "", "address": ""}, "to": [{"name": "", "address": ""}],
   "cc": [], "date_sent": "<ISO>", "date_received": "<ISO>",
-  "mailbox": {"account": {"uuid": "", "label": "", "email": ""},
-              "name": "INBOX", "path": "INBOX", "url": "imap://..."},
+  "mailbox": "<account label>/INBOX",
   "is_read": false, "is_flagged": false, "has_attachments": false,
   "size_bytes": 202913,
   "headers": {"From": "", "To": "", "Cc": "", "Subject": "", "Date": "", "Message-ID": ""},
@@ -2456,7 +2464,7 @@ Sin `--fields`, cada elemento de `messages[]` tiene exactamente estas claves, en
 {"uid": "apple_mail:83143", "message_id": "<...>", "conversation_id": "apple_mail:918273645", "duplicate_count": 1, "subject": "...",
  "from": {"name": "", "address": ""}, "to": [{"name": "", "address": ""}], "cc": [],
  "date_sent": "<ISO>|null", "date_received": "<ISO>|null",
- "mailbox": {"account": {"uuid": "", "label": "", "email": ""}, "name": "INBOX", "path": "INBOX", "url": "imap://..."},
+ "mailbox": "<account label>/INBOX",
  "is_read": false, "is_flagged": false, "has_attachments": false, "size_bytes": 0,
  "snippet": "", "body": {"available": true, "readable": true, "partial": false, "truncated": false, "quoted_chars": 0}}
 ```
