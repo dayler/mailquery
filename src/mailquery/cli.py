@@ -57,6 +57,7 @@ from mailquery.output import (
     CONTENT_NOTICE,
     build_success_envelope,
     configure_streams,
+    json_utf8_size,
     now_iso,
     sanitize_text,
     write_json,
@@ -938,7 +939,7 @@ _SHOW_MAX_UIDS = 50
 _SHOW_UID_ERRORS = frozenset({"E_USAGE", "E_DRIVER_UNKNOWN", "E_ACCOUNT_NOT_IN_SCOPE"})
 
 #: Options of ``show`` that consume the following token as their value.
-_SHOW_VALUE_OPTIONS = ("--fields",)
+_SHOW_VALUE_OPTIONS = ("--fields", "--max-bytes")
 
 
 def _show_command_index(argv: Sequence[str]) -> int | None:
@@ -1182,14 +1183,21 @@ def _show_call(
 
     The uids are read in the order asked; each one is delivered in
     ``messages[]``, listed in ``failed[]`` with its own error, or listed in
-    ``not_delivered[]`` when the delivered bodies already fill the response cap
-    (from that uid on, the rest are not read). The caller opens every driver
+    ``not_delivered[]`` when the delivered messages already fill the response
+    cap (from that uid on, the rest are not read). The caller opens every driver
     once, so the config, the lock and each driver are used once. The call
     warnings come first, once; the warnings of each delivered message follow in
     delivery order.
+
+    With ``max_bytes`` every candidate response is measured as the envelope
+    serialized with ``generated_at`` and ``compact`` already fixed, including
+    the uids that would stay in ``not_delivered[]``. The first readable message
+    is always delivered whole; after it, a message or a failure that no longer
+    fits ends the read.
     """
     from mailquery.search import SHOW_BODY_TOTAL_CHARS
 
+    entries = list(getattr(args, "show_uids", []))
     delivered: list[dict[str, Any]] = []
     failed: list[dict[str, Any]] = []
     not_delivered: list[str] = []
@@ -1197,16 +1205,49 @@ def _show_call(
     message_warnings: list[str] = []
     body_chars = 0
     first_error: MailqueryError | None = None
-    body_cap = SHOW_BODY_TOTAL_CHARS
-    beyond_cap = False
-    for entry in getattr(args, "show_uids", []):
-        if beyond_cap:
+    stopped = False
+
+    def _remaining(index: int) -> list[str]:
+        return [str(entry["written"]) for entry in entries[index + 1 :]]
+
+    def _size(
+        messages: list[dict[str, Any]],
+        failures: list[dict[str, Any]],
+        undelivered: list[str],
+        warnings: list[str],
+    ) -> int:
+        payload = {
+            "messages": messages,
+            "failed": failures,
+            "not_delivered": undelivered,
+            "warnings": warnings,
+        }
+        return json_utf8_size(
+            build_success_envelope("show", payload, generated_at=generated_at),
+            compact=compact,
+        )
+
+    for index, entry in enumerate(entries):
+        written = str(entry["written"])
+        if stopped:
             # Past the cap every remaining uid is listed without being read, whatever
             # its state: the position of each uid is decided in the order asked.
-            not_delivered.append(str(entry["written"]))
+            not_delivered.append(written)
             continue
         if entry["error"] is not None:
-            failed.append(_show_failure(entry))
+            failure = _show_failure(entry)
+            if delivered and max_bytes is not None:
+                candidate = _size(
+                    delivered,
+                    [*failed, failure],
+                    _remaining(index),
+                    call_warnings + message_warnings,
+                )
+                if candidate > max_bytes:
+                    stopped = True
+                    not_delivered.append(written)
+                    continue
+            failed.append(failure)
             if first_error is None:
                 first_error = entry["error"]
             continue
@@ -1232,22 +1273,52 @@ def _show_call(
             if exc.code not in _SHOW_UID_ERRORS:
                 raise
             entry["error"] = exc
-            failed.append(_show_failure(entry))
+            failure = _show_failure(entry)
+            if delivered and max_bytes is not None:
+                candidate = _size(
+                    delivered,
+                    [*failed, failure],
+                    _remaining(index),
+                    call_warnings + message_warnings,
+                )
+                if candidate > max_bytes:
+                    stopped = True
+                    not_delivered.append(written)
+                    continue
+            failed.append(failure)
             if first_error is None:
                 first_error = exc
             continue
         message = result["message"]
         body_length = len(str(message.get("body_text") or ""))
-        if body_cap and body_length and body_chars + body_length > body_cap:
-            beyond_cap = True
-            not_delivered.append(str(entry["written"]))
+        if (
+            SHOW_BODY_TOTAL_CHARS
+            and body_length
+            and body_chars + body_length > SHOW_BODY_TOTAL_CHARS
+        ):
+            stopped = True
+            not_delivered.append(written)
             continue
+        new_message_warnings = [
+            str(warning) for warning in result.get("message_warnings", ())
+        ]
+        if delivered and max_bytes is not None:
+            candidate = _size(
+                [*delivered, message],
+                failed,
+                _remaining(index),
+                call_warnings + message_warnings + new_message_warnings,
+            )
+            if candidate > max_bytes:
+                stopped = True
+                not_delivered.append(written)
+                continue
         body_chars += body_length
         delivered.append(message)
         for warning in result.get("call_warnings", ()):
             if warning not in call_warnings:
                 call_warnings.append(str(warning))
-        message_warnings.extend(str(warning) for warning in result.get("message_warnings", ()))
+        message_warnings.extend(new_message_warnings)
     if not delivered:
         if first_error is not None:
             raise first_error
