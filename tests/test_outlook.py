@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
+from mailquery import search as search_module
 from mailquery.attachments.paths import message_dir
 from mailquery.backends.base import MessageNotFound
 from mailquery.errors import MailqueryError
@@ -2728,7 +2729,13 @@ class OutlookBodyTests(_OutlookCommandCase):
         self.assertEqual(
             message["body"], {"available": True, "readable": True, "partial": False, "truncated": False}
         )
-        self.assertEqual(warnings, ["W_HTML_NO_TEXT: HTML body produced no plain text"])
+        self.assertEqual(
+            warnings,
+            [
+                "W_HTML_NO_TEXT: HTML body produced no plain text"
+                f" in {_uid(self.fake.item('html_no_text').entry_id)}"
+            ],
+        )
 
     def test_ol_20_04_header_only_item_is_body_not_local_without_download(self) -> None:
         """OL-20.04: header-only item ⇒ false/false/false + W_BODY_NOT_LOCAL; no download/body member."""
@@ -2750,6 +2757,7 @@ class OutlookBodyTests(_OutlookCommandCase):
 
     def assert_smime(self, key: str, warning: str) -> None:
         fake = self.items()
+        warning = f"{warning} in {_uid(fake.item(key).entry_id)}"
         message, warnings = self.body_of(key)
         self.assertEqual(message["snippet"], "")
         self.assertEqual(
@@ -4752,7 +4760,7 @@ class OutlookAttachmentMetadataTests(_AttachmentCase):
         self.fake.call_log.clear()
         payload = self.run_json("show", uid)
         self.assertEqual(shown_message(payload)["attachments"], [])
-        self.assertIn(_SMIME_ENCRYPTED, payload["warnings"])
+        self.assertIn(f"{_SMIME_ENCRYPTED} in outlook:{uid}", payload["warnings"])
         self.assertNotIn("W_ATTACHMENTS_UNAVAILABLE", " ".join(payload["warnings"]))
         self.assertEqual(self.fake.call_log.count(member="Attachments"), 0)
         error = self.run_error(3, "E_ATTACHMENT_UNREADABLE", "attachment", uid, "--index", "1")
@@ -6222,7 +6230,7 @@ class OutlookShowNativeIdTests(_OutlookUidCase):
                 self.assertIn("expected a short id", shown_message(error))
 
     def test_ol_36_03_warnings_and_errors_keep_the_short_uid(self) -> None:
-        """OL-36.03: warnings and errors of the run quote the short uid, never the EntryID."""
+        """OL-36.03: warnings quote the delivered uid; errors quote the requested one."""
         fake = self.items()
         part = self.uid_of("header_only")
         entry_id = fake.item("header_only").entry_id
@@ -6231,8 +6239,10 @@ class OutlookShowNativeIdTests(_OutlookUidCase):
         )
         self.assertEqual(shown_message(shown)["uid"], f"outlook:{entry_id}")
         warnings = " ".join(shown["warnings"])
-        self.assertIn(part, warnings)
-        self.assertNotIn(entry_id, warnings)
+        self.assertIn(entry_id, warnings)
+        self.assertNotIn(f"outlook:{part}", warnings)
+        without = self.run_json("show", f"outlook:{part}")
+        self.assertIn(f"outlook:{part}", " ".join(without["warnings"]))
         error = self.run_error(
             2, "E_USAGE", "show", "outlook:0123456789", "--show-native-id"
         )
@@ -6483,3 +6493,97 @@ class OutlookThreadGroupingTests(_OutlookCommandCase):
 
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()
+
+
+class OutlookWarningUidTests(_OutlookCommandCase):
+    """OL-39: every warning of a message names the delivered uid."""
+
+
+    def search_snippet(self, *extra: str) -> dict:
+        return self.run_json("search", *_SINCE_ALL, "--fields", "snippet", *extra)
+
+    def test_ol_39_01_smime_warnings_name_the_short_uid(self) -> None:
+        """OL-39.01: the two S/MIME texts end in `` in outlook:<short uid>``."""
+        self.items()
+        for key, text in (
+            ("smime_encrypted", _SMIME_ENCRYPTED),
+            ("smime_signed", _SMIME_SIGNED),
+        ):
+            with self.subTest(key=key):
+                expected = f"{text} in outlook:{self.uid_of(key)}"
+                shown = self.show(key)
+                self.assertIn(expected, shown["warnings"])
+                found = self.search_snippet()
+                self.assertIn(expected, found["warnings"])
+
+    def test_ol_39_02_header_only_names_the_short_uid(self) -> None:
+        """OL-39.02: W_BODY_NOT_LOCAL names ``uid outlook:<short uid>``."""
+        self.items()
+        expected = (
+            "W_BODY_NOT_LOCAL: only the headers of uid "
+            f"outlook:{self.uid_of('header_only')} are stored locally; "
+            "the body is never downloaded"
+        )
+        self.assertIn(expected, self.search_snippet()["warnings"])
+        self.assertIn(expected, self.show("header_only")["warnings"])
+
+    def test_ol_39_03_unreadable_items_name_the_short_uid(self) -> None:
+        """OL-39.03: the not-found and cannot-be-opened texts name the short uid."""
+        self.items()
+        unopenable = (
+            f"W_BODY_UNREADABLE: the Outlook item for uid outlook:{self.uid_of('unopenable_without_attachments')} "
+            "cannot be opened"
+        )
+        self.assertIn(unopenable, self.show("unopenable_without_attachments")["warnings"])
+        self.assertIn(unopenable, self.search_snippet()["warnings"])
+
+    def test_ol_39_04_html_without_text_names_the_short_uid(self) -> None:
+        """OL-39.04: W_HTML_NO_TEXT ends in `` in outlook:<short uid>``."""
+        self.items()
+        expected = (
+            "W_HTML_NO_TEXT: HTML body produced no plain text"
+            f" in outlook:{self.uid_of('html_no_text')}"
+        )
+        self.assertIn(expected, self.show("html_no_text")["warnings"])
+        self.assertIn(expected, self.search_snippet()["warnings"])
+
+    def test_ol_39_05_attachments_unavailable_names_the_short_uid(self) -> None:
+        """OL-39.05: W_ATTACHMENTS_UNAVAILABLE ends in `` in outlook:<short uid>``."""
+        self.items()
+        expected = (
+            "W_ATTACHMENTS_UNAVAILABLE: the message has attachments, but their "
+            "names cannot be read because the item could not be read"
+            f" in outlook:{self.uid_of('unopenable_with_attachments')}"
+        )
+        self.assertIn(expected, self.show("unopenable_with_attachments")["warnings"])
+
+    def test_ol_39_06_a_short_id_with_a_suffix_is_named_whole(self) -> None:
+        """OL-39.06: a short id with a suffix is named with the suffix, not bare."""
+        warning = "W_BODY_UNREADABLE: the Outlook item for uid k3f9q2m7xa-2 was not found"
+        self.assertEqual(
+            search_module._message_warning_uid(
+                warning, "outlook:k3f9q2m7xa-2", "outlook:k3f9q2m7xa-2", ("k3f9q2m7xa-2",)
+            ),
+            warning.replace("uid k3f9q2m7xa-2", "uid outlook:k3f9q2m7xa-2"),
+        )
+        self.assertEqual(
+            search_module._message_warning_uid(
+                "W_HTML_NO_TEXT: HTML body produced no plain text",
+                "outlook:k3f9q2m7xa-2",
+                "outlook:k3f9q2m7xa-2",
+                ("k3f9q2m7xa-2",),
+            ),
+            "W_HTML_NO_TEXT: HTML body produced no plain text in outlook:k3f9q2m7xa-2",
+        )
+
+    def test_ol_39_07_show_native_id_names_the_entry_id_in_the_warnings(self) -> None:
+        """OL-39.07: with --show-native-id the warnings name ``outlook:<EntryID>``."""
+        self.items()
+        key = "header_only"
+        entry_id = self.fake.item(key).entry_id
+        shown = self.show(key, "--show-native-id")
+        warnings = " ".join(shown["warnings"])
+        self.assertIn(f"outlook:{entry_id}", warnings)
+        self.assertNotIn(f"outlook:{self.uid_of(key)}", warnings)
+        plain = self.show(key)
+        self.assertIn(f"outlook:{self.uid_of(key)}", " ".join(plain["warnings"]))

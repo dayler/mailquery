@@ -54,6 +54,6 @@
   },
   "warnings": [
     "W_STORE_EXCLUDED: Exchange shared (Soporte) is excluded: shared_mailbox",
-    "W_BODY_UNREADABLE: S/MIME encrypted content is not supported"
+    "W_BODY_UNREADABLE: S/MIME encrypted content is not supported in outlook:dz9vh3c2f6"
   ]
 }

@@ -1020,10 +1020,11 @@ def run_show(
         to_list, cc_list = [], []
 
     warnings = _activation_warnings([target_backend], excluded)
+    message_warnings: list[str] = []
     if reads_body:
         body = _load_body(target_backend, row, with_details=True)
         if delivers_body:
-            warnings.extend(_flatten_warnings([body.warnings]))
+            message_warnings.extend(body.warnings)
     else:
         body, _read = _headers_body(target_backend, row)
     fields = _content_fields(row, to_list, cc_list, body, delivered_set)
@@ -1035,7 +1036,7 @@ def run_show(
         body_truncated = len(rendered) > output.SHOW_BODY_MAX_CHARS
         body_text = rendered[: output.SHOW_BODY_MAX_CHARS]
         if body_truncated and delivers_body:
-            warnings.append(
+            message_warnings.append(
                 "W_BODY_TRUNCATED: the body was truncated to "
                 f"{output.SHOW_BODY_MAX_CHARS} characters"
             )
@@ -1050,7 +1051,7 @@ def run_show(
             target,
             row,
             body,
-            warnings,
+            message_warnings,
         )
 
     message = _message_metadata(accounts, row, mailbox, target, fields, url_mode)
@@ -1081,7 +1082,16 @@ def run_show(
         )
         if native_form is not None:
             message["uid"] = f"{target}:{native_form}"
-    warnings.extend(_content_warnings(show_uid, fields))
+    delivered_uid = str(message["uid"])
+    message_warnings.extend(_content_warnings(delivered_uid, fields))
+    warnings.extend(
+        _message_warnings(
+            message_warnings,
+            delivered_uid,
+            show_uid,
+            (*_native_parts(show_uid), *_native_parts(str(row["uid"]))),
+        )
+    )
     return {"message": _ordered_fields(message, delivered), "warnings": warnings}
 
 
@@ -1712,7 +1722,10 @@ def _scan_bodies(
         if any(recipient_terms) and not _filter_recipients([row], *recipient_terms, backend):
             continue
         body = _received_body(load(row))
-        warnings.extend(body.warnings)
+        row_uid = uid_module.format_uid(getattr(backend, "driver", ""), str(row["uid"]))
+        warnings.extend(
+            _message_warnings(body.warnings, row_uid, row_uid, _native_parts(row_uid))
+        )
         if _was_read(body):
             messages_read += 1
         if not body.available or not body.readable:
@@ -1888,6 +1901,52 @@ def _content_fields(
     )
 
 
+def _native_parts(uid_text: str) -> tuple[str, ...]:
+    """The native part of a prefixed uid, when it carries a driver prefix."""
+    _driver, separator, native_part = uid_text.partition(":")
+    return (native_part,) if separator else ()
+
+
+def _message_warning_uid(
+    warning: str,
+    delivered_uid: str,
+    prefixed_uid: str,
+    native_parts: Sequence[str],
+) -> str:
+    """Return a message warning that names ``delivered_uid``.
+
+    A warning that already names the delivered uid is returned unchanged. One
+    that names the prefixed uid gets that form replaced. One that names only the
+    native part of the message as ``uid <native>`` gets the delivered uid in
+    place of the bare native id. Any other warning gets `` in <uid>`` appended.
+    """
+    if delivered_uid in warning:
+        return warning
+    if prefixed_uid and prefixed_uid != delivered_uid and prefixed_uid in warning:
+        return warning.replace(prefixed_uid, delivered_uid)
+    for native_part in native_parts:
+        if not native_part:
+            continue
+        pattern = re.compile(r"uid " + re.escape(native_part) + r"(?![A-Za-z0-9_-])")
+        replaced, count = pattern.subn("uid " + delivered_uid, warning)
+        if count:
+            return replaced
+    return f"{warning} in {delivered_uid}"
+
+
+def _message_warnings(
+    warnings: Iterable[str],
+    delivered_uid: str,
+    prefixed_uid: str,
+    native_parts: Sequence[str],
+) -> list[str]:
+    """Every warning of one message, each one naming its delivered uid."""
+    return [
+        _message_warning_uid(warning, delivered_uid, prefixed_uid, native_parts)
+        for warning in warnings
+    ]
+
+
 def _content_warnings(uid: str, fields: _ContentFields) -> list[str]:
     """The content warnings of one message, in their canonical order."""
     return output.content_warnings(
@@ -1974,10 +2033,17 @@ def _build_messages(
             url_mode,
             fields,
         )
+        delivered_uid = str(message["uid"])
+        prefixed_uid = str(row["uid"])
         warnings.append(
             [
-                *(body.warnings if loads_body else ()),
-                *_content_warnings(message["uid"], fields_content),
+                *_message_warnings(
+                    body.warnings if loads_body else (),
+                    delivered_uid,
+                    prefixed_uid,
+                    _native_parts(prefixed_uid),
+                ),
+                *_content_warnings(delivered_uid, fields_content),
             ]
         )
         messages.append(message)

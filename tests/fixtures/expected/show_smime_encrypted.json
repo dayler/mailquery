@@ -53,6 +53,6 @@
     }
   },
   "warnings": [
-    "W_BODY_UNREADABLE: S/MIME encrypted content is not supported"
+    "W_BODY_UNREADABLE: S/MIME encrypted content is not supported in apple_mail:90110"
   ]
 }
