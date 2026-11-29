@@ -323,3 +323,13 @@ warnings de macOS:
   ]
 }
 ```
+
+## Texto citado
+
+El `snippet` de `search` se calcula sobre el cuerpo sin el texto citado, con un
+marcador `[quoted text omitted: N chars]` por cita, y `body.quoted_chars` dice
+cuántos caracteres se quitaron. `--text` sigue buscando en el cuerpo completo,
+así que una factura que solo aparece citada en una respuesta también se
+encuentra. Pasa `--keep-quoted` cuando `quoted_chars` sea alto y haga falta el
+contexto del hilo, cuando la parte nueva remita a la cita y cuando el mensaje
+parezca sospechoso.

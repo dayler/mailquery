@@ -719,18 +719,33 @@ once, in the position of its first appearance, and `83143` and
 
 Without `--fields`, each element of `messages[]` carries the **minimal row**:
 `uid`, `subject`, `from`, `date_received`, `body_text` (truncated to 20,000
-characters), `body_truncated` and `attachments`. `--fields` **selects** the
-fields (`uid` is always included) in the canonical order, and `--fields all`
-returns every field; `body_truncated` always comes with `body_text`, so
-`--fields body_text` returns `uid`, `body_text` and `body_truncated`, and
-`--fields attachments` returns only `uid` and `attachments`, reading the body
-only to apply the S/MIME and unreadable-body rules without delivering it. The
+characters), `body_truncated`, `quoted_chars` and `attachments`. `--fields`
+**selects** the fields (`uid` is always included) in the canonical order, and
+`--fields all` returns every field; `body_truncated` and `quoted_chars` always
+come with `body_text`, so `--fields body_text` returns `uid`, `body_text`,
+`body_truncated` and `quoted_chars`, and `--fields attachments` returns only
+`uid` and `attachments`, reading the body only to apply the S/MIME and
+unreadable-body rules without delivering it. The
 valid fields of `show --fields` are `uid, message_id, conversation_id, subject,
 from, to, cc, date_sent, date_received, mailbox, is_read, is_flagged,
-has_attachments, size_bytes, headers, body_text, body_truncated, attachments,
-partial, readable, source, all`. In the row of `search` and `new`, `body` is the
-body state (`{available, readable, partial, truncated}`) and carries no text;
-the body text is `body_text`, only in `show`.
+has_attachments, size_bytes, headers, body_text, body_truncated, quoted_chars,
+attachments, partial, readable, source, all`. In the row of `search` and `new`,
+`body` is the body state (`{available, readable, partial, truncated,
+quoted_chars}`) and carries no text; the body text is `body_text`, only in
+`show`. `body.quoted_chars` says how many characters of the body were removed.
+
+**Table: Quoted text in the delivered body**
+
+| Situation | `body_text` / `snippet` | `quoted_chars` |
+|---|---|---|
+| Default, a reply with quoted history | the new part and `[quoted text omitted: N chars]` per quote | the sum of the removed characters |
+| `--keep-quoted` | the whole body, without placeholders | `0` |
+| No recognized quote mark, a forwarded message or a body that would be left without text | the whole body | `0` |
+
+Each quote removed from the body leaves the placeholder `[quoted text omitted: N
+chars]`, where `N` counts the characters of that quote. Use `--keep-quoted`
+when the message looks suspicious, when `quoted_chars` is high and the thread
+context is needed, and when the new part refers to the quoted text.
 
 The bodies of one response add up to at most **60,000 characters**: the message
 that would go past that cap, and every uid after it, is listed in
