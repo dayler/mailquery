@@ -2395,24 +2395,48 @@ class OutlookAddressTests(_ItemCase):
         self.assert_read_only(fake)
 
     def test_ol_16_06_smtp_address_of_the_item_wins_over_the_account(self) -> None:
-        """OL-16.06: an address the item carries is kept even when the sender is the user."""
-        fake = self._account_fake(("a", "ana@example.com"))
-        account = fake.account_for("a")
+        """OL-16.06: an address the item carries is kept; the same sender without one is completed."""
+        # The guard alone: the item carries an address, so no identity is read.
+        guard = self._account_fake(("a", "ana@example.com"))
+        account = guard.account_for("a")
         assert account is not None and account.user_entry_id
-        sent = fake.store("a").default_folders[fk.OL_FOLDER_SENT]
-        sent.add_message(
+        guard.store("a").default_folders[fk.OL_FOLDER_SENT].add_message(
             "alias_sender",
             sender=("Ana Pérez", "ana.alias@example.com"),
             sender_addrtype="EX",
             sender_email="/O=EXAMPLE/CN=ANA",
             sender_entry_id=account.user_entry_id,
         )
-        backend = self.make(fake)
-        row = self.row_of(fake, backend, "alias_sender")
+        guard_backend = self.make(guard)
+        row = self.row_of(guard, guard_backend, "alias_sender")
         self.assertEqual(row["sender_address"], "ana.alias@example.com")
-        self.assertEqual(fake.call_log.count(kind="Account", member="CurrentUser"), 0)
-        self.assertEqual(fake.call_log.count(kind="NameSpace", member="CompareEntryIDs"), 0)
-        self.assert_read_only(fake)
+        self.assertEqual(guard.call_log.count(kind="Account", member="CurrentUser"), 0)
+        self.assertEqual(guard.call_log.count(kind="NameSpace", member="CompareEntryIDs"), 0)
+        # The same sender and EntryID without an address needs rule 2 and gets the account one.
+        paired = self._account_fake(("a", "ana@example.com"))
+        paired_account = paired.account_for("a")
+        assert paired_account is not None and paired_account.user_entry_id
+        sent = paired.store("a").default_folders[fk.OL_FOLDER_SENT]
+        for key, smtp in (("alias_sender", "ana.alias@example.com"),
+                          ("alias_sender_without_smtp", None)):
+            sent.add_message(
+                key,
+                sender=("Ana Pérez", smtp),
+                sender_addrtype="EX",
+                sender_email="/O=EXAMPLE/CN=ANA",
+                sender_entry_id=paired_account.user_entry_id,
+            )
+        paired_backend = self.make(paired)
+        self.assertEqual(
+            self.row_of(paired, paired_backend, "alias_sender")["sender_address"],
+            "ana.alias@example.com",
+        )
+        self.assertEqual(
+            self.row_of(paired, paired_backend, "alias_sender_without_smtp")["sender_address"],
+            "ana@example.com",
+        )
+        self.assert_read_only(guard)
+        self.assert_read_only(paired)
 
     def test_ol_16_07_exchange_recipients_get_the_user_address(self) -> None:
         """OL-16.07: EX to/cc without an SMTP address take the user address; no match ⇒ ""."""
@@ -3011,6 +3035,142 @@ class OutlookAddressCliTests(_OutlookCommandCase):
         self.assertIn(uid, by_domain["example.com"])
         self.assertNotIn(uid, by_domain[None])
         self.assertIn(other, by_domain[None])
+        self.assert_read_only()
+
+    def test_ol_16_12_identity_edge_cases_and_recipient_filters(self) -> None:
+        """OL-16.12: account without address, two identities and the recipient filters."""
+        dn = self._DN
+
+        def rows_of(backend):
+            return backend.query([mailbox["id"] for mailbox in backend.mailboxes()])
+
+        def row_of_batch(fake, backend, key):
+            entry_id = fake.item(key).entry_id
+            return next(row for row in rows_of(backend) if row["native_order_key"] == entry_id)
+
+        # (a) An Exchange account without an SMTP address completes nothing, and its user is
+        # not even read.
+        blank = fk.FakeOutlook()
+        blank.add_exchange_account("a", "", user_entry_id="AA" * 20)
+        blank_inbox = blank.store("a").inbox
+        assert blank_inbox is not None
+        blank_inbox.add_message(
+            "sent_by_blank_account",
+            sender=("Ana Pérez", None),
+            sender_addrtype="EX",
+            sender_email=dn + "ANA",
+            sender_entry_id="AA" * 20,
+        )
+        blank_backend = _backend(blank)
+        self.addCleanup(blank_backend.close)
+        self.assertEqual(
+            row_of_batch(blank, blank_backend, "sent_by_blank_account")["sender_address"], ""
+        )
+        self.assertEqual(blank.call_log.count(kind="Account", member="CurrentUser"), 0)
+        self.assertEqual(blank.call_log.count(kind="NameSpace", member="CompareEntryIDs"), 0)
+
+        # (b) Two identities: each EntryID is compared with both, and the result is remembered.
+        pair = fk.FakeOutlook()
+        pair.add_exchange_account("a", "ana@example.com")
+        pair.add_exchange_account("b", "beto@example.com")
+        beto = pair.account_for("b")
+        assert beto is not None and beto.user_entry_id
+        pair_inbox = pair.store("a").inbox
+        assert pair_inbox is not None
+        for key in ("from_b_one", "from_b_two"):
+            pair_inbox.add_message(
+                key,
+                sender=("Beto Ruiz", None),
+                sender_addrtype="EX",
+                sender_email=dn + "BETO",
+                sender_entry_id=beto.user_entry_id,
+            )
+        pair_inbox.add_message(
+            "from_unknown",
+            sender=("Ajeno", None),
+            sender_addrtype="EX",
+            sender_email=dn + "AJENO",
+            sender_entry_id="EF" * 20,
+        )
+        pair_backend = _backend(pair)
+        self.addCleanup(pair_backend.close)
+        for key in ("from_b_one", "from_b_two"):
+            with self.subTest(item=key):
+                self.assertEqual(
+                    row_of_batch(pair, pair_backend, key)["sender_address"], "beto@example.com"
+                )
+        self.assertEqual(row_of_batch(pair, pair_backend, "from_unknown")["sender_address"], "")
+        # One read of the user per account and two comparisons per distinct EntryID.
+        self.assertEqual(pair.call_log.count(kind="Account", member="CurrentUser"), 2)
+        self.assertEqual(pair.call_log.count(kind="NameSpace", member="CompareEntryIDs"), 4)
+        rows_of(pair_backend)  # a second query of the same command reuses the cache
+        self.assertEqual(pair.call_log.count(kind="Account", member="CurrentUser"), 2)
+        self.assertEqual(pair.call_log.count(kind="NameSpace", member="CompareEntryIDs"), 4)
+
+        # (c) `--to`, `--cc` and `--group-by from` use the completed address.
+        fake = fk.FakeOutlook()
+        fake.add_exchange_account("a", "ana@example.com")
+        fake.add_exchange_account("b", "beto@example.com")
+        ana, filter_beto = fake.account_for("a"), fake.account_for("b")
+        assert ana is not None and ana.user_entry_id
+        assert filter_beto is not None and filter_beto.user_entry_id
+        received = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(hours=2)
+        sent = fake.store("a").default_folders[fk.OL_FOLDER_SENT]
+        sent.add_message(
+            "sent_by_user",
+            sender=("Ana Pérez", None),
+            sender_addrtype="EX",
+            sender_email=dn + "ANA",
+            sender_entry_id=ana.user_entry_id,
+            received=received,
+            sent=received - timedelta(minutes=1),
+            to=[
+                fk.RecipientSpec(
+                    "Ana Pérez", None, fk.OL_TO, "EX", dn + "ANA",
+                    entry_id=ana.user_entry_id,
+                )
+            ],
+            cc=[
+                fk.RecipientSpec(
+                    "Beto Ruiz", None, fk.OL_CC, "EX", dn + "BETO",
+                    entry_id=filter_beto.user_entry_id,
+                )
+            ],
+        )
+        sent.add_message(
+            "sent_by_other",
+            sender=("Otra Persona", None),
+            sender_addrtype="EX",
+            sender_email=dn + "OTRA",
+            sender_entry_id="EF" * 20,
+            received=received - timedelta(minutes=10),
+            sent=received - timedelta(minutes=11),
+            to=[("Otra", "otra@example.org")],
+        )
+        self.use(fake, self._SCOPE)
+        uid = _uid(fake.item("sent_by_user").entry_id)
+        other = _uid(fake.item("sent_by_other").entry_id)
+        to_hit = self.run_json(
+            "search", "--since", "2026-01-01", "--to", "ana@example.com", "--fields", "all"
+        )
+        self.assertEqual([message["uid"] for message in to_hit["messages"]], [uid])
+        cc_hit = self.run_json(
+            "search", "--since", "2026-01-01", "--cc", "beto@example.com", "--fields", "all"
+        )
+        self.assertEqual([message["uid"] for message in cc_hit["messages"]], [uid])
+        to_cc_miss = self.run_json(
+            "search", "--since", "2026-01-01", "--to", "beto@example.com", "--fields", "all"
+        )
+        self.assertEqual(to_cc_miss["messages"], [])
+        grouped = self.run_json(
+            "search", "--since", "2026-01-01", "--group-by", "from", "--fields", "all"
+        )
+        by_from = {
+            group["from"]: {message["uid"] for message in group["messages"]}
+            for group in grouped["groups"]
+        }
+        self.assertEqual(by_from["ana@example.com"], {uid})
+        self.assertEqual(by_from[None], {other})
         self.assert_read_only()
 
 
