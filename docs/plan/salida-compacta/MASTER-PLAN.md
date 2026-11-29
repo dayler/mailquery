@@ -27,7 +27,7 @@ Ninguna.
 | [M01 — Campo `mailbox` como cadena y `--group-by mailbox`](M01-mailbox-cadena.md) | 🟢 | — | AC-93, AC-94 | 1 | 1 | contribuye |
 | [M02 — Flag global `--compact` y serialización compacta en CLI](M02-compact-cli.md) | 🟢 | — | AC-95, AC-75 (ayuda CLI) | 1 | 1 | contribuye |
 | [M03 — Salida compacta automática en el servidor MCP](M03-compact-mcp.md) | 🟢 | M02 | AC-96, AC-71, AC-72, AC-73 | 2 | 1 | contribuye |
-| [M04 — Documentación](M04-documentacion.md) | ⚪ | M01, M02 | AC-75 (docs), documentos consumidores | 2 | 1 | la completa con M03 |
+| [M04 — Documentación](M04-documentacion.md) | 🟢 | M01, M02 | AC-75 (docs), documentos consumidores | 2 | 1 | la completa con M03 |
 
 ## Dependencias y oleadas
 

@@ -11,4 +11,4 @@
 | AC-71 | `tools/list` excluye `compact` junto a `json` y `show_native_id` | M03 | UT-MCP-16 (y actualización de UT-MCP-03) | 🟢 |
 | AC-72 | Argv del hijo incluye `--compact` antes del comando; ejecutor sustituido literal; ejecutor real coincide con `mailquery --compact search --since=bogus` | M03 | UT-MCP-16 (y actualización de UT-MCP-04/05) | 🟢 |
 | AC-73 | Errores `E_USAGE` del servidor MCP en JSON compacto en una sola línea | M03 | UT-MCP-16 (y actualización de UT-MCP-06) | 🟢 |
-| AC-75 | Ayuda raíz (`usage:` y `Global options:`), `mcp --help`, `mcp serve --help`, READMEs, skill y `docs/INTERFACES.md` | M02, M04 | UT-CLI-17, DOC-22 | 🟡 |
+| AC-75 | Ayuda raíz (`usage:` y `Global options:`), `mcp --help`, `mcp serve --help`, READMEs, skill y `docs/INTERFACES.md` | M02, M04 | UT-CLI-17, DOC-22 | 🟢 |

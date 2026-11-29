@@ -68,7 +68,7 @@ Requisitos: AC-21 · Archivo: `tests/test_integration.py`
 | .02 | P | Describe el `uid` como string prefijado y la aceptación del uid legado; no hay ejemplos con uid entero. |
 | .03 | P | Documenta `[scope."<driver>:<cuenta>"]`, `[attachments]`, `attachment`, `show.attachments`, `doctor driver`, `--version drivers` y los exit codes/errores nuevos. |
 | .04 | N | No contiene marcas obsoletas: `five commands`, `baseline` como concepto vigente, `retention_days`, uid entero en JSON, `attachments` solo con `name`, `preflight`, `list accounts, folders, counters`, `standard library only`, ni presenta `3.0.0` como versión publicada. |
-| .05 | P | `[por actualizar]` Los bloques de ejemplo de JSON y comandos coinciden con el contrato implementado (uid string, `cached_path`, `drivers:` y la salida `show` con `messages[]`, `failed[]` y `not_delivered[]`). |
+| .05 | P | Los bloques de ejemplo de JSON y comandos coinciden con el contrato implementado (uid string, `cached_path`, `drivers:` y la salida `show` con `messages[]`, `failed[]` y `not_delivered[]`). |
 
 
 #### DOC-02 — `README.es.md`
@@ -101,7 +101,7 @@ Requisitos: AC-21 · Archivo: `tests/test_integration.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `[por actualizar]` Tabla de comandos con `attachment` y el uso de las herramientas MCP; uid string; `show` con varios uids y `messages[].attachments[]` con `cached_path`; errores nuevos. |
+| .01 | P | Tabla de comandos con `attachment` y el uso de las herramientas MCP; uid string; `show` con varios uids y `messages[].attachments[]` con `cached_path`; errores nuevos. |
 | .02 | P | Indica que el harness no debe ejecutar ni abrir los archivos recuperados y que el bloqueo es del mensaje completo. |
 | .03 | N | No presenta el uid como entero ni omite `attachment`. |
 
@@ -254,5 +254,5 @@ Requisitos: RF-73, RF-87, RF-91, RF-92, AC-75 · Archivo: `tests/test_integratio
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `[pendiente]` `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y `docs/INTERFACES.md` documentan `--compact`, la salida JSON compacta automática de MCP (sin parámetro `compact`) y `mailbox` como `"<etiqueta>/<path>"` (incluido `--group-by mailbox`). |
-| .02 | N | `[pendiente]` Ningún documento consumidor conserva textos obsoletos de `CL-06` (`"mailbox": {"account":` en ejemplos de `search`/`new`/`show`, `returns the same JSON as the CLI` sin mencionar el formato compacto). |
+| .01 | P | `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y `docs/INTERFACES.md` documentan `--compact`, la salida JSON compacta automática de MCP (sin parámetro `compact`) y `mailbox` como `"<etiqueta>/<path>"` (incluido `--group-by mailbox`). |
+| .02 | N | Ningún documento consumidor conserva textos obsoletos de `CL-06` (`"mailbox": {"account":` en ejemplos de `search`/`new`/`show`, `returns the same JSON as the CLI` sin mencionar el formato compacto). |
