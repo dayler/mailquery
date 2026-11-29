@@ -38,7 +38,7 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 
 | Lote | Milestones | Rama de integración | Corridas de CI previstas |
 |---|---|---|---|
-| 1 | M01, M02, M03 | `feature/agrupar-por-conversacion-lote-1` | 1 al cerrar el lote (abre el PR) |
+| 1 | M01, M02, M03 | `feature/agrupar-por-conversacion-lote-1` | 1 al cerrar el lote (abre el PR): corrida 46232087791, matriz verde 15/15 |
 | 2 | M04, M05 | `feature/agrupar-por-conversacion-lote-2` | 1 al cerrar el lote, 1 tras el commit de conciliación, 1 de margen para correcciones |
 
 **Tabla: Presupuesto de integración**
