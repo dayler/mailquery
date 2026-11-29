@@ -10,3 +10,4 @@ Se rellena al cerrar cada milestone y cada lote, y en cada relanzamiento.
 | 2026-11-28 | Validación del plan | sin validar → listo | — | 2 revisiones independientes (1ª: 2 bloqueantes, 2 no bloqueantes; revalidación 1/2: 0 bloqueantes, 3 no bloqueantes, todos corregidos) | Sin preguntas pendientes |
 | 2026-11-29 | Aprobación del plan | sin aprobar → aprobado | — | Ariel Salazar Hinojosa | Aprobado para implementación |
 | 2026-11-29 | M01 — Lista blanca COM y doble de Outlook | 🟡 → 🟢 | 1751 tests, `OK (skipped=8)` en `365c038`; 0 fallos nuevos | `evidence/M01.md` | Sin HITL; `OL-01.01`, `OL-01.04` y `OL-01.05` verdes; integrado en el lote con `--no-ff` (`983a8a9`) |
+| 2026-11-29 | M02 — Resolución de identidad Exchange en el driver | 🟡 → 🟢 | 1757 tests, `OK (skipped=9)` en `f6d6794`; 0 fallos nuevos | `evidence/M02.md` | Sin HITL; `OL-16.03` a `OL-16.09` verdes; integrado con `--no-ff` (`8b61bfd`) |
