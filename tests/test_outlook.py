@@ -6413,13 +6413,18 @@ class OutlookThreadGroupingTests(_OutlookCommandCase):
         self.assertEqual(paths[f"outlook:{self.HEX_A}"], ["INBOX", "Sent Items"])
 
     def test_ol_38_02_limit_zero_reads_the_table_without_opening_items(self) -> None:
-        """OL-38.02: ``--limit 0`` keeps ``scan.messages_read`` at zero and opens nothing."""
+        """OL-38.02: ``--limit 0`` reads the table (three thread groups) and opens nothing."""
         fake = self.with_threads()
         payload = self.run_json(
             "search", *_SINCE_ALL, "--include-mailbox", "Sent Items",
             "--group-by", "thread", "--limit", "0",
         )
         self.assertEqual(payload["scan"]["messages_read"], 0)
+        self.assertEqual(len(payload["groups"]), 3)
+        self.assertEqual(
+            {group["thread"] for group in payload["groups"]},
+            {f"outlook:{self.HEX_A}", f"outlook:{self.HEX_B}", None},
+        )
         for group in payload["groups"]:
             self.assertEqual(group["messages"], [])
         self.assertEqual(fake.call_log.count(member="GetItemFromID"), 0)

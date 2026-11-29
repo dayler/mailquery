@@ -1059,7 +1059,7 @@ class ConversationThreadPluginTest(MultiDriverCase):
         self.assertNotIn("attachments", after)
 
     def test_ut_md_08_02_invalid_values_are_null_in_one_group(self) -> None:
-        """UT-MD-08.02: missing, empty or malformed values are null without error."""
+        """UT-MD-08.02: missing, empty or malformed values are null without error or warning."""
         rows = [
             self.plugin_row("none-value", minutes_ago=10, conversation_id=None),
             self.plugin_row("empty-value", minutes_ago=9, conversation_id=""),
@@ -1073,6 +1073,24 @@ class ConversationThreadPluginTest(MultiDriverCase):
             self.plugin_row("no-key", minutes_ago=1),
         ]
         plugin = FakePluginBackend(rows=rows)
+        plain = search.run_search(
+            self.backend,
+            self.config,
+            search.Filters(since=0.0, limit=200),
+            drivers={PLUGIN_DRIVER: plugin},
+            fields=("conversation_id",),
+        )
+        self.assertEqual(plain["warnings"], [])
+        plugin_uids = {prefixed_uid(row["uid"], PLUGIN_DRIVER) for row in rows}
+        plain_rows = {
+            message["uid"]: message
+            for message in plain["messages"]
+            if message["uid"] in plugin_uids
+        }
+        self.assertEqual(set(plain_rows), plugin_uids)
+        for uid, message in plain_rows.items():
+            with self.subTest(uid=uid):
+                self.assertIsNone(message["conversation_id"])
         payload = search.run_search(
             self.backend,
             self.config,
