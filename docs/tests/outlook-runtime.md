@@ -65,8 +65,8 @@ Cada caso negativo produce `E_INTERNAL` con hint no vacío, sin tocar el fake.
 | .01 | N | Invocar `Delete`, `Move`, `Copy`, `Save`, `SaveAs`, `Send`, `Display`, `Close`, `Items.Remove`, `Folders.Add`, `AddressEntry`, `GetExchangeUser` o cualquier miembro fuera de la lista blanca, cada uno. |
 | .02 | N | Asignar `UnRead` o cualquier otra propiedad. |
 | .03 | N | Nombres dunder y privados. |
-| .04 | P | [por actualizar] Todo objeto devuelto está envuelto, también en colecciones. |
-| .05 | P/N | [pendiente] El proxy acepta `Account.CurrentUser`, `Recipient.EntryID` y `NameSpace.CompareEntryIDs` y sigue rechazando con `E_INTERNAL` `AddressEntry`, `GetExchangeUser`, `GetExchangeDistributionList` y `Address` sobre el `Recipient` de `CurrentUser`. |
+| .04 | P | Todo objeto devuelto está envuelto, también en colecciones. |
+| .05 | P/N | El proxy acepta `Account.CurrentUser`, `Recipient.EntryID` y `NameSpace.CompareEntryIDs` y sigue rechazando con `E_INTERNAL` `AddressEntry`, `GetExchangeUser`, `GetExchangeDistributionList` y `Address` sobre el `Recipient` de `CurrentUser`. |
 
 #### OL-02 — Detección del cliente
 
