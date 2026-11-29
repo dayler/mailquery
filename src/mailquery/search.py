@@ -592,6 +592,9 @@ def run_search(
     group_by: Sequence[str] | None = None,
     count: bool = False,
     keep_quoted: bool = False,
+    max_bytes: int | None = None,
+    compact: bool = False,
+    generated_at: str | None = None,
 ) -> dict:
     """Return the ``search`` payload.
 
@@ -754,19 +757,20 @@ def run_search(
             scope_size=scope_size,
             opened_before=opened_before,
             scan_reads=scan_reads,
+            max_bytes=max_bytes,
+            compact=compact,
+            generated_at=generated_at,
         )
     limit = _search_limit(config, filters.limit)
     page = merged[:limit]
     truncated = len(merged) > limit
-    if truncated:
-        warnings.append(_truncated_warning(len(merged) - limit))
 
     recipients = (
         _page_recipients(page, runs)
         if "to" in delivered or "cc" in delivered
         else {}
     )
-    messages, body_warnings, reads = _build_messages(
+    messages, body_warnings, reads, row_warnings = _build_messages(
         page,
         runs,
         recipients,
@@ -776,18 +780,56 @@ def run_search(
         url_mode=url_mode,
         keep_quoted=keep_quoted,
     )
-    warnings.extend(body_warnings)
     messages_read = _counted_reads(runs, opened_before, scan_reads, reads)
+    scan = _scan_dict(mode, candidates, messages_read, started)
+    head_warnings = list(warnings)
+    standard_warnings = list(head_warnings)
+    if truncated:
+        standard_warnings.append(_truncated_warning(len(merged) - limit))
+    standard_warnings.extend(body_warnings)
 
-    _notify_printed_messages(runs, page)
-    return {
-        "count": len(messages),
-        "truncated": truncated,
-        "hint": _search_hint(truncated) if merged else _no_results_hint(*scope_size),
-        "messages": messages,
-        "scan": _scan_dict(mode, candidates, messages_read, started),
-        "warnings": warnings,
-    }
+    def _standard_payload() -> dict:
+        return {
+            "count": len(messages),
+            "truncated": truncated,
+            "hint": _search_hint(truncated) if merged else _no_results_hint(*scope_size),
+            "messages": messages,
+            "scan": scan,
+            "warnings": standard_warnings,
+        }
+
+    def _cut_payload(length: int) -> dict:
+        cut_warnings = list(head_warnings)
+        cut_warnings.append(_results_bytes_warning(len(merged) - length))
+        cut_warnings.extend(_flatten_warnings(row_warnings[:length]))
+        return {
+            "count": length,
+            "truncated": True,
+            "hint": _search_bytes_hint(page[length - 1]),
+            "messages": messages[:length],
+            "scan": scan,
+            "warnings": cut_warnings,
+        }
+
+    def _candidate_payload(candidate: int) -> dict:
+        if candidate == len(page):
+            return _standard_payload()
+        return _cut_payload(candidate)
+
+    length = len(page)
+    if max_bytes is not None and page:
+        length = _max_bytes_length(
+            len(page),
+            _candidate_payload,
+            command="search",
+            compact=compact,
+            generated_at=generated_at,
+            max_bytes=max_bytes,
+        )
+        length = _retreat_to_second(page, length)
+    payload = _standard_payload() if length == len(page) else _cut_payload(length)
+    _notify_printed_messages(runs, page[:length])
+    return payload
 
 
 def run_new(
@@ -803,6 +845,9 @@ def run_new(
     url_mode: str = "neutralize",
     fields: Sequence[str] | None = None,
     keep_quoted: bool = False,
+    max_bytes: int | None = None,
+    compact: bool = False,
+    generated_at: str | None = None,
 ) -> dict:
     """Return ``{"count", "messages", "truncated", "scan", "cursor", "warnings"}``.
 
@@ -904,22 +949,19 @@ def run_new(
         )
 
     merged = _merge_ordered(canonical, _run_backends(runs), descending=False)
-    warnings: list[str] = list(scope_warnings)
     truncated = len(merged) > limit_value
     if first_run:
         # --limit keeps the most recent messages of the window.
         page = merged[-limit_value:]
     else:
         page = merged[:limit_value]
-    if truncated:
-        warnings.append(_truncated_warning(len(merged) - limit_value))
 
     recipients = (
         _page_recipients(page, runs)
         if "to" in delivered or "cc" in delivered
         else {}
     )
-    messages, body_warnings, reads = _build_messages(
+    messages, body_warnings, reads, row_warnings = _build_messages(
         page,
         runs,
         recipients,
@@ -929,8 +971,6 @@ def run_new(
         url_mode=url_mode,
         keep_quoted=keep_quoted,
     )
-    warnings.extend(body_warnings)
-    warnings.extend(first_run_warnings)
     messages_read = 0
     for driver, run in runs.items():
         before = opened_before[driver]
@@ -938,37 +978,105 @@ def run_new(
             messages_read += _items_opened(run.backend) - before
         else:
             messages_read += reads.get(driver, 0)
+    scan = _scan_dict("metadata", candidates, messages_read, started)
+    emitted = [
+        EmittedUid(
+            date_received=_date_key(row),
+            driver=str(row["_mq_driver"]),
+            native_order_key=_native_order_key(
+                runs[str(row["_mq_driver"])].backend, row
+            ),
+            uid=_prefixed_uid(runs[str(row["_mq_driver"])].backend, row["uid"]),
+        )
+        for row in page
+    ]
 
-    _notify_printed_messages(runs, page)
-    if peek or not page:
-        current_payload = previous_payload
-    else:
-        emitted = [
-            EmittedUid(
-                date_received=_date_key(row),
-                driver=str(row["_mq_driver"]),
-                native_order_key=_native_order_key(
-                    runs[str(row["_mq_driver"])].backend, row
-                ),
-                uid=_prefixed_uid(runs[str(row["_mq_driver"])].backend, row["uid"]),
-            )
-            for row in page
-        ]
+    def _cursor_after(length: int) -> dict | None:
+        """Cursor of the response that delivers ``length`` items, without saving."""
+        if peek or not length:
+            return previous_payload
+        subset = emitted[-length:] if first_run else emitted[:length]
+        candidate = state_store.record_new(
+            app_state, subset, lookback_seconds, command="new"
+        )
+        return _cursor_payload(candidate.cursor)
+
+    def _delivered(length: int) -> list:
+        return messages[-length:] if first_run else messages[:length]
+
+    def _row_warnings_of(length: int) -> list[str]:
+        return _flatten_warnings(row_warnings[-length:] if first_run else row_warnings[:length])
+
+    head_warnings = list(scope_warnings)
+    standard_warnings = list(head_warnings)
+    if truncated:
+        standard_warnings.append(_truncated_warning(len(merged) - limit_value))
+    standard_warnings.extend(body_warnings)
+    standard_warnings.extend(first_run_warnings)
+
+    def _standard_payload() -> dict:
+        return {
+            "count": len(messages),
+            "truncated": truncated,
+            "hint": _new_hint(truncated),
+            "messages": messages,
+            "scan": scan,
+            "cursor": {
+                "previous": previous_payload,
+                "current": _cursor_after(len(page)),
+            },
+            "warnings": standard_warnings,
+        }
+
+    def _cut_payload(length: int) -> dict:
+        cut_warnings = list(head_warnings)
+        cut_warnings.append(_results_bytes_warning(len(merged) - length))
+        cut_warnings.extend(_row_warnings_of(length))
+        cut_warnings.extend(first_run_warnings)
+        return {
+            "count": length,
+            "truncated": True,
+            "hint": _new_bytes_hint(),
+            "messages": _delivered(length),
+            "scan": scan,
+            "cursor": {
+                "previous": previous_payload,
+                "current": _cursor_after(length),
+            },
+            "warnings": cut_warnings,
+        }
+
+    def _candidate_payload(candidate: int) -> dict:
+        if candidate == len(page):
+            return _standard_payload()
+        return _cut_payload(candidate)
+
+    length = len(page)
+    if max_bytes is not None and page:
+        length = _max_bytes_length(
+            len(page),
+            _candidate_payload,
+            command="new",
+            compact=compact,
+            generated_at=generated_at,
+            max_bytes=max_bytes,
+        )
+    payload = _standard_payload() if length == len(page) else _cut_payload(length)
+    delivered_rows = _delivered_rows(page, length, first_run)
+    _notify_printed_messages(runs, delivered_rows)
+    if not peek and delivered_rows:
         new_state = state_store.record_new(
-            app_state, emitted, lookback_seconds, command="new"
+            app_state,
+            emitted[-length:] if first_run else emitted[:length],
+            lookback_seconds,
+            command="new",
         )
         state_store.save(new_state)
-        current_payload = _cursor_payload(new_state.cursor)
-
-    return {
-        "count": len(messages),
-        "truncated": truncated,
-        "hint": _new_hint(truncated),
-        "messages": messages,
-        "scan": _scan_dict("metadata", candidates, messages_read, started),
-        "cursor": {"previous": previous_payload, "current": current_payload},
-        "warnings": warnings,
-    }
+        payload["cursor"] = {
+            "previous": previous_payload,
+            "current": _cursor_payload(new_state.cursor),
+        }
+    return payload
 
 
 def run_show(
@@ -983,6 +1091,9 @@ def run_show(
     fields: Sequence[str] | None = None,
     show_native_id: bool = False,
     keep_quoted: bool = False,
+    max_bytes: int | None = None,
+    compact: bool = False,
+    generated_at: str | None = None,
 ) -> dict:
     """Return ``{"message", "warnings"}`` for one uid of a declared account.
 
@@ -2069,7 +2180,7 @@ def _build_messages(
     cached_bodies: bool,
     url_mode: str,
     keep_quoted: bool = False,
-) -> tuple[list[dict], list[str], "dict[str, int]"]:
+) -> tuple[list[dict], list[str], "dict[str, int]", list[list[str]]]:
     """Build the merged page, reading only the returned page of each driver.
 
     The body always comes from the message's physical mailbox (a Gmail message
@@ -2082,7 +2193,8 @@ def _build_messages(
     that message; a body read only to filter ``--text`` delivers no body
     warnings. ``messages_read`` is returned per driver so the caller can combine
     it with the ``items_opened`` hook of a driver that opens items instead of
-    bodies (Outlook).
+    bodies (Outlook). The fourth value keeps the warnings of every row, in row
+    order, so a caller that drops rows also drops their warnings.
     """
     messages: list[dict] = []
     warnings: list[list[str]] = []
@@ -2141,7 +2253,7 @@ def _build_messages(
             ]
         )
         messages.append(message)
-    return messages, _flatten_warnings(warnings), messages_read
+    return messages, _flatten_warnings(warnings), messages_read, warnings
 
 
 def _flatten_warnings(groups: Iterable[Sequence[str]]) -> list[str]:
@@ -2172,6 +2284,9 @@ def _grouped_search(
     scope_size: tuple[int, int],
     opened_before: "Mapping[str, int | None]",
     scan_reads: "Mapping[str, int]",
+    max_bytes: int | None = None,
+    compact: bool = False,
+    generated_at: str | None = None,
 ) -> dict:
     """Build the grouped response of ``search``.
 
@@ -2184,23 +2299,22 @@ def _grouped_search(
     truncate the response and add the group warning and hint.
     """
     groups = _build_groups(rows, runs, keys)
-    truncated = len(groups) > GROUP_MAX_GROUPS
-    remaining = len(groups) - GROUP_MAX_GROUPS if truncated else 0
+    beyond_cap = len(groups) > GROUP_MAX_GROUPS
     row_fields = _group_row_fields(fields, keys)
     per_group = _group_limit(limit)
     payload_groups: list[dict] = []
-    printed_rows: list[dict] = []
-    body_warnings: list[str] = []
+    group_printed: list[list[dict]] = []
+    group_warnings: list[list[str]] = []
     reads: dict[str, int] = {driver: 0 for driver in runs}
     for group in groups[:GROUP_MAX_GROUPS]:
         page = group["rows"][:per_group] if per_group else []
-        printed_rows.extend(page)
+        group_printed.append(page)
         recipients = (
             _page_recipients(page, runs)
             if "to" in row_fields or "cc" in row_fields
             else {}
         )
-        messages, group_warnings, group_reads = _build_messages(
+        messages, warnings_of_group, group_reads, _rows = _build_messages(
             page,
             runs,
             recipients,
@@ -2210,7 +2324,7 @@ def _grouped_search(
             url_mode=url_mode,
             keep_quoted=keep_quoted,
         )
-        body_warnings.extend(group_warnings)
+        group_warnings.append(warnings_of_group)
         for driver, reads_count in group_reads.items():
             reads[driver] += reads_count
         entry = {
@@ -2220,24 +2334,68 @@ def _grouped_search(
         entry["count"] = len(group["rows"])
         entry["messages"] = messages
         payload_groups.append(entry)
-    if truncated:
-        warnings.append(_group_truncated_warning(remaining))
-    warnings.extend(body_warnings)
+    scan = _scan_dict(
+        mode,
+        candidates,
+        _counted_reads(runs, opened_before, scan_reads, reads),
+        started,
+    )
+    head_warnings = list(warnings)
     no_results_hint = None if rows else _no_results_hint(*scope_size)
-    _notify_printed_messages(runs, printed_rows)
-    return {
-        "count": len(rows),
-        "truncated": truncated,
-        "hint": _group_hint(remaining) if truncated else no_results_hint,
-        "groups": payload_groups,
-        "scan": _scan_dict(
-            mode,
-            candidates,
-            _counted_reads(runs, opened_before, scan_reads, reads),
-            started,
-        ),
-        "warnings": warnings,
-    }
+
+    def _standard_payload() -> dict:
+        standard_warnings = list(head_warnings)
+        if beyond_cap:
+            standard_warnings.append(
+                _group_truncated_warning(len(groups) - GROUP_MAX_GROUPS)
+            )
+        standard_warnings.extend(_flatten_warnings(group_warnings))
+        return {
+            "count": len(rows),
+            "truncated": beyond_cap,
+            "hint": (
+                _group_hint(len(groups) - GROUP_MAX_GROUPS)
+                if beyond_cap
+                else no_results_hint
+            ),
+            "groups": payload_groups,
+            "scan": scan,
+            "warnings": standard_warnings,
+        }
+
+    def _cut_payload(count: int) -> dict:
+        cut_warnings = list(head_warnings)
+        cut_warnings.append(_groups_bytes_warning(len(groups) - count))
+        cut_warnings.extend(_flatten_warnings(group_warnings[:count]))
+        return {
+            "count": len(rows),
+            "truncated": True,
+            "hint": _groups_bytes_hint(len(groups) - count),
+            "groups": payload_groups[:count],
+            "scan": scan,
+            "warnings": cut_warnings,
+        }
+
+    def _candidate_payload(candidate: int) -> dict:
+        if candidate == len(payload_groups):
+            return _standard_payload()
+        return _cut_payload(candidate)
+
+    count = len(payload_groups)
+    if max_bytes is not None and payload_groups:
+        count = _max_bytes_length(
+            len(payload_groups),
+            _candidate_payload,
+            command="search",
+            compact=compact,
+            generated_at=generated_at,
+            max_bytes=max_bytes,
+        )
+    payload = _standard_payload() if count == len(payload_groups) else _cut_payload(count)
+    _notify_printed_messages(
+        runs, [row for delivered in group_printed[:count] for row in delivered]
+    )
+    return payload
 
 
 def _build_groups(
@@ -3071,6 +3229,52 @@ def _date_key(row: dict) -> int:
     return int(value) if value is not None else 0
 
 
+def _delivered_rows(page: Sequence[dict], length: int, first_run: bool) -> list[dict]:
+    """Rows a ``new`` response delivers: the newest ones on the first run."""
+    if not length:
+        return []
+    return list(page[-length:] if first_run else page[:length])
+
+
+def _retreat_to_second(page: Sequence[dict], length: int) -> int:
+    """Move a cut that falls inside a second block back to that block's start.
+
+    ``length`` is a prefix length of ``page``, whose rows come newest first.
+    When the last delivered row and the first omitted row share the same
+    ``date_received`` second, the cut moves to the first row of that second so
+    that no message of a second is split between two pages. When that would
+    leave no row, the whole block of the first second of the page is delivered
+    instead, even if it exceeds ``--max-bytes``. Rows with a null
+    ``date_received`` are cut row by row.
+    """
+    if not 0 < length < len(page):
+        return length
+    last = page[length - 1]
+    following = page[length]
+    if last.get("date_received") is None or following.get("date_received") is None:
+        return length
+    second = _date_key(last)
+    if _date_key(following) != second:
+        return length
+    start = length - 1
+    while (
+        start > 0
+        and page[start - 1].get("date_received") is not None
+        and _date_key(page[start - 1]) == second
+    ):
+        start -= 1
+    if start > 0:
+        return start
+    end = length
+    while (
+        end < len(page)
+        and page[end].get("date_received") is not None
+        and _date_key(page[end]) == second
+    ):
+        end += 1
+    return end
+
+
 def _driver(backend: "MailBackend") -> str:
     """Driver name of a backend (``driver`` in protocol v1)."""
     return str(getattr(backend, "driver", "") or "")
@@ -3185,6 +3389,85 @@ def _no_results_hint(accounts: int, folders: int) -> str | None:
         f"no messages matched in {folders} folder(s) of {accounts} account(s); "
         'run "mailquery mailboxes" to see other folders, or add --include-mailbox'
     )
+
+
+def _results_bytes_warning(remaining: int) -> str:
+    """``W_RESULTS_TRUNCATED`` of a response cut by ``--max-bytes``."""
+    return f"W_RESULTS_TRUNCATED: {remaining} more message(s) omitted by --max-bytes"
+
+
+def _groups_bytes_warning(remaining: int) -> str:
+    """``W_RESULTS_TRUNCATED`` of a grouped response cut by ``--max-bytes``."""
+    return f"W_RESULTS_TRUNCATED: {remaining} more group(s) omitted by --max-bytes"
+
+
+def _search_bytes_hint(row: dict) -> str:
+    """Hint of a ``search`` response cut by ``--max-bytes``."""
+    timestamp = output.iso_timestamp(row.get("date_received"))
+    if timestamp is None:
+        return "raise --max-bytes, reduce --fields or narrow the filters"
+    return (
+        f"pass --until {timestamp} to continue, or raise --max-bytes / "
+        "narrow the filters"
+    )
+
+
+def _new_bytes_hint() -> str:
+    """Hint of a ``new`` response cut by ``--max-bytes``."""
+    return (
+        "raise --max-bytes, reduce --fields or process the mail across several "
+        "runs"
+    )
+
+
+def _groups_bytes_hint(remaining: int) -> str:
+    """Hint of a grouped response cut by ``--max-bytes``."""
+    return (
+        f"{remaining} more group(s) omitted by --max-bytes; lower --limit, "
+        "reduce --fields, raise --max-bytes or refine the filters"
+    )
+
+
+def _envelope_size(
+    command: str,
+    payload: dict,
+    *,
+    compact: bool,
+    generated_at: str | None,
+) -> int:
+    """UTF-8 size in bytes of the definitive response of one command payload."""
+    return output.json_utf8_size(
+        output.build_success_envelope(command, payload, generated_at=generated_at),
+        compact=compact,
+    )
+
+
+def _max_bytes_length(
+    length: int,
+    build: Callable[[int], dict],
+    *,
+    command: str,
+    compact: bool,
+    generated_at: str | None,
+    max_bytes: int,
+) -> int:
+    """Largest prefix or suffix length that fits in ``max_bytes``, at least one.
+
+    ``build`` returns the payload of the response that would deliver the first
+    (or last) ``length`` items. A response always delivers at least one item.
+    """
+    for candidate in range(length, 0, -1):
+        if (
+            _envelope_size(
+                command,
+                build(candidate),
+                compact=compact,
+                generated_at=generated_at,
+            )
+            <= max_bytes
+        ):
+            return candidate
+    return 1
 
 
 def _truncated_warning(remaining: int) -> str:
