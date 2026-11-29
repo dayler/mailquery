@@ -289,6 +289,6 @@ Requisitos: RF-73, RF-95 · Archivo: `tests/test_integration.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] `README.md` y `README.es.md` documentan `--not-from`, `--not-subject`, `not_from` y `not_subject`, su semántica de repetición, que solo existen en `search` y la recomendación de patrones de dominio o de dirección completos. |
-| .02 | P | [pendiente] `skills/mailquery/SKILL.md` documenta `--not-from`, `--not-subject`, `not_from` y `not_subject`, su repetición, que solo existen en `search` y la recomendación de patrones completos. |
-| .03 | N | [pendiente] No quedan los textos obsoletos de CL-06 en los documentos consumidores, con espacios normalizados: `Repetir un flag también es AND` y `repeatable flags are AND`. |
+| .01 | P | `README.md` y `README.es.md` documentan `--not-from`, `--not-subject`, `not_from` y `not_subject`, su semántica de repetición, que solo existen en `search` y la recomendación de patrones de dominio o de dirección completos. |
+| .02 | P | `skills/mailquery/SKILL.md` documenta `--not-from`, `--not-subject`, `not_from` y `not_subject`, su repetición, que solo existen en `search` y la recomendación de patrones completos. |
+| .03 | N | No quedan los textos obsoletos de CL-06 en los documentos consumidores, con espacios normalizados: `Repetir un flag también es AND` y `repeatable flags are AND`. |
