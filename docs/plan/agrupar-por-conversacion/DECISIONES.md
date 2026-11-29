@@ -19,6 +19,10 @@ Ninguna.
 - **D-11. Evidencia cruda.** El subagente escribe y confirma su evidencia cruda en `work/M<NN>-evidencia.md`; el orquestador redacta `evidence/M<NN>.md` a partir de ella.
 - **D-12. Tests existentes y goldens.** Cada test existente cuyo esperado cambia se actualiza en el milestone que cambia ese comportamiento; los ocho goldens de `show` se regeneran una sola vez en M03, revisando que el diff solo añade `"conversation_id"` justo después de `"message_id"`.
 
+- **D-13. Goldens de `show` regenerados en M03.** Además de los ocho nombres que fija el brief, el almacén sintético produce `show_2714_with_cache.json`, que también lleva objeto `message` y por tanto cambia con `conversation_id`; `show_not_in_scope_error.json` es un error sin `message` y no cambia. Se regeneraron los ocho goldens con objeto `message` y se revisó que cada diff solo añade `"conversation_id": null` tras `"message_id"`.
+
+- **D-14. Carpeta `Sent` en el test de hilos de Apple Mail.** El `Envelope Index` sintético no trae carpeta de enviados; `UT-GRP-11.07` inserta una carpeta `Sent` y dos mensajes en la base del fixture antes de abrir el backend, para probar que un recibido y un enviado del mismo hilo caen en el mismo grupo cuando la carpeta se incluye con `--include-mailbox`.
+
 ## Riesgos
 
 - **R-01. Semántica real de `messages.conversation_id` en macOS.** No ha habido captura previa en un `Envelope Index` real. Mitigación: D-08 en Fase 3 antes de pasar la unidad a `implementado`.
