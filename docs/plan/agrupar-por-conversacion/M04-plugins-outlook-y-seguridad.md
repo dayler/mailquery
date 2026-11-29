@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/agrupar-por-conversacion.md` (contribuye).
 - **Oleada / lote:** 3 / 2. **Rama del lote:** `feature/agrupar-por-conversacion-lote-2`. **Rama del milestone:** `feature/agrupar-por-conversacion-m04`, creada desde el tip de la rama del lote (con el lote 1 integrado).
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `71cff07` (tip de `feature/agrupar-por-conversacion-lote-2`). **Línea base de la suite:** `develop` en `e549de4`: 1717 tests, OK (skipped=8); el tip del lote 1 da 1736.
 - **Directorio de logs:** `/tmp/mailquery-logs/agrupar-por-conversacion/M04/` (desviación de entorno: el sandbox deniega `../mailquery-logs`; ver `REGISTRO.md`).
 - **Depende de:** M03 (núcleo y CLI), integrado en el lote 1. **Lo usan:** nadie.
 - **ACs:** AC-82 (plugins), AC-83 (Outlook, plugins y multi-driver), AC-84 (Outlook `--group-by thread --limit 0`), criterio sin ID de A2/A4/enlaces y no uso de `cache.db`.
@@ -59,10 +59,10 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Añadir soporte de `conversation_id` en `tests/fakes/plugin.py` y escribir `UT-MD-08` en `tests/test_multidriver.py` | ⚪ |
-| 2 | Escribir `OL-38` en `tests/test_outlook.py` | ⚪ |
-| 3 | Escribir `UT-CW-14` en `tests/test_content_wiring.py` | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Añadir soporte de `conversation_id` en `tests/fakes/plugin.py` y escribir `UT-MD-08` en `tests/test_multidriver.py` | 🟢 |
+| 2 | Escribir `OL-38` en `tests/test_outlook.py` | 🟢 |
+| 3 | Escribir `UT-CW-14` en `tests/test_content_wiring.py` | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
@@ -119,3 +119,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: confirmación de que 
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1 | `tests/fakes/plugin.py` documenta las claves opcionales de API 1; `UT-MD-08.01` a `.04` en `tests/test_multidriver.py`. |
+| 2026-11-29 | 2 | `OL-38.01` a `.04` en `tests/test_outlook.py`, con `Sent Items` mediante `--include-mailbox` y `--limit 0` sin abrir ítems. |
+| 2026-11-29 | 3 | `UT-CW-14.01` y `.02` en `tests/test_content_wiring.py`. |
+| 2026-11-29 | 4 | Suite 1746 tests, OK (skipped=8); grupos del milestone y `test_tc_03` verdes; evidencia y propuestas confirmadas. |
