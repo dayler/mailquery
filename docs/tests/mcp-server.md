@@ -248,6 +248,6 @@ Requisitos: RF-94, RF-85, RF-86, RF-92, AC-116, AC-110 · Archivo: `tests/test_m
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] `tools/list` expone `max_bytes` de tipo `integer` con la descripción literal de "Ayuda" en `search`, `new` y `show`, y no lo expone en `mailboxes`, `attachment` ni `doctor`. |
-| .02 | N | [pendiente] `tools/call` con `max_bytes` no entero (`"4096"`, `true`, `4096.5`) devuelve `E_USAGE` en JSON compacto sin lanzar proceso hijo. |
-| .03 | P | [pendiente] `tools/call` a `search` con `max_bytes: N` y contenido UTF-8 multibyte sobre el servidor real devuelve JSON compacto válido en `content[0].text`, de tamaño `≤ N − 1` bytes UTF-8, y entrega al menos tantas filas como la CLI indentada con el mismo `N`. |
+| .01 | P | `tools/list` expone `max_bytes` de tipo `integer` con la descripción literal de "Ayuda" en `search`, `new` y `show`, y no lo expone en `mailboxes`, `attachment` ni `doctor`. |
+| .02 | N | `tools/call` con `max_bytes` no entero (`"4096"`, `true`, `4096.5`) devuelve `E_USAGE` en JSON compacto sin lanzar proceso hijo. |
+| .03 | P | `tools/call` a `search` con `max_bytes: N` y contenido UTF-8 multibyte sobre el servidor real devuelve JSON compacto válido en `content[0].text`, de tamaño `≤ N − 1` bytes UTF-8, y entrega al menos tantas filas como la CLI indentada con el mismo `N`. |
