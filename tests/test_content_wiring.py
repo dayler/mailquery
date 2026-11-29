@@ -981,7 +981,7 @@ class CompatibilityTests(_AppleCase):
             ["ok", "command", "generated_at", "content_notice", "count",
              "truncated", "hint", "messages", "scan", "cursor", "warnings"],
         )
-        show = self.run_ok(["show", "apple_mail:2714"])
+        show = self.run_ok(["show", "apple_mail:2714", "--fields", "all"])
         self.assertEqual(
             list(show),
             ["ok", "command", "generated_at", "content_notice", "message", "warnings"],
@@ -1136,7 +1136,7 @@ class ContentModeTests(_CliCase):
         kept = self.run_ok(["show", PLUGIN_REMOTE_UID], plugin=plugin)
         self.assertTrue(shown_message(kept)["body_truncated"])
         self.assertEqual(len(shown_message(kept)["body_text"]), output.SHOW_BODY_MAX_CHARS)
-        self.assertIn(
+        self.assertNotIn(
             "W_BODY_TRUNCATED", _warning_codes(kept["warnings"])
         )
 

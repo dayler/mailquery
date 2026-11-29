@@ -127,14 +127,14 @@ Requisitos: RF-03 · Archivo: `tests/test_search.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | uid de una cuenta declarada en una carpeta de `mailbox_list` ⇒ éxito, campos en el orden de §12.4 (con `conversation_id` tras `message_id`). |
+| .01 | P | uid de una cuenta declarada en una carpeta de `mailbox_list` ⇒ éxito con la fila mínima en su orden; con `--fields all`, los campos de §12.4 en el suyo (con `conversation_id` tras `message_id`). |
 | .02 | P | uid de una cuenta declarada fuera de `mailbox_list` ⇒ éxito. |
 | .03 | N | Sin cuentas declaradas ⇒ `E_ACCOUNT_NOT_IN_SCOPE`. |
 | .04 | N | uid inexistente ⇒ `E_USAGE` `message uid … was not found`. |
 | .05 | N | uid de un mensaje borrado ⇒ ídem. |
 | .06 | N | `[scope]` con una cuenta desconocida ⇒ el mismo error que `search`, aunque el mensaje no esté en esa cuenta. |
 | .07 | N | `mailbox_list` con una carpeta inexistente ⇒ `E_MAILBOX_NOT_FOUND`. |
-| .08 | B | [por actualizar] Cuerpo de 20.000 y de 20.001 caracteres ⇒ `body_truncated` `false` y `true` (con `W_BODY_TRUNCATED`). |
+| .08 | B | Cuerpo de 20.000 y de 20.001 caracteres ⇒ `body_truncated` `false` y `true`, sin `W_BODY_TRUNCATED`. |
 
 #### UT-SR-12 — `show`: adjuntos con cuerpo ilegible
 
@@ -191,7 +191,7 @@ Requisitos: RF-28, PRD §12.5 · Archivo: `tests/test_search.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | Las claves de cada fila de `search` sobre el store sintético son exactamente `SEARCH_ROW_FIELDS`, en ese orden. |
-| .02 | P | Las claves de `message` de `show` son exactamente `SHOW_FIELDS`, en ese orden, sobre el store sintético y sobre el doble de Outlook. |
+| .02 | P | Con `--fields all`, las claves del mensaje de `show` son exactamente `SHOW_FIELDS`, en ese orden, sobre el store sintético y sobre el doble de Outlook. |
 
 #### UT-SR-18 — Uid completo en los warnings de Apple Mail
 

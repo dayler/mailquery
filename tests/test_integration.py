@@ -785,7 +785,7 @@ class ShowTest(IntegrationBase):
         """TC-01.07: show of a text message with attachment (golden)."""
         payload = self.run_ok("show", "2714")
         self.assertEqual(payload["command"], "show")
-        message = shown_message(payload)
+        message = shown_message(self.run_ok("show", "2714", "--fields", "all"))
         self.assertEqual(message["uid"], prefixed_uid(2714))
         self.assertEqual(message["message_id"], "<invoice-2714@fixture.example>")
         self.assertEqual(message["subject"], "Invoice 2026-10")
@@ -817,7 +817,7 @@ class ShowTest(IntegrationBase):
     def test_tc_01_08_show_missing_emlx(self) -> None:
         """TC-01.08: show with a missing .emlx (golden)."""
         payload = self.run_ok("show", "83170")
-        message = shown_message(payload)
+        message = shown_message(self.run_ok("show", "83170", "--fields", "all"))
         self.assertEqual(message["uid"], prefixed_uid(83170))
         self.assertIs(message["body_text"], "")
         self.assertIs(message["body_truncated"], False)
@@ -831,7 +831,7 @@ class ShowTest(IntegrationBase):
     def test_tc_01_09_show_corrupt_emlx(self) -> None:
         """TC-01.09: show with a corrupt .emlx (golden)."""
         payload = self.run_ok("show", "83180")
-        message = shown_message(payload)
+        message = shown_message(self.run_ok("show", "83180", "--fields", "all"))
         self.assertEqual(message["uid"], prefixed_uid(83180))
         self.assertIs(message["body_text"], "")
         self.assertIs(message["readable"], False)
@@ -839,7 +839,7 @@ class ShowTest(IntegrationBase):
         self.assert_golden("show_83180.json", payload)
 
     def test_show_partial_emlx(self) -> None:
-        payload = self.run_ok("show", "79658")
+        payload = self.run_ok("show", "79658", "--fields", "all")
         message = shown_message(payload)
         self.assertEqual(message["uid"], prefixed_uid(79658))
         self.assertIs(message["partial"], True)
@@ -860,7 +860,7 @@ class ExtendedGoldenTest(IntegrationBase):
 
     def test_tc_01_10_show_smime_encrypted(self) -> None:
         """TC-01.10: show of the encrypted S/MIME message with attachment rows (golden)."""
-        payload = self.run_ok("show", "90110")
+        payload = self.run_ok("show", "90110", "--fields", "all")
         message = shown_message(payload)
         self.assertEqual(message["uid"], prefixed_uid(90110))
         self.assertIs(message["has_attachments"], True)
@@ -1399,9 +1399,9 @@ class OutlookGoldenTest(unittest.TestCase):
         self.assertEqual(self.fake.mutations.total, 0)
         return payload
 
-    def show(self, key: str) -> dict:
+    def show(self, key: str, *extra: str) -> dict:
         uid = self.uid_of(key)
-        payload = self.run_ok("show", uid)
+        payload = self.run_ok("show", uid, *extra)
         self.assertEqual(shown_message(payload)["uid"], prefixed_uid(uid, "outlook"))
         return payload
 
@@ -1449,7 +1449,7 @@ class OutlookGoldenTest(unittest.TestCase):
     def test_tc_02_03_show(self) -> None:
         """TC-02.03: show of the normal message with an attachment (golden)."""
         payload = self.show("normal")
-        message = shown_message(payload)
+        message = shown_message(self.show("normal", "--fields", "all"))
         self.assertEqual(
             message["attachments"],
             [{"index": 1, "name": "factura-2026-10.pdf", "cached_path": None}],
@@ -1461,7 +1461,7 @@ class OutlookGoldenTest(unittest.TestCase):
     def test_tc_02_04_show_header_only(self) -> None:
         """TC-02.04: show of a header-only item: no body, W_BODY_NOT_LOCAL (golden)."""
         payload = self.show("header_only")
-        message = shown_message(payload)
+        message = shown_message(self.show("header_only", "--fields", "all"))
         self.assertEqual((message["readable"], message["body_text"]), (False, ""))
         self.assertTrue(payload["warnings"][1].startswith("W_BODY_NOT_LOCAL: "))
         _assert_golden(self, "outlook/show_header_only.json", payload, self.root)
@@ -1469,7 +1469,7 @@ class OutlookGoldenTest(unittest.TestCase):
     def test_tc_02_05_show_smime(self) -> None:
         """TC-02.05: show of an S/MIME encrypted item: unreadable, no attachments (golden)."""
         payload = self.show("smime_encrypted")
-        message = shown_message(payload)
+        message = shown_message(self.show("smime_encrypted", "--fields", "all"))
         self.assertEqual((message["readable"], message["attachments"]), (False, []))
         self.assertIn(
             "W_BODY_UNREADABLE: S/MIME encrypted content is not supported"

@@ -1041,6 +1041,7 @@ class ConversationThreadPluginTest(MultiDriverCase):
             "P1",
             driver=PLUGIN_DRIVER,
             drivers={PLUGIN_DRIVER: plugin},
+            fields=("all",),
         )
         keys = list(run_show_message(shown))
         self.assertEqual(keys.index("conversation_id"), keys.index("message_id") + 1)

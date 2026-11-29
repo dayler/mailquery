@@ -2674,9 +2674,13 @@ class OutlookBodyTests(_OutlookCommandCase):
         )
         self.assertEqual(warnings, [])
         fake = self.use(fk.FakeOutlook.default(), '[scope."ana.perez@example.com"]\n')
-        payload = self.show("normal")
+        payload = self.show("normal", "--fields", "all")
         shown = shown_message(payload)
         self.assertEqual(list(shown), _SHOW_FIELDS)
+        self.assertEqual(
+            list(shown_message(self.show("normal"))),
+            list(search_module.SHOW_DEFAULT_FIELDS),
+        )
         spec = fake.item("normal")
         self.assertEqual(shown["uid"], _uid(spec.entry_id))
         self.assertEqual(shown["body_text"], "Estimado cliente, adjuntamos la factura de octubre.")
@@ -2747,7 +2751,7 @@ class OutlookBodyTests(_OutlookCommandCase):
         )
         self.assertEqual(len(warnings), 1, warnings)
         self.assertTrue(warnings[0].startswith("W_BODY_NOT_LOCAL: "), warnings)
-        shown = self.show("header_only")
+        shown = self.show("header_only", "--fields", "all")
         self.assertEqual(shown_message(shown)["body_text"], "")
         self.assertIs(shown_message(shown)["readable"], False)
         self.assertEqual(shown_message(shown)["attachments"], [])
@@ -2764,7 +2768,7 @@ class OutlookBodyTests(_OutlookCommandCase):
             message["body"], {"available": True, "readable": False, "partial": False, "truncated": False}
         )
         self.assertEqual(warnings, [warning])
-        payload = self.show(key)
+        payload = self.show(key, "--fields", "all")
         shown = shown_message(payload)
         self.assertEqual(shown["body_text"], "")
         self.assertIs(shown["readable"], False)
@@ -2803,7 +2807,7 @@ class OutlookShowAttachmentTests(_OutlookCommandCase):
     def test_ol_21_01_unreadable_item_with_attachments_warns(self) -> None:
         """OL-21.01: unopenable item with has_attachments ⇒ attachments [] + W_ATTACHMENTS_UNAVAILABLE."""
         self.items()
-        payload = self.show("unopenable_with_attachments")
+        payload = self.show("unopenable_with_attachments", "--fields", "all")
         shown = shown_message(payload)
         self.assertTrue(shown["has_attachments"])
         self.assertEqual(shown["attachments"], [])
@@ -2817,7 +2821,7 @@ class OutlookShowAttachmentTests(_OutlookCommandCase):
     def test_ol_21_02_unreadable_item_without_attachments_does_not_warn(self) -> None:
         """OL-21.02: unopenable item without attachments ⇒ attachments [] and no warning."""
         self.items()
-        payload = self.show("unopenable_without_attachments")
+        payload = self.show("unopenable_without_attachments", "--fields", "all")
         shown = shown_message(payload)
         self.assertFalse(shown["has_attachments"])
         self.assertEqual(shown["attachments"], [])
@@ -2831,7 +2835,7 @@ class OutlookShowHeaderTests(_OutlookCommandCase):
 
         fake = self.items()
         spec = fake.item("normal")
-        headers = shown_message(self.show("normal"))["headers"]
+        headers = shown_message(self.show("normal", "--fields", "all"))["headers"]
         self.assertEqual(list(headers), _HEADER_NAMES)
         self.assertEqual(
             headers,
@@ -3033,7 +3037,7 @@ class OutlookCandidateStoreTests(_CommandScenarioCase):
         account = message["mailbox"]["account"]
         self.assertEqual(account, {"uuid": self.uuid_of(key), "label": label, "email": email})
         self.assertEqual(payload["warnings"], [])
-        shown = shown_message(self.run_json("show", message["uid"]))
+        shown = shown_message(self.run_json("show", message["uid"], "--fields", "all"))
         self.assertEqual(shown["uid"], message["uid"])
         self.assertEqual(shown["mailbox"], message["mailbox"])
         self.assertEqual(shown["body_text"], "")
@@ -3537,7 +3541,7 @@ class OutlookRoundTripTests(_CommandScenarioCase):
     def test_show_finds_the_folder_without_walking_the_tree_again(self) -> None:
         fake = self.two_accounts()
         fake.call_log.clear()
-        shown = shown_message(self.show("first_message"))
+        shown = shown_message(self.show("first_message", "--fields", "all"))
         self.assertEqual(shown["mailbox"]["path"], "INBOX")
         # One walk for the scope; finding the message reuses it.
         self.assertEqual(fake.call_log.count(kind="Store", member="GetRootFolder"), 1)

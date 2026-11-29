@@ -45,10 +45,10 @@ Requisitos: AC-48 · Archivo: `tests/test_fields.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [por actualizar] `--fields attachments` → `message` con solo `uid` y `attachments`; ningún warning de cuerpo; en un mensaje S/MIME, `attachments: []` (se lee el cuerpo para aplicar la regla, sin entregarlo). |
+| .01 | P | `--fields attachments` → un elemento de `messages[]` con solo `uid` y `attachments`; ningún warning de cuerpo; en un mensaje S/MIME, `attachments: []` (se lee el cuerpo para aplicar la regla, sin entregarlo). |
 | .02 | P | `--fields body_text` → no consulta los adjuntos (`attachments()` y `attachment_names()` del backend no se llaman). |
 | .03 | P | `--fields headers` → `uid` y `headers` sin leer el cuerpo (Apple Mail con `load_headers`; Outlook sin `Body`/`HTMLBody`). |
-| .04 | P | [por actualizar] Sin `--fields` → los mismos campos y valores que antes más `content_notice` y `conversation_id` tras `message_id`. |
+| .04 | P | Sin `--fields` → la fila mínima `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated` y `attachments`, con los mismos valores que la fila completa. |
 | .05 | N | Campo desconocido ⇒ `E_USAGE` con la lista de `show`, que incluye `conversation_id` tras `message_id`. |
 | .06 | P | `--fields source` y `--fields partial`, cada uno solo: leen el cuerpo, entregan `uid` y ese campo, y emiten los warnings del cuerpo (cuerpo entregado según RF-72). |
 
@@ -79,7 +79,7 @@ Requisitos: AC-35 · Archivo: `tests/test_fields.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [por actualizar] Con `--fields all` en `search`/`new` y sin `--fields` en `show`, las filas son las de 2.0.x más `conversation_id` y la única clave nueva de la respuesta es `content_notice`. |
+| .01 | P | Con `--fields all` en `search`, `new` y `show`, las filas son las de 2.0.x más `conversation_id` y la única clave nueva de la respuesta es `content_notice`. |
 
 #### UT-FLD-08 — Campo `conversation_id` en `search`, `new` y `show`
 
@@ -91,7 +91,7 @@ Requisitos: RF-67, RF-68, RF-69, AC-82 · Archivo: `tests/test_fields.py`
 |---|---|---|
 | .01 | P | `search` y `new` sin `--fields` mantienen la fila por defecto de seis campos sin `conversation_id`. |
 | .02 | P | `search --fields conversation_id` y `new --fields conversation_id` incluyen `conversation_id` justo después de `uid` (o tras `message_id` con `--fields all`), con valor `"apple_mail:<n>"` o `null`, sin extraer cuerpos (`emlx._extract_body_text` con `call_count == 0`). |
-| .03 | P | `show <uid>` sin `--fields` incluye `conversation_id` justo después de `message_id`. |
+| .03 | P | `show <uid> --fields all` incluye `conversation_id` justo después de `message_id`; sin `--fields` no aparece. |
 | .04 | P | `show <uid> --fields conversation_id` devuelve solo `uid` y `conversation_id` sin leer el cuerpo ni consultar adjuntos. |
 | .05 | B | Valor no cadena (`123`, `["x"]`) o fuera del formato `<native_id>` de RF-38 en una fila interna (espacios, salto de línea, `ESC`, punto inicial, `..` o más de 1.024 caracteres) sale como `null` sin error ni warning. |
 
@@ -103,15 +103,15 @@ Requisitos: RF-69, AC-89, AC-48, AC-35 · Archivo: `tests/test_fields.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] Sin `--fields`, Apple Mail: el mensaje tiene exactamente `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated` y `attachments`, en ese orden. |
-| .02 | P | [pendiente] Lo mismo con el doble de Outlook. |
-| .03 | P | [pendiente] `--fields all`: todos los campos de `SHOW_FIELDS`, en su orden. |
-| .04 | P | [pendiente] `--fields headers`: `uid` y `headers`. |
-| .05 | P | [pendiente] `--fields body_text`: `uid`, `body_text` y `body_truncated`. |
-| .06 | B | [pendiente] `--fields body_truncated`: `uid` y `body_truncated`. |
-| .07 | P | [pendiente] Cuerpo de 20.001 caracteres, sin `--fields` y con `--fields body_text`: `body_truncated: true`, 20.000 caracteres y ningún `W_BODY_TRUNCATED` en `warnings`. |
-| .08 | P | [pendiente] `--fields attachments` sobre un mensaje con cuerpo ilegible y adjuntos: `uid` y `attachments`, sin `body_text` ni warnings del cuerpo. |
-| .09 | N | [pendiente] `--fields subject`: `uid` y `subject`, sin `body_truncated`. |
+| .01 | P | Sin `--fields`, Apple Mail: el mensaje tiene exactamente `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated` y `attachments`, en ese orden. |
+| .02 | P | Lo mismo con el doble de Outlook. |
+| .03 | P | `--fields all`: todos los campos de `SHOW_FIELDS`, en su orden. |
+| .04 | P | `--fields headers`: `uid` y `headers`. |
+| .05 | P | `--fields body_text`: `uid`, `body_text` y `body_truncated`. |
+| .06 | B | `--fields body_truncated`: `uid` y `body_truncated`. |
+| .07 | P | Cuerpo de 20.001 caracteres, sin `--fields` y con `--fields body_text`: `body_truncated: true`, 20.000 caracteres y ningún `W_BODY_TRUNCATED` en `warnings`. |
+| .08 | P | `--fields attachments` sobre un mensaje con cuerpo ilegible y adjuntos: `uid` y `attachments`, sin `body_text` ni warnings del cuerpo. |
+| .09 | N | `--fields subject`: `uid` y `subject`, sin `body_truncated`. |
 
 #### UT-GRP-01 — `--group-by from`
 
