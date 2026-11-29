@@ -152,7 +152,7 @@ Requisitos: RF-52, RF-54, RF-55, AC-82 · Archivo: `tests/test_content_wiring.py
 
 #### UT-CW-15 — Señales A5, `W_HIDDEN_CONTENT` y `--text` con corte de citas
 
-Requisitos: RF-55, RF-56, RF-72, RF-93, AC-105, AC-106 · Archivo: `tests/test_content_wiring.py`
+Requisitos: RF-55, RF-56, RF-72, RF-91, AC-101, AC-102 · Archivo: `tests/test_content_wiring.py`
 
 **Tabla: Casos de UT-CW-15**
 

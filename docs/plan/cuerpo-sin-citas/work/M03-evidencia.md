@@ -17,8 +17,8 @@ $ python -B -m unittest -k ut_bod -k ol_ tests.test_body_sources tests.test_outl
 
 ## Tests nuevos
 
-- `UT-BOD-06.01` … `.03` en `tests/test_body_sources.py` (clase `AppleMailQuoteSegmentTests`): AC-97, AC-100.
-- `OL-41.01` … `.03` en `tests/test_outlook.py` (clase `OutlookQuoteSegmentTests`): AC-97, AC-100. El grupo se llamaba `OL-40` en el brief; `show-varios-uid` ya había tomado ese número (fase 0, D-01).
+- `UT-BOD-06.01` … `.03` en `tests/test_body_sources.py` (clase `AppleMailQuoteSegmentTests`): AC-93, AC-96.
+- `OL-41.01` … `.03` en `tests/test_outlook.py` (clase `OutlookQuoteSegmentTests`): AC-93, AC-96. El grupo se llamaba `OL-40` en el brief; `show-varios-uid` ya había tomado ese número (fase 0, D-01).
 
 ## Cambios de código
 

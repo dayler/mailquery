@@ -16,8 +16,8 @@ OK
 
 ## Tests nuevos
 
-`UT-CNT-12.01` … `.07` en `tests/test_content.py` (clase `QuoteCutTests`): AC-97, AC-98,
-AC-100, AC-101, AC-102, AC-103, AC-104 y AC-106. Los esperados son literales
+`UT-CNT-12.01` … `.07` en `tests/test_content.py` (clase `QuoteCutTests`): AC-93, AC-94,
+AC-96, AC-97, AC-98, AC-99, AC-100 y AC-102. Los esperados son literales
 (`"[quoted text omitted: 30 chars]"`, `"a b"`, `"Gracias.\n\n[quoted text omitted: 49 chars]\n\nUn saludo."`)
 y ninguno se importa del módulo probado; el recuento se comprueba además contra el
 número que declara el propio marcador.
@@ -40,9 +40,9 @@ Ninguno (los goldens de `show`/`search` cambian con M04).
 ## Cambios de comportamiento del extractor
 
 - Un `wrap` dentro de un tramo `cut` produce su propio segmento: sin prueba de
-  respuesta el separador se conserva como texto y la envolvente se quita (AC-100), y
+  respuesta el separador se conserva como texto y la envolvente se quita (AC-96), y
   con prueba el núcleo quita desde el primer `cut` hasta el final, con lo que el
-  marcador es único (AC-102).
+  marcador es único (AC-98).
 
 ## Suite del gate
 

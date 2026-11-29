@@ -143,7 +143,7 @@ Requisitos: RF-60, RF-61 · Archivo: `tests/test_content.py`
 
 #### UT-CNT-10 — Marcado de citas y reenvíos en HTML
 
-Requisitos: RF-93, ADR-52, AC-98, AC-99, AC-100, AC-101, AC-102 · Archivo: `tests/test_content.py`
+Requisitos: RF-91, ADR-52, AC-94, AC-95, AC-96, AC-97, AC-98 · Archivo: `tests/test_content.py`
 
 **Tabla: Casos de UT-CNT-10**
 
@@ -158,7 +158,7 @@ Requisitos: RF-93, ADR-52, AC-98, AC-99, AC-100, AC-101, AC-102 · Archivo: `tes
 
 #### UT-CNT-11 — Marcado de citas en texto plano y prefijos de asunto
 
-Requisitos: RF-93, ADR-52, AC-100, AC-101, AC-102, AC-104 · Archivo: `tests/test_content.py`
+Requisitos: RF-91, ADR-52, AC-96, AC-97, AC-98, AC-100 · Archivo: `tests/test_content.py`
 
 **Tabla: Casos de UT-CNT-11**
 
@@ -171,7 +171,7 @@ Requisitos: RF-93, ADR-52, AC-100, AC-101, AC-102, AC-104 · Archivo: `tests/tes
 
 #### UT-CNT-12 — Motor de corte, marcadores y truncado seguro
 
-Requisitos: RF-93, AC-97, AC-98, AC-100, AC-101, AC-102, AC-103, AC-104, AC-106 · Archivo: `tests/test_content.py`
+Requisitos: RF-91, AC-93, AC-94, AC-96, AC-97, AC-98, AC-99, AC-100, AC-102 · Archivo: `tests/test_content.py`
 
 **Tabla: Casos de UT-CNT-12**
 
@@ -250,7 +250,7 @@ Requisitos: RF-53, RF-60, RF-61 · Archivo: `tests/test_body_sources.py`
 
 #### UT-BOD-06 — Segmentos de cita y pruebas de respuesta en Apple Mail
 
-Requisitos: RF-93, ADR-52, AC-97, AC-100 · Archivo: `tests/test_body_sources.py`
+Requisitos: RF-91, ADR-52, AC-93, AC-96 · Archivo: `tests/test_body_sources.py`
 
 **Tabla: Casos de UT-BOD-06**
 

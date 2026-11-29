@@ -20,8 +20,8 @@ Ver `suite.log` de este directorio; línea de resumen en el commit del gate.
 
 ## Tests nuevos
 
-- `UT-CNT-10.01` … `.06` en `tests/test_content.py` (clase `QuoteMarkHtmlTests`), AC-98, AC-99, AC-100, AC-101, AC-102.
-- `UT-CNT-11.01` … `.04` en `tests/test_content.py` (clase `PlainQuoteMarkTests`), AC-100, AC-101, AC-102, AC-104.
+- `UT-CNT-10.01` … `.06` en `tests/test_content.py` (clase `QuoteMarkHtmlTests`), AC-94, AC-95, AC-96, AC-97, AC-98.
+- `UT-CNT-11.01` … `.04` en `tests/test_content.py` (clase `PlainQuoteMarkTests`), AC-96, AC-97, AC-98, AC-100.
 - Esperados literales (`"own"`, `"wrap"`, `"cut"`, `"plain_wrap"`) y textos fijos; ningún esperado se importa del módulo probado.
 
 ## Fixtures anonimizados creados en `tests/fixtures/quotes/`

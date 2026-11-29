@@ -10,14 +10,14 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 |---|---|---|
 | 0 Preparación | `show-varios-uid` ya está `conciliado` en `develop` (`c96132a`); D-01 deja de aplicar | 🟢 |
 | 1 Implementación | Oleadas 1 a 4 (M01 a M06), todas cerradas | 🟢 |
-| 2 Integración | Lotes 1 y 2 integrados; PR único abierto a la espera de la matriz | 🟡 |
-| 3 Cierre | Tareas de "Fase 3" | ⚪ |
+| 2 Integración | Lotes 1 y 2 integrados, PR único con la matriz verde | 🟢 |
+| 3 Cierre | Conciliación de la unidad en el PRD y en `docs/tests/` | 🟢 |
 
 ### Fase 0
 
 Comprobaciones hechas el 2026-11-29 sobre `develop` en `c96132a`: `show-varios-uid` está
-`conciliado (2026-11-29)` y la unidad sigue `aprobado` con los IDs `RF-93`, `ADR-52` y
-`AC-97`…`AC-109`. Los rangos de línea de los briefs se recolocaron por encabezado y
+`conciliado (2026-11-29)` y la unidad sigue `aprobado` con los IDs `RF-91`, `ADR-52` y
+`AC-93`…`AC-105`. Los rangos de línea de los briefs se recolocaron por encabezado y
 función; los IDs tomados desde el commit `cff21c8` son `OL-40` (lo tomó
 `show-varios-uid`), `UT-SR-18` (ídem), `UT-SR-19` (reservado por el plan abierto
 `tope-de-bytes`), `UT-CLI-17`, `UT-FLD-09`, `UT-MD-10`, `UT-MCP-15`, `DOC-21`
@@ -29,7 +29,7 @@ función; los IDs tomados desde el commit `cff21c8` son `OL-40` (lo tomó
 3. Escribir en `docs/tests/` las definiciones `[pendiente]` de los grupos nuevos: `UT-CNT-10`, `UT-CNT-11`, `UT-CNT-12` y `UT-BOD-06` en `content.md`; `OL-40` en `outlook-runtime.md`; `UT-SR-19` en `search.md`; `UT-FLD-10` en `output-shape.md`; `UT-CW-15` en `content-wiring.md`; `UT-CLI-18` en `cli-config.md`; `UT-MD-11` en `plugins.md`; `UT-MCP-16` en `mcp-server.md`; `DOC-22` en `docs-packaging.md`.
 4. Partir por prefijo cada archivo de `docs/tests/` que pase de 300 líneas con los grupos nuevos (previsiblemente `content.md`, `outlook-runtime.md`, `output-shape.md`, `plugins.md` y `docs-packaging.md`) y actualizar la tabla de prefijos de `TEST-CATALOG.md`.
 5. Añadir a "Documentos consumidores" de la unidad, como `pendiente`, cada archivo de `docs/tests/` nuevo de la tarea 4 y `docs/tests/cli-config.md` (por `UT-CLI-18`).
-6. Añadir a `docs/tests/acceptance-matrix.md` las filas de `AC-97` a `AC-109` con sus grupos, y actualizar `AC-89` y `AC-92` según la unidad.
+6. Añadir a `docs/tests/acceptance-matrix.md` las filas de `AC-93` a `AC-105` con sus grupos, y actualizar `AC-89` y `AC-92` según la unidad.
 7. Marcar `[por actualizar]` los casos existentes cuyo esperado cambia al añadir `quoted_chars` en `show` y `body.quoted_chars` en `search`/`new`, y el corte por defecto (como mínimo los casos de `UT-FLD-04`, `UT-FLD-08`, `UT-SR-11`, `UT-CW-06`, `UT-CLI-16`, `OL-20` en `docs/tests/outlook-data.md`, `TC-01`, `TC-02`, `DOC-01` y `DOC-04` que verifican la fila mínima de `show`, `body` o la ayuda de `--fields`), y revisar `docs/tests/smoke.md` y `docs/tests/state-backends.md` para marcarlos `actualizado` o `sin cambio` en fase 3.
 8. Tomar la línea base de la suite en `develop` con el intérprete del venv y anotar fallos y saltos conocidos en `REGISTRO.md` y en el brief de M01.
 9. Crear o rebasar `feature/cuerpo-sin-citas` desde `develop` (sin eliminar el worktree antiguo `../mailquery-cuerpo-sin-citas` salvo orden del dueño, D-04) y crear `feature/cuerpo-sin-citas-lote-1` desde ella.
@@ -69,4 +69,4 @@ función; los IDs tomados desde el commit `cff21c8` son `OL-40` (lo tomó
 
 - **Milestone:** suite local sin fallos nuevos frente a la línea base (salvo `DOC-10.06` y `DOC-10.08` en M04 y M05 según D-08); grupos del milestone verdes solos; evidencia escrita; semáforos, tabla de conciliación y documentos consumidores de la unidad actualizados y coincidentes, salvo la deuda de M06 que admite D-08.
 - **Lote:** matriz completa verde en el PR; diff acumulado dentro de los alcances de escritura; integración `--no-ff`; URL de la corrida en `REGISTRO.md`.
-- **Fase:** todos los AC (`AC-97`…`AC-109`, `AC-89`, `AC-92`) con evidencia; documentación sin los textos obsoletos de `CL-06`; `-k test_tc_03` verde; `SMOKE` verdes o saltadas con motivo; tabla de conciliación de la unidad actualizada.
+- **Fase:** todos los AC (`AC-93`…`AC-105`, `AC-89`, `AC-92`) con evidencia; documentación sin los textos obsoletos de `CL-06`; `-k test_tc_03` verde; `SMOKE` verdes o saltadas con motivo; tabla de conciliación de la unidad actualizada.

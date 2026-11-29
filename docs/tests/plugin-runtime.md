@@ -208,7 +208,7 @@ Requisitos: RF-90 · Archivo: `tests/test_multidriver.py`
 
 #### UT-MD-11 — Corte de citas en un driver de plugin (`plugin_api = 1`)
 
-Requisitos: RF-53, RF-93, ADR-52, AC-109 · Archivo: `tests/test_multidriver.py`
+Requisitos: RF-53, RF-91, ADR-52, AC-105 · Archivo: `tests/test_multidriver.py`
 
 **Tabla: Casos de UT-MD-11**
 

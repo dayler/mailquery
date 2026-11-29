@@ -214,7 +214,7 @@ Requisitos: AC-91 · Archivo: `tests/test_search.py`
 
 #### UT-SR-20 — Corte de citas en `show`, `search` y `new`
 
-Requisitos: RF-93, AC-97, AC-100, AC-101, AC-103, AC-105, AC-106 · Archivo: `tests/test_search.py`
+Requisitos: RF-91, AC-93, AC-96, AC-97, AC-99, AC-101, AC-102 · Archivo: `tests/test_search.py`
 
 **Tabla: Casos de UT-SR-20**
 

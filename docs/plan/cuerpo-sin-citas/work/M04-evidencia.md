@@ -21,11 +21,11 @@ fallos temporales esperados hasta M06.
 
 ## Tests nuevos
 
-- `UT-SR-20.01`…`.06` (clase `QuotedBodyTests`, `tests/test_search.py`): AC-97, AC-100,
-  AC-101, AC-103, AC-105, AC-106.
-- `UT-FLD-10.01`…`.03` (clase `QuotedCharsFieldTests`, `tests/test_fields.py`): AC-107, AC-89.
-- `UT-CW-15.01`…`.03` (clase `QuotedBodySignalTests`, `tests/test_content_wiring.py`): AC-105, AC-106.
-- `UT-CLI-18.01`…`.02` (clase `KeepQuotedOptionTests`, `tests/test_cli.py`): AC-108, AC-92.
+- `UT-SR-20.01`…`.06` (clase `QuotedBodyTests`, `tests/test_search.py`): AC-93, AC-96,
+  AC-97, AC-99, AC-101, AC-102.
+- `UT-FLD-10.01`…`.03` (clase `QuotedCharsFieldTests`, `tests/test_fields.py`): AC-103, AC-89.
+- `UT-CW-15.01`…`.03` (clase `QuotedBodySignalTests`, `tests/test_content_wiring.py`): AC-101, AC-102.
+- `UT-CLI-18.01`…`.02` (clase `KeepQuotedOptionTests`, `tests/test_cli.py`): AC-104, AC-92.
 
 ## Tests existentes cambiados
 

@@ -292,7 +292,7 @@ Requisitos: RF-90, RF-69 · Archivo: `tests/test_integration.py`
 
 #### DOC-22 — Documentación de cuerpo sin texto citado
 
-Requisitos: RF-73, RF-93, AC-108, AC-92 · Archivo: `tests/test_integration.py`
+Requisitos: RF-73, RF-91, AC-104, AC-92 · Archivo: `tests/test_integration.py`
 
 **Tabla: Casos de DOC-22**
 

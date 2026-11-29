@@ -1304,7 +1304,7 @@ class ShowDefaultRowTests(_AppleCase):
 
 
 # --------------------------------------------------------------------------- #
-# UT-FLD-10 — quoted_chars in show and body.quoted_chars (RF-69, RF-72, RF-93)
+# UT-FLD-10 — quoted_chars in show and body.quoted_chars (RF-69, RF-72, RF-91)
 # --------------------------------------------------------------------------- #
 
 

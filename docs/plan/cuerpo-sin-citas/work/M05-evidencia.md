@@ -42,8 +42,8 @@ en `search`, `new` y `show`; ausente en `attachment`, `mailboxes` y `doctor`.
 
 ## Tests nuevos
 
-- `UT-MCP-16.01`…`.03` (clase `KeepQuotedParameterTests`, `tests/test_mcp_server.py`): AC-107.
-- `UT-MD-11.01`…`.02` (clase `PluginQuotedBodyTests`, `tests/test_multidriver.py`): AC-109.
+- `UT-MCP-16.01`…`.03` (clase `KeepQuotedParameterTests`, `tests/test_mcp_server.py`): AC-103.
+- `UT-MD-11.01`…`.02` (clase `PluginQuotedBodyTests`, `tests/test_multidriver.py`): AC-105.
   El caso .02 entrega `quote_segments` y `reply_evidence=True` desde el plugin para
   comprobar que el núcleo los ignora.
 

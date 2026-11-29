@@ -301,7 +301,7 @@ Requisitos: AC-60 · Archivo: `tests/test_mailboxes.py`
 
 #### UT-FLD-10 — Campo `quoted_chars` en `show` y `body.quoted_chars`
 
-Requisitos: RF-69, RF-72, RF-93, AC-107, AC-89 · Archivo: `tests/test_fields.py`
+Requisitos: RF-69, RF-72, RF-91, AC-103, AC-89 · Archivo: `tests/test_fields.py`
 
 **Tabla: Casos de UT-FLD-10**
 

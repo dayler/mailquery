@@ -302,7 +302,7 @@ Requisitos: RF-68, RF-69, RF-70, AC-82, AC-83, AC-84 · Archivo: `tests/test_out
 
 #### OL-41 — Segmentos de cita y pruebas de respuesta en Outlook
 
-Requisitos: RF-93, ADR-52, AC-97, AC-100 · Archivo: `tests/test_outlook.py`
+Requisitos: RF-91, ADR-52, AC-93, AC-96 · Archivo: `tests/test_outlook.py`
 
 **Tabla: Casos de OL-41**
 

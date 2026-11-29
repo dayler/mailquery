@@ -24,12 +24,12 @@ Ninguna.
 
 | Milestone | Estado | Depende de | ACs | Oleada | Lote | Unidad |
 |---|---|---|---|---|---|---|
-| [M01 — Primitivas de marcado de citas en HTML y texto plano](M01-marcado-citas.md) | 🟢 | — | AC-98 (marcas), AC-99, AC-100 (HTML), AC-101 (marcas y prefijos), AC-102 (marcas), AC-104 | 1 | 1 | contribuye |
-| [M02 — Motor de corte, marcadores, A2 por segmento y truncado seguro](M02-motor-corte.md) | 🟢 | M01 | AC-97 (A2 y corte), AC-98 (marcadores), AC-100 (`<hr>` sin prueba + envolvente), AC-101 (decisión), AC-102 (decisión), AC-103, AC-104 (corte texto plano), AC-106 (truncado) | 2 | 1 | contribuye |
-| [M03 — Segmentos y pruebas de respuesta en Apple Mail y Outlook](M03-backends-nativos.md) | 🟢 | M01 | AC-97 (plataformas), AC-100 (pruebas nativas) | 2 | 1 | contribuye |
-| [M04 — Integración en el núcleo y CLI (`--keep-quoted`)](M04-nucleo-cli.md) | 🟢 | M02, M03 | AC-97, AC-100 (flujo completo), AC-101 (flujo completo), AC-103, AC-105, AC-106, AC-107 (CLI), AC-108, AC-89, AC-92 | 3 | 2 | contribuye |
-| [M05 — Plugins (`plugin_api = 1`) y servidor MCP (`keep_quoted`)](M05-plugins-mcp.md) | 🟢 | M04 | AC-107 (MCP), AC-109 | 4 | 2 | contribuye |
-| [M06 — Documentación](M06-documentacion.md) | 🟢 | M04 | AC-108 (paridad documental), AC-92, RF-73 (documentos consumidores) | 4 | 2 | la completa con M05 |
+| [M01 — Primitivas de marcado de citas en HTML y texto plano](M01-marcado-citas.md) | 🟢 | — | AC-94 (marcas), AC-95, AC-96 (HTML), AC-97 (marcas y prefijos), AC-98 (marcas), AC-100 | 1 | 1 | contribuye |
+| [M02 — Motor de corte, marcadores, A2 por segmento y truncado seguro](M02-motor-corte.md) | 🟢 | M01 | AC-93 (A2 y corte), AC-94 (marcadores), AC-96 (`<hr>` sin prueba + envolvente), AC-97 (decisión), AC-98 (decisión), AC-99, AC-100 (corte texto plano), AC-102 (truncado) | 2 | 1 | contribuye |
+| [M03 — Segmentos y pruebas de respuesta en Apple Mail y Outlook](M03-backends-nativos.md) | 🟢 | M01 | AC-93 (plataformas), AC-96 (pruebas nativas) | 2 | 1 | contribuye |
+| [M04 — Integración en el núcleo y CLI (`--keep-quoted`)](M04-nucleo-cli.md) | 🟢 | M02, M03 | AC-93, AC-96 (flujo completo), AC-97 (flujo completo), AC-99, AC-101, AC-102, AC-103 (CLI), AC-104, AC-89, AC-92 | 3 | 2 | contribuye |
+| [M05 — Plugins (`plugin_api = 1`) y servidor MCP (`keep_quoted`)](M05-plugins-mcp.md) | 🟢 | M04 | AC-103 (MCP), AC-105 | 4 | 2 | contribuye |
+| [M06 — Documentación](M06-documentacion.md) | 🟢 | M04 | AC-104 (paridad documental), AC-92, RF-73 (documentos consumidores) | 4 | 2 | la completa con M05 |
 
 ## Dependencias y oleadas
 

@@ -216,7 +216,7 @@ Requisitos: RF-85, RF-86, AC-90, AC-72, AC-73 · Archivo: `tests/test_mcp_server
 
 #### UT-MCP-16 — Parámetro `keep_quoted` en el servidor MCP
 
-Requisitos: RF-85, RF-93, AC-107 · Archivo: `tests/test_mcp_server.py`
+Requisitos: RF-85, RF-91, AC-103 · Archivo: `tests/test_mcp_server.py`
 
 **Tabla: Casos de UT-MCP-16**
 

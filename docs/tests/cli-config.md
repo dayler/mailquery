@@ -233,7 +233,7 @@ Requisitos: RF-90, AC-85, AC-86, AC-87, AC-88, AC-91, AC-92 · Archivo: `tests/t
 
 #### UT-CLI-18 — Opción `--keep-quoted` y ayuda de `show`
 
-Requisitos: RF-73, RF-93, AC-108, AC-92 · Archivo: `tests/test_cli.py`
+Requisitos: RF-73, RF-91, AC-104, AC-92 · Archivo: `tests/test_cli.py`
 
 **Tabla: Casos de UT-CLI-18**
 

@@ -20,6 +20,8 @@ Ninguna.
 
 - **D-11. Concurrencia del checkout.** El plan se ejecuta con un solo orquestador y sin subagentes. Durante su fase 0 otro orquestador (`salida-compacta`) escribía en el mismo checkout principal: esta ejecución trabaja solo en worktrees bajo `/tmp/mailquery-wt/` y no trocea ni reordena `docs/tests/`; sus filas, casos y marcas `[pendiente]` se añaden sobre la estructura de `develop` en un commit propio, separado del código, para poder reaplicarlos con `cherry-pick` si el troceado de `salida-compacta` fusiona antes.
 
+- **D-12. Intercambio de IDs al conciliar primero.** `salida-compacta` reservaba `RF-91`, `RF-92` y `AC-93`…`AC-96`, y `cuerpo-sin-citas` estaba aprobada con `RF-93` y `AC-97`…`AC-109`. Como esta unidad se concilia antes, aplica el intercambio de `docs/changes/PROTOCOLO.md`: toma **RF-91** y **AC-93…AC-105**, y `salida-compacta` pasa a **RF-92**, **RF-93** y **AC-106…AC-109** en su archivo de unidad (su rama corrige sus tests y sus documentos al integrar `develop`). `tope-de-bytes` (`RF-94`, `AC-110`…`AC-116`) y `filtros-de-exclusion` (`RF-95`, `AC-117`…`AC-122`) conservan su numeración.
+
 ## Riesgos
 
 - **R-01. Movimiento de líneas tras `show-varios-uid`.** Cuando `show-varios-uid` se integre en `develop`, `search.py`, `cli.py`, `tests/test_fields.py` y `tests/fixtures/expected/` habrán cambiado. Mitigación: D-01; la fase 0 recoloca los puntos de entrada y los tests existentes que cambian antes de lanzar M04.

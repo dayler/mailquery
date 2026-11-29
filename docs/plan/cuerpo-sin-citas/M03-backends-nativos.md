@@ -4,7 +4,7 @@
 - **Oleada / lote:** 2 / 1. **Rama del lote:** `feature/cuerpo-sin-citas-lote-1`. **Rama del milestone:** `feature/cuerpo-sin-citas-m03`, creada desde el tip de la rama del lote.
 - **Commit base:** `696f1d8` (`feature/cuerpo-sin-citas-lote-1`). **Línea base de la suite:** 1849 tests, `OK (skipped=8)`.
 - **Depende de:** M01 (`QuoteSegment`, `HtmlText.segments`, `plain_text_quotes`), integrado en el lote 1. **Lo usan:** M04.
-- **ACs:** AC-97 (extracción en macOS y Windows), AC-100 (`In-Reply-To`, `References`, `PR_IN_REPLY_TO_ID`, `PR_INTERNET_REFERENCES`, `PR_CONVERSATION_INDEX` 27 vs 22 bytes).
+- **ACs:** AC-93 (extracción en macOS y Windows), AC-96 (`In-Reply-To`, `References`, `PR_IN_REPLY_TO_ID`, `PR_INTERNET_REFERENCES`, `PR_CONVERSATION_INDEX` 27 vs 22 bytes).
 
 ## Objetivo
 
@@ -41,7 +41,7 @@ Rangos de `docs/changes/cuerpo-sin-citas.md` en el commit `cff21c8`:
 
 - "Pruebas de respuesta": 202-208.
 - "Contrato del driver" (`BodyRow`, reglas de partes y segmentos): 217-236.
-- Criterios: AC-97 (358), AC-100 (364).
+- Criterios: AC-93 (358), AC-96 (364).
 
 ## Puntos de entrada en el código
 
@@ -73,11 +73,11 @@ Ninguna.
 
 ## Tests
 
-- Grupo nuevo `UT-BOD-06 — Segmentos de cita y pruebas de respuesta en Apple Mail` en `tests/test_body_sources.py` (Requisitos: RF-93, ADR-52, AC-97, AC-100); definición en `docs/tests/content.md`, detrás de `UT-BOD-05`:
+- Grupo nuevo `UT-BOD-06 — Segmentos de cita y pruebas de respuesta en Apple Mail` en `tests/test_body_sources.py` (Requisitos: RF-91, ADR-52, AC-93, AC-96); definición en `docs/tests/content.md`, detrás de `UT-BOD-05`:
   - **.01 P.** `.emlx` HTML con `divRplyFwdMsg` entrega `quote_segments` cuya concatenación iguala `body_text`; multiparte HTML une partes con `QuoteSegment("\n", "own")`.
   - **.02 P.** `.emlx` texto plano entrega `quote_segments` de `plain_text_quotes`.
   - **.03 P.** `reply_evidence=True` con `In-Reply-To` solo, con `References` solo, y `False` sin ninguno (o vacíos/espacios).
-- Grupo nuevo `OL-41 — Segmentos de cita y pruebas de respuesta en Outlook` en `tests/test_outlook.py` (Requisitos: RF-93, ADR-52, AC-97, AC-100); definición en `docs/tests/outlook-runtime.md`, detrás de `OL-40`:
+- Grupo nuevo `OL-41 — Segmentos de cita y pruebas de respuesta en Outlook` en `tests/test_outlook.py` (Requisitos: RF-91, ADR-52, AC-93, AC-96); definición en `docs/tests/outlook-runtime.md`, detrás de `OL-40`:
   - **.01 P.** Ítem HTML con `divRplyFwdMsg` y texto plano con `>` entregan `quote_segments` con invariante de concatenación.
   - **.02 P.** `reply_evidence=True` con `PR_IN_REPLY_TO_ID`, con `PR_INTERNET_REFERENCES`, y con `PR_CONVERSATION_INDEX` de 27 bytes.
   - **.03 B.** `PR_CONVERSATION_INDEX` de 22 bytes (sin las otras dos propiedades) da `reply_evidence=False`; ítem sin ninguna de las tres da `False`.

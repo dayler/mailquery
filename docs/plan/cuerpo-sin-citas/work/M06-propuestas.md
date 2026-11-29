@@ -4,5 +4,5 @@
 - Marcar `actualizado` en "Documentos consumidores" de la unidad: `README.md`,
   `README.es.md`, `skills/mailquery/SKILL.md`, `docs/INTERFACES.md`, `docs/recipes/` y
   `docs/security/threat-model.md` (`docs/config.example.toml` sigue `sin cambio`).
-- `TRAZABILIDAD.md`: AC-108 y AC-92 verdes.
+- `TRAZABILIDAD.md`: AC-104 y AC-92 verdes.
 - La deuda documental de D-08 queda cerrada.
