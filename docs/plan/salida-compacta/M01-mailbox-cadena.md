@@ -61,10 +61,10 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Tests `UT-FLD-10`, `UT-GRP-12`, `OL-41`, `UT-MD-11` en rojo | ⚪ |
-| 2 | Formato `"<etiqueta>/<path>"` y `--group-by mailbox` en `search.py` | ⚪ |
-| 3 | Actualización de tests existentes y goldens | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Tests `UT-FLD-10`, `UT-GRP-12`, `OL-41`, `UT-MD-11` en rojo | 🟢 |
+| 2 | Formato `"<etiqueta>/<path>"` y `--group-by mailbox` en `search.py` | 🟢 |
+| 3 | Actualización de tests existentes y goldens | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
@@ -113,3 +113,4 @@ Los de `REGLAS.md`, más la lista de goldens regenerados y el motivo de cada cam
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1–4 | `_mailbox_label_path` sustituye al objeto; suite `1858`/`OK (skipped=8)`; cobertura de `search.py` 94.6 %; un golden actualizado. |
