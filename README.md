@@ -416,9 +416,24 @@ each call then returns its command's `E_CONFIG_INVALID`.
 ## Commands
 
 Global options: `-h`/`--help` (also per command), `-v`/`--version` (only before
-the subcommand) and `--log-level {error,warning,info,debug}`. There is no
-`--format`, `--config`, `--home` or `--backend`. The examples are trimmed with
-`…`; values always follow the current contract.
+the subcommand), `--log-level {error,warning,info,debug}` and `--compact`.
+There is no `--format`, `--config`, `--home` or `--backend`. The examples are
+trimmed with `…`; values always follow the current contract.
+
+`--compact` serializes every JSON output as one single line without indentation
+and without spaces after `,` or `:`, keeping the key order and the UTF-8
+characters. It applies to every command, to `doctor --json` and to the JSON
+errors, including the usage errors reported before a command is dispatched. It
+is a global option, so it goes before the subcommand, in either order with
+`--log-level`; after the subcommand it is `E_USAGE` (exit 2). It has no effect
+and gives no error on the text outputs (`-h`, `-v`, `doctor` without `--json`)
+or on `mcp serve`. Without it the CLI keeps the 2-space indentation, and a
+consumer parses the same object either way:
+
+```bash
+mailquery --compact search --since 1w --fields mailbox
+mailquery --log-level debug --compact doctor --json
+```
 
 Every successful `search`, `new`, `show` and `attachment` response carries
 `content_notice` immediately after `generated_at`, with a fixed text: a
@@ -576,8 +591,11 @@ option repeated, in the canonical order of the full row:
 `--fields snippet` appends the snippet and `--fields all` returns every field
 (`uid, message_id, conversation_id, duplicate_count, subject, from, to, cc,
 date_sent, date_received, mailbox, is_read, is_flagged, has_attachments,
-size_bytes, snippet, body`). The body is read only when `snippet` or `body` is requested, or
-when `--text` needs it to filter.
+size_bytes, snippet, body`). `mailbox` is always the string
+`"<account label>/<path>"` of the message folder (the account uuid when the
+label is unavailable); the full account and folder catalog stays in
+`mailquery mailboxes`. The body is read only when `snippet` or `body` is
+requested, or when `--text` needs it to filter.
 
 Output of `mailquery search --since 1w` (default row):
 
@@ -612,8 +630,9 @@ fails with `E_USAGE` (exit 2) before the store is opened.
 **Grouping and counting.** `--group-by` groups the messages that match the
 filters by one or two keys, comma-separated or with the option repeated:
 `from` (sender address in lowercase), `domain` (the part after the last `@`),
-`mailbox` (`{"account": <account>, "path": <path>}` of the canonical message's
-folder), `account` (the account label or, without a label, its `uuid`), `day` (`YYYY-MM-DD`), `week` (ISO 8601,
+`mailbox` (the canonical message's folder as the string
+`"<account label>/<path>"`; `--group-by mailbox` gives one group per folder),
+`account` (the account label or, without a label, its `uuid`), `day` (`YYYY-MM-DD`), `week` (ISO 8601,
 `YYYY-Www`), `month` (`YYYY-MM`) and `thread` (the `conversation_id` of the
 message as `"<driver>:<id>"`, or `null`); the three date keys use the local time
 zone of `date_received`. The response replaces `messages[]` with `groups[]`: each group
@@ -919,6 +938,9 @@ lists the valid fields of its command.
 The server never reads mail, the state or a driver: every call runs one
 `mailquery` child process with the same environment and working directory,
 empty stdin and discarded stderr, and returns its stdout as one `text` block.
+The child always runs with `--compact`, so that `text` block is one compact JSON
+line without indentation, on success and on error; `compact` is not a tool
+parameter because the server sets it itself.
 `isError` is true when the child exits non-zero; the JSON keeps the CLI
 contract, so the exit code is deduced from `error.code`. The server writes
 `event=start command=mcp`, one `event=call tool=… exit_code=… duration_ms=…`

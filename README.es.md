@@ -424,7 +424,22 @@ comando.
 ## Comandos
 
 Opciones globales: `-h`/`--help` (también por comando), `-v`/`--version` (solo
-antes del subcomando) y `--log-level {error,warning,info,debug}`. No existen
+antes del subcomando), `--log-level {error,warning,info,debug}` y `--compact`.
+
+`--compact` serializa toda salida JSON en una sola línea sin sangría y sin
+espacios después de `,` o `:`, conservando el orden de las claves y los
+caracteres UTF-8. Aplica a todos los comandos, a `doctor --json` y a los errores
+JSON, incluidos los errores de uso previos al despacho. Es una opción global, así
+que va antes del subcomando, en cualquier orden con `--log-level`; después del
+subcomando es `E_USAGE` (exit 2). No tiene efecto ni da error en las salidas de
+texto (`-h`, `-v`, `doctor` sin `--json`) ni en `mcp serve`. Sin ella la CLI
+mantiene la indentación de 2 espacios, y un consumidor parsea el mismo objeto en
+ambos casos:
+
+```bash
+mailquery --compact search --since 1w --fields mailbox
+mailquery --log-level debug --compact doctor --json
+``` No existen
 `--format`, `--config`, `--home` ni `--backend`. Los ejemplos están recortados
 con `…`; los valores siguen siempre el contrato vigente.
 
@@ -588,7 +603,10 @@ comas o con la opción repetida, en el orden canónico de la fila completa:
 `--fields snippet` añade el extracto al final y `--fields all` devuelve todos
 los campos (`uid, message_id, conversation_id, duplicate_count, subject, from,
 to, cc, date_sent, date_received, mailbox, is_read, is_flagged, has_attachments,
-size_bytes, snippet, body`). El cuerpo solo se lee si se pide `snippet` o `body`, o si
+size_bytes, snippet, body`). `mailbox` es siempre la cadena
+`"<etiqueta de cuenta>/<path>"` de la carpeta del mensaje (el uuid de la cuenta
+cuando no hay etiqueta); el catálogo completo de cuentas y carpetas sigue en
+`mailquery mailboxes`. El cuerpo solo se lee si se pide `snippet` o `body`, o si
 `--text` lo necesita para filtrar.
 
 Salida de `mailquery search --since 1w` (fila por defecto):
@@ -624,9 +642,9 @@ la fila es la completa de arriba. Un nombre desconocido o vacío falla con
 **Agrupación y recuento.** `--group-by` agrupa los mensajes que cumplen los
 filtros por una o dos claves, separadas por comas o con la opción repetida:
 `from` (dirección del remitente en minúsculas), `domain` (la parte tras el
-último `@`), `mailbox` (`{"account": <cuenta>, "path": <ruta>}` de la carpeta
-del mensaje canónico), `account` (la etiqueta de la cuenta o, sin etiqueta, su
-`uuid`), `day` (`AAAA-MM-DD`), `week`
+último `@`), `mailbox` (la carpeta del mensaje canónico como la cadena
+`"<etiqueta de cuenta>/<path>"`; `--group-by mailbox` da un grupo por carpeta),
+`account` (la etiqueta de la cuenta o, sin etiqueta, su `uuid`), `day` (`AAAA-MM-DD`), `week`
 (semana ISO 8601, `AAAA-Www`), `month` (`AAAA-MM`) y `thread` (el
 `conversation_id` del mensaje como `"<driver>:<id>"`, o `null`); las tres claves
 de fecha usan la zona horaria local de `date_received`. La respuesta sustituye `messages[]` por
@@ -936,7 +954,10 @@ descripción de cada parámetro es la línea de ayuda de su opción, así que la
 
 El servidor no lee correo, ni el estado, ni ningún driver: cada llamada ejecuta
 un proceso hijo `mailquery` con el mismo entorno y directorio de trabajo, stdin
-vacío y stderr descartado, y devuelve su stdout como un único bloque `text`.
+vacío y stderr descartado, y devuelve su stdout como un único bloque `text`. El
+hijo se ejecuta siempre con `--compact`, así que ese bloque `text` es una línea
+JSON compacta sin sangría, tanto en éxito como en error; `compact` no es un
+parámetro de herramienta porque lo fija el propio servidor.
 `isError` es true si el hijo termina con un código distinto de 0; el JSON
 mantiene el contrato de la CLI, así que el código de salida se deduce de
 `error.code`. El servidor escribe `event=start command=mcp`, una línea

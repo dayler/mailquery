@@ -45,8 +45,12 @@ Mail/Outlook. The client's own store is the only source of truth.
 
 - **stdout:** exactly **one JSON object** per command run, success or error. Exceptions:
   `-v`/`--version`, `--help` and `doctor` without `--json` print human text.
-- No `--format` flag; parse stdout as JSON. Logs go to `~/.mailquery/logs/`, a short
-  error summary to `stderr`.
+- No `--format` flag; parse stdout as JSON. Add the global `--compact` (before the
+  subcommand) when the output is consumed by a model or a script: the same object in
+  one line without indentation, also for `doctor --json` and for JSON errors. Without
+  it the output keeps its 2-space indentation. `mailquery mcp serve` already runs every
+  child with `--compact`, so its `content[0].text` is always one compact JSON line.
+  Logs go to `~/.mailquery/logs/`, a short error summary to `stderr`.
 - **Exit codes:** `0` ok · `1` internal · `2` usage/config/uid · `3` environment/
   permission/driver failure · `4` rejected query or blocked attachments · `5`
   busy/transient · `6` Outlook not running (Windows only). **Retry only on 5**; for the
@@ -123,7 +127,10 @@ each MCP tool and the `--fields` line of `<command> --help` carry them:
   size_bytes, headers, body_text, body_truncated, attachments, partial,
   readable, source, all`
 
-In `search` and `new`, `body` is the body state and carries no text; the body
+`mailbox` is always the string `"<account label>/<path>"` of the message folder
+(the account uuid when the label is unavailable), in `search`, `new`, `show` and
+`--group-by mailbox`; the full account and folder catalog stays in
+`mailquery mailboxes`. In `search` and `new`, `body` is the body state and carries no text; the body
 text is `body_text`, only in `show`. To read the body of a chosen message, use
 `show UID --fields body_text`: it returns only `uid`, the body and
 `body_truncated`, without headers or attachments.
@@ -153,8 +160,9 @@ response replaces `messages[]` with `groups[]` (each group with its keys, its
 rows of a group omit the key field: `from` with `--group-by from`, `mailbox`
 with `--group-by mailbox` and `conversation_id` with `--group-by thread`. To
 summarize or count mail per folder, use
-`--group-by mailbox` instead of `--fields mailbox`, which repeats the whole
-folder in every row; to go through every message of a folder, use
+`--group-by mailbox` (each group key is the `"<account label>/<path>"` string of
+the folder) instead of `--fields mailbox`, which repeats that string in every
+row; to go through every message of a folder, use
 `--include-mailbox`, not `--group-by`. Use `--count` when the user only asks how
 many messages match, for example "how many unread invoices are there?": the response
 carries `count`, `hint`, `warnings` and `scan`, with no messages and no 200
