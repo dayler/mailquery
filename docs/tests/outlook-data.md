@@ -254,7 +254,7 @@ Requisitos: RF-68, AC-82, AC-84 · Archivo: `tests/test_outlook.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `[pendiente]` `query()` lee `PR_CONVERSATION_ID` (16 bytes, incluido `memoryview`) desde `Folder.GetTable` y devuelve 32 caracteres hexadecimales en mayúsculas en `row["conversation_id"]`, sin abrir ningún ítem (`GetItemFromID` con 0 llamadas). |
-| .02 | P | `[pendiente]` `find_message()` lee `PR_CONVERSATION_ID` con `PropertyAccessor.GetProperty` y devuelve el mismo hexadecimal en mayúsculas que `query()`. |
-| .03 | B | `[pendiente]` Ítem sin `PR_CONVERSATION_ID` (`None` o `MAPI_E_NOT_FOUND`) o con binario vacío (`b""`) devuelve `conversation_id: None` en `query()` y `find_message()`. |
-| .04 | N | `[pendiente]` Ningún miembro nuevo se añade a `outlook_com.py` y el doble no registra mutaciones ni llamadas prohibidas al leer `PR_CONVERSATION_ID`. |
+| .01 | P | `query()` lee `PR_CONVERSATION_ID` (16 bytes, incluido `memoryview`) desde `Folder.GetTable` y devuelve 32 caracteres hexadecimales en mayúsculas en `row["conversation_id"]`, sin abrir ningún ítem (`GetItemFromID` con 0 llamadas). |
+| .02 | P | `find_message()` lee `PR_CONVERSATION_ID` con `PropertyAccessor.GetProperty` y devuelve el mismo hexadecimal en mayúsculas que `query()`. |
+| .03 | B | Ítem sin `PR_CONVERSATION_ID` (`None` o `MAPI_E_NOT_FOUND`) o con binario vacío (`b""`) devuelve `conversation_id: None` en `query()` y `find_message()`. |
+| .04 | N | Ningún miembro nuevo se añade a `outlook_com.py` y el doble no registra mutaciones ni llamadas prohibidas al leer `PR_CONVERSATION_ID`. |

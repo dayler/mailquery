@@ -13,3 +13,4 @@ Se rellena al cerrar cada milestone y cada lote, y en cada relanzamiento.
 | 2026-11-29 | Lanzamiento de M01 | ⚪ → 🟡 | — | — | base `7270890`; worktree `/tmp/mailquery-wt/agrupar-por-conversacion-m01` |
 | 2026-11-29 | Lanzamiento de M02 | ⚪ → 🟡 | — | — | base `7270890`; worktree `/tmp/mailquery-wt/agrupar-por-conversacion-m02` |
 | 2026-11-29 | M01 cerrado (gate local) | 🟡 → 🟢 | 1720 tests, OK (skipped=8) en 174 s, contra la línea base de 1717 | `evidence/M01.md`; commit `ac5711b` | `UT-BE-05` 3/3; `-k test_backends` 39 OK; `-k test_tc_03` 2 OK; cobertura `apple_mail.py` 88.7 % y `base.py` 98.5 % |
+| 2026-11-29 | M02 cerrado (gate local) | 🟡 → 🟢 | 1721 tests, OK (skipped=8) en 203 s, contra la línea base de 1717 | `evidence/M02.md`; commit `da63396` | `OL-37` 4/4; `-k test_outlook` 278 OK (1 salto conocido); `-k test_tc_03` 2 OK; cobertura `outlook.py` 90.1 % |
