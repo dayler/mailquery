@@ -6,6 +6,7 @@ Se completa al cerrar cada milestone y cada lote, y con cada relanzamiento.
 
 | Fecha | Milestone o lote | Estado anterior → nuevo | Resultado de la suite | Evidencia | HITL / notas |
 |---|---|---|---|---|---|
+| 2026-11-29 | M05 | 🔴 → 🟡 | no ejecutada | — | Lanzado sobre `d220c8b` (tip del lote 2) |
 | 2026-11-29 | Lote 2 | ⚪ → 🟡 | no ejecutada | — | Abierto desde el tip de `feature/show-varios-uid` para M04 a M07 |
 | 2026-11-29 | M04 | 🟡 → 🟢 | 1805 tests, `OK (skipped=10)` | `evidence/M04.md` | Varios uids en `show`; 22 casos de UT-CLI-16, 8 goldens y los tests existentes a la forma nueva; integrado en `feature/show-varios-uid-lote-2` con `--no-ff` |
 | 2026-11-29 | M04 | 🔴 → 🟡 | no ejecutada | — | Retomado desde `work/M04-handoff.md` sobre `df3207b`, en `/tmp/mailquery-wt/show-varios-uid-m04` |
