@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/filtros-de-exclusion.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 1 / 1. **Rama del lote:** `feature/filtros-de-exclusion-lote-1`. **Rama del milestone:** `feature/filtros-de-exclusion-m01`, creada desde el tip del lote.
-- **Commit base:** (lo entrega el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** 1960 tests, `OK (skipped=8)`, 0 fallos en `develop` (`2c68a4c`); el intérprete es el del venv del checkout principal.
+- **Commit base:** `2315619` (`docs(plan): prepare phase 0 for the exclusion filters unit`). **Línea base de la suite:** 1960 tests, `OK (skipped=8)`, 0 fallos en `develop` (`2c68a4c`); el intérprete es el del venv del checkout principal.
 - **Depende de:** —. **Lo usan:** M02, M03, M04.
 - **ACs:** AC-117 (Apple Mail), AC-118, AC-119, AC-120 (Apple Mail), AC-121, AC-122 (CLI y `search --help`).
 
