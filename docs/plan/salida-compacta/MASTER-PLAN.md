@@ -8,7 +8,7 @@
 
 - **Veredicto del plan:** listo (2026-11-28, 2 revisiones independientes de un máximo de 3; ronda 1: 3 bloqueantes y 5 no bloqueantes corregidos; ronda 2: 0 bloqueantes, 3 no bloqueantes corregidos y 1 rechazado)
 - **Aprobación:** aprobado por Ariel Salazar Hinojosa (2026-11-29)
-- **Veredicto de la implementación:** sin verificar (fecha —, revisiones —)
+- **Veredicto de la implementación:** verificado (fecha 2026-11-29, 1 revisión independiente: 0 bloqueantes, 15 no bloqueantes y 1 pregunta —el cambio del ancla `RC-11` de `tope-de-bytes`, aprobado por el lead como desviación equivalente—, todo corregido o resuelto en `4222464`. Suite final: 1922 tests, `OK (skipped=8)`. PRD 2.14 conciliado; matriz del PR verde, 15/15 jobs, en la corrida `46279747964`.)
 
 ## Preguntas sin resolver
 
