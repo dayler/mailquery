@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/cuerpo-sin-citas.md` (contribuye).
 - **Oleada / lote:** 2 / 1. **Rama del lote:** `feature/cuerpo-sin-citas-lote-1`. **Rama del milestone:** `feature/cuerpo-sin-citas-m02`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `698424d` (`feature/cuerpo-sin-citas-lote-1`). **Línea base de la suite:** 1849 tests, `OK (skipped=8)`.
 - **Depende de:** M01 (`QuoteSegment`, `HtmlText.segments`, `plain_text_quotes`, `classify_subject_prefix`), integrado en el lote 1. **Lo usan:** M04.
 - **ACs:** AC-97 (A2 `U+200B`, cita vacía, `--keep-quoted`), AC-98 (marcadores, `N=1`, sin prueba), AC-100 (`<hr>` sin prueba + `gmail_quote`), AC-101 (decisión de reenvío), AC-102 (múltiples separadores y envolventes tras separador), AC-103 (sin texto propio), AC-104 (corte en texto plano: marcador en línea propia, intercalado y sin prueba), AC-106 (truncado sin partir marcador).
 
@@ -63,10 +63,10 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Tests de `UT-CNT-12` en rojo | ⚪ |
-| 2 | `strip_quoted_text` y A2 por segmento en `output.py` | ⚪ |
-| 3 | Truncado seguro de marcadores (`truncate_body` y `make_snippet`) | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Tests de `UT-CNT-12` en rojo | 🟢 |
+| 2 | `strip_quoted_text` y A2 por segmento en `output.py` | 🟢 |
+| 3 | Truncado seguro de marcadores (`truncate_body` y `make_snippet`) | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
@@ -112,3 +112,4 @@ Los de `REGLAS.md`.
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1–4 | `UT-CNT-12` verde solo; `-k ut_cnt` 91 verdes; evidencia en `work/M02-evidencia.md`. |

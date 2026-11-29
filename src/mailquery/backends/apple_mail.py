@@ -314,6 +314,8 @@ class AppleMailBackend(MailBackend):
                 "hidden_chars": 0,
                 "authentication_results": None,
                 "reply_to": None,
+                "quote_segments": (),
+                "reply_evidence": False,
             }
         partial = bool(getattr(parsed, "partial", False))
         readable = bool(getattr(parsed, "readable", True))
@@ -333,6 +335,8 @@ class AppleMailBackend(MailBackend):
             "hidden_chars": int(getattr(parsed, "hidden_chars", 0) or 0),
             "authentication_results": getattr(parsed, "authentication_results", None),
             "reply_to": getattr(parsed, "reply_to", None),
+            "quote_segments": tuple(getattr(parsed, "quote_segments", ()) or ()),
+            "reply_evidence": bool(getattr(parsed, "reply_evidence", False)),
         }
 
     def load_headers(self, row: MessageRow) -> HeaderRow:
