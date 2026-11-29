@@ -29,6 +29,7 @@ from mailquery.backends.base import (
 from mailquery.errors import MailqueryError, error_detail, usage_error
 from mailquery.plugins import PLUGIN_API, Capabilities
 from mailquery.store import (
+    _table_columns,
     detect_version,
     open_store,
     probe_envelope_index,
@@ -55,6 +56,7 @@ _ROW_COLUMNS = (
     "size",
     "message_id",
     "has_attachments",
+    "conversation_id",
 )
 
 _PLACEHOLDER_CHUNK = 500
@@ -639,8 +641,12 @@ def _scope_predicate(
     return clause + ")", params
 
 
-def _select_sql(tables: frozenset[str]) -> str:
-    """Build the feature-detected metadata SELECT (columns in _ROW_COLUMNS)."""
+def _select_sql(tables: frozenset[str], *, conversation_column: bool = False) -> str:
+    """Build the feature-detected metadata SELECT (columns in _ROW_COLUMNS).
+
+    ``conversation_column`` says whether ``messages`` has ``conversation_id``;
+    without the column the SELECT projects ``NULL`` so every row carries the key.
+    """
     joins: list[str] = []
     if "subjects" in tables:
         subject_expression = "COALESCE(sub.subject, '')"
@@ -683,6 +689,7 @@ def _select_sql(tables: frozenset[str]) -> str:
             "COALESCE(m.size, 0)",
             message_id_expression,
             has_attachments_expression,
+            "m.conversation_id" if conversation_column else "NULL",
         )
     )
     return f"SELECT {columns}\nFROM messages m\n{' '.join(joins)}"
@@ -732,12 +739,29 @@ def _fetch_rows(
         if order == "desc"
         else "m.date_received ASC, m.ROWID ASC"
     )
-    sql = f"{_select_sql(tables)}\nWHERE {' AND '.join(where)}\nORDER BY {order_sql}"
+    conversation_column = "conversation_id" in _table_columns(connection, "messages")
+    sql = (
+        f"{_select_sql(tables, conversation_column=conversation_column)}\n"
+        f"WHERE {' AND '.join(where)}\nORDER BY {order_sql}"
+    )
     try:
         values = run_query(connection, sql, params)
     except sqlite3.Error as exc:
         raise _query_error(exc) from exc
     return [_row_dict(value) for value in values]
+
+
+def _conversation_id(value: Any) -> str | None:
+    """Native conversation id in decimal; ``NULL``, ``0`` and ``-1`` mean none."""
+    if value is None:
+        return None
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    if number in (0, -1):
+        return None
+    return str(number)
 
 
 def _row_dict(values: Sequence[Any]) -> dict:
@@ -758,6 +782,7 @@ def _row_dict(values: Sequence[Any]) -> dict:
         "size": int(data["size"] or 0),
         "message_id": str(data["message_id"] or ""),
         "has_attachments": bool(data["has_attachments"]),
+        "conversation_id": _conversation_id(data.get("conversation_id")),
     }
 
 

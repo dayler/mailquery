@@ -9,6 +9,7 @@ import inspect
 import io
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -805,6 +806,94 @@ class ImportBoundaryTest(unittest.TestCase):
                 if keyword in text:
                     offenders.append(f"{name}: SQL text {keyword.strip()!r}")
         self.assertEqual(offenders, [])
+
+# --------------------------------------------------------------------------- #
+# UT-BE-05 -- conversation_id in Apple Mail
+# --------------------------------------------------------------------------- #
+
+
+def _set_conversation_ids(envelope_index: Path, values: dict[int, int | None]) -> None:
+    """Write ``messages.conversation_id`` of the fixture rows before opening the store."""
+    connection = sqlite3.connect(envelope_index)
+    try:
+        for uid, value in values.items():
+            connection.execute(
+                "UPDATE messages SET conversation_id = ? WHERE ROWID = ?", (value, uid)
+            )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def _drop_conversation_column(envelope_index: Path) -> None:
+    """Rebuild the fixture without ``messages.conversation_id``."""
+    connection = sqlite3.connect(envelope_index)
+    try:
+        connection.execute("ALTER TABLE messages DROP COLUMN conversation_id")
+        connection.commit()
+    finally:
+        connection.close()
+
+
+class AppleMailConversationIdTest(unittest.TestCase):
+    """UT-BE-05: ``messages.conversation_id`` is read only when the column exists."""
+
+    POSITIVE = 918_273_645
+    NEGATIVE = -6_123_456_789_012_345_678
+
+    def setUp(self) -> None:
+        self.fx = build_store()
+        self.addCleanup(self.fx.cleanup)
+        _set_conversation_ids(
+            self.fx.envelope_index,
+            {830: self.POSITIVE, 2714: self.NEGATIVE, 79658: 0, 83143: -1},
+        )
+        self.backend = self.make_backend(self.fx)
+
+    def make_backend(self, fx: Any) -> AppleMailBackend:
+        backend = AppleMailBackend(
+            mail_root=fx.mail_root,
+            accounts_db=fx.accounts_db,
+            tmp_root=fx.home / "tmp",
+        )
+        self.addCleanup(backend.close)
+        return backend
+
+    def rows(self) -> dict[int, dict]:
+        rows = self.backend.query([MAILBOX_ICLOUD_INBOX, MAILBOX_ICLOUD_FACTURAS])
+        return {int(row["uid"]): row for row in rows}
+
+    def test_ut_be_05_01_ids_are_decimal(self) -> None:
+        """UT-BE-05.01: positive and negative ids below -1 come out in decimal."""
+        rows = self.rows()
+        self.assertEqual(rows[830]["conversation_id"], str(self.POSITIVE))
+        self.assertEqual(rows[2714]["conversation_id"], str(self.NEGATIVE))
+        for uid, expected in ((830, str(self.POSITIVE)), (2714, str(self.NEGATIVE))):
+            found, _ = self.backend.find_message(uid)
+            self.assertEqual(found["conversation_id"], expected)
+
+    def test_ut_be_05_02_null_and_centinels_are_none(self) -> None:
+        """UT-BE-05.02: NULL, 0 and -1 mean no conversation in query and find_message."""
+        rows = self.rows()
+        self.assertIsNone(rows[79658]["conversation_id"])
+        self.assertIsNone(rows[83143]["conversation_id"])
+        self.assertIsNone(rows[83150]["conversation_id"])
+        for uid in (79658, 83143, 83150):
+            found, _ = self.backend.find_message(uid)
+            self.assertIsNone(found["conversation_id"])
+
+    def test_ut_be_05_03_store_without_the_column_degrades_to_none(self) -> None:
+        """UT-BE-05.03: without the column the store opens and every id is null."""
+        fx = build_store()
+        self.addCleanup(fx.cleanup)
+        _drop_conversation_column(fx.envelope_index)
+        backend = self.make_backend(fx)
+        rows = backend.query([MAILBOX_ICLOUD_INBOX])
+        self.assertTrue(rows)
+        self.assertTrue(all(row["conversation_id"] is None for row in rows), rows)
+        found, _ = backend.find_message(830)
+        self.assertIsNone(found["conversation_id"])
+        self.assertTrue(backend.describe()["schema_ok"])
 
 
 if __name__ == "__main__":
