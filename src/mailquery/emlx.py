@@ -20,7 +20,12 @@ from typing import TYPE_CHECKING, Iterable, Iterator
 
 # ``html_to_text`` remains importable from this module for callers of the
 # conversion helper; the body extraction uses ``html_body_to_text``.
-from mailquery.output import html_body_to_text, html_to_text
+from mailquery.output import (
+    QuoteSegment,
+    html_body_to_text,
+    html_to_text,
+    plain_text_quotes,
+)
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from mailquery.store import EnvelopeStore, Mailbox
@@ -66,6 +71,8 @@ class EmlxMessage:
     hidden_chars: int = 0
     authentication_results: str | None = None
     reply_to: str | None = None
+    quote_segments: tuple[QuoteSegment, ...] = ()
+    reply_evidence: bool = False
 
 
 @dataclass(frozen=True)
@@ -194,7 +201,7 @@ def parse_emlx(path: Path) -> EmlxMessage:
             reply_to=reply_to,
         )
 
-    body_text, hidden_chars = _extract_body_text(message, warnings)
+    body_text, hidden_chars, quote_segments = _extract_body_text(message, warnings)
     return EmlxMessage(
         path=path,
         partial=partial,
@@ -207,6 +214,8 @@ def parse_emlx(path: Path) -> EmlxMessage:
         hidden_chars=hidden_chars,
         authentication_results=authentication_results,
         reply_to=reply_to,
+        quote_segments=quote_segments,
+        reply_evidence=_reply_evidence(message),
     )
 
 
@@ -441,8 +450,22 @@ def _extract_headers(message: Message) -> dict[str, str]:
     return headers
 
 
-def _extract_body_text(message: Message, warnings: list[str]) -> tuple[str, int]:
-    """Visible body text and the count of characters its hidden elements omitted.
+def _reply_evidence(message: Message) -> bool:
+    """Whether the message headers say it answers an earlier message."""
+    for name in ("In-Reply-To", "References"):
+        try:
+            value = message.get(name)
+        except Exception:  # pragma: no cover - corrupt header objects
+            value = None
+        if value is not None and _header_text(value).strip():
+            return True
+    return False
+
+
+def _extract_body_text(
+    message: Message, warnings: list[str]
+) -> tuple[str, int, tuple[QuoteSegment, ...]]:
+    """Visible body text, the characters its hidden elements omitted and its segments.
 
     The body parts of the message are the ``text/html`` parts that are not
     attachments; when there is at least one, their converted texts are joined
@@ -468,12 +491,24 @@ def _extract_body_text(message: Message, warnings: list[str]) -> tuple[str, int]
         hidden_chars = sum(result.hidden_chars for result in converted)
         texts = [result.text for result in converted if result.text]
         if texts:
-            return "\n".join(texts), hidden_chars
+            segments: list[QuoteSegment] = []
+            for result in converted:
+                if not result.text:
+                    continue
+                if segments:
+                    segments.append(QuoteSegment("\n", "own"))
+                segments.extend(result.segments)
+            return "\n".join(texts), hidden_chars, tuple(segments)
         _add_warning(warnings, W_HTML_NO_TEXT, "HTML body produced no plain text")
-        return "", hidden_chars
+        return "", hidden_chars, ()
     if plain_parts:
-        return "\n".join(plain_parts), 0
-    return "", 0
+        segments = []
+        for text in plain_parts:
+            if segments:
+                segments.append(QuoteSegment("\n", "own"))
+            segments.extend(plain_text_quotes(text))
+        return "\n".join(plain_parts), 0, tuple(segments)
+    return "", 0, ()
 
 
 def _iter_content_parts(message: Message) -> Iterator[Message]:

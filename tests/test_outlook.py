@@ -7299,3 +7299,88 @@ class OutlookManyUidsTests(_OutlookCommandCase):
         self.assertNotIn("messages", payload)
         self.assertNotIn("warnings", payload)
         self.assertEqual(payload["error"]["code"], "E_INTERNAL")
+
+
+class OutlookQuoteSegmentTests(_StoreCase):
+    """OL-41: quote segments and reply evidence in the Outlook backend."""
+
+    def make_body(self):
+        fake = fk.FakeOutlook()
+        account = fake.add_exchange_account("exchange", "ana@example.com")
+        return fake, account.inbox, self.make(fake)
+
+    def add(self, inbox, key: str, **fields: Any):
+        fields.setdefault("subject", key)
+        fields.setdefault("sender", ("Sender", "sender@example.com"))
+        fields.setdefault("to", [("Ana", "ana@example.com")])
+        return inbox.add_message(key, **fields)
+
+    def body_of(self, fake, backend, key: str) -> dict:
+        entry_id = fake.item(key).entry_id
+        found = backend.find_message(backend._uid_part(entry_id))
+        self.assertIsNotNone(found)
+        return backend.load_body(found[0])
+
+    def test_ol_41_01_body_delivers_quote_segments(self) -> None:
+        """OL-41.01: an HTML item and a plain item deliver segments that join back."""
+        fake, inbox, backend = self.make_body()
+        self.add(
+            inbox,
+            "html_quote",
+            html=(
+                "<div>Yes.</div><div id=\"divRplyFwdMsg\"><b>From:</b> A<br>"
+                "<b>Sent:</b> today<br><b>To:</b> B<br>old text</div>"
+            ),
+            body_format=2,
+        )
+        self.add(
+            inbox,
+            "plain_quote",
+            body="Gracias.\n\nEl 25 nov 2026, Ana escribió:\n\n> Hola,\n> adjunto.",
+            body_format=1,
+        )
+        body = self.body_of(fake, backend, "html_quote")
+        self.assertEqual(
+            [segment.kind for segment in body["quote_segments"]], ["own", "cut"]
+        )
+        self.assertEqual(
+            "".join(segment.text for segment in body["quote_segments"]),
+            body["body_text"],
+        )
+        body = self.body_of(fake, backend, "plain_quote")
+        self.assertEqual(
+            [segment.kind for segment in body["quote_segments"]],
+            ["own", "plain_wrap"],
+        )
+        self.assertEqual(
+            "".join(segment.text for segment in body["quote_segments"]),
+            body["body_text"],
+        )
+
+    def test_ol_41_02_reply_evidence_from_the_item_properties(self) -> None:
+        """OL-41.02: PR_IN_REPLY_TO_ID, PR_INTERNET_REFERENCES and a 27-byte index."""
+        for key, fields in (
+            ("in_reply_to", {"in_reply_to": "<parent@example.com>"}),
+            ("references", {"internet_references": "<a@example.com> <b@example.com>"}),
+            ("index_27", {"conversation_index": memoryview(b"\x01" * 27)}),
+        ):
+            with self.subTest(key=key):
+                fake, inbox, backend = self.make_body()
+                self.add(inbox, key, body="Cuerpo.", body_format=1, **fields)
+                self.assertTrue(self.body_of(fake, backend, key)["reply_evidence"])
+
+    def test_ol_41_03_index_of_22_bytes_is_not_reply_evidence(self) -> None:
+        """OL-41.03: a 22-byte index is a thread root and an empty item has no evidence."""
+        fake, inbox, backend = self.make_body()
+        self.add(
+            inbox,
+            "index_22",
+            body="Cuerpo.",
+            body_format=1,
+            conversation_index=memoryview(b"\x01" * 22),
+        )
+        self.add(inbox, "plain_root", body="Cuerpo.", body_format=1)
+        self.add(inbox, "empty_refs", body="Cuerpo.", body_format=1, in_reply_to="")
+        for key in ("index_22", "plain_root", "empty_refs"):
+            with self.subTest(key=key):
+                self.assertFalse(self.body_of(fake, backend, key)["reply_evidence"])

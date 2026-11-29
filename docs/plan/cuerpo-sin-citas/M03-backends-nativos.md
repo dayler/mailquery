@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/cuerpo-sin-citas.md` (contribuye).
 - **Oleada / lote:** 2 / 1. **Rama del lote:** `feature/cuerpo-sin-citas-lote-1`. **Rama del milestone:** `feature/cuerpo-sin-citas-m03`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `696f1d8` (`feature/cuerpo-sin-citas-lote-1`). **Línea base de la suite:** 1849 tests, `OK (skipped=8)`.
 - **Depende de:** M01 (`QuoteSegment`, `HtmlText.segments`, `plain_text_quotes`), integrado en el lote 1. **Lo usan:** M04.
 - **ACs:** AC-97 (extracción en macOS y Windows), AC-100 (`In-Reply-To`, `References`, `PR_IN_REPLY_TO_ID`, `PR_INTERNET_REFERENCES`, `PR_CONVERSATION_INDEX` 27 vs 22 bytes).
 
@@ -66,10 +66,10 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Tests `UT-BOD-06` y `OL-41` en rojo | ⚪ |
-| 2 | `BodyRow`, `emlx.py` y `apple_mail.py` | ⚪ |
-| 3 | `outlook.py` y `tests/fakes/outlook.py` | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Tests `UT-BOD-06` y `OL-41` en rojo | 🟢 |
+| 2 | `BodyRow`, `emlx.py` y `apple_mail.py` | 🟢 |
+| 3 | `outlook.py` y `tests/fakes/outlook.py` | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
@@ -114,3 +114,4 @@ Los de `REGLAS.md`.
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1–4 | `UT-BOD-06` y `OL-41` verdes solos; evidencia en `work/M03-evidencia.md`. |
