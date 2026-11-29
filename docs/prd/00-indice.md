@@ -45,7 +45,7 @@ tags: [prd]
 | 12.2 `search` | [12.02-search.md](12.02-search.md) | — |
 | 12.3 `new` | [12.03-new.md](12.03-new.md) | — |
 | 12.4 `show` | [12.04-show.md](12.04-show.md) | — |
-| 12.5 Contrato de salida (JSON) | [reglas](12.05-1-contrato-json.md) · [ejemplos A–H](12.05-2-ejemplos-show-attachment.md) · [ejemplos de contenido y salida](12.05-3-ejemplos-contenido-salida.md) | — |
+| 12.5 Contrato de salida (JSON) | [reglas](12.05-1-contrato-json.md) · [ejemplos A–I](12.05-2-ejemplos-show-attachment.md) · [ejemplos de contenido y salida](12.05-3-ejemplos-contenido-salida.md) | — |
 | 12.6 Códigos de salida y errores | [12.06-errores.md](12.06-errores.md) | `E_*` |
 | 12.7 Ayuda | [12.07-ayuda.md](12.07-ayuda.md) | — |
 | 12.8 `doctor` | [12.08-doctor.md](12.08-doctor.md) | — |
@@ -83,6 +83,6 @@ El PRD solo cambia al conciliar una unidad de cambio de `docs/changes/`. Cuándo
 
 | O | CU | RF | RNF | ADR | AC |
 |---|---|---|---|---|---|
-| O29 | CU-11 | RF-90 | RNF-23 | ADR-52 | AC-85 |
+| O29 | CU-11 | RF-91 | RNF-23 | ADR-52 | AC-93 |
 
 Esta tabla se actualiza al conciliar una unidad de cambio.

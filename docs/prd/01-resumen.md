@@ -64,7 +64,7 @@ Nada de esto convierte al correo en contenido "seguro": la inyección de prompt,
 F3 hace que lo barato sea lo que sale por defecto y añade formas de pedir solo lo necesario:
 
 1. **Fila mínima por defecto:** `search` y `new` devuelven `uid`, `subject`, `from`, `date_received`, `is_read` y `has_attachments`, sin leer el cuerpo.
-2. **`--fields`:** en `search` y `new` añade campos a la fila mínima (`--fields snippet`, `--fields all`); en `show` elige los campos que se devuelven (`show <uid> --fields attachments`).
+2. **`--fields`:** en `search` y `new` añade campos a la fila mínima (`--fields snippet`, `--fields all`); en `show` elige los campos que se devuelven (`show <uid> --fields attachments`). `show` acepta uno o más uids (RF-90) y, sin `--fields`, devuelve una fila mínima con `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated` y `attachments` (RF-69).
 3. **`--group-by`:** `search` agrupa los resultados por remitente, dominio, carpeta, cuenta, día, semana, mes o conversación (hasta dos claves) y devuelve los últimos mensajes de cada grupo.
 4. **`--count`:** `search` devuelve solo el número de mensajes.
 5. **`doctor --failures`:** `doctor` muestra solo los chequeos que fallan.

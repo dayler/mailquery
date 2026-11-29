@@ -13,7 +13,7 @@ tags: [cambio]
 
 ## Estado
 
-aprobado
+conciliado (2026-11-29)
 
 ## Contexto
 
@@ -288,45 +288,45 @@ Sin cambios
 
 | ID | Contrato | Archivo | Ancla | Qué cambia | Estado |
 |---|---|---|---|---|---|
-| RC-01 | Enlace a los ejemplos de §12.5 | `00-indice.md` | `12.5 Contrato de salida` | El enlace dice "ejemplos A–I". | pendiente |
-| RC-02 | Modelo de salida | `01-resumen.md` | `` 2. **`--fields`:** `` | Dice que `show` tiene una fila mínima, que `--fields` sigue eligiendo y que acepta varios uids (RF-90, RF-69). | pendiente |
-| RC-03 | Caso de uso de `show` | `05-usuarios.md` | CU-05 | Ver uno o varios correos con `show <uid> [<uid>…]`. | pendiente |
-| RC-04 | Qué devuelve `show` | `06-requisitos-funcionales.md` | RF-03 | `show` acepta uno o más uids (RF-90), devuelve `messages[]` y, sin `--fields`, la fila mínima de RF-69. | pendiente |
-| RC-05 | Adjuntos en `show` | `06-requisitos-funcionales.md` | RF-41 | `message.attachments[]` pasa a `messages[].attachments[]`. | pendiente |
-| RC-06 | `--fields` en `show` | `06-requisitos-funcionales.md` | RF-69 | Sin `--fields`, cada mensaje trae `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated` y `attachments`; `body_truncated` sale siempre que sale `body_text`; `--fields` sigue eligiendo y `all` da todos los campos; el requisito se comprueba también con AC-89. | pendiente |
-| RC-07 | Warnings según lo entregado | `06-requisitos-funcionales.md` | RF-72 | `W_BODY_TRUNCATED` sale de la lista del punto 2. | pendiente |
-| RC-08 | `--show-native-id` | `06-requisitos-funcionales.md` | RF-83 | `message.uid` pasa a `messages[].uid`; con varios uids vale para todos. | pendiente |
-| RC-09 | Parámetros del servidor MCP | `06-requisitos-funcionales.md` | RF-85 | El punto 4 dice que `uid` de `show` es un `array` de `string` obligatorio y el de `attachment` un `string`; el requisito se comprueba también con AC-90. | pendiente |
-| RC-10 | Validación previa del servidor MCP | `06-requisitos-funcionales.md` | RF-86 | El punto 3 rechaza sin proceso hijo un `uid` ausente o vacío. | pendiente |
-| RC-11 | Varios mensajes en `show` | `06-requisitos-funcionales.md` | después de RF-89 | RF-90. | pendiente |
-| RC-12 | `--fields` elige en `show` | `08-adr.md` | ADR-42 | `--fields` sigue eligiendo, pero sin `--fields` la respuesta es una fila mínima con el cuerpo y los adjuntos; la alternativa de la fila mínima deja de estar descartada y el motivo explica la combinación (RF-69). | pendiente |
-| RC-13 | Tabla de comandos | `12-cli.md` | `` `show <uid>` `` | `show <uid> [<uid>…]`, detalle de uno o varios mensajes, JSON con `messages`, `failed` y `not_delivered` (RF-90). | pendiente |
-| RC-14 | Ejemplos de invocación de `show` | `12.04-show.md` | `mailquery show apple_mail:83143` | Añade un ejemplo con varios uids (RF-90). | pendiente |
-| RC-15 | Forma de la salida de `show` | `12.04-show.md` | `Devuelve` | La salida es `{"ok", "command", "generated_at", "content_notice", "messages", "failed", "not_delivered", "warnings"}`; sin `--fields`, cada mensaje trae la fila mínima; los demás campos salen con `--fields`; `body_truncated` acompaña a `body_text` (RF-90, RF-69). | pendiente |
-| RC-16 | Opciones de `show` | `12.04-show.md` | `Opciones:` | `--fields` elige los campos de cada mensaje; `--fields`, `--strip-links` y `--show-native-id` valen para todos los mensajes de la llamada; `messages[].uid` con `--show-native-id`. | pendiente |
-| RC-17 | Validación previa | `12.04-show.md` | `El formato del uid se valida` | Se validan, en este orden, `--fields`, el número de uids (como mucho 50, contados con duplicados) y el formato de cada uid; un uid de formato inválido hace fallar la llamada entera (RF-90). | pendiente |
-| RC-18 | Fallos por uid | `12.04-show.md` | `**Tabla: Resolución del uid` | Con varios uids, `E_DRIVER_UNKNOWN`, `E_ACCOUNT_NOT_IN_SCOPE` y el `E_USAGE` de un uid no encontrado o rechazado por su driver van a `failed[]` y no paran la llamada; si no se entrega ningún mensaje, la llamada falla con el error del primer uid (RF-90). | pendiente |
-| RC-19 | Duplicados, orden, tope de cuerpo y warnings | `12.04-show.md` | después de `` `show` no exige `` | Duplicados una sola vez con la forma de su primera aparición, orden de petición, tope de 60.000 caracteres de cuerpo con `not_delivered[]` para todo lo que viene después, una sola ejecución y warnings de la llamada antes que los de cada mensaje (RF-90). | pendiente |
-| RC-20 | Ejemplo A de `show` | `12.05-2-ejemplos-show-attachment.md` | `#### A.` | La salida usa `messages[]` con la fila mínima, `failed: []` y `not_delivered: []`. | pendiente |
-| RC-21 | Ejemplo de `show` con varios uids | `12.05-2-ejemplos-show-attachment.md` | después de `#### H.`; `aliases:` | Ejemplo I: ocho uids con uno inexistente y cuatro en `not_delivered[]`, como el de la unidad; el alias del archivo pasa a "ejemplos A–I" (RF-90). | pendiente |
-| RC-22 | Ejemplo de `show --fields` | `12.05-3-ejemplos-contenido-salida.md` | `` **Ejemplo — `show --fields`.** `` | `--fields attachments` devuelve en `messages[]` un elemento con solo `uid` y `attachments`. | pendiente |
-| RC-23 | Ayuda raíz | `12.07-ayuda.md` | `### 12.7 Ayuda` | La línea de `show` de la ayuda raíz pasa a `show one or more messages by uid`. | pendiente |
-| RC-24 | Uid en los warnings de un mensaje | `12.10-warnings.md` | `Los warnings son strings` | En `search`, `new` y `show`, todo warning que describe un mensaje nombra el uid completo del mensaje, tal como sale en su campo `uid`. | pendiente |
-| RC-25 | Warning de cuerpo truncado | `12.10-warnings.md` | `` `W_BODY_TRUNCATED` `` | La fila se elimina. | pendiente |
-| RC-26 | Textos de S/MIME | `12.10-warnings.md` | `` `W_BODY_UNREADABLE` `` | Los dos textos de S/MIME terminan en ` in <uid>`. | pendiente |
-| RC-27 | Cadena del cuerpo | `12.12-precedencia.md` | `3. Cuerpo:` | El truncado y `body_truncated` se calculan sobre el texto ya transformado; `W_BODY_TRUNCATED` deja de nombrarse. | pendiente |
-| RC-28 | Truncado del cuerpo en `show` | `15-configuracion.md` | `` Cuerpo en `show` `` | Truncado, con `body_truncated: true`, en lugar de "con aviso en el JSON". | pendiente |
-| RC-29 | Topes de una llamada de `show` | `15-configuracion.md` | después de `` Cuerpo en `show` `` | Dos filas: como mucho 50 uids por llamada y 60.000 caracteres de cuerpo por respuesta, fijos (RF-90). | pendiente |
-| RC-30 | Objetivo de rendimiento de `show` | `19-rendimiento.md` | `` `show` `` | El objetivo es por mensaje; con N uids, N veces el objetivo (RF-90). | pendiente |
-| RC-31 | Alcance de los criterios | `20-criterios-aceptacion.md` | `3. **Plugins, adjuntos` | El rango del punto incluye AC-85…AC-92. | pendiente |
-| RC-32 | Criterios de `show` y del servidor MCP | `20-criterios-aceptacion.md` | AC-35; AC-48; AC-68; AC-72; AC-73 | AC-35: "`--fields all` en `show`"; AC-48: `--fields attachments` da en `messages[]` solo `uid` y `attachments`, sin `--fields` sale la fila mínima y el resto no cambia; AC-68: `messages[].uid`; AC-72: los uid detrás de `--`, en el orden del array; AC-73: `show` sin `uid` o con `uid: []` es `E_USAGE`. | pendiente |
-| RC-33 | Criterios nuevos | `20-criterios-aceptacion.md` | después de AC-80 | AC-85…AC-92, después de los criterios que añade `campos-documentados`. | pendiente |
-| RC-34 | Cambios incompatibles de `3.0.0` | `22-versiones.md` | `` `3.0.0` (mayor) `` | La forma de la salida de `show` (`messages[]`) entra en la lista de cambios incompatibles para un harness que consume la 2.0.x. | pendiente |
-| RC-35 | Cambios visibles de `show` y de los warnings | `22-versiones.md` | después de `` Fila de `search` y `new` `` | Fila nueva en la tabla de ambas plataformas: salida de `show` con `messages[]`, `failed[]`, `not_delivered[]`, fila mínima, varios uids y sin `W_BODY_TRUNCATED`, y uid completo en todo warning de un mensaje. | pendiente |
-| RC-36 | Adjuntos de `show` en los cambios de macOS | `22-versiones.md` | `**Tabla: Cambios visibles en macOS en 3.0.0**` | Las filas `show.message.attachments[]` y `show.message.attachments[]` en S/MIME pasan a nombrar `show.messages[].attachments[]`. | pendiente |
-| RC-37 | Adjuntos de `show` en los cambios de Windows | `22-versiones.md` | `**Tabla: Cambios visibles de 3.0.0 solo en Windows**` | La fila `show.message.attachments[]` pasa a nombrar `show.messages[].attachments[]`. | pendiente |
-| RC-38 | Riesgo de resultados MCP grandes | `23-riesgos.md` | `El harness trunca resultados MCP grandes` | La mitigación añade el tope de 60.000 caracteres de cuerpo por respuesta de `show` y `not_delivered[]` (RF-90). | pendiente |
-| RC-39 | Ejemplos de invocación | `anexos/E-ejemplos-invocacion.md` | `mailquery show apple_mail:83143` | Añade un ejemplo de `show` con varios uids (RF-90). | pendiente |
+| RC-01 | Enlace a los ejemplos de §12.5 | `00-indice.md` | `12.5 Contrato de salida` | El enlace dice "ejemplos A–I". | conciliado |
+| RC-02 | Modelo de salida | `01-resumen.md` | `` 2. **`--fields`:** `` | Dice que `show` tiene una fila mínima, que `--fields` sigue eligiendo y que acepta varios uids (RF-90, RF-69). | conciliado |
+| RC-03 | Caso de uso de `show` | `05-usuarios.md` | CU-05 | Ver uno o varios correos con `show <uid> [<uid>…]`. | conciliado |
+| RC-04 | Qué devuelve `show` | `06-requisitos-funcionales.md` | RF-03 | `show` acepta uno o más uids (RF-90), devuelve `messages[]` y, sin `--fields`, la fila mínima de RF-69. | conciliado |
+| RC-05 | Adjuntos en `show` | `06-requisitos-funcionales.md` | RF-41 | `message.attachments[]` pasa a `messages[].attachments[]`. | conciliado |
+| RC-06 | `--fields` en `show` | `06-requisitos-funcionales.md` | RF-69 | Sin `--fields`, cada mensaje trae `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated` y `attachments`; `body_truncated` sale siempre que sale `body_text`; `--fields` sigue eligiendo y `all` da todos los campos; el requisito se comprueba también con AC-89. | conciliado |
+| RC-07 | Warnings según lo entregado | `06-requisitos-funcionales.md` | RF-72 | `W_BODY_TRUNCATED` sale de la lista del punto 2. | conciliado |
+| RC-08 | `--show-native-id` | `06-requisitos-funcionales.md` | RF-83 | `message.uid` pasa a `messages[].uid`; con varios uids vale para todos. | conciliado |
+| RC-09 | Parámetros del servidor MCP | `06-requisitos-funcionales.md` | RF-85 | El punto 4 dice que `uid` de `show` es un `array` de `string` obligatorio y el de `attachment` un `string`; el requisito se comprueba también con AC-90. | conciliado |
+| RC-10 | Validación previa del servidor MCP | `06-requisitos-funcionales.md` | RF-86 | El punto 3 rechaza sin proceso hijo un `uid` ausente o vacío. | conciliado |
+| RC-11 | Varios mensajes en `show` | `06-requisitos-funcionales.md` | después de RF-89 | RF-90. | conciliado |
+| RC-12 | `--fields` elige en `show` | `08-adr.md` | ADR-42 | `--fields` sigue eligiendo, pero sin `--fields` la respuesta es una fila mínima con el cuerpo y los adjuntos; la alternativa de la fila mínima deja de estar descartada y el motivo explica la combinación (RF-69). | conciliado |
+| RC-13 | Tabla de comandos | `12-cli.md` | `` `show <uid> [<uid> …]` `` | `show <uid> [<uid>…]`, detalle de uno o varios mensajes, JSON con `messages`, `failed` y `not_delivered` (RF-90). | conciliado |
+| RC-14 | Ejemplos de invocación de `show` | `12.04-show.md` | `mailquery show apple_mail:83143 apple_mail:83150` | Añade un ejemplo con varios uids (RF-90). | conciliado |
+| RC-15 | Forma de la salida de `show` | `12.04-show.md` | `Devuelve` | La salida es `{"ok", "command", "generated_at", "content_notice", "messages", "failed", "not_delivered", "warnings"}`; sin `--fields`, cada mensaje trae la fila mínima; los demás campos salen con `--fields`; `body_truncated` acompaña a `body_text` (RF-90, RF-69). | conciliado |
+| RC-16 | Opciones de `show` | `12.04-show.md` | `Opciones:` | `--fields` elige los campos de cada mensaje; `--fields`, `--strip-links` y `--show-native-id` valen para todos los mensajes de la llamada; `messages[].uid` con `--show-native-id`. | conciliado |
+| RC-17 | Validación previa | `12.04-show.md` | `**Validación previa (RF-90).**` | Se validan, en este orden, `--fields`, el número de uids (como mucho 50, contados con duplicados) y el formato de cada uid; un uid de formato inválido hace fallar la llamada entera (RF-90). | conciliado |
+| RC-18 | Fallos por uid | `12.04-show.md` | `**Tabla: Resolución del uid` | Con varios uids, `E_DRIVER_UNKNOWN`, `E_ACCOUNT_NOT_IN_SCOPE` y el `E_USAGE` de un uid no encontrado o rechazado por su driver van a `failed[]` y no paran la llamada; si no se entrega ningún mensaje, la llamada falla con el error del primer uid (RF-90). | conciliado |
+| RC-19 | Duplicados, orden, tope de cuerpo y warnings | `12.04-show.md` | después de `` `show` no exige `` | Duplicados una sola vez con la forma de su primera aparición, orden de petición, tope de 60.000 caracteres de cuerpo con `not_delivered[]` para todo lo que viene después, una sola ejecución y warnings de la llamada antes que los de cada mensaje (RF-90). | conciliado |
+| RC-20 | Ejemplo A de `show` | `12.05-2-ejemplos-show-attachment.md` | `#### A.` | La salida usa `messages[]` con la fila mínima, `failed: []` y `not_delivered: []`. | conciliado |
+| RC-21 | Ejemplo de `show` con varios uids | `12.05-2-ejemplos-show-attachment.md` | después de `#### H.`; `aliases:` | Ejemplo I: ocho uids con uno inexistente y cuatro en `not_delivered[]`, como el de la unidad; el alias del archivo pasa a "ejemplos A–I" (RF-90). | conciliado |
+| RC-22 | Ejemplo de `show --fields` | `12.05-3-ejemplos-contenido-salida.md` | `` **Ejemplo — `show --fields`.** `` | `--fields attachments` devuelve en `messages[]` un elemento con solo `uid` y `attachments`. | conciliado |
+| RC-23 | Ayuda raíz | `12.07-ayuda.md` | `### 12.7 Ayuda` | La línea de `show` de la ayuda raíz pasa a `show one or more messages by uid`. | conciliado |
+| RC-24 | Uid en los warnings de un mensaje | `12.10-warnings.md` | `Los warnings son strings` | En `search`, `new` y `show`, todo warning que describe un mensaje nombra el uid completo del mensaje, tal como sale en su campo `uid`. | conciliado |
+| RC-25 | Warning de cuerpo truncado | `12.10-warnings.md` | `` `W_HTML_NO_TEXT` `` | La fila se elimina. | conciliado |
+| RC-26 | Textos de S/MIME | `12.10-warnings.md` | `` `W_BODY_UNREADABLE` `` | Los dos textos de S/MIME terminan en ` in <uid>`. | conciliado |
+| RC-27 | Cadena del cuerpo | `12.12-precedencia.md` | `3. Cuerpo:` | El truncado y `body_truncated` se calculan sobre el texto ya transformado; `W_BODY_TRUNCATED` deja de nombrarse. | conciliado |
+| RC-28 | Truncado del cuerpo en `show` | `15-configuracion.md` | `` Cuerpo en `show` `` | Truncado, con `body_truncated: true`, en lugar de "con aviso en el JSON". | conciliado |
+| RC-29 | Topes de una llamada de `show` | `15-configuracion.md` | después de `` Cuerpo en `show` `` | Dos filas: como mucho 50 uids por llamada y 60.000 caracteres de cuerpo por respuesta, fijos (RF-90). | conciliado |
+| RC-30 | Objetivo de rendimiento de `show` | `19-rendimiento.md` | `` `show` `` | El objetivo es por mensaje; con N uids, N veces el objetivo (RF-90). | conciliado |
+| RC-31 | Alcance de los criterios | `20-criterios-aceptacion.md` | `3. **Plugins, adjuntos` | El rango del punto incluye AC-85…AC-92. | conciliado |
+| RC-32 | Criterios de `show` y del servidor MCP | `20-criterios-aceptacion.md` | AC-35; AC-48; AC-68; AC-72; AC-73 | AC-35: "`--fields all` en `show`"; AC-48: `--fields attachments` da en `messages[]` solo `uid` y `attachments`, sin `--fields` sale la fila mínima y el resto no cambia; AC-68: `messages[].uid`; AC-72: los uid detrás de `--`, en el orden del array; AC-73: `show` sin `uid` o con `uid: []` es `E_USAGE`. | conciliado |
+| RC-33 | Criterios nuevos | `20-criterios-aceptacion.md` | después de AC-80 | AC-85…AC-92, después de los criterios que añade `campos-documentados`. | conciliado |
+| RC-34 | Cambios incompatibles de `3.0.0` | `22-versiones.md` | `` `3.0.0` (mayor) `` | La forma de la salida de `show` (`messages[]`) entra en la lista de cambios incompatibles para un harness que consume la 2.0.x. | conciliado |
+| RC-35 | Cambios visibles de `show` y de los warnings | `22-versiones.md` | después de `` Fila de `search` y `new` `` | Fila nueva en la tabla de ambas plataformas: salida de `show` con `messages[]`, `failed[]`, `not_delivered[]`, fila mínima, varios uids y sin `W_BODY_TRUNCATED`, y uid completo en todo warning de un mensaje. | conciliado |
+| RC-36 | Adjuntos de `show` en los cambios de macOS | `22-versiones.md` | `**Tabla: Cambios visibles en macOS en 3.0.0**` | Las filas `show.message.attachments[]` y `show.message.attachments[]` en S/MIME pasan a nombrar `show.messages[].attachments[]`. | conciliado |
+| RC-37 | Adjuntos de `show` en los cambios de Windows | `22-versiones.md` | `**Tabla: Cambios visibles de 3.0.0 solo en Windows**` | La fila `show.message.attachments[]` pasa a nombrar `show.messages[].attachments[]`. | conciliado |
+| RC-38 | Riesgo de resultados MCP grandes | `23-riesgos.md` | `El harness trunca resultados MCP grandes` | La mitigación añade el tope de 60.000 caracteres de cuerpo por respuesta de `show` y `not_delivered[]` (RF-90). | conciliado |
+| RC-39 | Ejemplos de invocación | `anexos/E-ejemplos-invocacion.md` | `mailquery show apple_mail:83143 apple_mail:83150` | Añade un ejemplo de `show` con varios uids (RF-90). | conciliado |
 
 ## Documentos consumidores
 
@@ -361,15 +361,15 @@ Sin cambios
 
 | ID | Ítem | Cómo se verifica | Estado |
 |---|---|---|---|
-| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | pendiente |
-| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | pendiente |
-| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | pendiente |
-| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | pendiente |
-| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | pendiente |
-| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: `W_BODY_TRUNCATED`; `` JSON con `message` ``; `show one message by uid`; `Show the full detail of one message by uid`; `Truncado con aviso en el JSON`; `message.uid`; `message.attachments`; `ejemplos A–H`; `"message": {` en las salidas de `show` | Búsqueda de cada texto | pendiente |
+| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | cumplido |
+| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | cumplido |
+| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | cumplido |
+| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | cumplido |
+| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | cumplido |
+| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: `W_BODY_TRUNCATED`; `` JSON con `message` ``; `show one message by uid`; `Show the full detail of one message by uid`; `Truncado con aviso en el JSON`; `message.uid`; `message.attachments`; `ejemplos A–H`; `"message": {` en las salidas de `show` | Búsqueda de cada texto | cumplido |
 | CL-07 | El defecto registrado está cerrado | Su entrada de `docs/KNOWN-DEFECTS.md` | no aplica |
-| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | pendiente |
-| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | pendiente |
+| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | cumplido |
+| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | cumplido |
 
 ## Desviaciones aprobadas
 

@@ -44,7 +44,7 @@ Por ADR-16, la versión 2.0.0 cambia en macOS exactamente esto; todo lo demás d
 
 ### 22.3 Versión del paquete
 
-`3.0.0` (mayor). El cambio de tipo y forma de `uid` (incluido `cursor.*.last_uid`), la forma de `show.attachments`, el esquema de `[scope]` y la semántica de errores son incompatibles para un harness que consume la 2.0.x. El formato de `--version` es aditivo. Se aplica la misma regla que justificó `2.0.0`, cuyos cambios (§22.2) eran incompatibles para un harness que ya consumía la 1.x en macOS.
+`3.0.0` (mayor). El cambio de tipo y forma de `uid` (incluido `cursor.*.last_uid`), la forma de la salida de `show` (`messages[]`, `failed[]` y `not_delivered[]`, y la fila mínima sin `--fields`, RF-90, RF-69), la forma de `show.messages[].attachments[]`, el esquema de `[scope]` y la semántica de errores son incompatibles para un harness que consume la 2.0.x. El formato de `--version` es aditivo. Se aplica la misma regla que justificó `2.0.0`, cuyos cambios (§22.2) eran incompatibles para un harness que ya consumía la 1.x en macOS.
 
 **Estado:** `develop` anuncia una pre-release de `3.0.0`, en la forma PEP 440 normalizada `3.0.0aN` (`3.0.0-alpha.N`). Su número se declara solo en `mailquery.__version__` (`src/mailquery/__init__.py`): `pyproject.toml` lo toma de ahí como versión dinámica, y los metadatos del paquete, `--version`, `doctor` y el `serverInfo` del servidor MCP muestran ese mismo número; el PRD y los documentos no lo repiten. Se usa la forma normalizada porque los metadatos instalados (`pip`/`pipx`, `doctor`) siempre la normalizan y `--version` debe coincidir con ellos. Sigue sin publicarse: sin tag de release, sin merge a `main` y sin publicación; ningún documento debe presentar el `3.0.0` como publicado. El release llegará cuando se complete el resto del alcance del `3.0.0`.
 
@@ -86,8 +86,10 @@ Por ADR-16, la versión 2.0.0 cambia en macOS exactamente esto; todo lo demás d
 |---|---|---|
 | `uid` en `search`/`new`/`show` | Entero | String `"apple_mail:<n>"` |
 | `uid` en `state.json` | Entero | String prefijado, `schema: 2` (migrado automáticamente) |
-| `show.message.attachments[]` | `[{"name": "..."}]` | `[{"index", "name", "cached_path"}]` |
-| `show.message.attachments[]` en S/MIME | Nombres del `Envelope Index` (`smime.p7m`) y `W_ATTACHMENTS_UNAVAILABLE` | `[]` sin nombres; el warning queda solo para cuerpo ilegible no S/MIME |
+| `show.messages[].attachments[]` | `[{"name": "..."}]` | `[{"index", "name", "cached_path"}]` |
+| Salida de `show` | `message` con el mensaje completo; un solo `uid` | `messages[]`, `failed[]` y `not_delivered[]`; fila mínima sin `--fields`; hasta 50 uids y 60.000 caracteres de cuerpo por llamada; sin warning de truncado |
+| Warnings de un mensaje en `search`, `new` y `show` | Nombran la parte nativa (`for uid 83143`) o ningún uid | Nombran el uid completo del mensaje (`for uid apple_mail:83143`), el mismo valor de su campo `uid` |
+| `show.messages[].attachments[]` en S/MIME | Nombres del `Envelope Index` (`smime.p7m`) y `W_ATTACHMENTS_UNAVAILABLE` | `[]` sin nombres; el warning queda solo para cuerpo ilegible no S/MIME |
 | `[scope]` | `[scope."<cuenta>"]` | `[scope."<driver>:<cuenta>"]` (el prefijo puede omitirse) |
 | `doctor` | `python`, `home`, chequeos, `config`, `state`, `lock` | `python`, `home`, `driver`, chequeos, `config`, `state`, `lock` |
 | `--version` | `... (backend apple_mail; Python x; macOS y)` | `... (backend apple_mail; Python x; macOS y; drivers: ...)` |
@@ -108,7 +110,9 @@ Todo lo demás de macOS debe quedar idéntico.
 | `uid` | String `EntryID` hexadecimal | String `"outlook:<parte del uid>"`, de 18 caracteres, o 20 o más con sufijo (RF-81); el `EntryID` no se acepta como uid |
 | Archivos de `~/.mailquery` | — | Carpeta `db/` con `cache.db`, la caché de ids nativos, desde el primer `search`, `new`, `show` o `attachment` con el driver `outlook` que lee un mensaje o resuelve un uid (§11.4) |
 | `uid` en `state.json` | String `EntryID` | String prefijado, `schema: 2` (migrado automáticamente) |
-| `show.message.attachments[]` | `[{"name": "..."}]` | `[{"index", "name", "cached_path"}]` |
+| `show.messages[].attachments[]` | `[{"name": "..."}]` | `[{"index", "name", "cached_path"}]` |
+| Salida de `show` | `message` con el mensaje completo; un solo `uid` | `messages[]`, `failed[]` y `not_delivered[]`; fila mínima sin `--fields`; hasta 50 uids y 60.000 caracteres de cuerpo por llamada; sin warning de truncado |
+| Warnings de un mensaje en `search`, `new` y `show` | Nombran la parte nativa (`for uid 83143`) o ningún uid | Nombran el uid completo del mensaje (`for uid apple_mail:83143`), el mismo valor de su campo `uid` |
 | `doctor` | `python`, `home`, chequeos, `config`, `state`, `lock` | `python`, `home`, `driver`, chequeos, `config`, `state`, `lock` |
 | `--version` | `... (backend outlook; Python x; Windows y)` | `... (backend outlook; Python x; Windows y; drivers: ...)` |
 | Ayuda raíz | Cinco comandos | Siete comandos (`attachment` y `mcp`) |

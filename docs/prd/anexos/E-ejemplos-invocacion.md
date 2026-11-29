@@ -35,6 +35,7 @@ mailquery search --since 2w --include-mailbox "Sent Items" --group-by thread --l
 
 # Detalle de un mensaje (uid tomado de search/new)
 mailquery show apple_mail:83143       # macOS (uid legado también aceptado: mailquery show 83143)
+mailquery show apple_mail:83143 apple_mail:83150   # varios uids en una sola ejecución
 mailquery show outlook:k3f9q2m7xa   # Windows (uid legado: mailquery show k3f9q2m7xa)
 
 # Recuperar adjuntos locales a la caché
