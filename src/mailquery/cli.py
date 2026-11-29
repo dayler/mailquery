@@ -249,8 +249,8 @@ Notes:
   is_read, has_attachments), comma-separated or with the option repeated; --fields
   all returns the full row.
   --group-by groups the results by one or two keys (from, domain, mailbox, account,
-  day, week, month) and returns groups[] instead of messages[]; each group has its
-  keys, count and newest messages. With --group-by, --limit is the messages per
+  day, week, month, thread) and returns groups[] instead of messages[]; each group
+  has its keys, count and newest messages. With --group-by, --limit is the messages per
   group (0 to 50, 5 by default) and at most 50 groups are returned.
   --count returns only the number of matching messages, without messages or
   truncated; it cannot be combined with --fields, --group-by or --limit.
@@ -569,7 +569,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         metavar="KEYS",
         help="groups the results by up to two keys, comma-separated or repeatable: "
-        "from, domain, mailbox, account, day, week, month",
+        f"{_SEARCH_GROUP_KEYS_TEXT}",
     )
     search_parser.add_argument(
         "--count",

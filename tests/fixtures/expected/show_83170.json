@@ -5,6 +5,7 @@
   "message": {
     "uid": "apple_mail:83170",
     "message_id": "<missing-83170@fixture.example>",
+    "conversation_id": null,
     "subject": "Missing body",
     "from": {
       "name": "Ghost",

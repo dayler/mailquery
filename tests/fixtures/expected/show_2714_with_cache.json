@@ -5,6 +5,7 @@
   "message": {
     "uid": "apple_mail:2714",
     "message_id": "<invoice-2714@fixture.example>",
+    "conversation_id": null,
     "subject": "Invoice 2026-10",
     "from": {
       "name": "Billing Team",

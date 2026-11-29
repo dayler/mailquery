@@ -110,12 +110,13 @@ warnings appear with or without `--fields`. `--text` (and on Windows
 The field lists differ per command; the description of the `fields` parameter of
 each MCP tool and the `--fields` line of `<command> --help` carry them:
 
-- `search` and `new` (row): `uid, message_id, duplicate_count, subject, from, to,
-  cc, date_sent, date_received, mailbox, is_read, is_flagged, has_attachments,
-  size_bytes, snippet, body, all`
-- `show` (message): `uid, message_id, subject, from, to, cc, date_sent,
-  date_received, mailbox, is_read, is_flagged, has_attachments, size_bytes,
-  headers, body_text, body_truncated, attachments, partial, readable, source, all`
+- `search` and `new` (row): `uid, message_id, conversation_id, duplicate_count,
+  subject, from, to, cc, date_sent, date_received, mailbox, is_read, is_flagged,
+  has_attachments, size_bytes, snippet, body, all`
+- `show` (message): `uid, message_id, conversation_id, subject, from, to, cc,
+  date_sent, date_received, mailbox, is_read, is_flagged, has_attachments,
+  size_bytes, headers, body_text, body_truncated, attachments, partial,
+  readable, source, all`
 
 In `search` and `new`, `body` is the body state and carries no text; the body
 text is `body_text`, only in `show`. To read the body of a chosen message, use
@@ -130,19 +131,25 @@ command accepts `--strip-links`.
 
 **Grouping and counting.** Use `--group-by` when the user wants the latest
 messages per group, for example the latest invoices per supplier: one or two
-keys (`from`, `domain`, `mailbox`, `account`, `day`, `week`, `month`), and the
+keys (`from`, `domain`, `mailbox`, `account`, `day`, `week`, `month`, `thread`),
+and the
 response replaces `messages[]` with `groups[]` (each group with its keys, its
 `count` and its newest messages; `--limit` is then the messages per group (0 to
 50, 5 by default) and at most 50 groups are returned). With `--group-by`, the
-rows of a group omit the key field: `from` with `--group-by from` and `mailbox`
-with `--group-by mailbox`. To summarize or count mail per folder, use
+rows of a group omit the key field: `from` with `--group-by from`, `mailbox`
+with `--group-by mailbox` and `conversation_id` with `--group-by thread`. To
+summarize or count mail per folder, use
 `--group-by mailbox` instead of `--fields mailbox`, which repeats the whole
 folder in every row; to go through every message of a folder, use
 `--include-mailbox`, not `--group-by`. Use `--count` when the user only asks how
 many messages match, for example "how many unread invoices are there?": the response
 carries `count`, `hint`, `warnings` and `scan`, with no messages and no 200
 limit. `--count` cannot be combined with `--fields`, `--group-by` or `--limit`;
-`new` does not accept either option. A `search` with `count: 0` returns a
+`new` does not accept either option. To summarize by conversation and see
+whether the latest message of each thread is already in the sent folder, use
+`--group-by thread --limit 1 --fields mailbox` and add the sent folder with
+`--include-mailbox`; with more than 50 threads in scope the response is
+truncated, so narrow the filters. A `search` with `count: 0` returns a
 `hint` with the number of folders and accounts searched (no names): report it
 and offer `--include-mailbox` or `mailquery mailboxes` instead of guessing a
 folder.
@@ -190,6 +197,7 @@ mailquery search --since 1w --unread
 mailquery search --from "*@bank.com*" --since 2mo --has-attachments
 mailquery search --text "*invoice*" --since 1mo
 mailquery search --subject invoice --since 6mo --group-by domain,month --limit 1
+mailquery search --since 2w --include-mailbox Sent --group-by thread --limit 1 --fields mailbox
 mailquery search --unread --count
 mailquery show apple_mail:2714         # uid exactly as returned by search/new
 mailquery show outlook:k3f9q2m7xa      # Windows: the short uid of a message

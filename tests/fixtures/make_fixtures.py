@@ -143,6 +143,8 @@ class FixtureMessage:
     corrupt_emlx: bool = False
     message_id_header: str | None = None
     global_id: int = 0
+    # Optional ``messages.conversation_id``; ``None`` leaves the column NULL.
+    conversation_id: int | None = None
     labels: tuple[int, ...] = ()
     extra_note: str = ""
     # "encrypted" (pkcs7-mime enveloped-data) or "signed" (multipart/signed).
@@ -1251,7 +1253,8 @@ CREATE TABLE messages (
     read INTEGER NOT NULL DEFAULT 0,
     flagged INTEGER NOT NULL DEFAULT 0,
     deleted INTEGER NOT NULL DEFAULT 0,
-    size INTEGER NOT NULL DEFAULT 0
+    size INTEGER NOT NULL DEFAULT 0,
+    conversation_id INTEGER
 );
 CREATE TABLE subjects (
     ROWID INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1342,8 +1345,9 @@ def _write_envelope_index(
                 """
                 INSERT INTO messages (
                     ROWID, message_id, global_message_id, sender, subject, date_sent,
-                    date_received, mailbox, flags, read, flagged, deleted, size
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    date_received, mailbox, flags, read, flagged, deleted, size,
+                    conversation_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     message.uid,
@@ -1359,6 +1363,7 @@ def _write_envelope_index(
                     1 if message.flagged else 0,
                     1 if message.deleted else 0,
                     message.size,
+                    message.conversation_id,
                 ),
             )
             for position, (name, address) in enumerate(message.to):

@@ -114,6 +114,7 @@ PR_SENDER_ADDRTYPE = PROPTAG + "0C1E001F"
 PR_FLAG_STATUS = PROPTAG + "10900003"
 PR_MESSAGE_SIZE = PROPTAG + "0E080003"
 PR_INTERNET_MESSAGE_ID = PROPTAG + "1035001F"
+PR_CONVERSATION_ID = PROPTAG + "30130102"
 PR_HASATTACH = PROPTAG + "0E1B000B"
 PID_LID_SMART_NO_ATTACH = (
     "http://schemas.microsoft.com/mapi/id/{00062008-0000-0000-C000-000000000046}/8514000B"
@@ -172,6 +173,7 @@ MESSAGE_COLUMNS = (
     PR_HASATTACH,
     PID_LID_SMART_NO_ATTACH,
     PR_MSG_STATUS,
+    PR_CONVERSATION_ID,
 )
 #: Columns of the Message-ID count of ``duplicate_counts``.
 DEDUPE_COLUMNS = (PR_INTERNET_MESSAGE_ID, PR_MSG_STATUS)
@@ -636,6 +638,7 @@ class OutlookBackend(MailBackend):
             flagged=1 if props.get(PR_FLAG_STATUS) == FLAG_STATUS_FLAGGED else 0,
             size=_as_int(props.get(PR_MESSAGE_SIZE)),
             message_id=message_id,
+            conversation_id=_hex(props.get(PR_CONVERSATION_ID)) or None,
             has_attachments=props.get(PR_HASATTACH) is True
             and props.get(PID_LID_SMART_NO_ATTACH) is not True,
             message_class=_text(message_class),
