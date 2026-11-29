@@ -982,6 +982,9 @@ class DispatchTests(_CliTestCase):
                 "url_mode": "neutralize",
                 "fields": None,
                 "keep_quoted": False,
+                "max_bytes": None,
+                "compact": False,
+                "generated_at": mock.ANY,
             },
         )
         rendered = self.json_object(stdout)
@@ -4154,3 +4157,148 @@ class CompactFlagTests(_CliTestCase):
         flat_serve = " ".join(serve.split())
         self.assertIn("not a tool parameter", flat_serve)
         self.assertIn("one line, no indentation", flat_serve)
+
+
+# --------------------------------------------------------------------------- #
+# UT-CLI-20 — ``--max-bytes``: range, validation order and help
+# --------------------------------------------------------------------------- #
+
+
+_MAX_BYTES_HELP = (
+    "maximum UTF-8 byte size of the JSON response (4096 to 10000000); cuts at a "
+    "complete item and indicates how to continue"
+)
+
+
+class MaxBytesValidationTests(_CliTestCase):
+    def run_absent_home(self, argv, *, backend=None):
+        """Run with a home that does not exist yet, so pre-validation is visible."""
+        missing = self.fx.root / "absent-home"
+        self.assertFalse(missing.exists())
+        code, stdout, stderr = self.run_cli(
+            argv, home=missing, backend=backend
+        )
+        return code, stdout, stderr, missing
+
+    def error_payload(self, stdout: str) -> dict:
+        parsed = json.loads(stdout)
+        self.assertIs(parsed.get("ok"), False)
+        return parsed
+
+    def test_ut_cli_20_01_range_errors_are_early_and_literal(self) -> None:
+        """UT-CLI-20.01: out-of-range values are ``E_USAGE`` before the home exists."""
+        for command in ("search", "new"):
+            for value in ("4095", "10000001", "0", "-1"):
+                with self.subTest(command=command, value=value):
+                    code, stdout, _stderr, missing = self.run_absent_home(
+                        [command, "--max-bytes", value]
+                    )
+                    self.assertEqual(code, 2, stdout)
+                    payload = self.error_payload(stdout)
+                    self.assertEqual(payload["error"]["code"], "E_USAGE")
+                    self.assertEqual(
+                        payload["error"]["message"],
+                        f"invalid --max-bytes {value}: expected 4096 to 10000000",
+                    )
+                    self.assertEqual(
+                        payload["error"]["hint"],
+                        "use --max-bytes between 4096 and 10000000 bytes",
+                    )
+                    self.assertFalse(missing.exists())
+        for value in ("4095", "10000001", "0", "-1"):
+            with self.subTest(command="show", value=value):
+                code, stdout, _stderr, missing = self.run_absent_home(
+                    ["show", "--max-bytes", value, "apple_mail:83143"]
+                )
+                self.assertEqual(code, 2, stdout)
+                self.assertEqual(
+                    self.error_payload(stdout)["error"]["code"], "E_USAGE"
+                )
+                self.assertFalse(missing.exists())
+        with self.subTest(value="abc"):
+            for command in ("search", "new"):
+                code, stdout, _stderr = self.run_cli([command, "--max-bytes", "abc"])
+                self.assertEqual(code, 2, stdout)
+                payload = self.error_payload(stdout)
+                self.assertEqual(payload["error"]["code"], "E_USAGE")
+                self.assertIn("--max-bytes", payload["error"]["message"])
+        code, stdout, _stderr, missing = self.run_absent_home(
+            ["search", "--count", "--max-bytes", "4096"]
+        )
+        self.assertEqual(code, 2, stdout)
+        payload = self.error_payload(stdout)
+        self.assertEqual(
+            payload["error"]["message"],
+            "--count cannot be combined with --fields, --group-by, --limit or "
+            "--max-bytes",
+        )
+        self.assertEqual(
+            payload["error"]["hint"],
+            "use --count alone, or drop it to list the messages",
+        )
+        self.assertFalse(missing.exists())
+
+    def test_ut_cli_20_02_inclusive_bounds_pass_the_pre_validation(self) -> None:
+        """UT-CLI-20.02: 4096 and 10000000 are accepted and the command runs."""
+        code, stdout, stderr = self.run_cli(["search", "--max-bytes", "4096"])
+        self.assertEqual(code, 0, f"{stdout} {stderr}")
+        self.assertIs(self.json_object(stdout)["ok"], True)
+        code, stdout, stderr = self.run_cli(["new", "--max-bytes", "10000000"])
+        self.assertEqual(code, 0, f"{stdout} {stderr}")
+
+    def test_ut_cli_20_03_validation_order_stops_at_the_first_error(self) -> None:
+        """UT-CLI-20.03: the pre-validation order of RF-94 is followed."""
+        cases = (
+            (
+                ["search", "--count", "--max-bytes", "100"],
+                "--count cannot be combined",
+            ),
+            (
+                ["show", "--fields", "bogus", "--max-bytes", "100", "A"],
+                "--fields",
+            ),
+            (
+                ["show", "--max-bytes", "100", "bad_uid"],
+                "invalid --max-bytes 100",
+            ),
+            (
+                ["search", "--group-by", "from", "--limit", "99", "--max-bytes", "100"],
+                "--limit 99 with --group-by",
+            ),
+        )
+        for argv, expected in cases:
+            with self.subTest(argv=argv):
+                code, stdout, _stderr, missing = self.run_absent_home(argv)
+                self.assertEqual(code, 2, stdout)
+                payload = self.error_payload(stdout)
+                self.assertEqual(payload["error"]["code"], "E_USAGE")
+                self.assertIn(expected, payload["error"]["message"])
+                self.assertFalse(missing.exists())
+
+    def test_ut_cli_20_04_other_commands_reject_the_option(self) -> None:
+        """UT-CLI-20.04: ``mailboxes``, ``attachment`` and ``doctor`` reject it."""
+        for argv in (
+            ["mailboxes", "--max-bytes", "4096"],
+            ["attachment", "apple_mail:83143", "--all", "--max-bytes", "4096"],
+            ["doctor", "--max-bytes", "4096"],
+        ):
+            with self.subTest(argv=argv):
+                code, stdout, stderr = self.run_cli(argv)
+                self.assertEqual(code, 2, f"{stdout} {stderr}")
+                self.assertIn("--max-bytes", stderr)
+
+    def test_ut_cli_20_05_help_shows_the_literal_text(self) -> None:
+        """UT-CLI-20.05: the three help texts carry the option text."""
+        expected = " ".join(_MAX_BYTES_HELP.split())
+        for command in ("search", "new", "show"):
+            with self.subTest(command=command):
+                code, stdout, _stderr = self.run_cli([command, "--help"])
+                self.assertEqual(code, 0, stdout)
+                help_text = " ".join(stdout.split())
+                self.assertIn(expected, help_text)
+                self.assertIn("--max-bytes N", help_text)
+        _code, search_help, _stderr = self.run_cli(["search", "--help"])
+        self.assertNotIn(
+            "it cannot be combined with --fields, --group-by or --limit",
+            " ".join(search_help.split()),
+        )
