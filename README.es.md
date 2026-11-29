@@ -581,9 +581,10 @@ nombre.
 
 ### `mailquery search`
 
-Filtros: `--subject`, `--text`, `--from`, `--to`, `--cc`, `--since`, `--until`,
-`--unread`, `--flagged`, `--has-attachments`, `--include-mailbox` y `--limit`
-(default 20, máx. 200) y `--max-bytes N` (el tope de la respuesta, ver abajo).
+Filtros: `--subject`, `--text`, `--from`, `--to`, `--cc`, `--not-from`,
+`--not-subject`, `--since`, `--until`, `--unread`, `--flagged`,
+`--has-attachments`, `--include-mailbox` y `--limit` (default 20, máx. 200) y
+`--max-bytes N` (el tope de la respuesta, ver abajo).
 `--fields` añade campos a la fila por defecto (ver
 abajo). `--group-by` agrupa los resultados y `--count` devuelve solo cuántos
 mensajes cumplen los filtros (ver abajo). `--strip-links` sustituye cada URL
@@ -594,9 +595,25 @@ subcadenas con comodines `*` y `?`, sin distinguir mayúsculas ni acentos; en
 relativas (`30min`, `24h`, `7d`, `1w`, `1mo`, `1y`, `now`, `today`,
 `yesterday`); `--since` incluye y `--until` excluye.
 
+**Filtros de exclusión.** `search` también acepta `--not-from` y
+`--not-subject`, que descartan mensajes en lugar de conservarlos: el primero
+compara el nombre o la dirección del remitente y el segundo el asunto, con los
+mismos patrones que los filtros positivos (en `--not-subject`, los términos
+separados por espacios son AND). Repetir cualquiera de las dos opciones descarta
+el mensaje que coincide con **cualquiera** de sus valores, al contrario que los
+filtros positivos, cuya repetición es AND:
+`--not-from "*@jira.*" --not-from "*hubspot*"` descarta ambos remitentes. Solo
+existen en `search`; la herramienta MCP las recibe como los parámetros de tipo
+array `not_from` y `not_subject`. No acotan: no sustituyen a
+`--since`/`--until`, `--from` o `--subject` para `--text`, y en Windows `--to` y
+`--cc` siguen sin acotarlo. Conviene usar un patrón de dominio o de dirección
+completos (`*@jira.*`, `*hubspot*`) y no uno corto: `--not-from a` descarta casi
+todos los remitentes y la salida no dice cuántos mensajes se excluyeron.
+
 Ejemplos: `mailquery search --since 1w --unread`,
-`mailquery search --text "*factura*" --since 1mo --has-attachments` y
-`mailquery search --from proveedor --since 1mo --fields snippet`.
+`mailquery search --text "*factura*" --since 1mo --has-attachments`,
+`mailquery search --from proveedor --since 1mo --fields snippet` y
+`mailquery search --since 2w --not-from "*@jira.*" --not-subject "[statuspage]"`.
 
 Sin `--fields`, cada mensaje de `messages[]` tiene exactamente `uid`, `subject`,
 `from`, `date_received`, `is_read` y `has_attachments`, y no se lee ningún

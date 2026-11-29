@@ -96,11 +96,17 @@ If the tools are not available, use the CLI exactly as described here.
 | `mailquery mcp serve` | serve the read commands as MCP tools over stdin and stdout |
 
 Search filters (`search -h`): `--subject`, `--text`, `--from`, `--to`, `--cc`,
-`--since`, `--until`, `--unread`, `--flagged`, `--has-attachments`,
-`--include-mailbox`, `--limit N`, `--group-by KEYS`, `--count` and
-`--max-bytes N`. Patterns are
-case-insensitive; `*` and `?` are wildcards, otherwise substring; repeatable
-flags are AND.
+`--not-from`, `--not-subject`, `--since`, `--until`, `--unread`, `--flagged`,
+`--has-attachments`, `--include-mailbox`, `--limit N`, `--group-by KEYS`,
+`--count` and `--max-bytes N`. Patterns are
+case-insensitive; `*` and `?` are wildcards, otherwise substring.
+`--not-from` and `--not-subject` discard messages instead of keeping them
+(sender name or address, and subject) and exist only in `search`; in MCP they
+are the `not_from` and `not_subject` array parameters. Repeating either drops a
+message that matches any of its values, while repeating a positive filter is
+AND. Use a full domain or address pattern (`*@jira.*`, `*hubspot*`), not a short
+one such as `--not-from a`, which discards almost every sender. Exclusions do
+not narrow `--text`, and on Windows `--to`/`--cc` still do not narrow it.
 
 **Default row and `--fields`.** Without `--fields`, every row of `search` and
 `new` has exactly `uid`, `subject`, `from`, `date_received`, `is_read` and
