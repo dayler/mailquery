@@ -298,7 +298,7 @@ Requisitos: RF-73, RF-93, AC-108, AC-92 · Archivo: `tests/test_integration.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y las recetas mencionan `--keep-quoted`, `[quoted text omitted: N chars]` y `quoted_chars`, y explican los tres casos de uso de `--keep-quoted`. [pendiente] |
-| .02 | P | `docs/INTERFACES.md` documenta `quote_segments`, `reply_evidence`, `QuoteSegment` y `plain_text_quotes`; `docs/security/threat-model.md` cubre las marcas de cita falsas. [pendiente] |
-| .03 | N | Ningún documento consumidor conserva los textos obsoletos de `CL-06` (`body_truncated always comes with body_text`, la fila mínima de `show` sin `quoted_chars`, el `body` de `search` y `new` sin `quoted_chars`). [pendiente] |
+| .01 | P | `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y las recetas mencionan `--keep-quoted`, `[quoted text omitted: N chars]` y `quoted_chars`, y explican los tres casos de uso de `--keep-quoted`. |
+| .02 | P | `docs/INTERFACES.md` documenta `quote_segments`, `reply_evidence`, `QuoteSegment` y `plain_text_quotes`; `docs/security/threat-model.md` cubre las marcas de cita falsas. |
+| .03 | N | Ningún documento consumidor conserva los textos obsoletos de `CL-06` (`body_truncated always comes with body_text`, la fila mínima de `show` sin `quoted_chars`, el `body` de `search` y `new` sin `quoted_chars`). |
 

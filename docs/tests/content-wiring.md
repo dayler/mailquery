@@ -158,7 +158,7 @@ Requisitos: RF-55, RF-56, RF-72, RF-93, AC-105, AC-106 · Archivo: `tests/test_c
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `search --text` encuentra un texto que solo está en la cita. [pendiente] |
-| .02 | P | Un elemento oculto dentro de la cita da el mismo conteo de `W_HIDDEN_CONTENT` con `--keep-quoted` y sin él. [pendiente] |
-| .03 | P | Un enlace externo que solo está en la cita no dispara `W_EXTERNAL_LINKS` sin `--keep-quoted` y sí con `--keep-quoted`. [pendiente] |
+| .01 | P | `search --text` encuentra un texto que solo está en la cita. |
+| .02 | P | Un elemento oculto dentro de la cita da el mismo conteo de `W_HIDDEN_CONTENT` con `--keep-quoted` y sin él. |
+| .03 | P | Un enlace externo que solo está en la cita no dispara `W_EXTERNAL_LINKS` sin `--keep-quoted` y sí con `--keep-quoted`. |
 

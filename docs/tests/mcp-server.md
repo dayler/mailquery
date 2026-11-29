@@ -222,7 +222,7 @@ Requisitos: RF-85, RF-93, AC-107 · Archivo: `tests/test_mcp_server.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `tools/list` incluye `keep_quoted` de tipo `boolean` con la descripción de la ayuda de `--keep-quoted` en `search`, `new` y `show`, y no lo incluye en `attachment`, `mailboxes` ni `doctor`. [pendiente] |
-| .02 | P | `tools/call` con `"keep_quoted": true` pasa `--keep-quoted` al proceso hijo; con `false` u omitido no lo pasa. [pendiente] |
-| .03 | N | `"keep_quoted": "yes"` devuelve `E_USAGE` sin proceso hijo. [pendiente] |
+| .01 | P | `tools/list` incluye `keep_quoted` de tipo `boolean` con la descripción de la ayuda de `--keep-quoted` en `search`, `new` y `show`, y no lo incluye en `attachment`, `mailboxes` ni `doctor`. |
+| .02 | P | `tools/call` con `"keep_quoted": true` pasa `--keep-quoted` al proceso hijo; con `false` u omitido no lo pasa. |
+| .03 | N | `"keep_quoted": "yes"` devuelve `E_USAGE` sin proceso hijo. |
 

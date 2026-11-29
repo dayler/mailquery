@@ -214,6 +214,6 @@ Requisitos: RF-53, RF-93, ADR-52, AC-109 · Archivo: `tests/test_multidriver.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Un mensaje de plugin con asunto `RE: Contrato` y `-----Original Message-----` en su `body_text` devuelve el texto anterior y `[quoted text omitted: N chars]` con `quoted_chars: N`; con `--keep-quoted`, el cuerpo completo y `quoted_chars: 0`. [pendiente] |
-| .02 | P | El mismo mensaje con asunto `Contrato` sale completo con `quoted_chars: 0` aunque el plugin entregue `quote_segments` o `reply_evidence`, que se ignoran en los plugins. [pendiente] |
+| .01 | P | Un mensaje de plugin con asunto `RE: Contrato` y `-----Original Message-----` en su `body_text` devuelve el texto anterior y `[quoted text omitted: N chars]` con `quoted_chars: N`; con `--keep-quoted`, el cuerpo completo y `quoted_chars: 0`. |
+| .02 | P | El mismo mensaje con asunto `Contrato` sale completo con `quoted_chars: 0` aunque el plugin entregue `quote_segments` o `reply_evidence`, que se ignoran en los plugins. |
 

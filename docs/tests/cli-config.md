@@ -239,6 +239,6 @@ Requisitos: RF-73, RF-93, AC-108, AC-92 · Archivo: `tests/test_cli.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `show --help`, `search --help` y `new --help` muestran el texto literal de `--keep-quoted`; `show --help` muestra el de `--fields`. [pendiente] |
-| .02 | N | `--keep-quoted` en `mailboxes`, `doctor`, `attachment` y `mcp` devuelve `E_USAGE`. [pendiente] |
+| .01 | P | `show --help`, `search --help` y `new --help` muestran el texto literal de `--keep-quoted`; `show --help` muestra el de `--fields`. |
+| .02 | N | `--keep-quoted` en `mailboxes`, `doctor`, `attachment` y `mcp` devuelve `E_USAGE`. |
 

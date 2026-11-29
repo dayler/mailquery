@@ -307,7 +307,7 @@ Requisitos: RF-69, RF-72, RF-93, AC-107, AC-89 · Archivo: `tests/test_fields.py
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `show` sin `--fields` emite `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated`, `quoted_chars` y `attachments`, en ese orden. [pendiente] |
-| .02 | P | `--fields body_text` da `uid`, `body_text`, `body_truncated` y `quoted_chars`; `--fields quoted_chars` da `uid` y `quoted_chars` y emite los warnings del estado del cuerpo. [pendiente] |
-| .03 | P | El objeto `body` de `search` y `new` tiene, en orden, `available`, `readable`, `partial`, `truncated` y `quoted_chars`. [pendiente] |
+| .01 | P | `show` sin `--fields` emite `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated`, `quoted_chars` y `attachments`, en ese orden. |
+| .02 | P | `--fields body_text` da `uid`, `body_text`, `body_truncated` y `quoted_chars`; `--fields quoted_chars` da `uid` y `quoted_chars` y emite los warnings del estado del cuerpo. |
+| .03 | P | El objeto `body` de `search` y `new` tiene, en orden, `available`, `readable`, `partial`, `truncated` y `quoted_chars`. |
 

@@ -308,7 +308,7 @@ Requisitos: RF-93, ADR-52, AC-97, AC-100 · Archivo: `tests/test_outlook.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Un ítem HTML con `divRplyFwdMsg` y un ítem de texto plano con líneas `>` entregan `quote_segments` que concatenan igual a `body_text`. [pendiente] |
-| .02 | P | `reply_evidence` es `True` con `PR_IN_REPLY_TO_ID`, con `PR_INTERNET_REFERENCES` y con un `PR_CONVERSATION_INDEX` de 27 bytes. [pendiente] |
-| .03 | B | Un `PR_CONVERSATION_INDEX` de 22 bytes sin las otras dos propiedades da `reply_evidence` `False`, y un ítem sin ninguna de las tres también. [pendiente] |
+| .01 | P | Un ítem HTML con `divRplyFwdMsg` y un ítem de texto plano con líneas `>` entregan `quote_segments` que concatenan igual a `body_text`. |
+| .02 | P | `reply_evidence` es `True` con `PR_IN_REPLY_TO_ID`, con `PR_INTERNET_REFERENCES` y con un `PR_CONVERSATION_INDEX` de 27 bytes. |
+| .03 | B | Un `PR_CONVERSATION_INDEX` de 22 bytes sin las otras dos propiedades da `reply_evidence` `False`, y un ítem sin ninguna de las tres también. |
 

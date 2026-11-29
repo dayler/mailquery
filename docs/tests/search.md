@@ -220,10 +220,10 @@ Requisitos: RF-93, AC-97, AC-100, AC-101, AC-103, AC-105, AC-106 · Archivo: `te
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `show` de una respuesta HTML con `divRplyFwdMsg` devuelve `Yes. [quoted text omitted: N chars]` y `quoted_chars: N`; con `--keep-quoted`, el cuerpo completo y `quoted_chars: 0`. [pendiente] |
-| .02 | P | `search --fields snippet,body` y `new --fields snippet,body` calculan el `snippet` sobre el cuerpo cortado y entregan `body.quoted_chars`; con `--keep-quoted`, el cuerpo completo y `0`; el cursor de `new` avanza igual. [pendiente] |
-| .03 | P | Cuatro respuestas con 100 caracteres propios y 30.000 citados caben las cuatro en `show` con `body_truncated: false`; con `--keep-quoted` entrega tres con `body_truncated: true` y la cuarta va a `not_delivered[]`. [pendiente] |
-| .04 | B | Un cuerpo no disponible o no legible da `quoted_chars: 0`, y un cuerpo que solo es cita sale completo con `quoted_chars: 0`. [pendiente] |
-| .05 | B | Un cuerpo con 19.990 caracteres propios, una cita y más texto propio da un `body_text` que termina antes del marcador, `body_truncated: true` y `quoted_chars` igual a la longitud de la cita. [pendiente] |
-| .06 | P | `show` corta en un `<hr>` con bloque de cabeceras cuando hay prueba de respuesta y no corta sin ella, y deja completo un reenvío por prefijo de asunto o por marca de reenvío con `quoted_chars: 0`. [pendiente] |
+| .01 | P | `show` de una respuesta HTML con `divRplyFwdMsg` devuelve `Yes. [quoted text omitted: N chars]` y `quoted_chars: N`; con `--keep-quoted`, el cuerpo completo y `quoted_chars: 0`. |
+| .02 | P | `search --fields snippet,body` y `new --fields snippet,body` calculan el `snippet` sobre el cuerpo cortado y entregan `body.quoted_chars`; con `--keep-quoted`, el cuerpo completo y `0`; el cursor de `new` avanza igual. |
+| .03 | P | Cuatro respuestas con 100 caracteres propios y 30.000 citados caben las cuatro en `show` con `body_truncated: false`; con `--keep-quoted` entrega tres con `body_truncated: true` y la cuarta va a `not_delivered[]`. |
+| .04 | B | Un cuerpo no disponible o no legible da `quoted_chars: 0`, y un cuerpo que solo es cita sale completo con `quoted_chars: 0`. |
+| .05 | B | Un cuerpo con 19.990 caracteres propios, una cita y más texto propio da un `body_text` que termina antes del marcador, `body_truncated: true` y `quoted_chars` igual a la longitud de la cita. |
+| .06 | P | `show` corta en un `<hr>` con bloque de cabeceras cuando hay prueba de respuesta y no corta sin ella, y deja completo un reenvío por prefijo de asunto o por marca de reenvío con `quoted_chars: 0`. |
 
