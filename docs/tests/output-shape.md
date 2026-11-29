@@ -31,9 +31,9 @@ Requisitos: AC-47 · Archivo: `tests/test_fields.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `--fields snippet` añade `snippet` al final de la fila por defecto. |
-| .02 | P | `[por actualizar]` `--fields all` da la fila completa del PRD sección 12.5 (`SEARCH_ROW_FIELDS`), con `conversation_id` tras `message_id`. |
+| .02 | P | `--fields all` da la fila completa del PRD sección 12.5 (`SEARCH_ROW_FIELDS`), con `conversation_id` tras `message_id`. |
 | .03 | P | `--fields to,uid` y `--fields uid --fields to` dan la fila por defecto más `to`, en el orden canónico. |
-| .04 | N | `[por actualizar]` `--fields remitente` ⇒ `E_USAGE`, exit 2, mensaje y hint literales del PRD sección 12.5 (con `conversation_id` tras `message_id`); `--fields ""` y `--fields uid,,to` ⇒ ídem con `''`. |
+| .04 | N | `--fields remitente` ⇒ `E_USAGE`, exit 2, mensaje y hint literales del PRD sección 12.5 (con `conversation_id` tras `message_id`); `--fields ""` y `--fields uid,,to` ⇒ ídem con `''`. |
 | .05 | B | El error ocurre antes de crear el home (el `HOME` temporal no tiene `.mailquery`) y sin abrir el store. |
 | .06 | B | D-24: `--fields "to, uid"` equivale a `--fields to,uid`; `--fields ALL` y `--fields Snippet` ⇒ `E_USAGE` con `unknown field 'ALL'` / `unknown field 'Snippet'`; `--fields " "` ⇒ ídem con `''`. |
 
@@ -48,8 +48,8 @@ Requisitos: AC-48 · Archivo: `tests/test_fields.py`
 | .01 | P | `--fields attachments` → `message` con solo `uid` y `attachments`; ningún warning de cuerpo; en un mensaje S/MIME, `attachments: []` (se lee el cuerpo para aplicar la regla, sin entregarlo). |
 | .02 | P | `--fields body_text` → no consulta los adjuntos (`attachments()` y `attachment_names()` del backend no se llaman). |
 | .03 | P | `--fields headers` → `uid` y `headers` sin leer el cuerpo (Apple Mail con `load_headers`; Outlook sin `Body`/`HTMLBody`). |
-| .04 | P | `[por actualizar]` Sin `--fields` → los mismos campos y valores que antes más `content_notice` y `conversation_id` tras `message_id`. |
-| .05 | N | `[por actualizar]` Campo desconocido ⇒ `E_USAGE` con la lista de `show`, que incluye `conversation_id` tras `message_id`. |
+| .04 | P | Sin `--fields` → los mismos campos y valores que antes más `content_notice` y `conversation_id` tras `message_id`. |
+| .05 | N | Campo desconocido ⇒ `E_USAGE` con la lista de `show`, que incluye `conversation_id` tras `message_id`. |
 | .06 | P | `--fields source` y `--fields partial`, cada uno solo: leen el cuerpo, entregan `uid` y ese campo, y emiten los warnings del cuerpo (cuerpo entregado según RF-72). |
 
 #### UT-FLD-05 — Warnings según lo entregado
@@ -89,11 +89,11 @@ Requisitos: RF-67, RF-68, RF-69, AC-82 · Archivo: `tests/test_fields.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `[pendiente]` `search` y `new` sin `--fields` mantienen la fila por defecto de seis campos sin `conversation_id`. |
-| .02 | P | `[pendiente]` `search --fields conversation_id` y `new --fields conversation_id` incluyen `conversation_id` justo después de `uid` (o tras `message_id` con `--fields all`), con valor `"apple_mail:<n>"` o `null`, sin extraer cuerpos (`emlx._extract_body_text` con `call_count == 0`). |
-| .03 | P | `[pendiente]` `show <uid>` sin `--fields` incluye `conversation_id` justo después de `message_id`. |
-| .04 | P | `[pendiente]` `show <uid> --fields conversation_id` devuelve solo `uid` y `conversation_id` sin leer el cuerpo ni consultar adjuntos. |
-| .05 | B | `[pendiente]` Valor no cadena (`123`, `["x"]`) o fuera del formato `<native_id>` de RF-38 en una fila interna (espacios, salto de línea, `ESC`, punto inicial, `..` o más de 1.024 caracteres) sale como `null` sin error ni warning. |
+| .01 | P | `search` y `new` sin `--fields` mantienen la fila por defecto de seis campos sin `conversation_id`. |
+| .02 | P | `search --fields conversation_id` y `new --fields conversation_id` incluyen `conversation_id` justo después de `uid` (o tras `message_id` con `--fields all`), con valor `"apple_mail:<n>"` o `null`, sin extraer cuerpos (`emlx._extract_body_text` con `call_count == 0`). |
+| .03 | P | `show <uid>` sin `--fields` incluye `conversation_id` justo después de `message_id`. |
+| .04 | P | `show <uid> --fields conversation_id` devuelve solo `uid` y `conversation_id` sin leer el cuerpo ni consultar adjuntos. |
+| .05 | B | Valor no cadena (`123`, `["x"]`) o fuera del formato `<native_id>` de RF-38 en una fila interna (espacios, salto de línea, `ESC`, punto inicial, `..` o más de 1.024 caracteres) sale como `null` sin error ni warning. |
 
 #### UT-GRP-01 — `--group-by from`
 
@@ -133,7 +133,7 @@ Requisitos: AC-50 · Archivo: `tests/test_group_count.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | N | `[por actualizar]` Tres claves, una repetida, una desconocida: `E_USAGE`, exit 2, con los mensajes y el hint literales (`valid keys: from, domain, mailbox, account, day, week, month, thread; at most two`). |
+| .01 | N | Tres claves, una repetida, una desconocida: `E_USAGE`, exit 2, con los mensajes y el hint literales (`valid keys: from, domain, mailbox, account, day, week, month, thread; at most two`). |
 | .02 | N | `--limit 51` y `--limit -1` con `--group-by`: `E_USAGE` con el mensaje y el hint literales. |
 | .03 | B | Los errores ocurren antes de crear el home y sin abrir el store. |
 | .04 | B | `--limit 50` con `--group-by` es válido (hasta 50 mensajes por grupo). |
@@ -220,13 +220,13 @@ Requisitos: RF-70, AC-83 · Archivo: `tests/test_group_count.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `[pendiente]` `search --group-by thread` agrupa los mensajes por `conversation_id` (escalar `"apple_mail:<n>"`), ordena los grupos por su mensaje más reciente descendente y respeta `--limit` (5 por defecto, 0 a 50). |
-| .02 | P | `[pendiente]` La combinación de dos claves (`--group-by account,thread` y `--group-by mailbox,thread`) funciona y conserva el orden de las claves. |
-| .03 | B | `[pendiente]` Todos los mensajes con `conversation_id: null` forman un único grupo `"thread": null` al final de `groups[]`. |
-| .04 | P | `[pendiente]` Con `--group-by thread --fields conversation_id` y `--group-by thread --fields all`, `conversation_id` se omite de las filas de `groups[].messages[]`. |
-| .05 | P | `[pendiente]` Deduplicación antes de agrupar: un mensaje duplicado en dos carpetas se cuenta una sola vez en su grupo `thread`. |
-| .06 | B | `[pendiente]` Más de 50 conversaciones trunca a 50 grupos con `truncated: true`, `W_RESULTS_TRUNCATED` y el `hint` de RF-70. |
-| .07 | P | `[pendiente]` Mensajes recibidos (`INBOX`) y enviados (`Sent`, con `--include-mailbox`) que comparten `conversation_id` quedan reunidos en el mismo grupo `thread`. |
+| .01 | P | `search --group-by thread` agrupa los mensajes por `conversation_id` (escalar `"apple_mail:<n>"`), ordena los grupos por su mensaje más reciente descendente y respeta `--limit` (5 por defecto, 0 a 50). |
+| .02 | P | La combinación de dos claves (`--group-by account,thread` y `--group-by mailbox,thread`) funciona y conserva el orden de las claves. |
+| .03 | B | Todos los mensajes con `conversation_id: null` forman un único grupo `"thread": null` al final de `groups[]`. |
+| .04 | P | Con `--group-by thread --fields conversation_id` y `--group-by thread --fields all`, `conversation_id` se omite de las filas de `groups[].messages[]`. |
+| .05 | P | Deduplicación antes de agrupar: un mensaje duplicado en dos carpetas se cuenta una sola vez en su grupo `thread`. |
+| .06 | B | Más de 50 conversaciones trunca a 50 grupos con `truncated: true`, `W_RESULTS_TRUNCATED` y el `hint` de RF-70. |
+| .07 | P | Mensajes recibidos (`INBOX`) y enviados (`Sent`, con `--include-mailbox`) que comparten `conversation_id` quedan reunidos en el mismo grupo `thread`. |
 
 #### UT-MBX-01 — Forma por defecto
 

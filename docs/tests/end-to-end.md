@@ -14,10 +14,10 @@ Requisitos: RNF-11 · Archivo: `tests/test_integration.py`
 | .04 | P | `search` con All Mail deduplica al canónico de INBOX con la fila de seis campos ⇒ golden `search_all_mail`; `duplicate_count`, `snippet` y `mailbox` se comprueban con `--fields all`. |
 | .05 | P | Primera corrida de `new` emite la ventana `[D - lookback, D]` con la fila de seis campos ⇒ golden `new_first_run`. |
 | .06 | P | Corrida con estado sembrado emite los mensajes nuevos con la fila de seis campos y avanza el cursor ⇒ golden `new_seeded`. |
-| .07 | P | `[por actualizar]` `show` de un mensaje de texto con adjunto ⇒ golden `show_2714`, con `conversation_id` tras `message_id`. |
-| .08 | N | `[por actualizar]` `show` con el `.emlx` ausente ⇒ golden `show_83170`, con `conversation_id` tras `message_id`. |
-| .09 | N | `[por actualizar]` `show` con el `.emlx` corrupto ⇒ golden `show_83180`, con `conversation_id` tras `message_id`. |
-| .10 | N | `[por actualizar]` `show_smime_encrypted`: S/MIME cifrado con adjuntos en el `Envelope Index` (`extended=True`), con `conversation_id` tras `message_id`. |
+| .07 | P | `show` de un mensaje de texto con adjunto ⇒ golden `show_2714`, con `conversation_id` tras `message_id`. |
+| .08 | N | `show` con el `.emlx` ausente ⇒ golden `show_83170`, con `conversation_id` tras `message_id`. |
+| .09 | N | `show` con el `.emlx` corrupto ⇒ golden `show_83180`, con `conversation_id` tras `message_id`. |
+| .10 | N | `show_smime_encrypted`: S/MIME cifrado con adjuntos en el `Envelope Index` (`extended=True`), con `conversation_id` tras `message_id`. |
 | .11 | N | `show_not_in_scope_error` (`extended=True`). |
 
 #### TC-02 — Goldens de Outlook
@@ -32,9 +32,9 @@ Perfil del fake para goldens: una cuenta Exchange en caché con INBOX (un mensaj
 |---|---|---|
 | .01 | P | `mailboxes` con la forma agrupada sin contadores ⇒ golden `outlook/mailboxes`; una segunda corrida con `--fields name,url,total,unread` valida `name`, `url` y los contadores (INBOX 3/2). |
 | .02 | P | `search` con la fila de seis campos ⇒ golden `outlook/search`; `date_sent` y las señales de contenido se comprueban con `--fields all`. |
-| .03 | P | `[por actualizar]` `show` |
-| .04 | N | `[por actualizar]` `show_header_only` |
-| .05 | N | `[por actualizar]` `show_smime` |
+| .03 | P | `show` |
+| .04 | N | `show_header_only` |
+| .05 | N | `show_smime` |
 | .06 | P | `new` con la fila de seis campos ⇒ golden `outlook/new_first_run`. |
 | .07 | P | El golden `outlook/doctor` guarda la versión del paquete como `pkg <VERSION>`; la comparación sustituye la versión del paquete antes de comparar. |
 

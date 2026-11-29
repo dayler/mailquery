@@ -127,7 +127,7 @@ Requisitos: RF-03 · Archivo: `tests/test_search.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `[por actualizar]` uid de una cuenta declarada en una carpeta de `mailbox_list` ⇒ éxito, campos en el orden de §12.4 (con `conversation_id` tras `message_id`). |
+| .01 | P | uid de una cuenta declarada en una carpeta de `mailbox_list` ⇒ éxito, campos en el orden de §12.4 (con `conversation_id` tras `message_id`). |
 | .02 | P | uid de una cuenta declarada fuera de `mailbox_list` ⇒ éxito. |
 | .03 | N | Sin cuentas declaradas ⇒ `E_ACCOUNT_NOT_IN_SCOPE`. |
 | .04 | N | uid inexistente ⇒ `E_USAGE` `message uid … was not found`. |
