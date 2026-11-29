@@ -154,7 +154,12 @@ def hint_readonly() -> str:
 #: is never whitelisted.
 READONLY_MEMBERS: dict[str, dict[str, str | None]] = {
     "Application": {"Version": None, "Session": "NameSpace"},
-    "NameSpace": {"Stores": "Stores", "Accounts": "Accounts", "GetItemFromID": "Item"},
+    "NameSpace": {
+        "Stores": "Stores",
+        "Accounts": "Accounts",
+        "GetItemFromID": "Item",
+        "CompareEntryIDs": None,
+    },
     "Stores": {"Count": None, "Item": "Store"},
     "Store": {
         "DisplayName": None,
@@ -167,7 +172,12 @@ READONLY_MEMBERS: dict[str, dict[str, str | None]] = {
         "GetDefaultFolder": "Folder",
     },
     "Accounts": {"Count": None, "Item": "Account"},
-    "Account": {"AccountType": None, "SmtpAddress": None, "DeliveryStore": "Store"},
+    "Account": {
+        "AccountType": None,
+        "SmtpAddress": None,
+        "DeliveryStore": "Store",
+        "CurrentUser": "Recipient",
+    },
     "Folders": {"Count": None, "Item": "Folder"},
     "Folder": {
         "Name": None,
@@ -213,7 +223,12 @@ READONLY_MEMBERS: dict[str, dict[str, str | None]] = {
         "SaveAsFile": None,
     },
     "Recipients": {"Count": None, "Item": "Recipient"},
-    "Recipient": {"Name": None, "Type": None, "PropertyAccessor": "PropertyAccessor"},
+    "Recipient": {
+        "Name": None,
+        "Type": None,
+        "EntryID": None,
+        "PropertyAccessor": "PropertyAccessor",
+    },
 }
 
 #: Whitelisted members that are methods (invoked); the others are properties.
@@ -231,6 +246,7 @@ READONLY_METHODS = frozenset(
         "GetValues",
         "GetProperty",
         "SaveAsFile",
+        "CompareEntryIDs",
     }
 )
 

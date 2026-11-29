@@ -673,6 +673,8 @@ class OutlookReadOnlyProxyTests(unittest.TestCase):
         store = session.Stores.Item(1)
         folder = store.GetRootFolder().Folders.Item(1)
         recipient = item.Recipients.Item(1)
+        account = session.Accounts.Item(1)
+        current_user = account.CurrentUser
         targets = {
             "Item": item,
             "Folder": folder,
@@ -711,6 +713,13 @@ class OutlookReadOnlyProxyTests(unittest.TestCase):
         for kind, name in cases:
             with self.subTest(kind=kind, member=name):
                 _assert_internal(self, lambda: getattr(targets[kind], name))
+        # The account user is a Recipient: the address book stays out of reach there too.
+        for name in (
+            "AddressEntry", "GetExchangeUser", "GetExchangeDistributionList", "Address",
+            "Details", "Delete", "Resolve",
+        ):
+            with self.subTest(kind="Recipient", member=name, target="CurrentUser"):
+                _assert_internal(self, lambda: getattr(current_user, name))
         self.assertEqual(len(fake.call_log), 0, list(fake.call_log))
         self.assertEqual(fake.mutations.total, 0)
         # The whitelist is exactly the documented OOM surface the fake implements.
@@ -809,6 +818,7 @@ class OutlookReadOnlyProxyTests(unittest.TestCase):
             ("Folder", inbox),
             ("Folder", item.Parent),
             ("Store", account.DeliveryStore),
+            ("Recipient", account.CurrentUser),
             ("Attachment", attachments.Item(1)),
             ("Recipient", recipients.Item(1)),
             ("PropertyAccessor", store.PropertyAccessor),
@@ -829,6 +839,38 @@ class OutlookReadOnlyProxyTests(unittest.TestCase):
         while not table.EndOfTable:
             table.GetNextRow()
         self.assertIsNone(table.GetNextRow())
+        self.assertEqual(fake.mutations.total, 0)
+
+    def test_ol_01_05_account_user_and_entry_id_comparison_are_whitelisted(self) -> None:
+        """OL-01.05: the user of an account and the EntryID comparison pass; the address book does not."""
+        oc = _oc()
+        fake = fk.FakeOutlook.default()
+        app = _app(fake)
+        session = app.Session
+        account = session.Accounts.Item(1)
+        fake.call_log.clear()
+        user = account.CurrentUser
+        self.assertIs(type(user), oc.ReadOnlyCom)
+        self.assertEqual(repr(user), "<ReadOnlyCom Recipient>")
+        entry_id = user.EntryID
+        self.assertIsInstance(entry_id, str)
+        self.assertTrue(entry_id)
+        self.assertTrue(session.CompareEntryIDs(entry_id, entry_id.lower()))
+        self.assertFalse(session.CompareEntryIDs(entry_id, "AB" * 10))
+        self.assertEqual(
+            fake.call_log.members(),
+            {
+                ("Account", "CurrentUser"),
+                ("Recipient", "EntryID"),
+                ("NameSpace", "CompareEntryIDs"),
+            },
+        )
+        for name in (
+            "AddressEntry", "GetExchangeUser", "GetExchangeDistributionList", "Address",
+            "Details", "Resolve", "Delete",
+        ):
+            with self.subTest(member=name):
+                _assert_internal(self, lambda: getattr(user, name))
         self.assertEqual(fake.mutations.total, 0)
 
 
