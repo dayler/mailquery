@@ -55,7 +55,9 @@ from mailquery.logging_setup import (
 from mailquery.native_ids import PluginNativeIds
 from mailquery.output import (
     CONTENT_NOTICE,
+    build_success_envelope,
     configure_streams,
+    json_utf8_size,
     now_iso,
     sanitize_text,
     write_json,
@@ -99,9 +101,14 @@ _DOCTOR_PLUGIN_RESERVED_CHECKS = frozenset({"config", "plugin"})
 _NOT_EVALUATED_DETAIL = re.compile(r"^not evaluated: .+ failed$")
 
 _LOCK_FILENAME = "mailquery.lock"
-_PAYLOAD_RESERVED_KEYS = ("ok", "command", "generated_at")
-#: Commands whose successful response carries the fixed untrusted-content notice.
-_CONTENT_NOTICE_COMMANDS = frozenset({"search", "new", "show", "attachment"})
+#: Smallest and largest ``--max-bytes`` value, both inclusive.
+MAX_BYTES_MIN = 4096
+MAX_BYTES_MAX = 10_000_000
+#: Single-line help of ``--max-bytes`` in ``search``, ``new`` and ``show``.
+MAX_BYTES_HELP = (
+    "maximum UTF-8 byte size of the JSON response (4096 to 10000000); cuts at "
+    "a complete item and indicates how to continue"
+)
 #: Field names accepted by ``--fields`` in ``search``/``new`` and in ``show``.
 _SEARCH_FIELDS = (*SEARCH_ROW_FIELDS, "all")
 _SHOW_FIELDS = (*SHOW_FIELDS, "all")
@@ -257,7 +264,10 @@ Notes:
   has its keys, count and newest messages. With --group-by, --limit is the messages per
   group (0 to 50, 5 by default) and at most 50 groups are returned.
   --count returns only the number of matching messages, without messages or
-  truncated; it cannot be combined with --fields, --group-by or --limit.
+  truncated; it cannot be combined with --fields, --group-by, --limit or
+  --max-bytes.
+  --max-bytes caps the UTF-8 size of the response: the leading complete rows that
+  fit are delivered and the hint says how to continue with --until.
   When search finds no messages, hint says how many folders and accounts were
   searched and how to widen the scope.
 """
@@ -281,6 +291,9 @@ Notes:
   --fields adds fields to the default row (uid, subject, from, date_received,
   is_read, has_attachments), comma-separated or with the option repeated; --fields
   all returns the full row.
+  --max-bytes caps the UTF-8 size of the response: a truncated run advances the
+  cursor and the ring only through the delivered messages, and the hint says how
+  to continue.
 """
 
 _SHOW_EPILOG = """\
@@ -308,6 +321,8 @@ Notes:
   body_text, body_truncated, quoted_chars and attachments; --fields selects the fields of
   each message (uid is always included), comma-separated or with the option
   repeated, and --fields all returns every field.
+  --max-bytes caps the UTF-8 size of the response: the uids that do not fit are
+  listed in not_delivered and the rest are not read.
 """
 
 
@@ -568,6 +583,9 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"maximum number of results (default: [search].default_limit; max {MAX_SEARCH_LIMIT})",
     )
     search_parser.add_argument(
+        "--max-bytes", type=int, metavar="N", help=MAX_BYTES_HELP
+    )
+    search_parser.add_argument(
         "--strip-links",
         action="store_true",
         help="replace every URL with [link omitted] (overrides [content].url_display)",
@@ -622,6 +640,9 @@ def build_parser() -> argparse.ArgumentParser:
         f"(default: [new].default_limit; max {MAX_NEW_LIMIT})",
     )
     new_parser.add_argument(
+        "--max-bytes", type=int, metavar="N", help=MAX_BYTES_HELP
+    )
+    new_parser.add_argument(
         "--strip-links",
         action="store_true",
         help="replace every URL with [link omitted] (overrides [content].url_display)",
@@ -672,6 +693,9 @@ def build_parser() -> argparse.ArgumentParser:
         "body_text; comma-separated or repeatable; all selects every field; valid "
         "fields: "
         f"{_SHOW_FIELDS_TEXT}",
+    )
+    show_parser.add_argument(
+        "--max-bytes", type=int, metavar="N", help=MAX_BYTES_HELP
     )
     show_parser.add_argument(
         "--show-native-id",
@@ -817,6 +841,13 @@ def _main(
             args.group_keys, args.count_only = _grouping_selection(args)
         except MailqueryError as exc:
             return _report_error(exc, command, compact=compact)
+    if command in ("search", "new", "show"):
+        # Range of --max-bytes, after --fields and the grouping checks, and
+        # before the uids of show: the home does not exist yet.
+        try:
+            args.max_bytes = _validate_max_bytes(getattr(args, "max_bytes", None))
+        except MailqueryError as exc:
+            return _report_error(exc, command, compact=compact)
     registry = BackendRegistry()
     if command == "attachment":
         # Exactly one of --index/--all and a positive --index,
@@ -908,7 +939,7 @@ _SHOW_MAX_UIDS = 50
 _SHOW_UID_ERRORS = frozenset({"E_USAGE", "E_DRIVER_UNKNOWN", "E_ACCOUNT_NOT_IN_SCOPE"})
 
 #: Options of ``show`` that consume the following token as their value.
-_SHOW_VALUE_OPTIONS = ("--fields",)
+_SHOW_VALUE_OPTIONS = ("--fields", "--max-bytes")
 
 
 def _show_command_index(argv: Sequence[str]) -> int | None:
@@ -1143,19 +1174,30 @@ def _show_call(
     config: Config,
     opened: Mapping[str, Any],
     native_name: str,
+    *,
+    max_bytes: int | None = None,
+    compact: bool = False,
+    generated_at: str | None = None,
 ) -> dict[str, Any]:
     """Run ``show`` for every requested uid in one execution.
 
     The uids are read in the order asked; each one is delivered in
     ``messages[]``, listed in ``failed[]`` with its own error, or listed in
-    ``not_delivered[]`` when the delivered bodies already fill the response cap
-    (from that uid on, the rest are not read). The caller opens every driver
+    ``not_delivered[]`` when the delivered messages already fill the response
+    cap (from that uid on, the rest are not read). The caller opens every driver
     once, so the config, the lock and each driver are used once. The call
     warnings come first, once; the warnings of each delivered message follow in
     delivery order.
+
+    With ``max_bytes`` every candidate response is measured as the envelope
+    serialized with ``generated_at`` and ``compact`` already fixed, including
+    the uids that would stay in ``not_delivered[]``. The first readable message
+    is always delivered whole; after it, a message or a failure that no longer
+    fits ends the read.
     """
     from mailquery.search import SHOW_BODY_TOTAL_CHARS
 
+    entries = list(getattr(args, "show_uids", []))
     delivered: list[dict[str, Any]] = []
     failed: list[dict[str, Any]] = []
     not_delivered: list[str] = []
@@ -1163,16 +1205,49 @@ def _show_call(
     message_warnings: list[str] = []
     body_chars = 0
     first_error: MailqueryError | None = None
-    body_cap = SHOW_BODY_TOTAL_CHARS
-    beyond_cap = False
-    for entry in getattr(args, "show_uids", []):
-        if beyond_cap:
+    stopped = False
+
+    def _remaining(index: int) -> list[str]:
+        return [str(entry["written"]) for entry in entries[index + 1 :]]
+
+    def _size(
+        messages: list[dict[str, Any]],
+        failures: list[dict[str, Any]],
+        undelivered: list[str],
+        warnings: list[str],
+    ) -> int:
+        payload = {
+            "messages": messages,
+            "failed": failures,
+            "not_delivered": undelivered,
+            "warnings": warnings,
+        }
+        return json_utf8_size(
+            build_success_envelope("show", payload, generated_at=generated_at),
+            compact=compact,
+        )
+
+    for index, entry in enumerate(entries):
+        written = str(entry["written"])
+        if stopped:
             # Past the cap every remaining uid is listed without being read, whatever
             # its state: the position of each uid is decided in the order asked.
-            not_delivered.append(str(entry["written"]))
+            not_delivered.append(written)
             continue
         if entry["error"] is not None:
-            failed.append(_show_failure(entry))
+            failure = _show_failure(entry)
+            if delivered and max_bytes is not None:
+                candidate = _size(
+                    delivered,
+                    [*failed, failure],
+                    _remaining(index),
+                    call_warnings + message_warnings,
+                )
+                if candidate > max_bytes:
+                    stopped = True
+                    not_delivered.append(written)
+                    continue
+            failed.append(failure)
             if first_error is None:
                 first_error = entry["error"]
             continue
@@ -1190,27 +1265,60 @@ def _show_call(
                 fields=getattr(args, "fields_selection", None),
                 show_native_id=bool(getattr(args, "show_native_id", False)),
                 keep_quoted=bool(getattr(args, "keep_quoted", False)),
+                max_bytes=max_bytes,
+                compact=compact,
+                generated_at=generated_at,
             )
         except MailqueryError as exc:
             if exc.code not in _SHOW_UID_ERRORS:
                 raise
             entry["error"] = exc
-            failed.append(_show_failure(entry))
+            failure = _show_failure(entry)
+            if delivered and max_bytes is not None:
+                candidate = _size(
+                    delivered,
+                    [*failed, failure],
+                    _remaining(index),
+                    call_warnings + message_warnings,
+                )
+                if candidate > max_bytes:
+                    stopped = True
+                    not_delivered.append(written)
+                    continue
+            failed.append(failure)
             if first_error is None:
                 first_error = exc
             continue
         message = result["message"]
         body_length = len(str(message.get("body_text") or ""))
-        if body_cap and body_length and body_chars + body_length > body_cap:
-            beyond_cap = True
-            not_delivered.append(str(entry["written"]))
+        if (
+            SHOW_BODY_TOTAL_CHARS
+            and body_length
+            and body_chars + body_length > SHOW_BODY_TOTAL_CHARS
+        ):
+            stopped = True
+            not_delivered.append(written)
             continue
+        new_message_warnings = [
+            str(warning) for warning in result.get("message_warnings", ())
+        ]
+        if delivered and max_bytes is not None:
+            candidate = _size(
+                [*delivered, message],
+                failed,
+                _remaining(index),
+                call_warnings + message_warnings + new_message_warnings,
+            )
+            if candidate > max_bytes:
+                stopped = True
+                not_delivered.append(written)
+                continue
         body_chars += body_length
         delivered.append(message)
         for warning in result.get("call_warnings", ()):
             if warning not in call_warnings:
                 call_warnings.append(str(warning))
-        message_warnings.extend(str(warning) for warning in result.get("message_warnings", ()))
+        message_warnings.extend(new_message_warnings)
     if not delivered:
         if first_error is not None:
             raise first_error
@@ -1521,6 +1629,7 @@ def _run_command(
                 for name, instance in opened.items()
                 if name != native_name
             }
+            generated_at = now_iso()
             payload = _execute(
                 args,
                 config,
@@ -1529,6 +1638,7 @@ def _run_command(
                 drivers=drivers,
                 native=native_name,
                 registry=registry,
+                generated_at=generated_at,
             )
             if not isinstance(payload, dict):
                 raise MailqueryError(
@@ -1562,7 +1672,10 @@ def _run_command(
         for context in contexts.values():
             _close_native_id_access(context)
 
-    write_json(_success_payload(command, payload), bool(getattr(args, "compact", False)))
+    write_json(
+        _success_payload(command, payload, generated_at=generated_at),
+        bool(getattr(args, "compact", False)),
+    )
     duration_ms = int((time.perf_counter() - started) * 1000)
     if command == "attachment":
         attachments = payload.get("attachments") or ()
@@ -1618,9 +1731,12 @@ def _execute(
     drivers: "Mapping[str, Any] | None" = None,
     native: str | None = None,
     registry: BackendRegistry | None = None,
+    generated_at: str | None = None,
 ) -> dict:
     command = str(args.command)
     fields = getattr(args, "fields_selection", None)
+    max_bytes = getattr(args, "max_bytes", None)
+    compact = bool(getattr(args, "compact", False))
     filters: Filters | None = None
     new_limit: int | None = None
     if command == "search":
@@ -1656,6 +1772,9 @@ def _execute(
             group_by=group_keys,
             count=bool(getattr(args, "count_only", False)),
             keep_quoted=bool(getattr(args, "keep_quoted", False)),
+            max_bytes=max_bytes,
+            compact=compact,
+            generated_at=generated_at,
             **extra,
         )
     elif command == "new":
@@ -1669,11 +1788,22 @@ def _execute(
             url_mode=_url_mode(config, args),
             fields=fields,
             keep_quoted=bool(getattr(args, "keep_quoted", False)),
+            max_bytes=max_bytes,
+            compact=compact,
+            generated_at=generated_at,
             **extra,
         )
     elif command == "show":
         opened = {str(native or ""): backend, **(mapping or {})}
-        payload = _show_call(args, config, opened, str(native or ""))
+        payload = _show_call(
+            args,
+            config,
+            opened,
+            str(native or ""),
+            max_bytes=max_bytes,
+            compact=compact,
+            generated_at=generated_at,
+        )
     else:  # pragma: no cover - argparse prevents this
         raise MailqueryError(
             "E_USAGE",
@@ -1766,12 +1896,17 @@ def _grouping_selection(
         )
     only_count = bool(getattr(args, "count", False))
     limit = getattr(args, "limit", None)
+    max_bytes = getattr(args, "max_bytes", None)
     if only_count and (
-        getattr(args, "fields", None) is not None or keys or limit is not None
+        getattr(args, "fields", None) is not None
+        or keys
+        or limit is not None
+        or max_bytes is not None
     ):
         raise MailqueryError(
             "E_USAGE",
-            "--count cannot be combined with --fields, --group-by or --limit",
+            "--count cannot be combined with --fields, --group-by, --limit or "
+            "--max-bytes",
             "use --count alone, or drop it to list the messages",
             "invalid --count combination",
         )
@@ -1783,6 +1918,25 @@ def _grouping_selection(
             "invalid --limit value",
         )
     return tuple(keys), only_count
+
+
+def _validate_max_bytes(value: int | None) -> int | None:
+    """Accepted ``--max-bytes`` value, or ``None`` when the option is absent.
+
+    The accepted range is :data:`MAX_BYTES_MIN` to :data:`MAX_BYTES_MAX`,
+    both inclusive; any other integer is ``E_USAGE``.
+    """
+    if value is None:
+        return None
+    number = int(value)
+    if MAX_BYTES_MIN <= number <= MAX_BYTES_MAX:
+        return number
+    raise MailqueryError(
+        "E_USAGE",
+        f"invalid --max-bytes {number}: expected 4096 to 10000000",
+        "use --max-bytes between 4096 and 10000000 bytes",
+        "invalid --max-bytes value",
+    )
 
 
 def _attachment_selection(args: argparse.Namespace) -> list[int] | None:
@@ -2103,30 +2257,11 @@ def _with_count(payload: dict) -> dict:
     return payload
 
 
-def _success_payload(command: str, payload: dict) -> dict:
-    """Wrap a command payload with the success keys, the notice and sanitized warnings.
-
-    The fixed content notice follows ``generated_at`` for the commands that
-    return message content. Every warning string loses terminal escapes and
-    invisible characters; warnings never carry content beyond the identifier
-    they cite.
-    """
-    merged: dict[str, Any] = {
-        "ok": True,
-        "command": command,
-        "generated_at": now_iso(),
-    }
-    if command in _CONTENT_NOTICE_COMMANDS:
-        merged["content_notice"] = CONTENT_NOTICE
-    for key, value in payload.items():
-        if key in _PAYLOAD_RESERVED_KEYS:
-            continue
-        merged[key] = value
-    merged.setdefault("warnings", [])
-    merged["warnings"] = [
-        sanitize_text(str(warning)) for warning in (merged.get("warnings") or ())
-    ]
-    return merged
+def _success_payload(
+    command: str, payload: dict, *, generated_at: str | None = None
+) -> dict:
+    """Wrap a command payload with the success keys, the notice and sanitized warnings."""
+    return build_success_envelope(command, payload, generated_at=generated_at)
 
 
 # --------------------------------------------------------------------------- #

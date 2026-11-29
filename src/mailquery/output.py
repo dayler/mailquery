@@ -17,7 +17,7 @@ from datetime import datetime, timezone, tzinfo
 from email.utils import getaddresses
 from functools import lru_cache
 from html.parser import HTMLParser
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 # Fixed product values.
 SNIPPET_CHARS = 200
@@ -1870,6 +1870,53 @@ def dumps_json(payload: dict, compact: bool = False) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=2, separators=(",", ": "), sort_keys=False)
 
 
+#: Keys of the success envelope that a command payload cannot override.
+_PAYLOAD_RESERVED_KEYS = ("ok", "command", "generated_at")
+
+#: Commands whose response carries the fixed content notice.
+_CONTENT_NOTICE_COMMANDS = frozenset({"search", "new", "show", "attachment"})
+
+
+def build_success_envelope(
+    command: str, payload: dict, *, generated_at: str | None = None
+) -> dict:
+    """Wrap a command payload with the success keys, the notice and sanitized warnings.
+
+    ``generated_at`` defaults to :func:`now_iso`; a caller that measures the
+    serialized envelope passes the same value it later writes, so the measured
+    string and the written string are identical. The fixed content notice
+    follows ``generated_at`` for the commands that return message content.
+    Every warning string loses terminal escapes and invisible characters;
+    warnings never carry content beyond the identifier they cite.
+    """
+    merged: dict[str, Any] = {
+        "ok": True,
+        "command": command,
+        "generated_at": now_iso() if generated_at is None else generated_at,
+    }
+    if command in _CONTENT_NOTICE_COMMANDS:
+        merged["content_notice"] = CONTENT_NOTICE
+    for key, value in payload.items():
+        if key in _PAYLOAD_RESERVED_KEYS:
+            continue
+        merged[key] = value
+    merged.setdefault("warnings", [])
+    merged["warnings"] = [
+        sanitize_text(str(warning)) for warning in (merged.get("warnings") or ())
+    ]
+    return merged
+
+
+def serialize_json_line(envelope: dict, *, compact: bool = False) -> str:
+    """Serialize an envelope as JSON followed by the single LF the CLI writes."""
+    return dumps_json(envelope, compact=compact) + "\n"
+
+
+def json_utf8_size(envelope: dict, *, compact: bool = False) -> int:
+    """UTF-8 size in bytes of :func:`serialize_json_line` for an envelope."""
+    return len(serialize_json_line(envelope, compact=compact).encode("utf-8"))
+
+
 def configure_streams() -> None:
     """Force UTF-8 and LF on ``stdout``/``stderr``, also when piped on Windows."""
     for stream in (sys.stdout, sys.stderr):
@@ -1880,6 +1927,5 @@ def configure_streams() -> None:
 
 def write_json(payload: dict, compact: bool = False) -> None:
     """Write one JSON object to ``stdout`` followed by a single LF."""
-    sys.stdout.write(dumps_json(payload, compact))
-    sys.stdout.write("\n")
+    sys.stdout.write(serialize_json_line(payload, compact=compact))
     sys.stdout.flush()

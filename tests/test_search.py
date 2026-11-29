@@ -16,12 +16,20 @@ Every path is a fixture path: the tests never read ``~/Library/Mail``,
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
+import io
+import json
+import re
 import sqlite3
+import sys
+import tempfile
 import unittest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from unittest import mock
 
+from mailquery import cli as cli_mod
 from mailquery import emlx, output, search
 from mailquery.accounts import AccountLabels
 from mailquery.backends.apple_mail import AppleMailBackend
@@ -64,8 +72,11 @@ from tests.fakes.plugin import (
     ACCOUNT_LABEL as PLUGIN_ACCOUNT_LABEL,
     ACCOUNT_UUID as PLUGIN_ACCOUNT_UUID,
     DEFAULT_MAILBOXES as PLUGIN_MAILBOXES,
+    DEFAULT_ROWS as PLUGIN_DEFAULT_ROWS,
     DRIVER as PLUGIN_DRIVER,
+    FakeEntryPoint,
     FakePluginBackend,
+    internal_entry_points,
 )
 from tests.mocks import accounts_db_unavailable
 from tests.show_helpers import shown_message, run_show_message
@@ -2596,3 +2607,656 @@ class QuotedBodyTests(SearchFixtureTest):
         self.replace_body(html=self.REPLY)
         self.assertEqual(self.shown()["quoted_chars"], 42)
         self.assertEqual(self.shown(keep_quoted=True)["quoted_chars"], 0)
+
+
+# --------------------------------------------------------------------------- #
+# UT-SR-21 — top of bytes in ``search`` and ``new``
+# --------------------------------------------------------------------------- #
+
+
+_BYTES_CONFIG = f'[scope."{PLUGIN_DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n'
+_BYTES_BASE = datetime(2026, 11, 10, 12, 0, tzinfo=timezone.utc)
+_BYTES_WARNING = "W_RESULTS_TRUNCATED: {n} more message(s) omitted by --max-bytes"
+_SEARCH_BYTES_HINT = (
+    "pass --until {until} to continue, or raise --max-bytes / narrow the filters"
+)
+_NULL_BYTES_HINT = "raise --max-bytes, reduce --fields or narrow the filters"
+_NEW_BYTES_HINT = (
+    "raise --max-bytes, reduce --fields or process the mail across several runs"
+)
+
+
+def _bytes_row(
+    native_id: str,
+    *,
+    seconds_ago: float,
+    subject: str,
+    sender: tuple[str, str | None] = ("Plugin", "plugin@example.com"),
+    warnings: tuple[str, ...] = (),
+    dated: bool = True,
+    **overrides: object,
+) -> dict:
+    """One row of the plugin double, relative to the fixed ``_BYTES_BASE`` clock."""
+    date = _BYTES_BASE - timedelta(seconds=seconds_ago)
+    stamp = float(date.timestamp())
+    row = dict(PLUGIN_DEFAULT_ROWS[0])
+    row.update(
+        {
+            "uid": native_id,
+            "native_order_key": native_id,
+            "global_message_id": 0,
+            "subject": subject,
+            "sender_name": sender[0],
+            "sender_address": sender[1],
+            "date_received": stamp if dated else None,
+            "date_sent": stamp if dated else None,
+            "has_attachments": False,
+            "read": 0,
+            "warnings": list(warnings),
+        }
+    )
+    row.update(overrides)
+    return row
+
+
+class MaxBytesSearchTests(unittest.TestCase):
+    """UT-SR-21: ``--max-bytes`` in ``search`` and ``new`` over the plugin double."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.home = self.root / "home"
+        self.home.mkdir()
+        write_config(self.home, _BYTES_CONFIG)
+        self.addCleanup(cli_mod._close_logging_handlers)
+
+    # -- helpers ----------------------------------------------------------- #
+
+    def _run(self, argv: list[str], plugin: FakePluginBackend):
+        registry = cli_mod.BackendRegistry(
+            platform=sys.platform,
+            entry_points=[
+                *internal_entry_points(),
+                FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin),
+            ],
+        )
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = cli_mod.main(list(argv), home=self.home)
+        raw = stdout.getvalue()
+        return code, raw, (json.loads(raw) if raw.strip() else None)
+
+    def _ok(self, argv: list[str], plugin: FakePluginBackend) -> tuple[str, dict]:
+        code, raw, payload = self._run(argv, plugin)
+        self.assertEqual(code, 0, f"{argv}: {payload}")
+        assert payload is not None
+        self.assertIs(payload.get("ok"), True)
+        return raw, payload
+
+    @staticmethod
+    def _size(raw: str) -> int:
+        return len(raw.encode("utf-8"))
+
+    def _rows(self, count: int, *, subject: str = "Facturación 📧 contrato número {i}") -> list[dict]:
+        return [
+            _bytes_row(f"m{index:02d}", seconds_ago=60 * (count - index), subject=subject.format(i=index))
+            for index in range(count)
+        ]
+
+    def _seed_cursor(self, *, last_uid: str, last_date_received: float) -> None:
+        write_state(
+            self.home,
+            {
+                "schema": 2,
+                "updated_at": "",
+                "last_run": None,
+                "cursor": {
+                    "last_date_received": int(last_date_received),
+                    "last_uid": prefixed_uid(last_uid, PLUGIN_DRIVER),
+                    "lookback_seconds": 600,
+                },
+                "emitted_uids": [],
+            },
+        )
+
+    def _smallest_n(self, prefix: list[str], count: int, plugin: FakePluginBackend) -> int:
+        """Smallest ``--max-bytes`` that delivers at least ``count`` rows."""
+        low, high = 4096, 400_000
+        while low < high:
+            middle = (low + high) // 2
+            _raw, payload = self._ok([*prefix, "--max-bytes", str(middle)], plugin)
+            if int(payload["count"]) >= count:
+                high = middle
+            else:
+                low = middle + 1
+        return low
+
+    # -- cases ------------------------------------------------------------- #
+
+    def test_ut_sr_21_01_search_cuts_multibyte_rows_and_offers_until(self) -> None:
+        """UT-SR-21.01: UTF-8 cut with accents and emojis, indented and compact."""
+        plugin = FakePluginBackend(rows=self._rows(12, subject="Facturación 📧 número {i} " + "ñ" * 400))
+        raw, payload = self._ok(["search", "--max-bytes", "4096"], plugin)
+        self.assertLessEqual(self._size(raw), 4096)
+        self.assertIs(payload["truncated"], True)
+        self.assertGreaterEqual(payload["count"], 1)
+        self.assertLess(payload["count"], 12)
+        self.assertEqual(payload["count"], len(payload["messages"]))
+        expected = _BYTES_WARNING.format(n=12 - payload["count"])
+        self.assertIn(expected, payload["warnings"])
+        self.assertTrue(payload["hint"].startswith("pass --until "))
+        self.assertIn("to continue, or raise --max-bytes / narrow the filters", payload["hint"])
+
+        compact_raw, compact = self._ok(
+            ["--compact", "search", "--max-bytes", "4096"], plugin
+        )
+        self.assertLessEqual(self._size(compact_raw), 4096)
+        self.assertGreaterEqual(compact["count"], payload["count"])
+
+        limited_raw, limited = self._ok(
+            ["search", "--limit", "5", "--max-bytes", "4096"], plugin
+        )
+        self.assertLessEqual(self._size(limited_raw), 4096)
+        self.assertLess(limited["count"], 5)
+        self.assertIn(
+            _BYTES_WARNING.format(n=12 - limited["count"]), limited["warnings"]
+        )
+
+    def test_ut_sr_21_02_until_pages_cover_every_match_once(self) -> None:
+        """UT-SR-21.02: repeating with the hint ``--until`` reaches every message."""
+        plugin = FakePluginBackend(rows=self._rows(10, subject="Contrato 📧 {i} " + "á" * 400))
+        seen: list[str] = []
+        argv = ["search", "--max-bytes", "4096"]
+        for _page in range(20):
+            raw, payload = self._ok(argv, plugin)
+            self.assertLessEqual(self._size(raw), 4096)
+            seen.extend(str(message["uid"]) for message in payload["messages"])
+            if not payload["truncated"]:
+                break
+            match = re.search(r"pass --until (\S+) to continue", str(payload["hint"]))
+            self.assertIsNotNone(match, payload["hint"])
+            argv = ["search", "--until", match.group(1), "--max-bytes", "4096"]
+        self.assertEqual(len(seen), len(set(seen)))
+        self.assertEqual(
+            sorted(seen), sorted(prefixed_uid(f"m{index:02d}", PLUGIN_DRIVER) for index in range(10))
+        )
+
+    def test_ut_sr_21_03_truncation_warning_precedes_row_warnings(self) -> None:
+        """UT-SR-21.03: the byte warning goes first and dropped rows emit none."""
+        rows = self._rows(8, subject="Mensaje {i} " + "x" * 400)
+        for index, row in enumerate(rows):
+            row["warnings"] = [f"W_ROW_WARNING: row {index}"]
+        plugin = FakePluginBackend(rows=rows)
+        _raw, payload = self._ok(
+            ["search", "--fields", "snippet", "--max-bytes", "4096"], plugin
+        )
+        self.assertIs(payload["truncated"], True)
+        self.assertLess(payload["count"], 8)
+        self.assertEqual(
+            payload["warnings"][0],
+            _BYTES_WARNING.format(n=8 - payload["count"]),
+        )
+        self.assertTrue(payload["warnings"][1].startswith("W_ROW_WARNING"))
+        delivered = [str(message["uid"]) for message in payload["messages"]]
+        self.assertEqual(
+            plugin.printed_calls[0],
+            [uid.split(":", 1)[1] for uid in delivered],
+        )
+        omitted = [
+            row["uid"]
+            for row in rows
+            if prefixed_uid(row["uid"], PLUGIN_DRIVER) not in delivered
+        ]
+        self.assertEqual(len(omitted), 8 - payload["count"])
+        self.assertTrue(all(uid not in " ".join(payload["warnings"]) for uid in omitted))
+
+    def test_ut_sr_21_04_large_max_bytes_keeps_the_limit_behaviour(self) -> None:
+        """UT-SR-21.04: no row dropped by bytes keeps ``truncated``/warnings/hint."""
+        plugin = FakePluginBackend(rows=self._rows(12))
+        _raw, payload = self._ok(["search", "--max-bytes", "10000000"], plugin)
+        self.assertIs(payload["truncated"], False)
+        self.assertIsNone(payload["hint"])
+        self.assertEqual(payload["warnings"], [])
+
+        _raw, limited = self._ok(
+            ["search", "--limit", "3", "--max-bytes", "10000000"], plugin
+        )
+        self.assertIs(limited["truncated"], True)
+        self.assertEqual(
+            limited["warnings"],
+            ["W_RESULTS_TRUNCATED: 9 more messages match; refine the filters or raise --limit"],
+        )
+        self.assertEqual(limited["hint"], "refine the filters or raise --limit (max 200)")
+
+    def test_ut_sr_21_05_cut_retreats_before_a_shared_second(self) -> None:
+        """UT-SR-21.05: three rows of one second never split between pages."""
+        rows = [
+            _bytes_row("a", seconds_ago=60, subject="A " + "a" * 900),
+            _bytes_row("b", seconds_ago=120, subject="B " + "b" * 900),
+            _bytes_row("c", seconds_ago=180, subject="C " + "c" * 900),
+            _bytes_row("d", seconds_ago=180, subject="D " + "d" * 900),
+            _bytes_row("e", seconds_ago=180, subject="E " + "e" * 900),
+        ]
+        plugin = FakePluginBackend(rows=rows)
+        needed = self._smallest_n(["search"], 2, plugin)
+        _raw, first = self._ok(["search", "--max-bytes", str(needed + 1)], plugin)
+        self.assertEqual(first["count"], 2)
+        match = re.search(r"pass --until (\S+) to continue", str(first["hint"]))
+        self.assertIsNotNone(match, first["hint"])
+        second_raw, second = self._ok(
+            ["search", "--until", match.group(1), "--max-bytes", "10000000"], plugin
+        )
+        self.assertLessEqual(self._size(second_raw), 10000000)
+        self.assertEqual(
+            sorted(str(message["uid"]) for message in second["messages"]),
+            sorted(prefixed_uid(uid, PLUGIN_DRIVER) for uid in ("c", "d", "e")),
+        )
+        self.assertIs(second["truncated"], False)
+
+    def test_ut_sr_21_06_first_second_block_is_delivered_whole(self) -> None:
+        """UT-SR-21.06: a cut inside the first second delivers that whole block."""
+        rows = [
+            _bytes_row("a", seconds_ago=60, subject="A " + "a" * 1500),
+            _bytes_row("b", seconds_ago=60, subject="B " + "b" * 1500),
+            _bytes_row("c", seconds_ago=60, subject="C " + "c" * 1500),
+            _bytes_row("d", seconds_ago=120, subject="D " + "d" * 1500),
+            _bytes_row("e", seconds_ago=180, subject="E " + "e" * 1500),
+        ]
+        plugin = FakePluginBackend(rows=rows)
+        raw, payload = self._ok(["search", "--max-bytes", "4096"], plugin)
+        self.assertEqual(payload["count"], 3)
+        self.assertIs(payload["truncated"], True)
+        self.assertEqual(
+            sorted(str(message["uid"]) for message in payload["messages"]),
+            sorted(prefixed_uid(uid, PLUGIN_DRIVER) for uid in ("a", "b", "c")),
+        )
+        self.assertGreater(self._size(raw), 4096)
+
+    def test_ut_sr_21_07_null_dates_cut_row_by_row(self) -> None:
+        """UT-SR-21.07: rows without a date are cut row by row and use their hint."""
+        rows = [
+            _bytes_row(f"n{index}", seconds_ago=0, dated=False, subject=f"Null {index} " + "z" * 900)
+            for index in range(4)
+        ]
+        plugin = FakePluginBackend(rows=rows)
+        raw, payload = self._ok(["search", "--max-bytes", "4096"], plugin)
+        self.assertLessEqual(self._size(raw), 4096)
+        self.assertGreaterEqual(payload["count"], 1)
+        self.assertLess(payload["count"], 4)
+        self.assertEqual(payload["hint"], _NULL_BYTES_HINT)
+        self.assertEqual(
+            payload["warnings"][0],
+            _BYTES_WARNING.format(n=4 - payload["count"]),
+        )
+
+    def test_ut_sr_21_08_new_advances_cursor_through_delivered_messages(self) -> None:
+        """UT-SR-21.08: a cursor run cuts at the oldest rows and continues later."""
+        rows = self._rows(8, subject="Nuevo {i} " + "n" * 200)
+        plugin = FakePluginBackend(rows=rows)
+        oldest = float(rows[0]["date_received"])
+        self._seed_cursor(last_uid="m07", last_date_received=oldest - 10)
+        first_raw, first = self._ok(["new", "--max-bytes", "4096"], plugin)
+        self.assertLessEqual(self._size(first_raw), 4096)
+        self.assertGreaterEqual(first["count"], 1)
+        self.assertLess(first["count"], 8)
+        delivered = [str(message["uid"]) for message in first["messages"]]
+        last_row = rows[first["count"] - 1]
+        self.assertEqual(
+            int(first["cursor"]["current"]["last_date_received"]),
+            int(last_row["date_received"]),
+        )
+        self.assertEqual(
+            plugin.printed_calls[-1],
+            [row["uid"] for row in rows[: first["count"]]],
+        )
+        remaining = delivered
+        plugin_second = FakePluginBackend(rows=rows)
+        for _page in range(10):
+            _raw, page = self._ok(["new", "--max-bytes", "4096"], plugin_second)
+            remaining.extend(str(message["uid"]) for message in page["messages"])
+            if not page["truncated"]:
+                break
+        self.assertEqual(len(remaining), len(set(remaining)))
+        self.assertEqual(len(remaining), 8)
+
+    def test_ut_sr_21_09_first_run_delivers_the_newest_that_fit(self) -> None:
+        """UT-SR-21.09: a first run cuts the newest rows and warns before W_FIRST_RUN."""
+        rows = self._rows(8, subject="Estreno {i} " + "e" * 900)
+        plugin = FakePluginBackend(rows=rows)
+        raw, payload = self._ok(["new", "--max-bytes", "4096"], plugin)
+        self.assertLessEqual(self._size(raw), 4096)
+        self.assertGreaterEqual(payload["count"], 1)
+        self.assertLess(payload["count"], 8)
+        stamps = [
+            datetime.fromisoformat(str(message["date_received"])).timestamp()
+            for message in payload["messages"]
+        ]
+        self.assertEqual(stamps, sorted(stamps))
+        codes = [warning.split(":", 1)[0] for warning in payload["warnings"]]
+        self.assertLess(codes.index("W_RESULTS_TRUNCATED"), codes.index("W_FIRST_RUN"))
+        self.assertEqual(payload["hint"], _NEW_BYTES_HINT)
+
+    def test_ut_sr_21_10_new_counts_messages_beyond_the_limit(self) -> None:
+        """UT-SR-21.10: ``<n>`` counts every new message not delivered by bytes."""
+        rows = self._rows(8, subject="Tope {i} " + "t" * 900)
+        plugin = FakePluginBackend(rows=rows)
+        _raw, payload = self._ok(
+            ["new", "--limit", "3", "--max-bytes", "4096"], plugin
+        )
+        self.assertLess(payload["count"], 3)
+        self.assertIn(_BYTES_WARNING.format(n=8 - payload["count"]), payload["warnings"])
+
+    def test_ut_sr_21_11_new_large_max_bytes_keeps_the_limit_behaviour(self) -> None:
+        """UT-SR-21.11: no message dropped by bytes keeps ``truncated``/warnings/hint."""
+        plugin = FakePluginBackend(rows=self._rows(8))
+        _raw, payload = self._ok(
+            ["new", "--limit", "3", "--max-bytes", "10000000"], plugin
+        )
+        self.assertIs(payload["truncated"], True)
+        self.assertIn(
+            "W_RESULTS_TRUNCATED: 5 more messages match; refine the filters or raise --limit",
+            payload["warnings"],
+        )
+        self.assertEqual(
+            payload["hint"],
+            "raise --limit (max 500) or process the mail across several runs",
+        )
+
+    def test_ut_sr_21_12_first_row_larger_than_the_cap_is_delivered(self) -> None:
+        """UT-SR-21.12: the first row is always delivered complete."""
+        huge = "Primera " + "q" * 6000
+        rows = [
+            _bytes_row("big", seconds_ago=60, subject=huge),
+            _bytes_row("small", seconds_ago=120, subject="Segunda"),
+        ]
+        plugin = FakePluginBackend(rows=rows)
+        raw, payload = self._ok(["search", "--max-bytes", "4096"], plugin)
+        self.assertEqual(payload["count"], 1)
+        self.assertIs(payload["truncated"], True)
+        self.assertEqual(payload["messages"][0]["subject"], huge)
+        self.assertGreater(self._size(raw), 4096)
+
+
+# --------------------------------------------------------------------------- #
+# UT-SR-22 — top of bytes in ``show``
+# --------------------------------------------------------------------------- #
+
+_SHOW_MAX_BYTES_CONFIG = f'[scope."{PLUGIN_DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n'
+
+
+def _show_bytes_row(
+    native_id: str,
+    *,
+    subject: str,
+    body: str,
+    warnings: tuple[str, ...] = (),
+) -> dict:
+    """One row of the plugin double for the ``show`` byte-cap cases."""
+    row = dict(PLUGIN_DEFAULT_ROWS[0])
+    row.update(
+        {
+            "uid": native_id,
+            "native_order_key": native_id,
+            "subject": subject,
+            "body_text": body,
+            "warnings": list(warnings),
+        }
+    )
+    return row
+
+
+class ShowMaxBytesTests(unittest.TestCase):
+    """UT-SR-22: ``--max-bytes`` in ``show`` over the plugin double."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.home = self.root / "home"
+        self.home.mkdir()
+        write_config(self.home, _SHOW_MAX_BYTES_CONFIG)
+        self.addCleanup(cli_mod._close_logging_handlers)
+
+    # -- helpers ----------------------------------------------------------- #
+
+    def _run(self, argv: list[str], plugin: FakePluginBackend, reads: list[str] | None = None):
+        if reads is not None:
+            original = plugin.find_message
+
+            def recording(native: str):
+                reads.append(str(native))
+                return original(native)
+
+            plugin.find_message = recording
+        registry = cli_mod.BackendRegistry(
+            platform=sys.platform,
+            entry_points=[
+                *internal_entry_points(),
+                FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin),
+            ],
+        )
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = cli_mod.main(list(argv), home=self.home)
+        raw = stdout.getvalue()
+        return code, raw, (json.loads(raw) if raw.strip() else None), stderr.getvalue()
+
+    def _ok(self, argv: list[str], plugin: FakePluginBackend, reads: list[str] | None = None):
+        code, raw, payload, stderr = self._run(argv, plugin, reads)
+        self.assertEqual(code, 0, f"{argv}: {stderr or payload}")
+        assert payload is not None
+        self.assertIs(payload["ok"], True)
+        return raw, payload
+
+    @staticmethod
+    def _size(raw: str) -> int:
+        return len(raw.encode("utf-8"))
+
+    @staticmethod
+    def _messages(count: int) -> list[dict]:
+        """Five small messages: the third and the fourth carry a marker warning."""
+        markers = {
+            0: ("KEPT-MARKER",),
+            3: ("OVERFLOW-MARKER",),
+            4: ("COMPACT-OVERFLOW-MARKER",),
+        }
+        return [
+            _show_bytes_row(
+                f"m{index}",
+                subject=f"Subject {index} " + "x" * 200,
+                body=f"Body {index} " + "y" * 300,
+                warnings=markers.get(index, ()),
+            )
+            for index in range(count)
+        ]
+
+    # -- cases ------------------------------------------------------------- #
+
+    def test_ut_sr_22_01_show_cuts_by_bytes_without_cut_warnings(self) -> None:
+        """UT-SR-22.01: indented and compact cuts, and no warning of the overflow uid."""
+        uids = [prefixed_uid(f"m{index}", PLUGIN_DRIVER) for index in range(5)]
+
+        plugin = FakePluginBackend(rows=self._messages(5))
+        raw, payload = self._ok(["show", "--max-bytes", "4096", *uids], plugin)
+        self.assertTrue(raw.endswith("\n"))
+        self.assertLessEqual(self._size(raw), 4096)
+        self.assertEqual(
+            [message["uid"] for message in payload["messages"]],
+            ["graph:m0", "graph:m1", "graph:m2"],
+        )
+        self.assertEqual(payload["not_delivered"], ["graph:m3", "graph:m4"])
+        self.assertEqual(payload["warnings"], ["KEPT-MARKER in graph:m0"])
+        self.assertNotIn("OVERFLOW-MARKER", " ".join(payload["warnings"]))
+        self.assertEqual(
+            [message["subject"] for message in payload["messages"]],
+            ["Subject 0 " + "x" * 200, "Subject 1 " + "x" * 200, "Subject 2 " + "x" * 200],
+        )
+
+        compact_plugin = FakePluginBackend(rows=self._messages(5))
+        compact_raw, compact = self._ok(
+            ["--compact", "show", "--max-bytes", "4096", *uids], compact_plugin
+        )
+        self.assertEqual(compact_raw, compact_raw.strip() + "\n")
+        self.assertLessEqual(self._size(compact_raw), 4096)
+        self.assertEqual(
+            [message["uid"] for message in compact["messages"]],
+            ["graph:m0", "graph:m1", "graph:m2", "graph:m3"],
+        )
+        self.assertEqual(compact["not_delivered"], ["graph:m4"])
+        self.assertEqual(
+            compact["warnings"],
+            ["KEPT-MARKER in graph:m0", "OVERFLOW-MARKER in graph:m3"],
+        )
+        self.assertNotIn("COMPACT-OVERFLOW-MARKER", " ".join(compact["warnings"]))
+
+    def test_ut_sr_22_02_uids_past_the_overflow_are_not_read(self) -> None:
+        """UT-SR-22.02: only the overflow uid and the earlier ones reach the backend."""
+        uids = [prefixed_uid(f"m{index}", PLUGIN_DRIVER) for index in range(5)]
+        reads: list[str] = []
+        plugin = FakePluginBackend(rows=self._messages(5))
+        raw, payload = self._ok(["show", "--max-bytes", "4096", *uids], plugin, reads)
+        self.assertLessEqual(self._size(raw), 4096)
+        self.assertEqual(payload["not_delivered"], ["graph:m3", "graph:m4"])
+        self.assertEqual(reads, ["m0", "m1", "m2", "m3"])
+        self.assertEqual(plugin.calls.count("find_message"), 4)
+        self.assertEqual(plugin.calls.count("load_body"), 4)
+
+    def test_ut_sr_22_03_body_cap_and_byte_cap_cut_whichever_comes_first(self) -> None:
+        """UT-SR-22.03: the 60.000-character cap with a big N, --max-bytes with a small one."""
+        long_uids = [prefixed_uid(f"L{index}", PLUGIN_DRIVER) for index in range(4)]
+        long_rows = [
+            _show_bytes_row(f"L{index}", subject=f"Long {index}", body="a" * 70_000)
+            for index in range(4)
+        ]
+        long_plugin = FakePluginBackend(rows=long_rows)
+        long_raw, long_payload = self._ok(
+            ["show", "--max-bytes", "10000000", *long_uids], long_plugin
+        )
+        self.assertEqual(
+            [message["uid"] for message in long_payload["messages"]],
+            ["graph:L0", "graph:L1", "graph:L2"],
+        )
+        self.assertEqual(long_payload["not_delivered"], ["graph:L3"])
+        self.assertEqual(
+            [len(message["body_text"]) for message in long_payload["messages"]],
+            [20000, 20000, 20000],
+        )
+        self.assertEqual(
+            [message["body_truncated"] for message in long_payload["messages"]],
+            [True, True, True],
+        )
+        self.assertEqual(
+            sum(len(message["body_text"]) for message in long_payload["messages"]), 60000
+        )
+
+        short_uids = [prefixed_uid(f"s{index}", PLUGIN_DRIVER) for index in range(4)]
+        short_rows = [
+            _show_bytes_row(
+                f"s{index}", subject=f"S{index} " + "x" * 200, body="y" * 300
+            )
+            for index in range(4)
+        ]
+        short_plugin = FakePluginBackend(rows=short_rows)
+        short_raw, short_payload = self._ok(
+            ["show", "--max-bytes", "4096", *short_uids], short_plugin
+        )
+        self.assertLessEqual(self._size(short_raw), 4096)
+        self.assertEqual(
+            [message["uid"] for message in short_payload["messages"]],
+            ["graph:s0", "graph:s1", "graph:s2"],
+        )
+        self.assertEqual(short_payload["not_delivered"], ["graph:s3"])
+        self.assertEqual(
+            [message["body_text"] for message in short_payload["messages"]],
+            ["y" * 300, "y" * 300, "y" * 300],
+        )
+
+    def test_ut_sr_22_04_headers_without_body_cut_by_max_bytes(self) -> None:
+        """UT-SR-22.04: without ``body_text`` in the output only --max-bytes cuts."""
+        uids = [prefixed_uid(f"h{index}", PLUGIN_DRIVER) for index in range(5)]
+        rows = [
+            _show_bytes_row(
+                f"h{index}", subject=f"Header {index} " + "s" * 900, body="ignored body"
+            )
+            for index in range(5)
+        ]
+        plugin = FakePluginBackend(rows=rows)
+        raw, payload = self._ok(
+            ["show", "--fields", "headers", "--max-bytes", "4096", *uids], plugin
+        )
+        self.assertLessEqual(self._size(raw), 4096)
+        self.assertEqual(
+            [message["uid"] for message in payload["messages"]],
+            ["graph:h0", "graph:h1", "graph:h2"],
+        )
+        self.assertEqual(payload["not_delivered"], ["graph:h3", "graph:h4"])
+        for message in payload["messages"]:
+            self.assertEqual(list(message), ["uid", "headers"])
+        self.assertEqual(plugin.calls.count("load_body"), 0)
+        self.assertEqual(plugin.calls.count("find_message"), 4)
+
+    def test_ut_sr_22_05_failed_uid_over_the_cap_is_not_delivered(self) -> None:
+        """UT-SR-22.05: a failure that no longer fits moves to ``not_delivered[]``."""
+        rows = [
+            _show_bytes_row("m0", subject="Big message", body="q" * 19000),
+            _show_bytes_row("m2", subject="Small message", body="w" * 100),
+        ]
+        uids = ["graph:m0", "nosuchdriver:1", "graph:m2"]
+
+        reads: list[str] = []
+        plugin = FakePluginBackend(rows=rows)
+        raw, payload = self._ok(["show", "--max-bytes", "20000", *uids], plugin, reads)
+        self.assertLessEqual(self._size(raw), 20000)
+        self.assertEqual([message["uid"] for message in payload["messages"]], ["graph:m0"])
+        self.assertEqual(payload["failed"], [])
+        self.assertEqual(payload["not_delivered"], ["nosuchdriver:1", "graph:m2"])
+        self.assertEqual(reads, ["m0"])
+
+        big_plugin = FakePluginBackend(rows=rows)
+        big_raw, big_payload = self._ok(
+            ["show", "--max-bytes", "10000000", *uids], big_plugin
+        )
+        self.assertEqual(
+            [message["uid"] for message in big_payload["messages"]],
+            ["graph:m0", "graph:m2"],
+        )
+        self.assertEqual([failure["uid"] for failure in big_payload["failed"]], ["nosuchdriver:1"])
+        self.assertEqual(big_payload["failed"][0]["code"], "E_DRIVER_UNKNOWN")
+        self.assertEqual(big_payload["not_delivered"], [])
+        self.assertLess(self._size(raw), self._size(big_raw))
+
+    def test_ut_sr_22_06_first_readable_message_over_the_cap_is_delivered_whole(self) -> None:
+        """UT-SR-22.06: the first readable message after a failure is delivered whole."""
+        rows = [
+            _show_bytes_row(
+                "m0", subject="Huge first", body="z" * 5000, warnings=("FIRST-MARKER",)
+            ),
+            _show_bytes_row("m1", subject="Later", body="y" * 100),
+            _show_bytes_row("m2", subject="Later two", body="y" * 100),
+        ]
+        uids = ["graph:m9", "graph:m0", "graph:m1", "graph:m2"]
+        reads: list[str] = []
+        plugin = FakePluginBackend(rows=rows)
+        raw, payload = self._ok(["show", "--max-bytes", "4096", *uids], plugin, reads)
+        self.assertGreater(self._size(raw), 4096)
+        self.assertEqual(len(payload["messages"]), 1)
+        message = payload["messages"][0]
+        self.assertEqual(message["uid"], "graph:m0")
+        self.assertEqual(message["subject"], "Huge first")
+        self.assertEqual(message["body_text"], "z" * 5000)
+        self.assertIs(message["body_truncated"], False)
+        self.assertEqual(payload["warnings"], ["FIRST-MARKER in graph:m0"])
+        self.assertEqual([failure["uid"] for failure in payload["failed"]], ["graph:m9"])
+        self.assertEqual(payload["failed"][0]["code"], "E_USAGE")
+        self.assertEqual(payload["not_delivered"], ["graph:m1", "graph:m2"])
+        self.assertEqual(reads, ["m9", "m0", "m1"])
+        self.assertEqual(plugin.calls.count("load_body"), 2)

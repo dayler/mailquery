@@ -2741,3 +2741,105 @@ class CompactAndMailboxDocumentationTests(unittest.TestCase):
             for needle in forbidden:
                 with self.subTest(name=name, needle=needle):
                     self.assertFalse(needle in text, f"{name} keeps {needle}")
+
+# --------------------------------------------------------------------------- #
+# DOC-24 -- documentation of the byte cap (--max-bytes / max_bytes)
+# --------------------------------------------------------------------------- #
+
+
+class ByteCapDocumentationTests(unittest.TestCase):
+    """DOC-24: the consumer documents and the help texts describe `--max-bytes`."""
+
+    ROOT = Path(__file__).resolve().parents[1]
+
+    #: Single-line help shown by `--max-bytes` in `search`, `new` and `show`.
+    HELP_LINE = (
+        "maximum UTF-8 byte size of the JSON response (4096 to 10000000); "
+        "cuts at a complete item and indicates how to continue"
+    )
+
+    def text(self, name: str) -> str:
+        return (self.ROOT / name).read_text(encoding="utf-8")
+
+    def flat(self, name: str) -> str:
+        return " ".join(self.text(name).split())
+
+    def test_doc_24_01_the_readmes_describe_the_byte_cap(self) -> None:
+        """DOC-24.01: both READMEs carry the cap, its continuation and the `--count` exclusion."""
+        shared = (
+            "--max-bytes N",
+            "4096",
+            "10000000",
+            "max_bytes",
+            "W_RESULTS_TRUNCATED",
+            "--until",
+            "not_delivered[]",
+        )
+        english = (
+            "no `config.toml` key",
+            "whole groups in order while they fit",
+            "pass --until <date_received> to continue",
+            "advances the cursor and the uid ring only through the delivered messages",
+            "60,000 body characters or `--max-bytes`",
+            "`--fields`, `--group-by`, `--limit` or `--max-bytes`",
+        )
+        spanish = (
+            "no hay clave en `config.toml`",
+            "grupos completos en orden mientras quepan",
+            "pass --until <date_received> to continue",
+            "avanza el cursor y el anillo de uids solo con los mensajes entregados",
+            "60.000 caracteres de cuerpo o `--max-bytes`",
+            "`--fields`, `--group-by`, `--limit` ni `--max-bytes`",
+        )
+        obsolete = {
+            "README.md": ("`--fields`, `--group-by` or `--limit`",),
+            "README.es.md": ("`--fields`, `--group-by` ni `--limit`",),
+        }
+        for name, extra in (("README.md", english), ("README.es.md", spanish)):
+            with self.subTest(name=name):
+                flat = self.flat(name)
+                for needle in shared + extra:
+                    self.assertIn(needle, flat, f"{name} lacks {needle}")
+                self.assertEqual(
+                    flat.count("**Byte cap.**" if name == "README.md" else "**Tope de bytes.**"),
+                    3,
+                    f"{name} does not document the cap in search, new and show",
+                )
+                for needle in obsolete[name]:
+                    self.assertNotIn(needle, flat, f"{name} keeps {needle}")
+
+    def test_doc_24_02_the_skill_describes_the_byte_cap(self) -> None:
+        """DOC-24.02: the skill carries the cap, `max_bytes`, the continuations and the exclusion."""
+        flat = self.flat("skills/mailquery/SKILL.md")
+        for needle in (
+            "--max-bytes",
+            "max_bytes",
+            "--until",
+            "advances the cursor and the uid ring only through the delivered messages",
+            "not_delivered[]",
+            "response cap: 60,000 characters of body or `--max-bytes`",
+            "`--fields`, `--group-by`, `--limit` or `--max-bytes`",
+            "4096 to 10000000",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, flat, f"the skill lacks {needle}")
+        for needle in (
+            "`--fields`, `--group-by` or `--limit`",
+            "--count cannot be combined with --fields, --group-by or --limit",
+            "(the uids that did not fit the cap)",
+        ):
+            with self.subTest(needle=needle):
+                self.assertNotIn(needle, flat, f"the skill keeps {needle}")
+
+    def test_doc_24_03_the_help_texts_describe_the_byte_cap(self) -> None:
+        """DOC-24.03: the three helps show the literal line and search retires the old exclusion."""
+        for command in ("search", "new", "show"):
+            with self.subTest(command=command):
+                help_text = _normalized(_help_text([command, "--help"]))
+                self.assertIn(self.HELP_LINE, help_text, f"{command} --help lacks the help line")
+        search_help = _normalized(_help_text(["search", "--help"]))
+        self.assertNotIn(
+            "it cannot be combined with --fields, --group-by or --limit",
+            search_help,
+            "search --help keeps the obsolete --count exclusion",
+        )

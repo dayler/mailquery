@@ -2,7 +2,11 @@
 
 ## Decisiones abiertas
 
-- **D-01 (bloquea la fase 0). Dependencias declaradas aún no conciliadas.** La unidad `docs/changes/tope-de-bytes.md` está `aprobado` por el dueño (2026-11-28), confirmada en `develop` (`cff21c8`), con IDs finales (`RF-94`, `AC-110`…`AC-116`) y sin preguntas abiertas, pero sus dos dependencias declaradas (`show-varios-uid` y `salida-compacta`) siguen en estado `aprobado` y no están `conciliado` en `develop`. En particular, `--compact` y la serialización compacta en `mcp serve` llegan con `salida-compacta`, y `show` multi-uid con `messages[]`, `failed[]`, `not_delivered[]` y el tope de 60.000 caracteres llegan con `show-varios-uid`. Por tanto, la fase 0 queda 🔴 hasta que ambas dependencias estén conciliadas en `develop` (o hasta que el dueño ordene una excepción explícita).
+Ninguna. D-01 quedó resuelta el 2026-11-29 (ver "Decisiones aplicadas").
+
+## Decisiones resueltas
+
+- **D-01 (resuelta el 2026-11-29). Dependencias declaradas.** La unidad `docs/changes/tope-de-bytes.md` está `aprobado` por el dueño (2026-11-28), confirmada en `develop` (`cff21c8`), con IDs finales (`RF-94`, `AC-110`…`AC-116`) y sin preguntas abiertas, pero sus dos dependencias declaradas (`show-varios-uid` y `salida-compacta`) siguen en estado `aprobado` y no están `conciliado` en `develop`. En particular, `--compact` y la serialización compacta en `mcp serve` llegan con `salida-compacta`, y `show` multi-uid con `messages[]`, `failed[]`, `not_delivered[]` y el tope de 60.000 caracteres llegan con `show-varios-uid`. Por tanto, la fase 0 queda 🔴 hasta que ambas dependencias estén conciliadas en `develop` (o hasta que el dueño ordene una excepción explícita). **Resolución:** en `develop` `e2b87e5` (2026-11-29) ambas dependencias figuran `conciliado (2026-11-29)`, la unidad sigue `aprobado` y la comprobación de la fase 0 dio 🟢, así que esta decisión deja de aplicar.
 
 ## Decisiones aplicadas
 
@@ -15,6 +19,11 @@
 - **D-08. SMOKE.** Los grupos SMOKE usan un cliente de correo real y CI los salta. Se ejecutan en la fase 3 en cada equipo con un cliente disponible; donde no lo hay, se anotan como saltados con el motivo.
 - **D-09. Evidencia cruda.** El subagente escribe y confirma su evidencia cruda en `work/M<NN>-evidencia.md`; el orquestador redacta `evidence/M<NN>.md` a partir de ella.
 - **D-10. Orden de milestones y lote único.** M01 corre solo en la oleada 1; M02, M03 y M04 corren en paralelo en la oleada 2 con alcances de escritura disjuntos. Los cuatro milestones caben en un único lote de integración (lote 1).
+
+- **D-11. Reasignación de los IDs de grupo de test que tomó la fase 0 (R-02).** Los siete IDs provisionales de los briefs ya estaban en uso en `develop` `e2b87e5` (`UT-SR-18`, `UT-GRP-11`, `UT-CLI-16`, `OL-37`, `UT-MCP-14` y `DOC-20` por las unidades conciliadas; `UT-SR-19` nunca existió como grupo activo). Por la regla de `docs/tests/TEST-CATALOG.md` (número = máximo del prefijo entre activos y retirados + 1) se asignó el siguiente libre de cada prefijo: `UT-SR-21` (M01), `UT-SR-22` (M02), `UT-GRP-13` (M01), `UT-CLI-20` (M01), `OL-43` (M03), `UT-MCP-18` (M03) y `DOC-24` (M04). Aplicado en los briefs, en `TRAZABILIDAD.md`, en `docs/tests/` y en `docs/tests/acceptance-matrix.md`.
+- **D-12. Ubicación de las definiciones de `docs/tests/` de la fase 0.** La tarea 3 de la fase 0 situaba `UT-GRP-11` en `output-shape.md` y la tarea 6 marcaba `UT-GRP-05.04` en `output-shape.md`, pero en `develop` `e2b87e5` el prefijo `UT-GRP` vive en `docs/tests/groups.md` (`output-shape.md` solo tiene `UT-FLD` y `UT-MBX`). Ambas definiciones se escribieron en `groups.md`; se corrigió la tarea 3 de la fase 0. Sin efecto en el alcance de ningún milestone.
+
+- **D-13. Alcance real del corte de `show` (ampliación de M02 a `src/mailquery/cli.py`).** Tras `show-varios-uid`, el bucle que deduplica los uids, aplica el tope de 60.000 caracteres y arma `messages[]`/`failed[]`/`not_delivered[]` vive en `src/mailquery/cli.py::_show_call`, no en `run_show` (`src/mailquery/search.py` procesa un solo uid). El brief de M02 suponía lo contrario. Resolución del orquestador (2026-11-29): ampliar el alcance de escritura de M02 a `src/mailquery/cli.py` e implementar allí el corte por `--max-bytes`; `src/mailquery/search.py` no cambia. Incluye corregir `_SHOW_VALUE_OPTIONS` para que `--max-bytes` consuma su valor al reordenar los uids (`show --max-bytes 4096 --fields headers UID` fallaba), defecto que introdujo M01 al añadir la opción. M02 se relanzó una vez (relanzamiento 1) en el mismo worktree y rama con el brief revisado.
 
 ## Riesgos
 

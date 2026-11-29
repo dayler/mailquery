@@ -24,10 +24,10 @@ Ninguna.
 
 | Milestone | Estado | Depende de | ACs | Oleada | Lote | Unidad |
 |---|---|---|---|---|---|---|
-| [M01 — CLI, medición UTF-8 y `--max-bytes` en `search` y `new`](M01-cli-medicion-search-new.md) | ⚪ | — | AC-110 (macOS CLI y `--compact`), AC-111, AC-112, AC-113, AC-115 (`search`, `--group-by`, `new`), AC-116 (CLI y `--help`), AC-52 | 1 | 1 | contribuye |
-| [M02 — `--max-bytes` en `show`](M02-show-max-bytes.md) | ⚪ | M01 | AC-114, AC-115 (`show`) | 2 | 1 | contribuye |
-| [M03 — Paridad en Outlook y servidor MCP](M03-outlook-y-mcp.md) | ⚪ | M01 | AC-110 (Windows y `mcp serve`), AC-116 (MCP) | 2 | 1 | contribuye |
-| [M04 — Documentación de `--max-bytes`](M04-documentacion.md) | ⚪ | M01 | — (documentos consumidores, `--help` y textos obsoletos de CL-06) | 2 | 1 | la completa con M02 y M03 |
+| [M01 — CLI, medición UTF-8 y `--max-bytes` en `search` y `new`](M01-cli-medicion-search-new.md) | 🟢 | — | AC-110 (macOS CLI y `--compact`), AC-111, AC-112, AC-113, AC-115 (`search`, `--group-by`, `new`), AC-116 (CLI y `--help`), AC-52 | 1 | 1 | contribuye |
+| [M02 — `--max-bytes` en `show`](M02-show-max-bytes.md) | 🟢 | M01 | AC-114, AC-115 (`show`) | 2 | 1 | contribuye |
+| [M03 — Paridad en Outlook y servidor MCP](M03-outlook-y-mcp.md) | 🟢 | M01 | AC-110 (Windows y `mcp serve`), AC-116 (MCP) | 2 | 1 | contribuye |
+| [M04 — Documentación de `--max-bytes`](M04-documentacion.md) | 🟢 | M01 | — (documentos consumidores, `--help` y textos obsoletos de CL-06) | 2 | 1 | la completa con M02 y M03 |
 
 ## Dependencias y oleadas
 

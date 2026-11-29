@@ -833,11 +833,12 @@ class CountTests(_AppleCase):
         self.assertEqual(payload["hint"], _no_results(4, 3))
 
     def test_ut_grp_05_04_count_combination_errors_are_literal(self) -> None:
-        """UT-GRP-05.04: ``--count`` with ``--fields``, ``--group-by`` or ``--limit`` is ``E_USAGE``."""
+        """UT-GRP-05.04: ``--count`` with ``--fields``, ``--group-by``, ``--limit`` or ``--max-bytes`` is ``E_USAGE``."""
         for extra in (
             ("--fields", "snippet"),
             ("--group-by", "from"),
             ("--limit", "5"),
+            ("--max-bytes", "4096"),
         ):
             with self.subTest(extra=extra):
                 payload = self.run_error(
@@ -845,7 +846,8 @@ class CountTests(_AppleCase):
                 )
                 self.assertEqual(
                     payload["error"]["message"],
-                    "--count cannot be combined with --fields, --group-by or --limit",
+                    "--count cannot be combined with --fields, --group-by, --limit or "
+                    "--max-bytes",
                 )
                 self.assertEqual(
                     payload["error"]["hint"],
@@ -1683,3 +1685,139 @@ class GroupMailboxUnsanitizedTests(_PluginCase):
         self.assertEqual(folder["name"], self.NAME)
         self.assertEqual(folder["path"], self.PATH)
         self.assertEqual(folder["url"], self.URL)
+
+
+# --------------------------------------------------------------------------- #
+# UT-GRP-13 — top of bytes with ``--group-by``
+# --------------------------------------------------------------------------- #
+
+
+_GROUP_BYTES_WARNING = (
+    "W_RESULTS_TRUNCATED: {n} more group(s) omitted by --max-bytes"
+)
+_GROUP_BYTES_HINT = (
+    "{n} more group(s) omitted by --max-bytes; lower --limit, reduce --fields, "
+    "raise --max-bytes or refine the filters"
+)
+
+
+class GroupMaxBytesTests(_PluginCase):
+    """UT-GRP-13: ``--group-by from --max-bytes`` cuts whole groups."""
+
+    def _senders(self, count: int, *, subject_size: int = 400, per_sender: int = 2):
+        rows = []
+        for sender in range(count):
+            for index in range(per_sender):
+                rows.append(
+                    _row(
+                        f"s{sender:02d}-{index}",
+                        sender=("Banco", f"bank{sender:02d}@example.com"),
+                        subject=f"Group {sender} {index} " + "g" * subject_size,
+                        received=_ago(sender * 10 + index),
+                    )
+                )
+        return rows
+
+    def _grouped(self, plugin, *argv: str):
+        code, payload, stderr = _plugin_cli(
+            self.home, ["search", *argv], plugin
+        )
+        self.assertEqual(code, 0, f"{argv}: {payload} {stderr}")
+        assert payload is not None
+        self.assertIs(payload.get("ok"), True)
+        return payload
+
+    def test_ut_grp_13_01_groups_are_cut_whole_with_the_group_hint(self) -> None:
+        """UT-GRP-13.01: whole groups inside the cap, total count and no ``--until``."""
+        plugin = self.plugin(self._senders(6))
+        stdout = io.StringIO()
+        registry = _plugin_registry(plugin)
+        with (
+            mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
+            contextlib.redirect_stdout(stdout),
+        ):
+            code = cli_mod.main(
+                ["search", "--group-by", "from", "--max-bytes", "4096"], home=self.home
+            )
+        raw = stdout.getvalue()
+        self.assertEqual(code, 0, raw)
+        payload = json.loads(raw)
+        self.assertLessEqual(len(raw.encode("utf-8")), 4096)
+        self.assertEqual(payload["count"], 12)
+        self.assertIs(payload["truncated"], True)
+        delivered = len(payload["groups"])
+        self.assertGreaterEqual(delivered, 1)
+        self.assertLess(delivered, 6)
+        self.assertIn(
+            _GROUP_BYTES_WARNING.format(n=6 - delivered), payload["warnings"]
+        )
+        self.assertEqual(payload["hint"], _GROUP_BYTES_HINT.format(n=6 - delivered))
+        self.assertNotIn("--until", payload["hint"])
+        self.assertTrue(plugin.printed_calls)
+        self.assertTrue(plugin.printed_calls[0])
+        delivered_uids = [
+            str(message["uid"])
+            for group in payload["groups"]
+            for message in group["messages"]
+        ]
+        self.assertEqual(
+            plugin.printed_calls[0],
+            [uid.split(":", 1)[1] for uid in delivered_uids],
+        )
+
+    def test_ut_grp_13_02_more_than_fifty_groups_count_every_omission(self) -> None:
+        """UT-GRP-13.02: ``<n>`` also counts the groups above the cap of 50."""
+        plugin = self.plugin(self._senders(53, subject_size=300, per_sender=1))
+        payload = self._grouped(
+            plugin, "--group-by", "from", "--max-bytes", "4096"
+        )
+        delivered = len(payload["groups"])
+        self.assertLess(delivered, 50)
+        self.assertIn(
+            _GROUP_BYTES_WARNING.format(n=53 - delivered), payload["warnings"]
+        )
+        self.assertEqual(payload["count"], 53)
+
+    def test_ut_grp_13_03_no_group_omitted_keeps_the_group_limits(self) -> None:
+        """UT-GRP-13.03: no group dropped by bytes keeps ``truncated``/warnings/hint."""
+        plugin = self.plugin(self._senders(3, subject_size=10, per_sender=1))
+        payload = self._grouped(
+            plugin, "--group-by", "from", "--max-bytes", "10000000"
+        )
+        self.assertIs(payload["truncated"], False)
+        self.assertEqual(payload["warnings"], [])
+        self.assertIsNone(payload["hint"])
+        capped_plugin = self.plugin(self._senders(51, subject_size=10, per_sender=1))
+        payload = self._grouped(
+            capped_plugin, "--group-by", "from", "--max-bytes", "10000000"
+        )
+        self.assertEqual(len(payload["groups"]), 50)
+        self.assertIs(payload["truncated"], True)
+        self.assertEqual(payload["hint"], "1 more group(s); refine the filters")
+
+    def test_ut_grp_13_04_first_group_larger_than_the_cap_is_delivered(self) -> None:
+        """UT-GRP-13.04: the first group is delivered complete even above the cap."""
+        rows = [
+            _row(
+                "huge-0",
+                sender=("Banco", "huge@example.com"),
+                subject="Huge " + "h" * 5000,
+                received=_ago(1),
+            ),
+            _row(
+                "small-0",
+                sender=("Banco", "small@example.com"),
+                subject="Small",
+                received=_ago(5),
+            ),
+        ]
+        plugin = self.plugin(rows)
+        payload = self._grouped(
+            plugin, "--group-by", "from", "--max-bytes", "4096"
+        )
+        self.assertEqual(len(payload["groups"]), 1)
+        self.assertEqual(payload["groups"][0]["from"], "huge@example.com")
+        self.assertIs(payload["truncated"], True)
+        self.assertIn(
+            _GROUP_BYTES_WARNING.format(n=1), payload["warnings"]
+        )
