@@ -7,7 +7,7 @@
 | AC-97 | Corte HTML `divRplyFwdMsg`, `N` tras A2 (`U+200B`), cita vacía tras A2, `--keep-quoted` | M02, M03, M04 | UT-CNT-12, UT-BOD-06, OL-41, UT-SR-20 | 🟡 |
 | AC-98 | Envolventes HTML (`blockquote[type=cite]`, `gmail_quote`, `x_gmail_quote`, `yahoo_quoted`, `protonmail_quote`, Outlook mobile/new, `moz-cite-prefix`, atribución previa), `N=1`, sin prueba, `<blockquote>` sin atributos | M01, M02 | UT-CNT-10, UT-CNT-12 | 🟢 |
 | AC-99 | Separador Outlook escritorio (`border:none;border-top:solid`) con bloque de cabeceras (ES/PT) y sin bloque | M01 | UT-CNT-10 | 🟢 |
-| AC-100 | `<hr>` + bloque de cabeceras sin prueba vs cada prueba nativa (macOS/Windows) y prefijos de asunto; envolvente tras separador sin prueba; `<hr>` oculto (`display:none`) | M01, M02, M03, M04 | UT-CNT-10, UT-CNT-11, UT-CNT-12, UT-BOD-06, OL-41, UT-SR-20 | ⚪ |
+| AC-100 | `<hr>` + bloque de cabeceras sin prueba vs cada prueba nativa (macOS/Windows) y prefijos de asunto; envolvente tras separador sin prueba; `<hr>` oculto (`display:none`) | M01, M02, M03, M04 | UT-CNT-10, UT-CNT-11, UT-CNT-12, UT-BOD-06, OL-41, UT-SR-20 | 🟡 |
 | AC-101 | Reenvío por prefijo de asunto, por marca en texto propio, por marca al inicio de envolvente (Gmail/Apple Mail); `RE: FW:` y reenvío citado sí cortan | M01, M02, M04 | UT-CNT-10, UT-CNT-11, UT-CNT-12, UT-SR-20 | 🟡 |
 | AC-102 | Contenedor envolvente con separador dentro; separador seguido de envolvente; dos `-----Original Message-----` | M01, M02 | UT-CNT-10, UT-CNT-11, UT-CNT-12 | 🟢 |
 | AC-103 | Cuerpo solo cita sale completo (`quoted_chars: 0`); cuerpo no disponible o no legible (`quoted_chars: 0`) | M02, M04 | UT-CNT-12, UT-SR-20 | 🟡 |

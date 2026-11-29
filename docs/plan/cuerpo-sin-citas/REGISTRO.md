@@ -12,3 +12,4 @@ Se rellena al cerrar cada milestone y cada lote, y en cada relanzamiento.
 | 2026-11-29 | Aprobación del plan (`/mplan --approve`) | sin aprobar → aprobado | — | — | Aprobado por Ariel Salazar Hinojosa. Fase 0 sigue 🔴 por la dependencia `show-varios-uid` (`D-01`). |
 | 2026-11-29 | M01 | ⚪ → 🟢 | 1859 tests, `OK (skipped=9)`; 1849 de línea base + 10 nuevos | `work/M01-evidencia.md` | Fixtures `tests/fixtures/quotes/` (42), grupos `UT-CNT-10` y `UT-CNT-11`; integrado en `feature/cuerpo-sin-citas-lote-1` con `--no-ff` (`e9af477`). |
 | 2026-11-29 | M02 | ⚪ → 🟢 | 1866 tests, `OK (skipped=9)` | `work/M02-evidencia.md` | `strip_quoted_text`, `truncate_body` y `make_snippet` seguro; integrado con `--no-ff`. |
+| 2026-11-29 | M03 | ⚪ → 🟢 | 1872 tests, `OK (skipped=9)` | `work/M03-evidencia.md` | `quote_segments` y `reply_evidence` en `BodyRow`, Apple Mail y Outlook; `OL-41` (el `OL-40` del brief estaba tomado); integrado con `--no-ff`. |
