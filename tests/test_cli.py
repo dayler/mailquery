@@ -53,6 +53,7 @@ from tests.fakes.plugin import (
 )
 from tests.fixtures.make_fixtures import (
     DEFAULT_CONFIG,
+    GMAIL_LABEL,
     ICLOUD_LABEL,
     PREFIXED_CONFIG,
     build_store,
@@ -60,6 +61,7 @@ from tests.fixtures.make_fixtures import (
     write_config,
     write_state,
 )
+from tests.mocks import accounts_db_unavailable
 from tests.show_helpers import shown_message
 
 _DEFAULT = object()
@@ -931,6 +933,8 @@ class DispatchTests(_CliTestCase):
                 return_value={
                     "message": {"uid": prefixed_uid(83143)},
                     "warnings": [],
+                    "call_warnings": [],
+                    "message_warnings": [],
                 },
             ) as run_mock,
         ):
@@ -941,9 +945,10 @@ class DispatchTests(_CliTestCase):
         _, call_config, call_uid = run_mock.call_args.args
         self.assertEqual(call_config.home, self.fx.home)
         self.assertEqual(call_uid, 83143)
-        self.assertEqual(
-            shown_message(self.json_object(stdout)), {"uid": prefixed_uid(83143)}
-        )
+        payload = self.json_object(stdout)
+        self.assertEqual(shown_message(payload), {"uid": prefixed_uid(83143)})
+        self.assertEqual(payload["failed"], [])
+        self.assertEqual(payload["not_delivered"], [])
 
     def test_new_dispatch_peek_and_limit(self) -> None:
         backend = _FakeBackend()
@@ -2405,7 +2410,13 @@ class AttachmentTestBase(_CliTestCase):
         config = cli_mod.load_config(self.fx.home, registry=BackendRegistry())
         backend = backend if backend is not None else self.attachment_backend()
         uid = backend.native_uid if native_uid is None else native_uid
-        return search_module.run_show(backend, config, uid, driver=backend.driver)
+        result = search_module.run_show(backend, config, uid, driver=backend.driver)
+        return {
+            "messages": [result["message"]],
+            "failed": [],
+            "not_delivered": [],
+            "warnings": result["warnings"],
+        }
 
     def cache_file(self, name, index, *, uid=None):
         uid = uid or f"apple_mail:{ATTACHMENT_NATIVE_UID}"
@@ -2706,7 +2717,14 @@ class AttachmentArgumentTests(AttachmentTestBase):
         self.assertNotIn("find_message", backend.calls)
         # show is not affected.
         with mock.patch.object(
-            cli_mod, "run_show", return_value={"message": {}, "warnings": []}
+            cli_mod,
+            "run_show",
+            return_value={
+                "message": {"uid": prefixed_uid(83143)},
+                "warnings": [],
+                "call_warnings": [],
+                "message_warnings": [],
+            },
         ) as show_mock:
             code, stdout, _ = self.run_attachment(
                 ["show", "83143"], backend, config=_DISABLED_CONFIG
@@ -3481,3 +3499,377 @@ class AttachmentPluginTests(AttachmentTestBase):
         self.assertEqual(code, 3)
         self.assertEqual(payload["error"]["code"], "E_ATTACHMENT_UNAVAILABLE")
         self.assertNotIn("find_message", backend.calls)
+
+
+# --------------------------------------------------------------------------- #
+# UT-CLI-16 — several uids in show (RF-90, AC-85 to AC-88, AC-91, AC-92)
+# --------------------------------------------------------------------------- #
+
+
+class ShowManyUidsTests(_CliTestCase):
+    """UT-CLI-16: ``show`` with one or more uids over the synthetic store."""
+
+    A = prefixed_uid(2714)
+    B = prefixed_uid(83143)
+    C = prefixed_uid(99999)
+    D = prefixed_uid(99998)
+    LONG_UIDS = (2714, 83143, 83150, 83200, 83160, 83190)
+
+    def setUp(self) -> None:
+        super().setUp()
+        write_config(self.fx.home, DEFAULT_CONFIG)
+
+    def run_show(self, *argv: str):
+        return self.run_cli(["show", *argv])
+
+    def ok(self, *argv: str) -> dict:
+        code, stdout, stderr = self.run_show(*argv)
+        self.assertEqual(code, 0, stdout + stderr)
+        payload = self.json_object(stdout)
+        self.assertIs(payload["ok"], True)
+        return payload
+
+    def long_body_store(self, count: int, *, length: int = 20_001) -> None:
+        """Rewrite ``count`` readable messages with a long plain-text body."""
+        import dataclasses
+
+        from tests.fixtures import make_fixtures
+
+        for uid in self.LONG_UIDS[:count]:
+            message = dataclasses.replace(
+                self.fx.message(uid), body="a" * length, html=None
+            )
+            make_fixtures._write_emlx_files(self.fx.mail_root, message, self.fx.now)
+
+    def test_ut_cli_16_01_several_uids_with_a_missing_one(self) -> None:
+        """UT-CLI-16.01: ``show A B C A`` delivers A and B once, and C fails."""
+        payload = self.ok(self.A, self.B, self.C, self.A)
+        self.assertEqual(payload["content_notice"], CONTENT_NOTICE)
+        self.assertEqual(
+            [message["uid"] for message in payload["messages"]], [self.A, self.B]
+        )
+        self.assertEqual(len(payload["failed"]), 1)
+        failure = payload["failed"][0]
+        single = self.assert_error(2, self.run_show(self.C), "E_USAGE", "show")
+        self.assertEqual(failure["uid"], self.C)
+        self.assertEqual(failure["code"], single["error"]["code"])
+        self.assertEqual(failure["message"], single["error"]["message"])
+        self.assertEqual(failure["hint"], single["error"]["hint"])
+        self.assertEqual(payload["not_delivered"], [])
+
+    def test_ut_cli_16_02_lock_and_driver_opened_once(self) -> None:
+        """UT-CLI-16.02: three uids take the lock once and open the driver once."""
+        locks: list[object] = []
+        real_lock = cli_mod.RunLock
+
+        def counting_lock(*args, **kwargs):
+            instance = real_lock(*args, **kwargs)
+            locks.append(instance)
+            return instance
+
+        with mock.patch.object(cli_mod, "RunLock", counting_lock):
+            payload = self.ok(self.A, self.B, prefixed_uid(83150))
+        self.assertEqual(len(locks), 1)
+        self.assertEqual(len(payload["messages"]), 3)
+
+    def test_ut_cli_16_03_uids_between_the_options(self) -> None:
+        """UT-CLI-16.03: ``show A --fields subject B`` equals ``show A B --fields subject``."""
+        first = self.ok(self.A, "--fields", "subject", self.B)
+        second = self.ok(self.A, self.B, "--fields", "subject")
+        third = self.ok("--fields", "subject", self.A, self.B)
+        for payload in (first, second, third):
+            payload.pop("generated_at")
+        self.assertEqual(first, second)
+        self.assertEqual(second, third)
+        self.assertEqual(
+            [message["subject"] for message in first["messages"]],
+            ["Invoice 2026-10", "Shared duplicate"],
+        )
+
+    def test_ut_cli_16_04_top_level_keys(self) -> None:
+        """UT-CLI-16.04: the same keys, in order, with one and with several uids."""
+        expected = [
+            "ok",
+            "command",
+            "generated_at",
+            "content_notice",
+            "messages",
+            "failed",
+            "not_delivered",
+            "warnings",
+        ]
+        for argv in ((self.A,), (self.A, self.B)):
+            with self.subTest(argv=argv):
+                payload = self.ok(*argv)
+                self.assertEqual(list(payload), expected)
+                self.assertNotIn("message", payload)
+                self.assertNotIn("count", payload)
+
+    def test_ut_cli_16_05_a_single_missing_uid_keeps_its_error(self) -> None:
+        """UT-CLI-16.05: ``show C`` keeps its error object and exit; ``show C D`` gives C's."""
+        payload = self.assert_error(2, self.run_show(self.C), "E_USAGE", "show")
+        self.assertEqual(
+            payload["error"]["message"], f"message uid '{self.C}' was not found"
+        )
+        self.assertIsInstance(payload["error"]["hint"], str)
+        self.assertNotIn("messages", payload)
+        second = self.assert_error(2, self.run_show(self.C, self.D), "E_USAGE", "show")
+        self.assertEqual(second["error"], payload["error"])
+
+    def test_ut_cli_16_06_more_than_fifty_uids(self) -> None:
+        """UT-CLI-16.06: 51 uids fail before the home exists, also with 50 repeats."""
+        unused_home = self.fx.root / "unused-home"
+        payload = self.assert_error(
+            2,
+            self.run_cli(
+                ["show", *([self.A] * 50), self.B],
+                home=unused_home,
+            ),
+            "E_USAGE",
+            "show",
+        )
+        self.assertEqual(
+            payload["error"]["message"],
+            "show accepts at most 50 uids, got 51",
+        )
+        self.assertEqual(payload["error"]["hint"], "split the uids into several calls")
+        self.assertFalse(unused_home.exists())
+        repeated = self.assert_error(
+            2, self.run_cli(["show", *([self.A] * 51)]), "E_USAGE", "show"
+        )
+        self.assertEqual(repeated["error"]["message"], "show accepts at most 50 uids, got 51")
+
+    def test_ut_cli_16_07_fifty_uids_with_repeats_succeed(self) -> None:
+        """UT-CLI-16.07: 50 uids with repetitions exit 0."""
+        payload = self.ok(*([self.A] * 25), *([self.B] * 25))
+        self.assertEqual([message["uid"] for message in payload["messages"]], [self.A, self.B])
+
+    def test_ut_cli_16_08_an_invalid_uid_fails_the_call_before_the_home(self) -> None:
+        """UT-CLI-16.08: ``show A X`` with a malformed X fails with X's E_USAGE."""
+        unused_home = self.fx.root / "unused-home"
+        payload = self.assert_error(
+            2,
+            self.run_cli(["show", self.A, "apple_mail:abc"], home=unused_home),
+            "E_USAGE",
+            "show",
+        )
+        self.assertEqual(payload["error"]["code"], "E_USAGE")
+        self.assertFalse(unused_home.exists())
+
+    def test_ut_cli_16_09_field_and_count_validation_order(self) -> None:
+        """UT-CLI-16.09: ``--fields`` is validated before the number of uids."""
+        fifty_one = ["show", *([self.A] * 51)]
+        payload = self.assert_error(
+            2, self.run_cli([*fifty_one, "--fields", "foo"]), "E_USAGE", "show"
+        )
+        self.assertIn("foo", payload["error"]["message"])
+        invalid = ["show", "apple_mail:abc", *([self.A] * 50)]
+        payload = self.assert_error(2, self.run_cli(invalid), "E_USAGE", "show")
+        self.assertEqual(
+            payload["error"]["message"], "show accepts at most 50 uids, got 51"
+        )
+
+    def test_ut_cli_16_10_duplicates_and_written_forms(self) -> None:
+        """UT-CLI-16.10: legacy and prefixed uids collapse; the written form is kept."""
+        payload = self.ok("83143", "apple_mail:83143")
+        self.assertEqual([message["uid"] for message in payload["messages"]], [self.B])
+        missing = self.ok("99999", "apple_mail:99999", self.A)
+        self.assertEqual([entry["uid"] for entry in missing["failed"]], ["99999"])
+        self.assertEqual(len(missing["messages"]), 1)
+        legacy = self.ok("83143")
+        self.assertEqual(legacy["messages"][0]["uid"], self.B)
+        distinct = self.ok("apple_mail:083143", self.A)
+        self.assertEqual(
+            [message["uid"] for message in distinct["messages"]], [self.B, self.A]
+        )
+
+    def test_ut_cli_16_11_the_order_asked_is_kept(self) -> None:
+        """UT-CLI-16.11: ``show B A`` delivers B and then A."""
+        payload = self.ok(self.B, self.A)
+        self.assertEqual(
+            [message["uid"] for message in payload["messages"]], [self.B, self.A]
+        )
+
+    def test_ut_cli_16_12_the_body_cap_lists_the_rest(self) -> None:
+        """UT-CLI-16.12: five long bodies and a missing uid: three delivered, the rest listed."""
+        self.long_body_store(5)
+        missing = prefixed_uid(99997)
+        order = (
+            prefixed_uid(2714),
+            prefixed_uid(83143),
+            prefixed_uid(83150),
+            prefixed_uid(83200),
+            missing,
+            prefixed_uid(83160),
+        )
+        payload = self.ok(*order)
+        self.assertEqual(
+            [message["uid"] for message in payload["messages"]],
+            [prefixed_uid(2714), prefixed_uid(83143), prefixed_uid(83150)],
+        )
+        self.assertTrue(all(m["body_truncated"] for m in payload["messages"]))
+        self.assertEqual(
+            payload["not_delivered"],
+            [prefixed_uid(83200), missing, prefixed_uid(83160)],
+        )
+        self.assertEqual(payload["failed"], [])
+        selected = self.ok(*order, "--fields", "subject")
+        self.assertEqual(len(selected["messages"]), 5)
+        self.assertEqual(selected["not_delivered"], [])
+        self.assertEqual([entry["uid"] for entry in selected["failed"]], [missing])
+
+    def test_ut_cli_16_13_the_cap_boundary(self) -> None:
+        """UT-CLI-16.13: 60,000 characters fit; one more is listed; an empty body fits."""
+        self.long_body_store(3, length=20_000)
+        payload = self.ok(prefixed_uid(2714), prefixed_uid(83143), prefixed_uid(83150))
+        self.assertEqual(len(payload["messages"]), 3)
+        self.assertEqual(payload["not_delivered"], [])
+        import dataclasses
+
+        from tests.fixtures import make_fixtures
+
+        empty = dataclasses.replace(self.fx.message(83190), body="", html=None)
+        make_fixtures._write_emlx_files(self.fx.mail_root, empty, self.fx.now)
+        payload = self.ok(
+            prefixed_uid(2714),
+            prefixed_uid(83143),
+            prefixed_uid(83150),
+            prefixed_uid(83190),
+        )
+        self.assertEqual(len(payload["messages"]), 4)
+        self.assertEqual(payload["not_delivered"], [])
+
+    def test_ut_cli_16_14_without_body_text_there_is_no_cap(self) -> None:
+        """UT-CLI-16.14: ``--fields attachments`` and ``body_truncated`` deliver every uid."""
+        self.long_body_store(6)
+        for selection in ("attachments", "body_truncated"):
+            with self.subTest(selection=selection):
+                payload = self.ok(
+                    *(prefixed_uid(uid) for uid in self.LONG_UIDS),
+                    "--fields",
+                    selection,
+                )
+                self.assertEqual(len(payload["messages"]), len(self.LONG_UIDS))
+                self.assertEqual(payload["not_delivered"], [])
+
+    def test_ut_cli_16_15_warnings_of_each_message_in_order(self) -> None:
+        """UT-CLI-16.15: call warnings first, then the warnings of each message, in order."""
+        from tests.fixtures.make_fixtures import ACCOUNT_ICLOUD
+
+        write_config(self.fx.home, f'[scope."{ACCOUNT_ICLOUD}"]\n')
+        missing_body = prefixed_uid(83170)
+        corrupt_body = prefixed_uid(83180)
+        code, stdout, stderr = self.run_cli(
+            ["show", missing_body, corrupt_body, self.C],
+            accounts_db=self.fx.root / "missing" / "Accounts4.sqlite",
+        )
+        self.assertEqual(code, 0, stdout + stderr)
+        payload = self.json_object(stdout)
+        self.assertEqual(
+            [message["uid"] for message in payload["messages"]],
+            [missing_body, corrupt_body],
+        )
+        warnings = payload["warnings"]
+        self.assertEqual(warnings[0].split(":")[0], "W_ACCOUNT_LABELS_UNAVAILABLE")
+        self.assertEqual(sum(1 for w in warnings if w.startswith("W_ACCOUNT_LABELS")), 1)
+        last_call = max(
+            i for i, w in enumerate(warnings) if w.startswith("W_ACCOUNT_LABELS")
+        )
+        first_missing = next(i for i, w in enumerate(warnings) if missing_body in w)
+        first_corrupt = next(i for i, w in enumerate(warnings) if corrupt_body in w)
+        self.assertLess(last_call, first_missing)
+        self.assertLess(first_missing, first_corrupt)
+        self.assertFalse(any(self.C in w for w in warnings))
+
+    def test_ut_cli_16_16_a_uid_of_an_undeclared_account_fails_alone(self) -> None:
+        """UT-CLI-16.16: an undeclared account is a per-uid failure."""
+        write_config(self.fx.home, f'[scope."{ICLOUD_LABEL}"]\n')
+        payload = self.ok(self.A, prefixed_uid(83160))
+        self.assertEqual([m["uid"] for m in payload["messages"]], [self.A])
+        self.assertEqual([e["code"] for e in payload["failed"]], ["E_ACCOUNT_NOT_IN_SCOPE"])
+
+    def test_ut_cli_16_17_an_unknown_driver_fails_alone(self) -> None:
+        """UT-CLI-16.17: an unknown driver is a per-uid failure, and the call fails alone."""
+        payload = self.ok("nosuchdriver:1", self.A)
+        self.assertEqual([e["code"] for e in payload["failed"]], ["E_DRIVER_UNKNOWN"])
+        self.assertEqual(len(payload["messages"]), 1)
+        unused_home = self.fx.root / "unused-home"
+        self.assert_error(
+            2, self.run_cli(["show", "nosuchdriver:1"], home=unused_home), "E_DRIVER_UNKNOWN", "show"
+        )
+        self.assertFalse(unused_home.exists())
+
+    def test_ut_cli_16_18_a_call_failure_has_no_messages(self) -> None:
+        """UT-CLI-16.18: a broken config or a busy lock fails the whole call."""
+        write_config(self.fx.home, "[scope.\n")
+        payload = self.assert_error(
+            2, self.run_show(self.A, self.B), "E_CONFIG_INVALID", "show"
+        )
+        self.assertNotIn("messages", payload)
+        self.assertNotIn("warnings", payload)
+
+    def test_ut_cli_16_19_show_native_id_applies_to_every_uid(self) -> None:
+        """UT-CLI-16.19: ``--show-native-id`` with several uids changes nothing for Apple Mail."""
+        plain = self.ok(self.A, self.B)
+        native = self.ok(self.A, self.B, "--show-native-id")
+        plain.pop("generated_at")
+        native.pop("generated_at")
+        self.assertEqual(plain, native)
+
+    def test_ut_cli_16_20_the_help_texts(self) -> None:
+        """UT-CLI-16.20: the root line, the description and the three texts of the unit."""
+        code, stdout, stderr = self.run_cli(["--help"])
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertIn("show one or more messages by uid", stdout)
+        code, stdout, stderr = self.run_cli(["show", "--help"])
+        self.assertEqual((code, stderr), (0, ""))
+        flat = " ".join(stdout.split())
+        self.assertIn("UID [UID ...]", flat)
+        self.assertIn("Show one or more messages by uid.", flat)
+        self.assertIn("message uid (see mailquery search); up to 50 per call", flat)
+        self.assertIn(
+            "selects the fields of each message (uid is always included); without "
+            "--fields: uid, subject, from, date_received, body_text, body_truncated, "
+            "attachments; body_truncated always comes with body_text; comma-separated "
+            "or repeatable; all selects every field",
+            flat,
+        )
+        self.assertIn(
+            "debugging option: show the driver's native id in messages[].uid instead of "
+            "the short uid; the native id is not accepted as input",
+            flat,
+        )
+        self.assertIn("mailquery show 83143 83150 83151", flat)
+        self.assertIn("Up to 50 uids per call, read in one run", flat)
+
+    def test_ut_cli_16_21_the_end_event_counts_the_delivered_messages(self) -> None:
+        """UT-CLI-16.21: ``event=end`` carries ``count=2`` and no ``event=error``."""
+        log_path = self.fx.home / "logs" / "mailquery.log"
+        payload = self.ok(self.A, self.B, self.C)
+        self.assertEqual(len(payload["messages"]), 2)
+        text = log_path.read_text(encoding="utf-8") if log_path.exists() else ""
+        ends = [line for line in text.splitlines() if "event=end" in line and "command=show" in line]
+        self.assertTrue(ends, text)
+        self.assertIn("count=2", ends[-1])
+        errors = [line for line in text.splitlines() if "event=error" in line and "command=show" in line]
+        self.assertEqual(errors, [])
+
+    def test_ut_cli_16_22_uids_past_the_cap_are_not_delivered(self) -> None:
+        """UT-CLI-16.22: past the cap, an unknown driver and an undeclared account are listed."""
+        self.long_body_store(5)
+        write_config(
+            self.fx.home,
+            f'[scope."{ICLOUD_LABEL}"]\n[scope."{GMAIL_LABEL}"]\n',
+        )
+        undeclared = prefixed_uid(83210)
+        payload = self.ok(
+            *[prefixed_uid(uid) for uid in self.LONG_UIDS[:5]],
+            "nosuchdriver:1",
+            undeclared,
+        )
+        self.assertEqual(len(payload["messages"]), 3)
+        self.assertEqual(
+            payload["not_delivered"],
+            [prefixed_uid(self.LONG_UIDS[3]), prefixed_uid(self.LONG_UIDS[4]), "nosuchdriver:1", undeclared],
+        )
+        self.assertEqual(payload["failed"], [])

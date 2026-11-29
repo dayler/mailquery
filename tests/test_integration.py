@@ -300,7 +300,7 @@ class IntegrationBase(unittest.TestCase):
         self.assertEqual(set(error), {"code", "message", "hint"})
         self.assertIsInstance(error["code"], str)
         self.assertTrue(error["code"].startswith("E_"))
-        self.assertIsInstance(shown_message(error), str)
+        self.assertIsInstance(error["message"], str)
         self.assertIsInstance(error["hint"], str)
         self.assertTrue(error["hint"], f"error {error['code']} must carry an actionable hint")
         self.assertTrue(stderr.strip(), "errors also print a human summary on stderr")

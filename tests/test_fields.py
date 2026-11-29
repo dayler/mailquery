@@ -991,7 +991,16 @@ class CompatibilityTests(_AppleCase):
         self.assertEqual(list(shown_message(show_payload)), list(SHOW_FIELDS))
         self.assertEqual(
             set(show_payload),
-            {"ok", "command", "generated_at", "content_notice", "message", "warnings"},
+            {
+                "ok",
+                "command",
+                "generated_at",
+                "content_notice",
+                "messages",
+                "failed",
+                "not_delivered",
+                "warnings",
+            },
         )
 
 

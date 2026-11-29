@@ -462,7 +462,9 @@ class SmokeTest(unittest.TestCase):
         self.assertTrue(found["messages"], "no message in the last week to show")
         uid = found["messages"][0]["uid"]
         data = self._json(["show", str(uid)], "show", record="show")
-        self.assertIn("message", data)
+        self.assertIn("messages", data)
+        self.assertEqual(data["failed"], [])
+        self.assertEqual(data["not_delivered"], [])
         self.assertEqual(shown_message(data)["uid"], uid)
         self.assertIn("warnings", data)
 

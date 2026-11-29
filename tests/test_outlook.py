@@ -871,7 +871,7 @@ class OutlookDetectionTests(_OutlookCliCase):
         fake = run_cli.build_fake("old_version")
         error = self.assert_error(self.search(_backend(fake)), 3, "E_CLIENT_UNSUPPORTED")
         self.assertEqual(error["hint"], HINT_UNSUPPORTED)
-        self.assertIn("15", shown_message(error))
+        self.assertIn("15", error["message"])
         self.assertEqual(fake.call_log.count(member="GetActiveObject"), 0)
 
     def test_ol_02_04_curver_16_continues(self) -> None:
@@ -973,7 +973,7 @@ class OutlookComErrorTests(_OutlookCliCase):
         fake = fk.FakeOutlook.default()
         fake.fail_next(fk.E_UNEXPECTED, wrapped=True)
         error = self.assert_error(self.search(_backend(fake)), 1, "E_INTERNAL")
-        self.assertIn("0x8000FFFF", shown_message(error))
+        self.assertIn("0x8000FFFF", error["message"])
 
 
 # --------------------------------------------------------------------------- #
@@ -2875,7 +2875,7 @@ class OutlookShowHeaderTests(_OutlookCommandCase):
 class OutlookShowUidTests(_OutlookCommandCase):
     def assert_not_found(self, uid: str) -> None:
         error = self.run_error(2, "E_USAGE", "show", uid)
-        self.assertIn(f"message uid '{_uid_text(uid)}' was not found", shown_message(error))
+        self.assertIn(f"message uid '{_uid_text(uid)}' was not found", error["message"])
         self.assertIn("excluded_stores", error["hint"])
         self.assertIn("mailboxes", error["hint"])
 
@@ -2885,7 +2885,7 @@ class OutlookShowUidTests(_OutlookCommandCase):
         uid = fake.item("normal").entry_id.lower()
         error = self.run_error(2, "E_USAGE", "show", uid)
         self.assertEqual(
-            shown_message(error), f"invalid uid part {uid!r}: expected a short id"
+            error["message"], f"invalid uid part {uid!r}: expected a short id"
         )
         self.assertEqual(len(fake.call_log), 0)
 
@@ -2897,7 +2897,7 @@ class OutlookShowUidTests(_OutlookCommandCase):
                 error = self.run_error(
                     2, "E_USAGE", "show", uid, backend=_backend(fake, pywin32=False)
                 )
-                self.assertIn("expected a short id", shown_message(error))
+                self.assertIn("expected a short id", error["message"])
         blocked = {"win32com": None, "win32com.client": None, "pythoncom": None, "pywintypes": None}
         with mock.patch.dict(sys.modules, blocked):
             backend = _backend(fake, outlook_app=None, pywin32=None, tmp_root=self.home / "tmp")
@@ -2937,8 +2937,8 @@ class OutlookShowUidTests(_OutlookCommandCase):
         fake = self.use(fk.FakeOutlook.default(), '[scope."ana.perez@example.com"]\n')
         uid = self.uid_of("shared_message")
         error = self.run_error(2, "E_ACCOUNT_NOT_IN_SCOPE", "show", uid)
-        self.assertIn("Exchange shared (Soporte)", shown_message(error))
-        self.assertIn("shared_mailbox", shown_message(error))
+        self.assertIn("Exchange shared (Soporte)", error["message"])
+        self.assertIn("shared_mailbox", error["message"])
         self.assertIn("excluded_stores", error["hint"])
         self.assertEqual(fake.call_log.count(kind="NameSpace", member="GetItemFromID"), 0)
         self.assertEqual(fake.call_log.count(kind="Item"), 0)
@@ -4226,24 +4226,24 @@ class OutlookContentScanTests(_CommandScenarioCase):
         """OL-24.01: --to x without a narrowing filter ⇒ E_UNBOUNDED_SCAN naming --to; hint without --to/--cc."""
         self.recent()
         error = self.assert_unbounded("--to", "bea")
-        self.assertIn("--to", shown_message(error))
-        self.assertNotIn("--text", shown_message(error))
+        self.assertIn("--to", error["message"])
+        self.assertNotIn("--text", error["message"])
         error = self.assert_unbounded("--cc", "bea", "--include-mailbox", "INBOX")
-        self.assertIn("--cc", shown_message(error))
-        self.assertNotIn("--to", shown_message(error))
+        self.assertIn("--cc", error["message"])
+        self.assertNotIn("--to", error["message"])
 
     def test_ol_24_02_text_without_narrowing_is_unbounded(self) -> None:
         """OL-24.02: --text x without a narrowing filter ⇒ E_UNBOUNDED_SCAN; hint without --to/--cc."""
         self.recent()
         error = self.assert_unbounded("--text", "presupuesto")
-        self.assertIn("--text", shown_message(error))
+        self.assertIn("--text", error["message"])
 
     def test_ol_24_03_text_with_to_is_one_validation_and_one_error(self) -> None:
         """OL-24.03: --text x --to y ⇒ --to does not narrow; one validation, one error."""
         self.recent()
         error = self.assert_unbounded("--text", "presupuesto", "--to", "bea")
-        self.assertIn("--text", shown_message(error))
-        self.assertIn("--to", shown_message(error))
+        self.assertIn("--text", error["message"])
+        self.assertIn("--to", error["message"])
 
     def test_ol_24_04_to_above_max_scan_is_scan_too_large(self) -> None:
         """OL-24.04: --to x --since 1y with more candidates than max_scan ⇒ E_SCAN_TOO_LARGE."""
@@ -4258,8 +4258,8 @@ class OutlookContentScanTests(_CommandScenarioCase):
             )
         self.use(fake, self._SCOPE + "[search]\nmax_scan = 100\n")
         error = self.run_error(4, "E_SCAN_TOO_LARGE", "search", "--to", "bea", "--since", "1y")
-        self.assertIn("--to", shown_message(error))
-        self.assertIn("101", shown_message(error))
+        self.assertIn("--to", error["message"])
+        self.assertIn("101", error["message"])
         self.assertNotIn("--to", error["hint"])
         self.assertNotIn("--cc", error["hint"])
         self.assertEqual(self.opened(), [])
@@ -4747,7 +4747,7 @@ class OutlookAttachmentMetadataTests(_AttachmentCase):
         self.assertIsNone(rows[0]["size_bytes"])
         self.fake.call_log.clear()
         error = self.run_error(3, "E_ATTACHMENT_UNAVAILABLE", "attachment", uid, "--index", "1")
-        self.assertIn("is not available in the local store", shown_message(error))
+        self.assertIn("is not available in the local store", error["message"])
         self.assertIn("downloads the attachment", error["hint"])
         self.assertEqual(self.fake.call_log.count(kind="Attachment", member="SaveAsFile"), 0)
         self.assertEqual(self.fake.call_log.count(member="MarkForDownload"), 0)
@@ -4768,7 +4768,7 @@ class OutlookAttachmentMetadataTests(_AttachmentCase):
         self.assertNotIn("W_ATTACHMENTS_UNAVAILABLE", " ".join(payload["warnings"]))
         self.assertEqual(self.fake.call_log.count(member="Attachments"), 0)
         error = self.run_error(3, "E_ATTACHMENT_UNREADABLE", "attachment", uid, "--index", "1")
-        self.assertIn("S/MIME protected", shown_message(error))
+        self.assertIn("S/MIME protected", error["message"])
         self.assertIn("S/MIME", error["hint"])
         self.assert_cache_empty()
 
@@ -4784,11 +4784,11 @@ class OutlookAttachmentMetadataTests(_AttachmentCase):
             with self.subTest(item=key):
                 error = self.run_error(3, code, "attachment", self.uid_of(key), "--index", "1")
                 if key == "corrupt":
-                    self.assertIn("corrupt or unreadable", shown_message(error))
+                    self.assertIn("corrupt or unreadable", error["message"])
                 if key == "unopenable":
-                    self.assertIn("cannot be read", shown_message(error))
+                    self.assertIn("cannot be read", error["message"])
                 if key in ("embedded", "ole"):
-                    self.assertIn("cannot be recovered", shown_message(error))
+                    self.assertIn("cannot be recovered", error["message"])
         self.assert_cache_empty()
         self.assert_staging_clean()
 
@@ -4870,7 +4870,7 @@ class OutlookAttachmentMaterializationTests(_AttachmentCase):
             error = self.run_error(
                 3, "E_ATTACHMENT_UNAVAILABLE", "attachment", uid, "--index", "1"
             )
-            self.assertIn("cannot be recovered", shown_message(error))
+            self.assertIn("cannot be recovered", error["message"])
             self.assert_cache_empty()
             self.assert_staging_clean()
 
@@ -4891,8 +4891,8 @@ class OutlookAttachmentMaterializationTests(_AttachmentCase):
         error = self.run_error(
             4, "E_ATTACHMENT_BLOCKED", "attachment", self.uid_of("executable"), "--index", "1"
         )
-        self.assertIn("executable content", shown_message(error))
-        self.assertNotIn("\x00", shown_message(error))
+        self.assertIn("executable content", error["message"])
+        self.assertNotIn("\x00", error["message"])
         self.assert_cache_empty()
         self.assert_staging_clean()
 
@@ -4952,7 +4952,7 @@ class OutlookAttachmentErrorTests(_AttachmentCase):
         error = self.run_error(
             3, "E_PERMISSION", "attachment", self.uid_of("denied"), "--index", "1"
         )
-        self.assertIn("Outlook", shown_message(error))
+        self.assertIn("Outlook", error["message"])
         self.assert_cache_empty()
         self.assert_staging_clean()
 
@@ -5085,7 +5085,7 @@ class OutlookAttachmentErrorTests(_AttachmentCase):
             self.uid_of("partial_failure"),
             "--all",
         )
-        self.assertIn("corrupt or unreadable", shown_message(error))
+        self.assertIn("corrupt or unreadable", error["message"])
         self.assert_cache_empty()
         self.assert_staging_clean()
 
@@ -5555,7 +5555,7 @@ class OutlookUidValidationTests(_OutlookCommandCase):
         for command, extra in (("show", ()), ("attachment", ("--index", "1"))):
             with self.subTest(command=command):
                 error = self.run_error(2, "E_USAGE", command, "0123456789", *extra)
-                self.assertIn("message uid outlook:0123456789 was not found", shown_message(error).replace("'", ""))
+                self.assertIn("message uid outlook:0123456789 was not found", error["message"].replace("'", ""))
                 self.assertEqual(error["hint"], _REPEAT_SEARCH_HINT)
 
     def test_ol_32_05_show_without_cache_creates_an_empty_one(self) -> None:
@@ -5637,7 +5637,7 @@ class OutlookUidValidationTests(_OutlookCommandCase):
                     cache.unlink()
                 cache.write_bytes(b"not a native id cache")
                 error = self.run_error(3, "E_IO", *argv)
-                self.assertIn("cannot use the native id cache: not a valid native id cache", shown_message(error))
+                self.assertIn("cannot use the native id cache: not a valid native id cache", error["message"])
                 self.assertEqual(
                     error["hint"],
                     "if you delete ~/.mailquery/db/cache.db, mailquery creates an empty one; uids "
@@ -5988,7 +5988,7 @@ class OutlookAbsentMessageTests(_OutlookUidCase):
             fk.MAPI_E_NETWORK_ERROR, kind="NameSpace", member="GetItemFromID"
         )
         error = self.run_error(1, "E_INTERNAL", "show", f"outlook:{part}")
-        self.assertIn("80040115", shown_message(error))
+        self.assertIn("80040115", error["message"])
         self.assertEqual(set(_cache_entries(self.home)), before)
 
     def test_ol_35_05_store_not_mounted_keeps_the_row(self) -> None:
@@ -6062,7 +6062,7 @@ class OutlookAbsentMessageTests(_OutlookUidCase):
         before = set(_cache_entries(self.home))
         fake.fail_next(fk.E_UNEXPECTED, kind="NameSpace", member="GetItemFromID")
         error = self.run_error(1, "E_INTERNAL", "show", f"outlook:{part}")
-        self.assertIn("8000FFFF", shown_message(error))
+        self.assertIn("8000FFFF", error["message"])
         self.assertEqual(set(_cache_entries(self.home)), before)
 
     def test_ol_35_12_com_timeout_keeps_the_row(self) -> None:
@@ -6114,7 +6114,7 @@ class OutlookAbsentMessageTests(_OutlookUidCase):
         error = self.run_error(
             2, "E_ACCOUNT_NOT_IN_SCOPE", "show", f"outlook:{part}"
         )
-        self.assertIn("shared_mailbox", shown_message(error))
+        self.assertIn("shared_mailbox", error["message"])
         self.assertEqual(set(_cache_entries(self.home)), before)
 
     def test_ol_35_14_every_indeterminate_cause_keeps_every_row(self) -> None:
@@ -6231,7 +6231,7 @@ class OutlookShowNativeIdTests(_OutlookUidCase):
         ):
             with self.subTest(argv=argv):
                 error = self.run_error(2, "E_USAGE", *argv)
-                self.assertIn("expected a short id", shown_message(error))
+                self.assertIn("expected a short id", error["message"])
 
     def test_ol_36_03_warnings_and_errors_keep_the_short_uid(self) -> None:
         """OL-36.03: warnings quote the delivered uid; errors quote the requested one."""
@@ -6250,7 +6250,7 @@ class OutlookShowNativeIdTests(_OutlookUidCase):
         error = self.run_error(
             2, "E_USAGE", "show", "outlook:0123456789", "--show-native-id"
         )
-        self.assertIn("outlook:0123456789", shown_message(error))
+        self.assertIn("outlook:0123456789", error["message"])
         self.assertEqual(error["hint"], _REPEAT_SEARCH_HINT)
 
 

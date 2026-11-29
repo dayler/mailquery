@@ -250,7 +250,7 @@ Requisitos: RF-83, AC-68 · Archivo: `tests/test_outlook.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [por actualizar] `show <uid> --show-native-id` ⇒ `message.uid` es `outlook:<EntryID>`; las demás claves y valores, `cache.db` y `cached_path` son los mismos que sin la opción. |
+| .01 | P | `show <uid> --show-native-id` ⇒ `message.uid` es `outlook:<EntryID>`; las demás claves y valores, `cache.db` y `cached_path` son los mismos que sin la opción. |
 | .02 | N | Ese `outlook:<EntryID>`, o el `EntryID` sin prefijo, como entrada de `show` o de `attachment` ⇒ `E_USAGE`. |
 | .03 | P | Los textos de warnings y errores siguen llevando el uid corto. |
 
