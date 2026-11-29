@@ -19,3 +19,5 @@ Se rellena al cerrar cada milestone y cada lote, y en cada relanzamiento.
 | 2026-11-29 | Lote 2 abierto | ⚪ → 🟡 | — | rama `feature/agrupar-por-conversacion-lote-2` desde el tip de la unidad (`71cff07`) | matriz del PR del lote 1 verde antes de abrirlo |
 | 2026-11-29 | Lanzamiento de M04 | ⚪ → 🟡 | — | — | base `71cff07`; worktree `/tmp/mailquery-wt/agrupar-por-conversacion-m04` |
 | 2026-11-29 | Lanzamiento de M05 | ⚪ → 🟡 | — | — | base `71cff07`; worktree `/tmp/mailquery-wt/agrupar-por-conversacion-m05` |
+| 2026-11-29 | M04 cerrado (gate local) | 🟡 → 🟢 | 1746 tests, OK (skipped=8) en 159 s | `evidence/M04.md`; commit `2e843cc` | `UT-MD-08` 4/4, `OL-38` 4/4, `UT-CW-14` 2/2; `src/` sin cambios |
+| 2026-11-29 | M05 cerrado (gate local) | 🟡 → 🟢 | 1740 tests, OK (skipped=8) en 165 s | `evidence/M05.md`; commit `6cebb92` | `UT-MCP-14` 2/2, `DOC-20` 2/2; `doc_14`, `doc_15` y `test_tc_03` verdes; `src/` sin cambios |

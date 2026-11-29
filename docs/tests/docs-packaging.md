@@ -284,5 +284,5 @@ Requisitos: RF-73, AC-82, AC-83 · Archivo: `tests/test_integration.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `[pendiente]` `skills/mailquery/SKILL.md` documenta `--group-by thread`, la omisión de `conversation_id` en las filas de grupo, el ejemplo `--group-by thread --limit 1 --fields mailbox`, `--include-mailbox` para incluir los enviados y el truncado al pasar de 50 hilos. |
-| .02 | P | `[pendiente]` `README.md` y `README.es.md` documentan `conversation_id` (en el orden canónico de `search`/`new` y de `show`), `thread` en `--group-by` (con la omisión de `conversation_id` en las filas) y un ejemplo con `--group-by thread`. |
+| .01 | P | `skills/mailquery/SKILL.md` documenta `--group-by thread`, la omisión de `conversation_id` en las filas de grupo, el ejemplo `--group-by thread --limit 1 --fields mailbox`, `--include-mailbox` para incluir los enviados y el truncado al pasar de 50 hilos. |
+| .02 | P | `README.md` y `README.es.md` documentan `conversation_id` (en el orden canónico de `search`/`new` y de `show`), `thread` en `--group-by` (con la omisión de `conversation_id` en las filas) y un ejemplo con `--group-by thread`. |

@@ -195,5 +195,5 @@ Requisitos: RF-68, RF-69, RF-70, RF-85 · Archivo: `tests/test_mcp_server.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `[pendiente]` `tools/list`: la descripción de `fields` de `search`, `new` y `show` incluye `conversation_id` justo después de `message_id`, y la descripción de `group_by` de `search` incluye `thread` al final de las claves (`from, domain, mailbox, account, day, week, month, thread`). |
-| .02 | P | `[pendiente]` `tools/call`: `search` con `group_by: ["thread"]` devuelve `groups[]` agrupado por `thread`; `search` con `fields: ["conversation_id"]` y `show` con `fields: ["conversation_id"]` devuelven `conversation_id`. |
+| .01 | P | `tools/list`: la descripción de `fields` de `search`, `new` y `show` incluye `conversation_id` justo después de `message_id`, y la descripción de `group_by` de `search` incluye `thread` al final de las claves (`from, domain, mailbox, account, day, week, month, thread`). |
+| .02 | P | `tools/call`: `search` con `group_by: ["thread"]` devuelve `groups[]` agrupado por `thread`; `search` con `fields: ["conversation_id"]` y `show` con `fields: ["conversation_id"]` devuelven `conversation_id`. |
