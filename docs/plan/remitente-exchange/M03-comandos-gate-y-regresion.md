@@ -3,6 +3,7 @@
 - **Unidad:** `docs/changes/remitente-exchange.md` (la completa).
 - **Oleada / lote:** 3 / 1. **Rama del lote:** `feature/remitente-exchange-lote-1`. **Rama del milestone:** `feature/remitente-exchange-m03`, creada desde el tip de la rama del lote.
 - **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Directorio de logs:** `/tmp/mailquery-logs/remitente-exchange/M03/`. **Worktree:** `/tmp/mailquery-wt/remitente-exchange-m03` (desviación de entorno, ver `REGISTRO.md`).
 - **Depende de:** M02 (resolución de identidad Exchange en el driver), integrado en el lote 1. **Lo usan:** nadie.
 - **ACs:** CR-01 (CLI `search`, `new`, `show`), CR-06 (`--from`, `--group-by domain`), CR-07 (CLI exit 0 sin warnings nuevos), CR-10 (macOS sin cambios), CR-11 (suite completa).
 

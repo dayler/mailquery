@@ -3,6 +3,7 @@
 - **Unidad:** `docs/changes/remitente-exchange.md` (contribuye).
 - **Oleada / lote:** 2 / 1. **Rama del lote:** `feature/remitente-exchange-lote-1`. **Rama del milestone:** `feature/remitente-exchange-m02`, creada desde el tip de la rama del lote.
 - **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Directorio de logs:** `/tmp/mailquery-logs/remitente-exchange/M02/`. **Worktree:** `/tmp/mailquery-wt/remitente-exchange-m02` (desviación de entorno, ver `REGISTRO.md`).
 - **Depende de:** M01 (lista blanca COM y doble de Outlook), integrado en el lote 1. **Lo usan:** M03.
 - **ACs:** CR-01 (driver), CR-02, CR-03, CR-04, CR-05, CR-07 (driver), CR-08.
 

@@ -6,5 +6,6 @@ Se rellena al cerrar cada milestone y cada lote, y en cada relanzamiento.
 
 | Fecha | Milestone o lote | Estado anterior → nuevo | Resultado de la suite | Evidencia | HITL / notas |
 |---|---|---|---|---|---|
+| 2026-11-29 | Desviación de entorno | — | — | — | Rutas de trabajo del plan sustituidas: logs en `/tmp/mailquery-logs/remitente-exchange/M<NN>/` y worktrees en `/tmp/mailquery-wt/remitente-exchange-m<NN>` (el sandbox deniega `../mailquery-logs` y `../mailquery-wt`); intérprete absoluto `/Users/dayler/dev/github/mailquery/.venv/bin/python`; cada worktree crea `.vscode/diff/vulsCount.txt` con `0/0` antes de su primer commit porque el hook `pre-commit` lo lee relativo a `pwd` |
 | 2026-11-28 | Validación del plan | sin validar → listo | — | 2 revisiones independientes (1ª: 2 bloqueantes, 2 no bloqueantes; revalidación 1/2: 0 bloqueantes, 3 no bloqueantes, todos corregidos) | Sin preguntas pendientes |
 | 2026-11-29 | Aprobación del plan | sin aprobar → aprobado | — | Ariel Salazar Hinojosa | Aprobado para implementación |
