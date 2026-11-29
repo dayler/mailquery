@@ -72,7 +72,7 @@ Ninguno.
 |---|---|---|
 | 1 | Actualizar `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` | 🟢 |
 | 2 | Escribir `DOC-24` en `tests/test_integration.py` | 🟢 |
-| 3 | Gates locales, `work/M04-evidencia.md` y `work/M04-propuestas.md` | 🟡 |
+| 3 | Gates locales, `work/M04-evidencia.md` y `work/M04-propuestas.md` | 🟢 |
 
 ## Tests
 
@@ -122,4 +122,4 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: resultado de la búsq
 | 2026-11-29 | — | Base `8ecc68b` y línea base de 1943 tests copiados al brief en el primer commit; fase 1 iniciada. |
 | 2026-11-29 | 1 | `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` documentan `--max-bytes`/`max_bytes`, la continuación con `--until`, el avance parcial del cursor en `new`, `not_delivered[]` en `show`, el corte por grupo completo y la exclusión con `--count`; retirados los textos obsoletos. |
 | 2026-11-29 | 2 | `DOC-24` (`.01`–`.03`) escrito en `tests/test_integration.py`; los tres casos pasan solos. |
-| 2026-11-29 | 3 | Gates de grupo verdes; suite completa y evidencia en curso. |
+| 2026-11-29 | 3 | Gates de grupo verdes (`doc_24`, `doc_01`–`doc_05`, `test_tc_03`), suite completa 1946 tests `OK (skipped=8)` frente a la base 1943 `OK (skipped=9)`, `git diff --check` limpio; `work/M04-evidencia.md`, `work/M04-propuestas.md` y `work/M04-handoff.md` confirmados. |
