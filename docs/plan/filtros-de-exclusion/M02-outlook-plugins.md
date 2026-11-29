@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/filtros-de-exclusion.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 2 / 1. **Rama del lote:** `feature/filtros-de-exclusion-lote-1`. **Rama del milestone:** `feature/filtros-de-exclusion-m02`, creada desde el tip del lote.
-- **Commit base:** (lo entrega el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la entrega el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `c4e8ff9`. **Línea base de la suite:** 1976 tests, `OK (skipped=8)`, 0 fallos, en `c4e8ff9`.
 - **Depende de:** M01 (motor de exclusiones y opciones CLI de `search`). **Lo usan:** —.
 - **ACs:** AC-117 (Windows y plugin), AC-120 (Windows).
 
@@ -62,9 +62,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Escribir `OL-44` en `tests/test_outlook.py` | ⚪ |
-| 2 | Escribir `UT-MD-13` en `tests/test_multidriver.py` | ⚪ |
-| 3 | Gates locales, `work/M02-evidencia.md` y `work/M02-propuestas.md` | ⚪ |
+| 1 | Escribir `OL-44` en `tests/test_outlook.py` | 🟢 |
+| 2 | Escribir `UT-MD-13` en `tests/test_multidriver.py` | 🟢 |
+| 3 | Gates locales, `work/M02-evidencia.md` y `work/M02-propuestas.md` | 🟢 |
 
 ## Tests
 
@@ -113,3 +113,6 @@ Los de la sección "Evidencia cruda" de `REGLAS.md` (cobertura: "no aplica" si n
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1 | `OL-44` escrito y verde con `-k ol_44` (3 tests); commit `6657204`. |
+| 2026-11-29 | 2 | `UT-MD-13` escrito y verde con `-k ut_md_13` (2 tests); commit `05ac091`. |
+| 2026-11-29 | 3 | Gates verdes; suite `Ran 1981 tests` / `OK (skipped=8)` en la repetición; sin cambios en `src/`. |

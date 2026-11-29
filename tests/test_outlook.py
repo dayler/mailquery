@@ -4978,6 +4978,166 @@ class OutlookContentScanTests(_CommandScenarioCase):
 
 
 # --------------------------------------------------------------------------- #
+# OL-44 — exclusions in `search` (PRD RF-95, AC-117, AC-118, AC-120)
+# --------------------------------------------------------------------------- #
+
+
+class OutlookExclusionSearchTests(_OutlookCommandCase):
+    """OL-44: `--not-from` and `--not-subject` in `search` on Windows."""
+
+    _SCOPE = _scope_toml("ana@example.com")
+
+    def inbox(self) -> fk.FakeOutlook:
+        """Eight INBOX messages covering the exclusion patterns."""
+        fake = fk.FakeOutlook()
+        inbox = fake.add_exchange_account("exchange", "ana@example.com").inbox
+        assert inbox is not None
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        messages = (
+            ("jira_plain", 1, ("JIRA Bot", "jira@example.com"), "Weekly report: PROJ-1"),
+            ("accent_name", 2, ("Soporte Técnico", "soporte@example.com"), "Weekly summary only"),
+            ("hubspot", 3, ("Notifications", "no-reply@hubspot.com"), "Jira statuspage notice"),
+            ("example_kept", 4, ("Example Team", "team@example.com"), "Invoice ready"),
+            ("salazar_full", 5, ("Salazar, Ariel", "ariel@example.com"), "[statuspage] weekly report"),
+            ("salazar_only", 6, ("Salazar", "salazar@example.com"), "Weekly report notes"),
+            ("jira_alerts", 7, ("Jira Alerts", "alerts@jira.example"), "Jira digest"),
+            ("invisible_subject", 8, ("Newsletter", "newsletter@example.com"), "Weekly rep\u200Bort"),
+        )
+        for key, hours, sender, subject in messages:
+            inbox.add_message(
+                key,
+                subject=subject,
+                sender=sender,
+                to=[_ANA],
+                received=now - timedelta(hours=hours),
+            )
+        return fake
+
+    def opened(self) -> list[str]:
+        """Uid of every ``GetItemFromID`` call, in call order."""
+        return [
+            entry.args[0] for entry in self.fake.call_log
+            if (entry.kind, entry.member, entry.action) == ("NameSpace", "GetItemFromID", "call")
+        ]
+
+    def keys(self, payload: dict) -> list[str]:
+        by_uid = {_uid(spec.entry_id): key for key, spec in self.fake.items.items()}
+        return [by_uid[message["uid"]] for message in payload["messages"]]
+
+    def assert_keys(self, payload: dict, expected: list[str]) -> None:
+        self.assertEqual(self.keys(payload), expected)
+        self.assertEqual(payload["count"], len(expected))
+        self.assertEqual(payload["scan"]["candidates"], len(expected))
+
+    def search_rows(self, fake: fk.FakeOutlook, *argv: str) -> dict:
+        self.use(fake, self._SCOPE)
+        return self.run_json("search", "--since", "1d", "--fields", "all", *argv)
+
+    def test_ol_44_01_not_from_drops_senders_on_windows(self) -> None:
+        """OL-44.01 (AC-117): substring, wildcard, case/accent, OR values and --from."""
+        fake = self.inbox()
+        self.assert_keys(
+            self.search_rows(fake, "--not-from", "JIRA"),
+            ["accent_name", "hubspot", "example_kept", "salazar_full", "salazar_only",
+             "invisible_subject"],
+        )
+        self.assert_keys(
+            self.search_rows(fake, "--not-from", "*@hubspot.*"),
+            ["jira_plain", "accent_name", "example_kept", "salazar_full", "salazar_only",
+             "jira_alerts", "invisible_subject"],
+        )
+        self.assert_keys(
+            self.search_rows(fake, "--not-from", "tecnico"),
+            ["jira_plain", "hubspot", "example_kept", "salazar_full", "salazar_only",
+             "jira_alerts", "invisible_subject"],
+        )
+        self.assert_keys(
+            self.search_rows(fake, "--not-from", "jira", "--not-from", "hubspot"),
+            ["accent_name", "example_kept", "salazar_full", "salazar_only",
+             "invisible_subject"],
+        )
+        self.assert_keys(
+            self.search_rows(fake, "--from", "example", "--not-from", "jira"),
+            ["accent_name", "example_kept", "salazar_full", "salazar_only",
+             "invisible_subject"],
+        )
+        self.assert_keys(
+            self.search_rows(fake, "--not-from", "Salazar, Ariel"),
+            ["jira_plain", "accent_name", "hubspot", "example_kept", "salazar_only",
+             "jira_alerts", "invisible_subject"],
+        )
+
+    def test_ol_44_02_not_subject_drops_subjects_on_windows(self) -> None:
+        """OL-44.02 (AC-117/AC-118): AND terms, OR values and an invisible character."""
+        fake = self.inbox()
+        self.assert_keys(
+            self.search_rows(fake, "--not-subject", "weekly report"),
+            ["accent_name", "hubspot", "example_kept", "jira_alerts"],
+        )
+        self.assert_keys(
+            self.search_rows(fake, "--not-subject", "jira*", "--not-subject", "statuspage"),
+            ["jira_plain", "accent_name", "example_kept", "salazar_only",
+             "invisible_subject"],
+        )
+
+    def to_scenario(self) -> fk.FakeOutlook:
+        """Messages to Ana and Bea in the last two weeks, jira among them, and an old one."""
+        fake = fk.FakeOutlook()
+        inbox = fake.add_exchange_account("exchange", "ana@example.com").inbox
+        assert inbox is not None
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+
+        def add(key: str, hours: int, sender: tuple[str, str], **fields) -> None:
+            fields.setdefault("to", [_ANA])
+            inbox.add_message(
+                key, subject=key, sender=sender,
+                received=now - timedelta(hours=hours), **fields,
+            )
+
+        add("kept_to_ana", 1, ("Example", "team@example.com"))
+        add("jira_to_ana", 2, ("JIRA Bot", "jira@example.com"))
+        add("jira_to_bea", 3, ("JIRA Bot", "jira@example.com"), to=[_BEA])
+        add("kept_to_bea", 4, ("Example", "team@example.com"), to=[_BEA])
+        add("cc_ana", 5, ("Example", "team@example.com"), to=[], cc=[_ANA])
+        add("jira_old", 24 * 20, ("JIRA Bot", "jira@example.com"))
+        return fake
+
+    def test_ol_44_03_to_never_opens_excluded_items_on_windows(self) -> None:
+        """OL-44.03 (AC-120): --to never opens an excluded item; the scan skips it."""
+        fake = self.to_scenario()
+        self.use(fake, self._SCOPE)
+        payload = self.run_json(
+            "search", "--since", "2w", "--to", "ana", "--not-from", "jira", "--fields", "all"
+        )
+        self.assertEqual(self.keys(payload), ["kept_to_ana"])
+        self.assertEqual(payload["count"], 1)
+        self.assertEqual(payload["scan"]["mode"], "metadata")
+        self.assertEqual(payload["scan"]["candidates"], 3)
+        self.assertEqual(payload["scan"]["messages_read"], 3)
+        self.assertEqual(
+            self.opened(),
+            [fake.item(key).entry_id for key in ("kept_to_ana", "kept_to_bea", "cc_ana")],
+        )
+        for key in ("jira_to_ana", "jira_to_bea", "jira_old"):
+            self.assertNotIn(fake.item(key).entry_id, self.opened())
+        self.assert_read_only()
+        # Without the exclusion the same query opens the jira items.
+        baseline = self.to_scenario()
+        self.use(baseline, self._SCOPE)
+        payload = self.run_json("search", "--since", "2w", "--to", "ana", "--fields", "all")
+        self.assertEqual(payload["scan"]["candidates"], 5)
+        self.assertEqual(payload["scan"]["messages_read"], 5)
+        self.assertCountEqual(
+            self.opened(),
+            [
+                baseline.item(key).entry_id
+                for key in ("kept_to_ana", "jira_to_ana", "jira_to_bea", "kept_to_bea", "cc_ana")
+            ],
+        )
+        self.assert_read_only()
+
+
+# --------------------------------------------------------------------------- #
 # OL-26 — doctor on Windows (PRD 12.8, PRD 15.3)
 # --------------------------------------------------------------------------- #
 
