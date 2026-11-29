@@ -50,7 +50,7 @@ graph LR
 - **M03:** `tests/test_outlook.py`, `tests/test_mcp_server.py` (`src/mailquery/mcp_server.py` solo si el generador necesitara ajuste).
 - **M04:** `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `tests/test_integration.py`.
 - **Cada milestone:** su brief y sus archivos de `work/`.
-- **Orquestador (documentos compartidos):** los de la lista de `REGLAS.md`.
+- **Orquestador (documentos compartidos y cierre):** los de la lista de `REGLAS.md`, más `src/mailquery/__init__.py` en fase 3 (incremento de pre-release a `3.0.0a5`, D-02).
 
 ## Protocolo de lanzamiento
 

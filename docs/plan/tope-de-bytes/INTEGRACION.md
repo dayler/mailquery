@@ -28,8 +28,9 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 
 1. Aplicar a la unidad las transiciones propuestas: filas de conciliación a `implementado`; documentos consumidores a `actualizado` (añadiendo `- docs/tests/outlook-data.md: actualizado` por `OL-37`; `docs/INTERFACES.md`, `docs/config.example.toml`, `docs/recipes/` y `docs/security/threat-model.md` siguen `sin cambio`); desviaciones aprobadas, si las hay; unidad a `implementado`.
 2. Ejecutar los grupos SMOKE en cada equipo con un cliente de correo real disponible; donde no lo haya, anotar en `REGISTRO.md` que se saltan y por qué (D-08).
-3. Conciliación según `docs/changes/PROTOCOLO.md`, como último commit de la rama de la unidad, con la búsqueda de textos obsoletos de CL-06 en el PRD y en los documentos consumidores (`--count cannot be combined with --fields, --group-by or --limit`; `it cannot be combined with --fields, --group-by or --limit`; `` con `--fields`, `--group-by` o `--limit` `` en AC-52).
-4. Merge a `develop` por orden del dueño.
+3. Conciliación según `docs/changes/PROTOCOLO.md`, como último commit de la unidad antes del incremento de pre-release, con la búsqueda de textos obsoletos de CL-06 en el PRD y en los documentos consumidores (`--count cannot be combined with --fields, --group-by or --limit`; `it cannot be combined with --fields, --group-by or --limit`; `` con `--fields`, `--group-by` o `--limit` `` en AC-52).
+4. Incrementar `__version__` en `src/mailquery/__init__.py` a `"3.0.0a5"` (D-02, regla de pre-release de `docs/changes/PROTOCOLO.md`: solo cambia `src/mailquery/__init__.py`, sin tocar el PRD ni los documentos consumidores) y verificar la suite (`-k pkg` y suite completa).
+5. Merge a `develop` por orden del dueño.
 
 ## Lotes e integración
 
@@ -50,7 +51,7 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 - **Lote → unidad.** Al cerrar el lote 1, su rama se integra en `feature/tope-de-bytes` con `--no-ff`.
 - **PR único.** De `feature/tope-de-bytes` a `develop`, abierto al cerrar el lote 1. Las correcciones y el commit de conciliación se empujan al mismo PR. Solo se integra con la matriz completa verde.
 - **CI.** `.github/workflows/tests.yml` ya corre solo en PR a `develop` y en push a `develop`, con cancelación de corridas (`cancel-in-progress: true`) y tiempos límite de 20 y 15 minutos: no cambia (D-03). Los push a ramas de milestone o de lote no disparan la matriz.
-- **Versión.** `src/mailquery/__init__.py` no cambia (D-02).
+- **Versión.** `src/mailquery/__init__.py` sube a `3.0.0a5` como última tarea de la fase 3 (D-02; solo cambia `__version__`, según la regla de pre-release de `docs/changes/PROTOCOLO.md`).
 - **Restricciones.** Sin tags, sin release y sin merge a `main` salvo orden del dueño.
 
 ## Gates

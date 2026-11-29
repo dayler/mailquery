@@ -6,7 +6,7 @@
 
 ## Decisiones aplicadas
 
-- **D-02. Versión del paquete.** `src/mailquery/__init__.py` no cambia: ya anuncia `3.0.0a4` y la unidad es `3.0.0 (menor)`.
+- **D-02. Versión del paquete (pre-release).** Por orden del dueño (2026-11-29), la fase 3 incluye como última tarea adicional subir `__version__` en `src/mailquery/__init__.py` a la siguiente pre-release (`"3.0.0a5"`). Según la regla de pre-release de `docs/changes/PROTOCOLO.md`, solo cambia `src/mailquery/__init__.py`: no lleva unidad ni modifica el PRD ni los documentos consumidores.
 - **D-03. Workflow de CI.** `.github/workflows/tests.yml` no cambia: ya corre solo en PR y en push a `develop`, con `cancel-in-progress: true` y tiempos límite de 20 y 15 minutos.
 - **D-04. Medición exacta en bytes UTF-8 sobre la cadena definitiva.** Para cumplir que la cadena medida sea idéntica a la escrita en `stdout` (incluido el LF final, `generated_at` ya fijado, `scan` definitivo, `cursor.current` definitivo en `new` antes de guardar el estado, `warnings[]` saneados, `hint`, `failed[]` y `not_delivered[]`, y respetando el modo indentado o `--compact`), M01 extrae en `src/mailquery/output.py` el armado del envoltorio de éxito (`build_success_envelope`) y la serialización con LF (`serialize_json_line` / `json_utf8_size`). `cli.py` pasa `compact` y reutiliza el `generated_at` fijado antes de medir (o escribe directamente el envoltorio con ese `generated_at`), sin introducir claves internas en los diccionarios que devuelven `run_search`, `run_new` y `run_show` a llamadores directos.
 - **D-05. Warnings por mensaje y `printed_messages`.** M01 separa en `src/mailquery/search.py` la construcción de mensajes para conservar los warnings asociados a cada fila/grupo (`per_message_warnings`) en lugar de aplanarlos antes del corte. Así, al recortar por `--max-bytes` en `search`, `search --group-by` y `new`, solo se incluyen en `warnings[]` los warnings de los elementos entregados y `_notify_printed_messages` recibe únicamente las filas entregadas.
@@ -26,3 +26,4 @@
 ## Respuestas del dueño
 
 - **2026-11-29 — Tratamiento de `V-01` (dependencias `show-varios-uid` y `salida-compacta` aún `aprobado` en `develop`):** rechazar `V-01` como bloqueante del veredicto del plan (mismo criterio que `salida-compacta`): el plan queda `listo` para aprobarse ahora, manteniendo la fase 0 en 🔴 (D-01) hasta que `show-varios-uid` y `salida-compacta` estén `conciliado` en `develop`.
+- **2026-11-29 — Incremento de pre-release:** incluir como última tarea adicional de la fase 3 subir `__version__` en `src/mailquery/__init__.py` a `3.0.0a5` (D-02).
