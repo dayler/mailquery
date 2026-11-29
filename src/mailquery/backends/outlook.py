@@ -91,6 +91,8 @@ ACCOUNT_KINDS = {
 }
 #: Account types whose delivery store is a local data file (candidates unless on the network).
 FILE_ACCOUNT_TYPES = frozenset({OL_IMAP, OL_POP3, OL_EAS})
+#: OlAccountType of an Exchange account.
+OL_EXCHANGE = 0
 
 # OlExchangeStoreType
 OL_EXCHANGE_MAILBOX = 1  # delegate / shared mailbox
@@ -111,6 +113,7 @@ PR_SENDER_NAME = PROPTAG + "0C1A001F"
 PR_SENDER_SMTP_ADDRESS = PROPTAG + "5D01001F"
 PR_SENDER_EMAIL_ADDRESS = PROPTAG + "0C1F001F"
 PR_SENDER_ADDRTYPE = PROPTAG + "0C1E001F"
+PR_SENDER_ENTRYID = PROPTAG + "0C190102"
 PR_FLAG_STATUS = PROPTAG + "10900003"
 PR_MESSAGE_SIZE = PROPTAG + "0E080003"
 PR_INTERNET_MESSAGE_ID = PROPTAG + "1035001F"
@@ -166,6 +169,7 @@ MESSAGE_COLUMNS = (
     PR_SENDER_SMTP_ADDRESS,
     PR_SENDER_EMAIL_ADDRESS,
     PR_SENDER_ADDRTYPE,
+    PR_SENDER_ENTRYID,
     PR_MESSAGE_FLAGS,
     PR_FLAG_STATUS,
     PR_MESSAGE_SIZE,
@@ -432,6 +436,11 @@ class OutlookBackend(MailBackend):
         self._opened: set[str] = set()
         #: ``recipients`` result of each item EntryID read so far.
         self._recipient_cache: dict[str, dict[str, list[dict[str, str]]]] = {}
+        #: ``(user EntryID, account address)`` of each readable Exchange account,
+        #: read once per command the first time a sender or recipient needs it.
+        self._exchange_identities: list[tuple[str, str]] | None = None
+        #: Address resolved for each normalised sender or recipient EntryID.
+        self._exchange_entry_cache: dict[str, str] = {}
         #: ``doctor`` progress: finished checks by name and the running one.
         self._doctor_done: dict[str, dict[str, Any]] = {}
         self._doctor_running: str | None = None
@@ -612,25 +621,79 @@ class OutlookBackend(MailBackend):
             return 0
         return self._message_keys.setdefault(text, len(self._message_keys) + 1)
 
+    # -- sender and recipient addresses --------------------------------------- #
+
+    def _entry_address(self, entry_id: Any) -> str:
+        """Address of the account whose user has this EntryID; ``""`` when none.
+
+        An empty EntryID has no address and reads no identity. The result is
+        remembered per normalised EntryID for the rest of the command, so each
+        EntryID is compared at most once with each identity.
+        """
+        key = _entry_key(entry_id)
+        if not key:
+            return ""
+        cached = self._exchange_entry_cache.get(key)
+        if cached is not None:
+            return cached
+        address = ""
+        for identity, smtp in self._identities():
+            if self._compare_entry_ids(key, identity):
+                address = smtp
+                break
+        self._exchange_entry_cache[key] = address
+        return address
+
+    def _recipient_entry_address(self, recipient: outlook_com.ReadOnlyCom) -> str:
+        """Address of a recipient by its ``EntryID``; ``""`` when it cannot be read."""
+        try:
+            entry_id = recipient.EntryID
+        except outlook_com.ComCallError:
+            return ""
+        return self._entry_address(entry_id)
+
+    def _identities(self) -> list[tuple[str, str]]:
+        """``(user EntryID, address)`` of the Exchange accounts, read once per command.
+
+        Only an Exchange account with an address and a readable user EntryID is
+        kept; one that fails is left out without an error or a warning.
+        Identities stay in ``Account`` order and the first match decides.
+        """
+        if self._exchange_identities is None:
+            self._exchange_identities = _exchange_identities(self._app().Session)
+        return self._exchange_identities
+
+    def _compare_entry_ids(self, first: str, second: str) -> bool:
+        """``NameSpace.CompareEntryIDs``: a COM failure means no match for that pair."""
+        try:
+            return bool(self._app().Session.CompareEntryIDs(first, second))
+        except outlook_com.ComCallError:
+            return False
+
     def _message_row(
         self, entry_id: str, props: dict[str, Any], mailbox_id: str, message_class: Any
     ) -> MessageRow:
         """Common-model row from the item properties (a table row or an opened item).
 
         ``uid`` is the uid part of the EntryID; ``native_order_key`` is the EntryID.
+        The sender address is the one the item carries; without one, it is the
+        address of the account whose user has that EntryID, else ``""``.
         """
         message_id = _text(props.get(PR_INTERNET_MESSAGE_ID))
+        sender_address = _smtp_address(
+            props.get(PR_SENDER_SMTP_ADDRESS),
+            props.get(PR_SENDER_EMAIL_ADDRESS),
+            props.get(PR_SENDER_ADDRTYPE),
+        )
+        if not sender_address:
+            sender_address = self._entry_address(props.get(PR_SENDER_ENTRYID))
         return MessageRow(
             uid=self._uid_part(entry_id),
             native_order_key=entry_id,
             global_message_id=self._message_key(message_id),
             subject=_text(props.get(PR_SUBJECT)),
             sender_name=_text(props.get(PR_SENDER_NAME)),
-            sender_address=_smtp_address(
-                props.get(PR_SENDER_SMTP_ADDRESS),
-                props.get(PR_SENDER_EMAIL_ADDRESS),
-                props.get(PR_SENDER_ADDRTYPE),
-            ),
+            sender_address=sender_address,
             date_sent=_utc_epoch(props.get(PR_CLIENT_SUBMIT_TIME)),
             date_received=_utc_epoch(props.get(PR_MESSAGE_DELIVERY_TIME)),
             mailbox_id=mailbox_id,
@@ -905,10 +968,12 @@ class OutlookBackend(MailBackend):
         """``{uid: {"to": [...], "cc": [...]}}`` from each opened item.
 
         The address is the SMTP address the item carries (``PR_SMTP_ADDRESS``,
-        else ``PR_EMAIL_ADDRESS`` only when the address type is SMTP), never an
-        Exchange DN and never the address book; without one it is ``""`` and the
-        name is kept. Bcc is not reported. Items that cannot be found or opened
-        are left out. Each item's recipients are read once per command.
+        else ``PR_EMAIL_ADDRESS`` only when the address type is SMTP). Without
+        one, it is the address of the account whose user has the recipient
+        ``EntryID``; without a match it is ``""``. It is never an Exchange DN and
+        never comes from the address book. Bcc is not reported. Items that cannot
+        be found or opened are left out. Each item's recipients are read once per
+        command.
         """
         result: dict[Uid, Any] = {}
         for uid in dict.fromkeys(uids):
@@ -927,10 +992,10 @@ class OutlookBackend(MailBackend):
                 kind = recipient.Type
                 if kind not in (OL_TO, OL_CC):
                     continue
-                entry = {
-                    "name": _text(recipient.Name),
-                    "address": _recipient_address(recipient.PropertyAccessor),
-                }
+                address = _recipient_address(recipient.PropertyAccessor)
+                if not address:
+                    address = self._recipient_entry_address(recipient)
+                entry = {"name": _text(recipient.Name), "address": address}
                 bucket["to" if kind == OL_TO else "cc"].append(entry)
             self._recipient_cache[entry_id] = bucket
             result[uid] = bucket
@@ -1551,6 +1616,32 @@ def _delivery_accounts(session: outlook_com.ReadOnlyCom) -> dict[str, tuple[int,
     return found
 
 
+def _exchange_identities(session: outlook_com.ReadOnlyCom) -> list[tuple[str, str]]:
+    """``(user EntryID, account address)`` of each Exchange account of the profile.
+
+    The user EntryID comes from ``Account.CurrentUser`` and the address from
+    ``Account.SmtpAddress``. Only accounts of type Exchange, with a non-empty
+    address and a non-empty user EntryID, are returned; an account whose
+    properties fail with a COM error is skipped.
+    """
+    found: list[tuple[str, str]] = []
+    accounts = session.Accounts
+    for position in range(1, accounts.Count + 1):
+        try:
+            account = accounts.Item(position)
+            if account.AccountType != OL_EXCHANGE:
+                continue
+            smtp = _text(account.SmtpAddress)
+            if not smtp:
+                continue
+            entry_id = _entry_key(account.CurrentUser.EntryID)
+        except outlook_com.ComCallError:
+            continue
+        if entry_id:
+            found.append((entry_id, smtp))
+    return found
+
+
 def _classify_store(
     stores: outlook_com.ReadOnlyCom, position: int, delivery: dict[str, tuple[int, str]]
 ) -> StoreInfo:
@@ -1883,6 +1974,13 @@ def _hex(value: Any) -> str:
 
 def _text(value: Any) -> str:
     return value if isinstance(value, str) else ""
+
+
+def _entry_key(value: Any) -> str:
+    """Normalised EntryID: binary as uppercase hex, text trimmed and uppercased."""
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return bytes(value).hex().upper()
+    return _text(value).strip().upper()
 
 
 def _smtp_address(smtp: Any, email: Any, addrtype: Any) -> str:
