@@ -1019,7 +1019,9 @@ class SmokeAttAppleMail(unittest.TestCase):
 
     def test_smoke_att_am_02_attachment_recovers_the_local_file(self) -> None:
         """SMOKE-ATT-AM.02: attachment --index 1 ⇒ saved 0600 file; sha256 and store unchanged."""
-        source = shown_message(self._json(["show", str(self.uid)]))["source"]["emlx_path"]
+        source = shown_message(
+            self._json(["show", str(self.uid), "--fields", "all"])
+        )["source"]["emlx_path"]
         before = _snapshot(Path(source).parent) if source else None
         payload = self._recover()
         entry = payload["attachments"][0]

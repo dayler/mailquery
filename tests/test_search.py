@@ -1400,14 +1400,17 @@ class ShowTest(SearchFixtureTest):
         "source",
     ]
 
-    def show(self, uid: int) -> dict:
-        return search.run_show(self.backend, self.config, uid)
+    def show(self, uid: int, fields=None) -> dict:
+        return search.run_show(self.backend, self.config, uid, fields=fields)
 
     def test_ut_sr_11_01_declared_account_folder_in_scope_returns_the_fields_in_order(self) -> None:
         """UT-SR-11.01: a uid of a declared account in an in-scope folder succeeds."""
         result = self.show(83143)
         self.assertEqual(set(result), {"message", "warnings"})
         message = shown_message(result)
+        self.assertEqual(list(message), list(search.SHOW_DEFAULT_FIELDS))
+        full = shown_message(self.show(83143, ("all",)))
+        message = full
         self.assertEqual(list(message), self.SHOW_KEYS)
         self.assertEqual(message["uid"], prefixed_uid(83143))
         self.assertEqual(message["subject"], "Shared duplicate")
@@ -1452,7 +1455,7 @@ class ShowTest(SearchFixtureTest):
         self.assertEqual(result["warnings"], [])
 
     def test_show_partial_with_attachment(self) -> None:
-        message = shown_message(self.show(79658))
+        message = shown_message(self.show(79658, ("all",)))
         self.assertTrue(message["partial"])
         self.assertTrue(message["source"]["partial"])
         self.assertTrue(message["source"]["emlx_path"].endswith("79658.partial.emlx"))
@@ -1464,13 +1467,13 @@ class ShowTest(SearchFixtureTest):
         self.assertTrue(message["has_attachments"])
 
     def test_show_html_only_body(self) -> None:
-        message = shown_message(self.show(83200))
+        message = shown_message(self.show(83200, ("all",)))
         self.assertTrue(message["readable"])
         self.assertIn("There is no plain text part", message["body_text"])
         self.assertNotIn("<html", message["body_text"])
 
     def test_show_missing_emlx(self) -> None:
-        result = self.show(83170)
+        result = self.show(83170, ("all",))
         message = shown_message(result)
         self.assertFalse(message["readable"])
         self.assertEqual(message["body_text"], "")
@@ -1478,7 +1481,7 @@ class ShowTest(SearchFixtureTest):
         self.assertIn("W_EMLX_MISSING", warning_codes(result["warnings"]))
 
     def test_show_corrupt_emlx(self) -> None:
-        result = self.show(83180)
+        result = self.show(83180, ("all",))
         message = shown_message(result)
         self.assertFalse(message["readable"])
         self.assertEqual(message["body_text"], "")
@@ -1486,7 +1489,7 @@ class ShowTest(SearchFixtureTest):
 
     def test_ut_sr_11_02_declared_account_folder_outside_mailbox_list_succeeds(self) -> None:
         """UT-SR-11.02: a uid of a declared account outside ``mailbox_list`` succeeds."""
-        message = shown_message(self.show(83160))
+        message = shown_message(self.show(83160, ("all",)))
         self.assertEqual(message["mailbox"]["account"]["uuid"], ACCOUNT_GMAIL)
         self.assertEqual(message["mailbox"]["path"], "[Gmail]/All Mail")
         self.assertTrue(message["readable"])
@@ -1555,10 +1558,7 @@ class ShowTest(SearchFixtureTest):
                 shown = run_show_message(result)
                 self.assertEqual(len(shown["body_text"]), 20_000)
                 self.assertIs(shown["body_truncated"], truncated)
-                self.assertEqual(
-                    warning_codes(result["warnings"]),
-                    ["W_BODY_TRUNCATED"] if truncated else [],
-                )
+                self.assertEqual(warning_codes(result["warnings"]), [])
 
 
 class ShowExtendedTest(ExtendedSearchFixtureTest):
@@ -2145,7 +2145,9 @@ class CanonicalFieldOrderTest(SearchFixtureTest):
 
     def test_ut_sr_17_02_show_keys_follow_the_canonical_order(self) -> None:
         """UT-SR-17.02: the ``show`` message has ``SHOW_FIELDS`` keys in order."""
-        synthetic = shown_message(search.run_show(self.backend, self.config, 83143))
+        synthetic = shown_message(
+            search.run_show(self.backend, self.config, 83143, fields=("all",))
+        )
         self.assertEqual(list(synthetic), list(search.SHOW_FIELDS))
         self.assertEqual(list(self.outlook_show()), list(search.SHOW_FIELDS))
 
@@ -2180,6 +2182,7 @@ class CanonicalFieldOrderTest(SearchFixtureTest):
                 load_config(home),
                 backend._uid_part(fake.item("normal").entry_id),
                 driver=backend.driver,
+                fields=("all",),
             )
         )
 
@@ -2190,9 +2193,6 @@ def search_attachments_warning() -> str:
         "envelope index; the message body could not be read"
     )
 
-
-if __name__ == "__main__":  # pragma: no cover
-    unittest.main()
 
 
 class MessageWarningUidTest(ExtendedSearchFixtureTest):
@@ -2403,3 +2403,7 @@ class MessageWarningUidTest(ExtendedSearchFixtureTest):
         self.assertTrue(corrupt, found["warnings"])
         for warning in corrupt:
             self.assertIn("apple_mail:83180", warning)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    unittest.main()

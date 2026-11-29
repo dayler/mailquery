@@ -253,7 +253,11 @@ class ReadOnlyStoreTest(unittest.TestCase):
         self.assertEqual(payloads["new"][3]["count"], 0)
         # S/MIME messages are listed but their body is never read.
         for result in payloads["show"][-2:]:
-            self.assertIs(shown_message(result)["readable"], False)
+            self.assertEqual(shown_message(result)["body_text"], "")
+            self.assertTrue(
+                any("S/MIME" in warning for warning in result["warnings"]),
+                result["warnings"],
+            )
 
         # Out of scope: only iCloud declared, a Gmail uid is rejected (exit 2).
         write_config(self.fx.home, f'[scope."{ICLOUD_LABEL}"]\n')

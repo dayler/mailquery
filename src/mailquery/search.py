@@ -167,16 +167,33 @@ def search_row_fields(requested: Sequence[str] | None) -> tuple[str, ...]:
     return tuple(name for name in SEARCH_ROW_FIELDS if name in wanted)
 
 
+#: Fields of a ``show`` message delivered without ``--fields``.
+SHOW_DEFAULT_FIELDS = (
+    "uid",
+    "subject",
+    "from",
+    "date_received",
+    "body_text",
+    "body_truncated",
+    "attachments",
+)
+
+
 def show_message_fields(requested: Sequence[str] | None) -> tuple[str, ...]:
     """Delivered message fields of ``show`` in their canonical order.
 
-    Without a selection, or with ``all``, the whole message is delivered;
-    otherwise ``uid`` plus the requested fields.
+    Without a selection the default row is delivered; with ``all``, the whole
+    message. Otherwise ``uid`` plus the requested fields, and ``body_truncated``
+    always comes with ``body_text``.
     """
     names = tuple(requested or ())
-    if requested is None or "all" in names:
+    if "all" in names:
         return SHOW_FIELDS
+    if requested is None:
+        return SHOW_DEFAULT_FIELDS
     wanted = {"uid"} | set(names)
+    if "body_text" in wanted:
+        wanted.add("body_truncated")
     return tuple(name for name in SHOW_FIELDS if name in wanted)
 
 
@@ -1035,11 +1052,7 @@ def run_show(
         rendered = _rendered_body(fields.body_text, url_mode)
         body_truncated = len(rendered) > output.SHOW_BODY_MAX_CHARS
         body_text = rendered[: output.SHOW_BODY_MAX_CHARS]
-        if body_truncated and delivers_body:
-            message_warnings.append(
-                "W_BODY_TRUNCATED: the body was truncated to "
-                f"{output.SHOW_BODY_MAX_CHARS} characters"
-            )
+
 
     attachments: list[dict] = []
     if needs_attachments:
