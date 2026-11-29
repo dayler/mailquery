@@ -29,6 +29,14 @@ Conjunto de mensajes que el cliente de correo reúne en un mismo hilo. En la sal
 
 Marca de agua `(fecha de recepción, uid)` que da a `new` su semántica de procesamiento único.
 
+### Filtro de exclusión
+
+Opción de `search` que descarta los mensajes que coinciden con su patrón (`--not-from`, `--not-subject`). Repetirla descarta los mensajes que coinciden con cualquiera de sus valores (RF-95).
+
+### Filtro positivo
+
+Filtro de `search` que deja solo los mensajes que coinciden con él (`--subject`, `--text`, `--from`, `--to`, `--cc`). Repetirlo es AND.
+
 ### Herramienta MCP
 
 Cada comando que el servidor MCP expone (`search`, `new`, `show`, `attachment`, `mailboxes`, `doctor`), con un parámetro por opción del comando (RF-85).
