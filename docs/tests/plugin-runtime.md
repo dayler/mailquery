@@ -172,8 +172,8 @@ Requisitos: RF-90 · Archivo: `tests/test_multidriver.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] Uids de `apple_mail` y de un plugin alternados: `messages[]` en el orden pedido; cada driver se abre una vez, el plugin también con dos uids suyos. |
-| .02 | N | [pendiente] El plugin rechaza un uid con `invalid_uid` y no encuentra otro (`not_found`): los dos en `failed[]` con el `code`, `message` y `hint` de su `show` aislado; los demás se entregan. |
-| .03 | N | [pendiente] El plugin no carga: la llamada falla con el error de hoy, sin `messages`. |
-| .04 | N | [pendiente] Un plugin instalado sin bloque `[scope]`: su uid en `failed[]` con `E_ACCOUNT_NOT_IN_SCOPE`, sin cargarlo; los uids de `apple_mail` se entregan. |
-| .05 | N | [pendiente] El plugin da `E_PLUGIN_FAILED` al buscar el segundo de sus uids: la llamada falla con ese error. |
+| .01 | P | Uids de `apple_mail` y de un plugin alternados: `messages[]` en el orden pedido; cada driver se abre una vez, el plugin también con dos uids suyos. |
+| .02 | N | El plugin rechaza un uid con `invalid_uid` y no encuentra otro (`not_found`): los dos en `failed[]` con el `code`, `message` y `hint` de su `show` aislado; los demás se entregan. |
+| .03 | N | El plugin no carga: la llamada falla con el error de hoy, sin `messages`. |
+| .04 | N | Un plugin instalado sin bloque `[scope]`: su uid en `failed[]` con `E_ACCOUNT_NOT_IN_SCOPE`, sin cargarlo; los uids de `apple_mail` se entregan. |
+| .05 | N | El plugin da `E_PLUGIN_FAILED` al buscar el segundo de sus uids: la llamada falla con ese error. |

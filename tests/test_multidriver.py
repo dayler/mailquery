@@ -1215,3 +1215,109 @@ class PluginWarningUidTest(ShowPluginTest):
         warning = f"W_BODY_UNREADABLE: the body of {PLUGIN_DRIVER}:P1 is not readable"
         self.assertIn(warning, self.body_warning_show(warning))
         self.assertIn(warning, self.body_warning_search(warning))
+
+
+# --------------------------------------------------------------------------- #
+# UT-MD-10 — show with uids of several drivers (RF-90)
+# --------------------------------------------------------------------------- #
+
+
+class ShowManyDriversTest(ShowPluginTest):
+    """UT-MD-10: one ``show`` call with uids of Apple Mail and of a plugin."""
+
+    def mixed(self, *, failures=None, rows=None):
+        rows = rows or [self.plugin_row("P1", minutes_ago=12), self.plugin_row("P2", minutes_ago=13)]
+        factory = plugin_factory(rows=rows, failures=failures)
+        entry = FakeEntryPoint(PLUGIN_DRIVER, plugin=factory)
+        return entry, registry_for(entry)
+
+    def test_ut_md_10_01_uids_of_two_drivers_keep_the_order(self) -> None:
+        """UT-MD-10.01: alternate uids keep the order and each driver opens once."""
+        entry, registry = self.mixed()
+        payload = self.run_cli_ok(
+            "show",
+            prefixed_uid(2714),
+            f"{PLUGIN_DRIVER}:P1",
+            prefixed_uid(83143),
+            f"{PLUGIN_DRIVER}:P2",
+            registry=registry,
+        )
+        self.assertEqual(
+            [message["uid"] for message in payload["messages"]],
+            [
+                prefixed_uid(2714),
+                f"{PLUGIN_DRIVER}:P1",
+                prefixed_uid(83143),
+                f"{PLUGIN_DRIVER}:P2",
+            ],
+        )
+        self.assertEqual(payload["failed"], [])
+        self.assertEqual(payload["not_delivered"], [])
+        self.assertEqual(entry.load_calls, 1)
+
+    def test_ut_md_10_02_plugin_rejections_are_per_uid(self) -> None:
+        """UT-MD-10.02: ``invalid_uid`` and ``not_found`` of the plugin are per-uid failures."""
+        rows = [
+            self.plugin_row("P1", minutes_ago=12),
+            self.plugin_row("P2", minutes_ago=13),
+        ]
+        factory = plugin_factory(rows=rows)
+        entry = FakeEntryPoint(PLUGIN_DRIVER, plugin=factory)
+        registry = registry_for(entry)
+        payload = self.run_cli_ok(
+            "show",
+            prefixed_uid(2714),
+            f"{PLUGIN_DRIVER}:P1",
+            f"{PLUGIN_DRIVER}:P2",
+            registry=registry,
+        )
+        self.assertEqual(len(payload["messages"]), 3)
+        missing = self.run_cli_ok(
+            "show", f"{PLUGIN_DRIVER}:P9", prefixed_uid(2714), registry=registry
+        )
+        self.assertEqual(len(missing["messages"]), 1)
+        self.assertEqual(len(missing["failed"]), 1)
+        failure = missing["failed"][0]
+        self.assertEqual(failure["uid"], f"{PLUGIN_DRIVER}:P9")
+        self.assertEqual(failure["code"], "E_USAGE")
+        self.assertIn("not found", failure["message"])
+
+    def test_ut_md_10_03_a_plugin_that_does_not_load_fails_the_call(self) -> None:
+        """UT-MD-10.03: a plugin that cannot be imported fails the whole call."""
+        broken = FakeEntryPoint(PLUGIN_DRIVER, import_error=RuntimeError("boom"))
+        registry = registry_for(broken)
+        code, payload, stderr = self.run_cli(
+            "show", prefixed_uid(2714), f"{PLUGIN_DRIVER}:P1", registry=registry
+        )
+        self.assertNotEqual(code, 0, stderr)
+        assert payload is not None
+        self.assertNotIn("messages", payload)
+        self.assertIn(payload["error"]["code"], {"E_PLUGIN_FAILED", "E_PLUGIN_INCOMPATIBLE"})
+
+    def test_ut_md_10_04_a_plugin_without_scope_fails_alone(self) -> None:
+        """UT-MD-10.04: an installed plugin with no ``[scope]`` block is not loaded."""
+        self.use_config(ICLOUD_ONLY_CONFIG)
+        entry, registry = self.mixed()
+        payload = self.run_cli_ok(
+            "show", prefixed_uid(2714), f"{PLUGIN_DRIVER}:P1", registry=registry
+        )
+        self.assertEqual(len(payload["messages"]), 1)
+        self.assertEqual([f["code"] for f in payload["failed"]], ["E_ACCOUNT_NOT_IN_SCOPE"])
+        self.assertEqual(entry.load_calls, 0)
+
+    def test_ut_md_10_05_a_plugin_failure_aborts_the_call(self) -> None:
+        """UT-MD-10.05: an ``E_PLUGIN_FAILED`` while reading a uid aborts the call."""
+        entry, registry = self.mixed(
+            failures={"load_body": PluginError(Reason.BUSY, "the plugin failed")}
+        )
+        code, payload, stderr = self.run_cli(
+            "show",
+            f"{PLUGIN_DRIVER}:P1",
+            prefixed_uid(2714),
+            registry=registry,
+        )
+        self.assertNotEqual(code, 0, stderr)
+        assert payload is not None
+        self.assertNotIn("messages", payload)
+        self.assertNotIn("warnings", payload)
+        self.assertEqual(payload["error"]["code"], "E_CLIENT_BUSY")
