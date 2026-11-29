@@ -11,7 +11,7 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 | 0 Preparación | Tareas de "Fase 0" | 🟢 |
 | 1 Implementación | Oleadas 1 a 3 (M01 a M05) | 🟢 |
 | 2 Integración | Cierre de los lotes 1 y 2, PR único y matriz verde | 🟢 |
-| 3 Cierre | Tareas de "Fase 3" (incluye comprobación real en macOS) | 🟡 |
+| 3 Cierre | Tareas de "Fase 3" (incluye comprobación real en macOS) | 🟢 |
 
 ### Fase 0
 
@@ -39,7 +39,7 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 | Lote | Milestones | Rama de integración | Corridas de CI previstas |
 |---|---|---|---|
 | 1 | M01, M02, M03 | `feature/agrupar-por-conversacion-lote-1` | 1 al cerrar el lote (abre el PR): corrida 46232087791, matriz verde 15/15 |
-| 2 | M04, M05 | `feature/agrupar-por-conversacion-lote-2` | 1 al cerrar el lote, 1 tras el commit de conciliación, 1 de margen para correcciones |
+| 2 | M04, M05 | `feature/agrupar-por-conversacion-lote-2` | 1 al cerrar el lote (corrida 46234568664), 1 tras la conciliación (corrida 46235138753) y 1 de margen para correcciones; las tres verdes |
 
 **Tabla: Presupuesto de integración**
 

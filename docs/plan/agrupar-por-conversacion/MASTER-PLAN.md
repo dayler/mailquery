@@ -8,7 +8,7 @@
 
 - **Veredicto del plan:** listo (fecha 2026-11-28, revisiones 3: 1 inicial + 2 revalidaciones)
 - **Aprobación:** aprobado por Ariel Salazar Hinojosa (2026-11-29)
-- **Veredicto de la implementación:** sin verificar (fecha —, revisiones —)
+- **Veredicto de la implementación:** bloqueado (fecha 2026-11-29, revisiones independientes 0: la sesión no puede lanzar subagentes, así que la revisión con `assets/impl-reviewer-brief.md` no llegó a correr. Verificación interna del orquestador contra ese brief: 8 comprobaciones sin bloqueantes, 0 no bloqueantes, 0 preguntas; se deja constancia para que el lead ejecute la revisión independiente).
 
 ## Preguntas sin resolver
 
