@@ -16,4 +16,4 @@
 | Sin ID (ayuda y MCP) | `fields` de `search`/`new`/`show` en `--help`, `hint` de campo desconocido y `tools/list` incluyen `conversation_id` tras `message_id`; `group_by` en `--help` y `tools/list` incluye `thread` al final | M03, M05 | DOC-10.01, DOC-10.05, DOC-11.01, UT-FLD-03.04, UT-FLD-04.05, UT-MCP-14.01, UT-MCP-14.02 | 🟢 |
 | Sin ID (docs) | `SKILL.md`, `README.md`, `README.es.md` y `docs/INTERFACES.md` documentan `conversation_id` y `--group-by thread` (con omisión en filas) | M03, M05 | DOC-10.06, DOC-10.07, DOC-10.08, DOC-11.02, DOC-11.03, DOC-20.01, DOC-20.02 | 🟢 |
 | Sin ID (seguridad y caché) | `conversation_id` no pasa por A2/A4, no genera señales de enlaces y no escribe ni abre `~/.mailquery/db/cache.db` | M04 | UT-CW-14.01, UT-CW-14.02, TC-03 | 🟢 |
-| Sin ID (macOS real) | Lectura de solo lectura de un `Envelope Index` real de macOS antes de `implementado` | Fase 3 | Comprobación manual (D-08) | ⚪ |
+| Sin ID (macOS real) | Lectura de solo lectura de un `Envelope Index` real de macOS antes de `implementado` | Fase 3 | Comprobación manual (D-08, `evidence/FASE3.md`) | 🟢 |
