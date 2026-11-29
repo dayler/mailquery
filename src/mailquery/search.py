@@ -233,6 +233,8 @@ class Filters:
     from_: tuple[str, ...] = ()
     to: tuple[str, ...] = ()
     cc: tuple[str, ...] = ()
+    not_from: tuple[str, ...] = ()
+    not_subject: tuple[str, ...] = ()
     since: float | None = None
     until: float | None = None
     unread: bool = False
@@ -613,7 +615,9 @@ def run_search(
     the per-driver results are deduplicated inside their driver,
     merged with the total order ``(date_received DESC, driver ASC,
     native_order_key DESC)`` and paginated after the merge. Grouping and
-    counting happen after the filters and the deduplication.
+    counting happen after the filters and the deduplication. A row dropped by
+    ``filters.not_from`` or ``filters.not_subject`` is never a candidate: its
+    recipients and body are not read.
 
     ``fields`` extends the default row with the requested fields (``all``
     delivers the full row); the body is read only when the row delivers
@@ -1801,10 +1805,30 @@ def _apply_pattern_filters(
 ) -> list[dict]:
     """Apply the wildcard/substring filters (accent- and case-insensitive).
 
-    Without ``recipients`` the ``--to``/``--cc`` filters are left to the caller.
+    The exclusions drop rows first, so an excluded message never opens its
+    recipient list. ``--not-from`` drops a row whose sender name or address
+    matches any of its values; ``--not-subject`` drops a row whose subject
+    matches every term of any of its values. Without ``recipients`` the
+    ``--to``/``--cc`` filters are left to the caller.
     """
     if not rows:
         return []
+    not_from_terms = _filter_terms(filters.not_from)
+    not_subject_groups = _not_subject_groups(filters.not_subject)
+    if not_from_terms:
+        rows = [
+            row
+            for row in rows
+            if not any(matches(term, _sender_haystack(row)) for term in not_from_terms)
+        ]
+    if rows and not_subject_groups:
+        rows = [
+            row
+            for row in rows
+            if not any(
+                _matches_all_terms(group, row["subject"]) for group in not_subject_groups
+            )
+        ]
     subject_terms = _filter_terms(filters.subject, split=True)
     from_terms = _filter_terms(filters.from_)
     to_terms = _filter_terms(filters.to) if recipients else ()
@@ -3198,6 +3222,20 @@ def _filter_terms(values: Iterable[str], *, split: bool = False) -> tuple[str, .
 
 def _matches_all_terms(terms: Sequence[str], text: str) -> bool:
     return all(matches(term, text) for term in terms)
+
+
+def _not_subject_groups(values: Iterable[str]) -> tuple[tuple[str, ...], ...]:
+    """AND terms of every ``--not-subject`` value, each value kept apart.
+
+    A repeated value adds its own group, so a row is dropped when it matches
+    every term of any group. A value without terms contributes no group.
+    """
+    groups: list[tuple[str, ...]] = []
+    for value in values or ():
+        terms = _filter_terms((value,), split=True)
+        if terms:
+            groups.append(terms)
+    return tuple(groups)
 
 
 def _terms_match_any(terms: Sequence[str], texts: Sequence[str]) -> bool:
