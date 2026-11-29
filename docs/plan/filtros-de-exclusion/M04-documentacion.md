@@ -127,4 +127,4 @@ Los de la sección "Evidencia cruda" de `REGLAS.md` (cobertura: "no aplica"), m�
 | 2026-11-30 | 1 | `README.md` y `README.es.md` documentan `--not-from`/`--not-subject` y sus parámetros MCP con el mismo contenido. |
 | 2026-11-30 | 2 | `SKILL.md` e `INTERFACES.md` actualizados; textos obsoletos de CL-06 eliminados (búsqueda con espacios normalizados: cero resultados). |
 | 2026-11-30 | 3 | `DOC-25` escrito en `tests/test_integration.py`; `.01`, `.02` y `.03` verdes en solitario. |
-| 2026-11-30 | 4 | Gates `-k doc_25`, `-k doc_14`, `-k doc_15`, `-k test_tc_03` y paridad `doc_02` verdes; suite completa en el gate final. |
+| 2026-11-30 | 4 | Gates `-k doc_25`, `-k doc_14`, `-k doc_15`, `-k test_tc_03` y paridad `doc_02` verdes; suite completa: la primera ejecución chocó con otras suites del lote (`~/.mailquery` real) y la repetición con los worktrees inactivos dio `Ran 1979 tests` / `OK (skipped=8)`. |
