@@ -42,6 +42,18 @@ Requisitos: RF-11, RF-12 · Archivo: `tests/test_backends.py`
 | .04 | P | `resolve_mailbox` por `INBOX`, nombre, path y URL; path o URL exactos ganan a un nombre; con dos carpetas del mismo nombre, la primera de `mailboxes`. |
 | .05 | N | `resolve_mailbox` inexistente ⇒ `None`. |
 
+#### UT-BE-05 — `conversation_id` en Apple Mail
+
+Requisitos: RF-68, AC-82, AC-84 · Archivo: `tests/test_backends.py`
+
+**Tabla: Casos de UT-BE-05**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `[pendiente]` `query()` y `find_message()` devuelven `conversation_id` en decimal para enteros positivos (`918273645` ⇒ `"918273645"`) y negativos `< -1` (`-6123456789012345678` ⇒ `"-6123456789012345678"`). |
+| .02 | B | `[pendiente]` `NULL`, `0` y `-1` en `messages.conversation_id` dan `None` en `query()` y `find_message()`. |
+| .03 | N | `[pendiente]` Un `Envelope Index` cuya tabla `messages` no tiene la columna `conversation_id` abre sin `E_SCHEMA_UNSUPPORTED` y devuelve `conversation_id: null` en `query()` y `find_message()`. |
+
 #### UT-ST-01 — Lock
 
 Requisitos: RF-20 · Archivo: `tests/test_state.py`

@@ -274,3 +274,16 @@ Requisitos: RF-82, RF-83, RF-36, AC-65, AC-70 · Archivo: `tests/test_plugins.py
 | .08 | N | La llamada del núcleo a `display_native_id`: sin gancho no llama a nada; con gancho devuelve su valor; un valor que no cumple las reglas de un `<native_id>` (vacío, con `/`, con `..`, con espacio) ⇒ `E_PLUGIN_FAILED` (exit 3). |
 
 Test sin ID en `tests/test_cli.py`: un backend inyectado como driver nativo (interno) cuyo `find_message` lanza `MessageNotFound("<hint>")` hace que `show` y `attachment` respondan con su error de "no encontrado" actual (código, mensaje y exit) y ese hint; sin la excepción, los textos no cambian.
+
+#### UT-MD-08 — `conversation_id` y `--group-by thread` en plugins y multi-driver
+
+Requisitos: RF-36, RF-38, RF-68, RF-70, AC-82, AC-83 · Archivo: `tests/test_multidriver.py`
+
+**Tabla: Casos de UT-MD-08**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `[pendiente]` Plugin API 1 con `conversation_id` válido: `search` y `new` sin `--fields` mantienen la fila por defecto de seis campos sin `conversation_id`; con `--fields conversation_id` o `--fields all` y `show` sin `--fields` incluyen `"<plugin>:<id>"` tras `message_id`; `show --fields conversation_id` devuelve solo `uid` y `conversation_id` sin leer cuerpo ni adjuntos. |
+| .02 | N | `[pendiente]` Plugin API 1 que omite `conversation_id`, devuelve `None`, `""`, un valor no cadena (`123`) o un valor fuera del formato de RF-38 (espacio, salto de línea, `ESC`, `.abc`, `a..b` o más de 1.024 caracteres) emite `conversation_id: null` sin error ni warning, y sus mensajes sin conversación caen en un único grupo `"thread": null` al final. |
+| .03 | P | `[pendiente]` Multi-driver (`apple_mail` + plugin): con el mismo id nativo de conversación (`"999"`) en ambos drivers, `search --group-by thread` produce dos grupos distintos (`"apple_mail:999"` y `"<plugin>:999"`) sin mezclarlos. |
+| .04 | P | `[pendiente]` `search --group-by thread` con un plugin respeta `--limit`, el tope de 50 grupos y la omisión de `conversation_id` en las filas de grupo. |

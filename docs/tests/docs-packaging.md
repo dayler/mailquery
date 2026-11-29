@@ -8,14 +8,14 @@ Requisitos: AC-55, AC-39 · Archivo: `tests/test_fields.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `search --help`, `new --help` y `show --help` describen `--fields` con la lista de su comando. |
+| .01 | P | `[por actualizar]` `search --help`, `new --help` y `show --help` describen `--fields` con la lista de su comando, con `conversation_id` tras `message_id`. |
 | .02 | P | Los dos README documentan la fila por defecto y `--fields` con ejemplos (`--fields snippet`, `--fields all`, `show apple_mail:2714 --fields attachments`). |
 | .03 | P | La skill explica la fila por defecto, `new --fields snippet` para resumir el correo nuevo, cuándo usar `new` y cuándo `search --unread`, y la regla de triaje sin contenido (punto 16). |
 | .04 | P | `docs/recipes/01-new-mail-digest.md` usa `mailquery new --fields snippet`; todas las líneas `mailquery search` de `02-search-invoices.md` piden con `--fields` los campos que consumen. |
-| .05 | P | `search --help`, `new --help` y `show --help` muestran la lista de campos de su comando una sola vez, en la línea de `--fields` (`valid fields: <lista>`), sin el bloque `Valid fields:`; la de `search` y `new` dice `body is the body state, its text is body_text in show`. |
-| .06 | P | La skill dice `The field lists differ per command`, escribe la lista de `search` y `new` y la de `show` con el texto del hint de su comando, nombra la descripción del parámetro `fields` de las herramientas MCP y la línea de `--fields` de `<command> --help`, explica `body` y `body_text` con `show UID --fields body_text`, y dice que con `--group-by` las filas de un grupo omiten el campo de la clave (`--group-by from`, `--group-by mailbox`) y que `--limit` es por grupo. |
+| .05 | P | `[por actualizar]` `search --help`, `new --help` y `show --help` muestran la lista de campos de su comando una sola vez, en la línea de `--fields` (`valid fields: <lista>`), sin el bloque `Valid fields:`; la de `search` y `new` dice `body is the body state, its text is body_text in show`. |
+| .06 | P | `[por actualizar]` La skill dice `The field lists differ per command`, escribe la lista de `search` y `new` y la de `show` con el texto del hint de su comando (con `conversation_id` tras `message_id`), nombra la descripción del parámetro `fields` de las herramientas MCP y la línea de `--fields` de `<command> --help`, explica `body` y `body_text` con `show UID --fields body_text`, y dice que con `--group-by` las filas de un grupo omiten el campo de la clave (`--group-by from`, `--group-by mailbox`, `--group-by thread`) y que `--limit` es por grupo. |
 | .07 | N | Cada nombre de una lista `--fields <lista>` que sigue a `search`, `new`, `show` o `mailboxes` en la skill está en la lista de ese comando. |
-| .08 | P | Los dos README escriben la lista de `show` con el texto de su hint, contienen `--fields body_text`, explican que `body` es el estado del cuerpo y dicen que la descripción de cada parámetro MCP es la línea de ayuda de su opción. |
+| .08 | P | `[por actualizar]` Los dos README escriben la lista de `show` con el texto de su hint (con `conversation_id` tras `message_id`), contienen `--fields body_text`, explican que `body` es el estado del cuerpo y dicen que la descripción de cada parámetro MCP es la línea de ayuda de su opción. |
 
 #### DOC-11 — Documentación de `--group-by` y `--count`
 
@@ -23,9 +23,9 @@ Requisitos: AC-55 · Archivo: `tests/test_group_count.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `search --help` describe `--group-by` con sus siete claves y `--count`. |
-| .02 | P | Los dos README documentan `--group-by` y `--count` con ejemplos (`domain,month`) y el `hint` de cero resultados. |
-| .03 | P | La skill explica `--group-by` y `--count` y que `new` no los admite. |
+| .01 | P | `[por actualizar]` `search --help` describe `--group-by` con sus ocho claves (incluida `thread`) y `--count`. |
+| .02 | P | `[por actualizar]` Los dos README documentan `--group-by` con sus claves (incluida `thread`), `--count` con ejemplos (`domain,month`) y el `hint` de cero resultados. |
+| .03 | P | `[por actualizar]` La skill explica `--group-by` (con `thread`) y `--count` y que `new` no los admite. |
 
 #### DOC-13 — Documentación de `mailboxes`
 
@@ -275,3 +275,14 @@ Requisitos: RF-89 · Archivo: `tests/test_integration.py`
 | .01 | P | `README.md` y `README.es.md` documentan `[lock]` con `retries`, `initial_delay_ms` y `backoff_factor`, sus valores por defecto 5, 150 y 2, sus rangos y `retries = 0`. |
 | .02 | P | `docs/config.example.toml` se lee con el cargador real, y su sección `[lock]` declara los valores por defecto de `LockConfig`. |
 | .03 | N | Ni los README ni `docs/security/threat-model.md` describen `E_LOCKED` como rechazo inmediato del lock de ejecución ni "más `E_LOCKED`" como efecto de varias sesiones; `docs/INTERFACES.md` no describe el lock como no bloqueante. |
+
+#### DOC-20 — Documentación de `conversation_id` y `--group-by thread`
+
+Requisitos: RF-73, AC-82, AC-83 · Archivo: `tests/test_integration.py`
+
+**Tabla: Casos de DOC-20**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `[pendiente]` `skills/mailquery/SKILL.md` documenta `--group-by thread`, la omisión de `conversation_id` en las filas de grupo, el ejemplo `--group-by thread --limit 1 --fields mailbox`, `--include-mailbox` para incluir los enviados y el truncado al pasar de 50 hilos. |
+| .02 | P | `[pendiente]` `README.md` y `README.es.md` documentan `conversation_id` (en el orden canónico de `search`/`new` y de `show`), `thread` en `--group-by` (con la omisión de `conversation_id` en las filas) y un ejemplo con `--group-by thread`. |

@@ -138,3 +138,14 @@ Requisitos: RNF-18 · Archivo: `tests/test_content_wiring.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | B | La misma consulta dos veces, con cada modo, da el mismo JSON salvo `generated_at` y `scan.duration_ms`. |
+
+#### UT-CW-14 — Seguridad y ausencia de caché en `conversation_id`
+
+Requisitos: RF-52, RF-54, RF-55, AC-82 · Archivo: `tests/test_content_wiring.py`
+
+**Tabla: Casos de UT-CW-14**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | N | `[pendiente]` Un `conversation_id` válido que el detector de URLs reconocería si pasara por A4 (`www.example.com`) no se altera en ninguno de los modos de URL (`neutralize`, `keep`, `strip` / `--strip-links`), no pasa por A2/A4 y no genera `W_EXTERNAL_LINKS` ni otras señales de enlaces. |
+| .02 | N | `[pendiente]` Ejecutar `search --fields conversation_id`, `search --group-by thread` y `show --fields conversation_id` sobre Apple Mail no crea ni abre `~/.mailquery/db/cache.db`. |

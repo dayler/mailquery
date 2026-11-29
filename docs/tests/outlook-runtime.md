@@ -253,3 +253,16 @@ Requisitos: RF-83, AC-68 · Archivo: `tests/test_outlook.py`
 | .01 | P | `show <uid> --show-native-id` ⇒ `message.uid` es `outlook:<EntryID>`; las demás claves y valores, `cache.db` y `cached_path` son los mismos que sin la opción. |
 | .02 | N | Ese `outlook:<EntryID>`, o el `EntryID` sin prefijo, como entrada de `show` o de `attachment` ⇒ `E_USAGE`. |
 | .03 | P | Los textos de warnings y errores siguen llevando el uid corto. |
+
+#### OL-38 — `conversation_id` y `--group-by thread` en Outlook punta a punta
+
+Requisitos: RF-68, RF-69, RF-70, AC-82, AC-83, AC-84 · Archivo: `tests/test_outlook.py`
+
+**Tabla: Casos de OL-38**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `[pendiente]` `search --group-by thread` sobre el doble reúne los mensajes con el mismo `PR_CONVERSATION_ID` (incluidos `INBOX` y `Sent` con `--include-mailbox`), emite `"outlook:<HEX>"`, coloca los ítems sin `PR_CONVERSATION_ID` en `"thread": null` al final y omite `conversation_id` en las filas. |
+| .02 | P | `[pendiente]` `search --group-by thread --limit 0` sobre el doble lee `PR_CONVERSATION_ID` desde `GetTable` con `scan.messages_read == 0`, 0 llamadas a `GetItemFromID` y sin mutaciones COM. |
+| .03 | P | `[pendiente]` `show <uid> --fields conversation_id` sobre el doble devuelve solo `uid` y `conversation_id` sin leer el cuerpo ni consultar adjuntos. |
+| .04 | P | `[pendiente]` `search` y `new` sobre el doble sin `--fields` mantienen la fila por defecto de seis campos sin `conversation_id`; con `--fields conversation_id` o `--fields all` incluyen `conversation_id` tras `message_id` con `"outlook:<HEX>"` o `null` sin leer cuerpos. |

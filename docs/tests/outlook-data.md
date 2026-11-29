@@ -159,7 +159,7 @@ Requisitos: RF-04, RF-05 · Archivo: `tests/test_outlook.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Item con `BodyFormat` HTML y el mismo texto en `Body` y `HTMLBody` ⇒ cuerpo del HTML, con la forma de la fila de `search` y de `show` y sus valores. |
+| .01 | P | `[por actualizar]` Item con `BodyFormat` HTML y el mismo texto en `Body` y `HTMLBody` ⇒ cuerpo del HTML, con la forma de la fila de `search` y de `show` (con `conversation_id` tras `message_id`) y sus valores. |
 | .02 | P | Texto vacío y HTML ⇒ HTML convertido; un item de reunión no tiene `BodyFormat` ni `HTMLBody` (`AttributeError`) ⇒ `Body`. |
 | .03 | N | HTML sin texto ⇒ `available=true`, `readable=true`, `snippet: ""` y `W_HTML_NO_TEXT`. |
 | .04 | N | Solo cabeceras ⇒ `false/false/false` + `W_BODY_NOT_LOCAL`, sin miembros de descarga. |
@@ -245,3 +245,16 @@ Requisitos: RF-28 · Archivo: `tests/test_outlook.py`
 |---|---|---|
 | .01 | P | `is_aggregate` siempre `false`. |
 | .02 | P | `labels_available` siempre `true`. |
+
+#### OL-37 — `PR_CONVERSATION_ID` en Outlook
+
+Requisitos: RF-68, AC-82, AC-84 · Archivo: `tests/test_outlook.py`
+
+**Tabla: Casos de OL-37**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `[pendiente]` `query()` lee `PR_CONVERSATION_ID` (16 bytes, incluido `memoryview`) desde `Folder.GetTable` y devuelve 32 caracteres hexadecimales en mayúsculas en `row["conversation_id"]`, sin abrir ningún ítem (`GetItemFromID` con 0 llamadas). |
+| .02 | P | `[pendiente]` `find_message()` lee `PR_CONVERSATION_ID` con `PropertyAccessor.GetProperty` y devuelve el mismo hexadecimal en mayúsculas que `query()`. |
+| .03 | B | `[pendiente]` Ítem sin `PR_CONVERSATION_ID` (`None` o `MAPI_E_NOT_FOUND`) o con binario vacío (`b""`) devuelve `conversation_id: None` en `query()` y `find_message()`. |
+| .04 | N | `[pendiente]` Ningún miembro nuevo se añade a `outlook_com.py` y el doble no registra mutaciones ni llamadas prohibidas al leer `PR_CONVERSATION_ID`. |

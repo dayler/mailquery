@@ -186,3 +186,14 @@ Requisitos: RF-89, AC-79, AC-80 · Archivo: `tests/test_mcp_server.py`
 |---|---|---|
 | .01 | P | Lock retenido 2 s por otro proceso, sin `[lock]`: `tools/call` de `search` devuelve el resultado de la CLI, salvo `generated_at` y `scan.duration_ms`, con `isError: false` y una sola ejecución del comando. |
 | .02 | N | `[lock] retries = 11`: `mailquery mcp serve` arranca, y una llamada a `search` devuelve `E_CONFIG_INVALID` con `isError: true`. |
+
+#### UT-MCP-14 — `conversation_id` y `thread` en el servidor MCP
+
+Requisitos: RF-68, RF-69, RF-70, RF-85 · Archivo: `tests/test_mcp_server.py`
+
+**Tabla: Casos de UT-MCP-14**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `[pendiente]` `tools/list`: la descripción de `fields` de `search`, `new` y `show` incluye `conversation_id` justo después de `message_id`, y la descripción de `group_by` de `search` incluye `thread` al final de las claves (`from, domain, mailbox, account, day, week, month, thread`). |
+| .02 | P | `[pendiente]` `tools/call`: `search` con `group_by: ["thread"]` devuelve `groups[]` agrupado por `thread`; `search` con `fields: ["conversation_id"]` y `show` con `fields: ["conversation_id"]` devuelven `conversation_id`. |
