@@ -60,6 +60,8 @@ Requisitos: RNF-01 · Archivo: `tests/test_outlook.py`
 
 Cada caso negativo produce `E_INTERNAL` con hint no vacío, sin tocar el fake.
 
+**Tabla: Casos de OL-01**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | N | Invocar `Delete`, `Move`, `Copy`, `Save`, `SaveAs`, `Send`, `Display`, `Close`, `Items.Remove`, `Folders.Add`, `AddressEntry`, `GetExchangeUser` o cualquier miembro fuera de la lista blanca, cada uno. |
