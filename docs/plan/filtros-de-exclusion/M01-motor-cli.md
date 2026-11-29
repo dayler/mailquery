@@ -71,10 +71,10 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Añadir `not_from`/`not_subject` a `Filters` y aplicar exclusiones en `_apply_pattern_filters` (`src/mailquery/search.py`) | ⚪ |
-| 2 | Añadir `--not-from`/`--not-subject`, `_build_filters` y `_SEARCH_EPILOG` en `src/mailquery/cli.py` | ⚪ |
-| 3 | Escribir `UT-SR-23` (`tests/test_search.py`), `UT-CLI-21` y actualizar `UT-ATC-09.04` (`tests/test_cli.py`) | ⚪ |
-| 4 | Gates locales, cobertura, `work/M01-evidencia.md` y `work/M01-propuestas.md` | ⚪ |
+| 1 | Añadir `not_from`/`not_subject` a `Filters` y aplicar exclusiones en `_apply_pattern_filters` (`src/mailquery/search.py`) | 🟢 |
+| 2 | Añadir `--not-from`/`--not-subject`, `_build_filters` y `_SEARCH_EPILOG` en `src/mailquery/cli.py` | 🟢 |
+| 3 | Escribir `UT-SR-23` (`tests/test_search.py`), `UT-CLI-21` y actualizar `UT-ATC-09.04` (`tests/test_cli.py`) | 🟢 |
+| 4 | Gates locales, cobertura, `work/M01-evidencia.md` y `work/M01-propuestas.md` | 🟢 |
 
 ## Tests
 
@@ -137,3 +137,4 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: salida de `search --h
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1–4 | Cerrado con la suite completa verde (`1976 tests`, `OK (skipped=8)`), `UT-SR-23`, `UT-CLI-21`, `UT-ATC-09.04` y `test_tc_03` verdes, cobertura `cli.py` 92.8 % y `search.py` 95.1 %. |

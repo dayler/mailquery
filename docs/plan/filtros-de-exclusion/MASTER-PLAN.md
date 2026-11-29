@@ -24,7 +24,7 @@ Ninguna.
 
 | Milestone | Estado | Depende de | ACs | Oleada | Lote | Unidad |
 |---|---|---|---|---|---|---|
-| [M01 — Motor de exclusiones y CLI de `search`](M01-motor-cli.md) | ⚪ | — | AC-117 (macOS), AC-118, AC-119, AC-120 (macOS), AC-121, AC-122 (CLI y `--help`) | 1 | 1 | contribuye |
+| [M01 — Motor de exclusiones y CLI de `search`](M01-motor-cli.md) | 🟢 | — | AC-117 (macOS), AC-118, AC-119, AC-120 (macOS), AC-121, AC-122 (CLI y `--help`) | 1 | 1 | contribuye |
 | [M02 — Exclusiones en Outlook y con plugins](M02-outlook-plugins.md) | ⚪ | M01 | AC-117 (Windows y plugin), AC-120 (Windows) | 2 | 1 | contribuye |
 | [M03 — Parámetros `not_from` y `not_subject` en el servidor MCP](M03-mcp.md) | ⚪ | M01 | AC-122 (MCP) | 2 | 1 | contribuye |
 | [M04 — Documentación de filtros de exclusión](M04-documentacion.md) | ⚪ | M01 | — (documentos consumidores) | 2 | 1 | la completa con M02 y M03 |
