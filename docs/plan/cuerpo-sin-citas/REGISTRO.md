@@ -18,3 +18,4 @@ Se rellena al cerrar cada milestone y cada lote, y en cada relanzamiento.
 | 2026-11-29 | M06 | ⚪ → 🟢 | 1889 tests `OK` (rama de M06 sin M05) | `work/M06-evidencia.md` | README, skill, INTERFACES, recetas y threat model; `DOC-22`; cierra la deuda de D-08. |
 | 2026-11-29 | Lote 1 (M01–M03) | ⚪ → 🟢 | 1872 tests, `OK (skipped=9)` | — | Integrado en `feature/cuerpo-sin-citas` con `--no-ff` (`1b6203c`); PR #24 abierto contra `develop`. |
 | 2026-11-29 | Lote 2 (M04–M06) | ⚪ → 🟢 | 1894 tests, `OK (skipped=9)` | `/tmp/mailquery-logs/cuerpo-sin-citas/M06/batch2-suite.log` | Integrado con `--no-ff`; pendiente la corrida de CI en el PR. |
+| 2026-11-29 | CI del PR #24 | — | matriz completa verde | https://github.com/dayler/mailquery/actions/runs/46264706113 y …/runs/46267059084 | Dos corridas: una al cerrar el lote 1 (7m37s) y otra al cerrar el lote 2; 15 jobs cada una, todos en verde. |
