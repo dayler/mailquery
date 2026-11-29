@@ -3567,9 +3567,15 @@ class ShowManyUidsTests(_CliTestCase):
             locks.append(instance)
             return instance
 
-        with mock.patch.object(cli_mod, "RunLock", counting_lock):
+        with (
+            mock.patch.object(cli_mod, "RunLock", counting_lock),
+            mock.patch.object(
+                cli_mod, "get_backend", wraps=cli_mod.get_backend
+            ) as backend_factory,
+        ):
             payload = self.ok(self.A, self.B, prefixed_uid(83150))
         self.assertEqual(len(locks), 1)
+        self.assertEqual(backend_factory.call_count, 1)
         self.assertEqual(len(payload["messages"]), 3)
 
     def test_ut_cli_16_03_uids_between_the_options(self) -> None:
@@ -3752,8 +3758,55 @@ class ShowManyUidsTests(_CliTestCase):
                 self.assertEqual(len(payload["messages"]), len(self.LONG_UIDS))
                 self.assertEqual(payload["not_delivered"], [])
 
-    def test_ut_cli_16_15_warnings_of_each_message_in_order(self) -> None:
-        """UT-CLI-16.15: call warnings first, then the warnings of each message, in order."""
+    def test_ut_cli_16_15_strip_links_with_several_uids(self) -> None:
+        """UT-CLI-16.15: ``--strip-links`` over A and B: URLs replaced and warnings in order."""
+        import dataclasses
+
+        from tests.fixtures import make_fixtures
+        from tests.fixtures.make_fixtures import ACCOUNT_ICLOUD
+
+        for uid, body in (
+            (2714, "Mira https://a.example/1 y https://a.example/2"),
+            (83143, "Solo https://b.example/1"),
+        ):
+            message = dataclasses.replace(
+                self.fx.message(uid), body=body, html=None
+            )
+            make_fixtures._write_emlx_files(self.fx.mail_root, message, self.fx.now)
+        write_config(self.fx.home, f'[scope."{ACCOUNT_ICLOUD}"]\n')
+        code, stdout, stderr = self.run_cli(
+            ["show", self.A, self.B, self.C, "--strip-links"],
+            accounts_db=self.fx.root / "missing" / "Accounts4.sqlite",
+        )
+        self.assertEqual(code, 0, stdout + stderr)
+        payload = self.json_object(stdout)
+        self.assertEqual(
+            [message["uid"] for message in payload["messages"]], [self.A, self.B]
+        )
+        bodies = [message["body_text"] for message in payload["messages"]]
+        self.assertIn("[link omitted]", bodies[0])
+        self.assertNotIn("https://", bodies[0])
+        self.assertIn("[link omitted]", bodies[1])
+        warnings = payload["warnings"]
+        self.assertEqual(warnings[0].split(":")[0], "W_ACCOUNT_LABELS_UNAVAILABLE")
+        last_call = max(
+            i for i, w in enumerate(warnings) if w.startswith("W_ACCOUNT_LABELS")
+        )
+        first_a = next(i for i, w in enumerate(warnings) if self.A in w)
+        first_b = next(i for i, w in enumerate(warnings) if self.B in w)
+        self.assertLess(last_call, first_a)
+        self.assertLess(first_a, first_b)
+        self.assertEqual(
+            [w for w in warnings if w.startswith("W_EXTERNAL_LINKS")],
+            [
+                f"W_EXTERNAL_LINKS: 2 external link(s) in {self.A}",
+                f"W_EXTERNAL_LINKS: 1 external link(s) in {self.B}",
+            ],
+        )
+        self.assertFalse(any(self.C in w for w in warnings))
+
+    def test_ut_cli_16_24_body_warnings_follow_message_order(self) -> None:
+        """UT-CLI-16.24: the body warnings of each message follow the order of ``messages[]``."""
         from tests.fixtures.make_fixtures import ACCOUNT_ICLOUD
 
         write_config(self.fx.home, f'[scope."{ACCOUNT_ICLOUD}"]\n')
@@ -3770,8 +3823,6 @@ class ShowManyUidsTests(_CliTestCase):
             [missing_body, corrupt_body],
         )
         warnings = payload["warnings"]
-        self.assertEqual(warnings[0].split(":")[0], "W_ACCOUNT_LABELS_UNAVAILABLE")
-        self.assertEqual(sum(1 for w in warnings if w.startswith("W_ACCOUNT_LABELS")), 1)
         last_call = max(
             i for i, w in enumerate(warnings) if w.startswith("W_ACCOUNT_LABELS")
         )
@@ -3780,6 +3831,12 @@ class ShowManyUidsTests(_CliTestCase):
         self.assertLess(last_call, first_missing)
         self.assertLess(first_missing, first_corrupt)
         self.assertFalse(any(self.C in w for w in warnings))
+
+    def test_ut_cli_16_23_the_separator_is_kept(self) -> None:
+        """UT-CLI-16.23: ``show -- -x`` validates the uid instead of losing the separator."""
+        code, stdout, stderr = self.run_cli(["show", "--", "-x"])
+        payload = self.assert_error(2, (code, stdout, stderr), "E_USAGE", "show")
+        self.assertIn("-x", payload["error"]["message"])
 
     def test_ut_cli_16_16_a_uid_of_an_undeclared_account_fails_alone(self) -> None:
         """UT-CLI-16.16: an undeclared account is a per-uid failure."""
@@ -3831,7 +3888,11 @@ class ShowManyUidsTests(_CliTestCase):
             "selects the fields of each message (uid is always included); without "
             "--fields: uid, subject, from, date_received, body_text, body_truncated, "
             "attachments; body_truncated always comes with body_text; comma-separated "
-            "or repeatable; all selects every field",
+            "or repeatable; all selects every field; valid fields: "
+            "uid, message_id, conversation_id, subject, from, to, cc, date_sent, "
+            "date_received, mailbox, is_read, is_flagged, has_attachments, size_bytes, "
+            "headers, body_text, body_truncated, attachments, partial, readable, "
+            "source, all",
             flat,
         )
         self.assertIn(

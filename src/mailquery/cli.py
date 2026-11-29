@@ -907,10 +907,12 @@ def _reorder_show_argv(argv: Sequence[str]) -> list[str]:
     head, rest = list(argv[: index + 1]), list(argv[index + 1 :])
     options: list[str] = []
     uids: list[str] = []
+    separator = False
     position = 0
     while position < len(rest):
         token = rest[position]
         if token == "--":
+            separator = True
             uids.extend(rest[position + 1 :])
             break
         if token.startswith("-") and token != "-":
@@ -924,7 +926,7 @@ def _reorder_show_argv(argv: Sequence[str]) -> list[str]:
             continue
         uids.append(token)
         position += 1
-    return head + options + uids
+    return head + options + (["--"] if separator else []) + uids
 
 
 def _show_selection(

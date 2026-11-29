@@ -4,6 +4,8 @@
 
 Requisitos: AC-16 · Archivo: `tests/test_plugins.py`
 
+**Tabla: Casos de UT-ERR-01**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | Tabla completa en operación de adjuntos: `invalid_uid`/`not_found` ⇒ `E_USAGE` (2); `not_local`/`not_downloaded`/`unsupported`/`network` ⇒ `E_ATTACHMENT_UNAVAILABLE` (3); `corrupt`/`smime`/`unreadable` ⇒ `E_ATTACHMENT_UNREADABLE` (3); `permission`/`auth` ⇒ `E_PERMISSION` (3); `busy` ⇒ `E_CLIENT_BUSY` (5); `timeout` ⇒ `E_CLIENT_TIMEOUT` (3). |
@@ -16,6 +18,8 @@ Requisitos: AC-16 · Archivo: `tests/test_plugins.py`
 #### UT-ERR-02 — Saneado, límites y plantillas
 
 Requisitos: AC-16/AC-19 · Archivo: `tests/test_plugins.py`
+
+**Tabla: Casos de UT-ERR-02**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
@@ -31,6 +35,8 @@ Requisitos: AC-16/AC-19 · Archivo: `tests/test_plugins.py`
 
 Requisitos: AC-16 · Archivo: `tests/test_multidriver.py`, `tests/test_plugins.py`
 
+**Tabla: Casos de UT-ERR-03**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | N | Excepción no mapeada en una operación ⇒ `E_PLUGIN_FAILED` (3), sin traceback de plugin en el JSON. |
@@ -42,6 +48,8 @@ Requisitos: AC-16 · Archivo: `tests/test_multidriver.py`, `tests/test_plugins.p
 #### UT-ERR-04 — Timeout de metadatos
 
 Requisitos: AC-17, RNF-21 · Archivo: `tests/test_multidriver.py`, `tests/test_plugins.py`
+
+**Tabla: Casos de UT-ERR-04**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
@@ -56,6 +64,8 @@ Requisitos: AC-17, RNF-21 · Archivo: `tests/test_multidriver.py`, `tests/test_p
 
 Requisitos: AC-04 · Archivo: `tests/test_multidriver.py`
 
+**Tabla: Casos de UT-MD-01**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | Solo se cargan los drivers declarados (más el nativo si hay bloques sin prefijo); los no declarados no se importan. |
@@ -67,6 +77,8 @@ Requisitos: AC-04 · Archivo: `tests/test_multidriver.py`
 #### UT-MD-02 — Merge y orden
 
 Requisitos: AC-04 · Archivo: `tests/test_multidriver.py`
+
+**Tabla: Casos de UT-MD-02**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
@@ -82,6 +94,8 @@ Requisitos: AC-04 · Archivo: `tests/test_multidriver.py`
 
 Requisitos: AC-04 · Archivo: `tests/test_multidriver.py`
 
+**Tabla: Casos de UT-MD-03**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `accounts[]` (cada uno con su `mailboxes[]`) y `excluded_stores[]` concatenados en el orden de los bloques `[scope]`. |
@@ -92,6 +106,8 @@ Requisitos: AC-04 · Archivo: `tests/test_multidriver.py`
 #### UT-MD-04 — Cursor y lookback
 
 Requisitos: AC-04 · Archivo: `tests/test_multidriver.py`
+
+**Tabla: Casos de UT-MD-04**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
@@ -105,6 +121,8 @@ Requisitos: AC-04 · Archivo: `tests/test_multidriver.py`
 
 Requisitos: AC-04 · Archivo: `tests/test_multidriver.py`
 
+**Tabla: Casos de UT-MD-05**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `--limit` se aplica tras el merge; `truncated`/`hint` se calculan sobre el resultado fusionado. |
@@ -116,6 +134,8 @@ Requisitos: AC-04 · Archivo: `tests/test_multidriver.py`
 
 Requisitos: AC-19 · Archivo: `tests/test_multidriver.py`
 
+**Tabla: Casos de UT-MD-06**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `event=start` registra `backend=<nativo>` y `drivers=<lista declarada>`. |
@@ -126,6 +146,8 @@ Requisitos: AC-19 · Archivo: `tests/test_multidriver.py`
 #### UT-MD-07 — `show` con driver externo declarado
 
 Requisitos: AC-05, AC-07 · Archivo: `tests/test_multidriver.py`
+
+**Tabla: Casos de UT-MD-07**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
@@ -143,6 +165,8 @@ Requisitos: RF-36, RF-38, RF-68, RF-70, AC-82, AC-83 · Archivo: `tests/test_mul
 
 **Tabla: Casos de UT-MD-08**
 
+**Tabla: Casos de UT-MD-08**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | Plugin API 1 con `conversation_id` válido: `search` y `new` sin `--fields` mantienen la fila por defecto de seis campos sin `conversation_id`; con `--fields conversation_id` o `--fields all` y `show` sin `--fields` incluyen `"<plugin>:<id>"` tras `message_id`; `show --fields conversation_id` devuelve solo `uid` y `conversation_id` sin leer cuerpo ni adjuntos. |
@@ -157,6 +181,8 @@ Requisitos: AC-91 · Archivo: `tests/test_multidriver.py`
 
 **Tabla: Casos de UT-MD-09**
 
+**Tabla: Casos de UT-MD-09**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | Un warning de cuerpo del plugin sin uid, en `show` y en `search --fields snippet`: termina en ` in <driver>:<native>`. |
@@ -167,6 +193,8 @@ Requisitos: AC-91 · Archivo: `tests/test_multidriver.py`
 #### UT-MD-10 — `show` con uids de varios drivers
 
 Requisitos: RF-90 · Archivo: `tests/test_multidriver.py`
+
+**Tabla: Casos de UT-MD-10**
 
 **Tabla: Casos de UT-MD-10**
 

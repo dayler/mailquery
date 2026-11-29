@@ -19,6 +19,8 @@ del store real del equipo y ya había oscilado entre 8 y 9 antes de este milesto
 
 ## Grupos del milestone ejecutados solos
 
+**Tabla: Evidencia**
+
 | Comando | Resultado |
 |---|---|
 | `-k ut_fld_09` | 9 tests, `OK` |
@@ -46,11 +48,15 @@ del store real del equipo y ya había oscilado entre 8 y 9 antes de este milesto
 
 ## Tests nuevos
 
+**Tabla: Evidencia**
+
 | Grupo | Casos | AC | Archivo |
 |---|---|---|---|
 | UT-FLD-09 | .01 a .09 | AC-89, AC-48, AC-35, RF-69 | `tests/test_fields.py` |
 
 ## Tests existentes cambiados
+
+**Tabla: Evidencia**
 
 | Test | Motivo |
 |---|---|
@@ -74,6 +80,8 @@ del store real del equipo y ya había oscilado entre 8 y 9 antes de este milesto
 ## Goldens
 
 **Tabla: Goldens regenerados en M03**
+
+**Tabla: Evidencia**
 
 | Golden | Cambio |
 |---|---|

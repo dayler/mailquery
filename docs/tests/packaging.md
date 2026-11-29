@@ -4,6 +4,8 @@
 
 Requisitos: AC-01 · Archivo: `tests/test_packaging.py`
 
+**Tabla: Casos de PKG-01**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `pyproject.toml` declara el grupo `mailquery.backends` con `apple_mail` y `outlook`. |
@@ -15,6 +17,8 @@ Requisitos: AC-01 · Archivo: `tests/test_packaging.py`
 
 Requisitos: AC-18, RF-33, PRD §22.3 · Archivo: `tests/test_install_scripts.py`, `tests/test_packaging.py`
 
+**Tabla: Casos de PKG-02**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `pyproject.toml` toma la versión de `__version__`, que lleva el mayor en desarrollo; grupo `mailquery.backends` con `apple_mail` y `outlook`; console script intacto. |
@@ -25,6 +29,8 @@ Requisitos: AC-18, RF-33, PRD §22.3 · Archivo: `tests/test_install_scripts.py`
 #### PKG-03 — Dependencia `css-inline`
 
 Requisitos: AC-36 · Archivo: `tests/test_packaging.py`
+
+**Tabla: Casos de PKG-03**
 
 | Caso | Tipo | Verifica |
 |---|---|---|

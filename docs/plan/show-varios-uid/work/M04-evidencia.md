@@ -16,6 +16,8 @@ sobre el store real, que oscilan (SMOKE-NEW.09 y SMOKE-MCP.05).
 
 ## Grupos del milestone ejecutados solos
 
+**Tabla: Evidencia**
+
 | Comando | Resultado |
 |---|---|
 | `-k ut_cli_16` | 22 tests, `OK` |
@@ -68,6 +70,8 @@ sobre el store real, que oscilan (SMOKE-NEW.09 y SMOKE-MCP.05).
 
 ## Tests nuevos
 
+**Tabla: Evidencia**
+
 | Grupo | Casos | AC |
 |---|---|---|
 | UT-CLI-16 | .01 a .22 | AC-85 a AC-88, AC-91, AC-92, RF-90 |
@@ -90,6 +94,8 @@ sobre el store real, que oscilan (SMOKE-NEW.09 y SMOKE-MCP.05).
 ## Goldens
 
 **Tabla: Goldens regenerados en M04**
+
+**Tabla: Evidencia**
 
 | Golden | Cambio |
 |---|---|

@@ -302,7 +302,11 @@ class SmokeTest(unittest.TestCase):
         self.assertEqual(payload["content_notice"], CONTENT_NOTICE)
 
     def _local_attachment_uid(self):
-        """Uid of a message whose first attachment can be recovered locally, or None."""
+        """Uid of a message whose first attachment can be recovered locally.
+
+        Fails when there is none: a silent ``None`` would turn the SMOKE cases
+        that use it into no-ops.
+        """
         rc, out, _err, _ = self._run(
             ["search", "--has-attachments", "--since", "1y", "--limit", "10"]
         )
@@ -318,8 +322,8 @@ class SmokeTest(unittest.TestCase):
             if rc != 0:
                 continue
             try:
-                entries = (json.loads(shown).get("message") or {}).get("attachments") or ()
-            except ValueError:
+                entries = shown_message(json.loads(shown))["attachments"]
+            except (ValueError, AssertionError):
                 continue
             if not entries:
                 continue
@@ -339,7 +343,7 @@ class SmokeTest(unittest.TestCase):
             return None
         for message in messages:
             uid = message["uid"]
-            rc, shown, _err, _ = self._run(["show", uid])
+            rc, shown, _err, _ = self._run(["show", uid, "--fields", "all"])
             if rc != 0:
                 continue
             try:
@@ -601,14 +605,12 @@ class SmokeTest(unittest.TestCase):
         self._assert_content_notice(grouped)
         self.assertIn("groups", grouped)
         attachment_uid = self._local_attachment_uid()
-        if attachment_uid is None:
-            print(
-                "\nSMOKE-NEW.08: no locally recoverable attachment; "
-                "attachment content_notice not measured"
-            )
-        else:
-            recovered = self._json(["attachment", attachment_uid, "--index", "1"], "attachment")
-            self._assert_content_notice(recovered)
+        self.assertIsNotNone(
+            attachment_uid,
+            "no locally recoverable attachment found in the last year",
+        )
+        recovered = self._json(["attachment", attachment_uid, "--index", "1"], "attachment")
+        self._assert_content_notice(recovered)
         after = self._counters()
         self.assertTrue(set(after) == set(before), "the included folders changed")
         for url, (total_before, unread_before) in before.items():
@@ -963,7 +965,7 @@ class SmokeAttAppleMail(unittest.TestCase):
                 rc, shown, _err = cls._run(["show", uid])
                 if rc != 0:
                     continue
-                attachments = json.loads(shown).get("message", {}).get("attachments") or []
+                attachments = shown_message(json.loads(shown))["attachments"]
                 if not attachments:
                     continue
                 rc, _out, _err = cls._run(["attachment", uid, "--index", "1"])

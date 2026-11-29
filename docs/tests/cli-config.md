@@ -207,7 +207,7 @@ Requisitos: RF-90, AC-85, AC-86, AC-87, AC-88, AC-91, AC-92 · Archivo: `tests/t
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `show A B C A`: exit 0, `content_notice`, `messages[]` con `A` y `B` en ese orden y una vez cada uno, `failed[]` con un objeto para `C` cuyo `code`, `message` y `hint` son los de `show C`, y `not_delivered: []`. |
-| .02 | P | Con tres uids, el lock se construye y se toma una vez y el driver nativo se abre una vez. |
+| .02 | P | Con tres uids, el lock se construye y se toma una vez y el backend del driver nativo se construye una vez. |
 | .03 | P | `show A --fields subject B`, `show A B --fields subject` y `show --fields subject A B` dan la misma salida salvo `generated_at`. |
 | .04 | P | Con uno y con varios uids, las claves de primer nivel son exactamente `ok`, `command`, `generated_at`, `content_notice`, `messages`, `failed`, `not_delivered` y `warnings`, en ese orden; no hay `message` ni `count`. |
 | .05 | N | `show C`: el mismo objeto de error y el mismo exit que en la línea base (`E_USAGE`, 2, `message uid <C> was not found` y su hint) y el log tiene su `event=error`; `show C D` devuelve el error de `C`. |

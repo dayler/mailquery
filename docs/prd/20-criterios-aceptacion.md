@@ -193,7 +193,7 @@ El producto se acepta cuando cumple todo lo siguiente:
 
 **AC-91.** `show A B C`, con `A` y `B` con enlaces externos, `C` inexistente y `--strip-links`, sustituye las URLs de los dos mensajes y devuelve en `warnings[]` primero los warnings de la llamada y después los de `A` y los de `B`, en ese orden, cada uno con el uid completo de su mensaje, y ninguno de `C`. En `search`, `new` y `show`, `W_HTML_NO_TEXT`, `W_ATTACHMENTS_UNAVAILABLE` y los `W_BODY_UNREADABLE` de S/MIME terminan en ` in <uid>`, y `W_BODY_UNREADABLE`, `W_EMLX_MISSING`, `W_EMLX_CORRUPT` y `W_BODY_NOT_LOCAL` nombran el uid completo.
 
-**AC-92.** `mailquery --help` muestra `show one or more messages by uid`; `show --help` muestra `UID [UID ...]` y los textos de `--fields`, del argumento posicional y de `--show-native-id` de §12.7.
+**AC-92.** `mailquery --help` muestra `show one or more messages by uid`; `show --help` muestra `UID [UID ...]`, el texto del argumento posicional y el de `--show-native-id` de §12.7, y el de `--fields` con la fila mínima, la regla de `body_truncated`, la semántica de `all` y la lista completa de campos válidos, terminada en `all` (`uid, message_id, conversation_id, subject, from, to, cc, date_sent, date_received, mailbox, is_read, is_flagged, has_attachments, size_bytes, headers, body_text, body_truncated, attachments, partial, readable, source, all`).
 
 
 ---

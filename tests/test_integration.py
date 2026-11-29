@@ -2521,7 +2521,7 @@ class ShowDocumentationTests(unittest.TestCase):
                     "body_text",
                     "body_truncated",
                     "attachments",
-                    "50 uids" if name == "README.md" else "50 uids",
+                    "50 uids",
                     cap,
                 ):
                     self.assertIn(needle, flat, f"{name} lacks {needle}")

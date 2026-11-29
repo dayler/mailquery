@@ -7210,10 +7210,14 @@ class OutlookManyUidsTests(_OutlookCommandCase):
 
     def test_ol_40_01_several_uids_with_a_missing_one(self) -> None:
         """OL-40.01: ``show A B C A`` delivers A and B once and lists C's error."""
-        self.items()
+        fake = self.items()
         normal = self.uid_of("normal")
         header_only = self.uid_of("header_only")
         unknown = "zzzzzzzzzz"
+        fake.call_log.clear()
+        self.run_json("show", normal)
+        one_uid_roots = fake.call_log.count(kind="Store", member="GetRootFolder")
+        fake.call_log.clear()
         payload = self.run_json(
             "show", normal, header_only, f"outlook:{unknown}", normal
         )
@@ -7228,6 +7232,13 @@ class OutlookManyUidsTests(_OutlookCommandCase):
         self.assertIn("was not found", failure["message"])
         self.assertEqual(payload["not_delivered"], [])
         self.assertTrue(payload["content_notice"])
+        # The profile is walked once for the whole call: the number of roots read
+        # does not grow with the uids.
+        self.assertGreaterEqual(one_uid_roots, 1)
+        self.assertEqual(
+            fake.call_log.count(kind="Store", member="GetRootFolder"),
+            one_uid_roots,
+        )
         self.assert_read_only()
 
     def test_ol_40_02_the_legacy_short_id_and_the_prefixed_uid_are_one(self) -> None:
@@ -7251,10 +7262,11 @@ class OutlookManyUidsTests(_OutlookCommandCase):
         self.assertEqual(
             [message["uid"] for message in payload["messages"]], entry_ids
         )
-        self.assertEqual([message["uid"] for message in payload["messages"]], entry_ids)
-        for entry_id in entry_ids:
+        short_ids = [self.uid_of(key) for key in ("normal", "header_only")]
+        for short_id in short_ids:
             self.assertFalse(
-                any(f"outlook:{entry_id.split(':')[1]}" == w for w in ()),
+                any(f"outlook:{short_id}" in warning for warning in payload["warnings"]),
+                payload["warnings"],
             )
         self.assertTrue(
             any(entry_ids[1] in warning for warning in payload["warnings"]),

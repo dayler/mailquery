@@ -32,7 +32,7 @@ Ninguna.
 | [M06 — `uid` de `show` en el servidor MCP](M06-mcp.md) | 🟢 | M04 | AC-90, AC-72, AC-73 | 5 | 2 | contribuye |
 | [M07 — Documentación](M07-documentacion.md) | 🟢 | M04 | — (documentos consumidores) | 5 | 2 | la completa con M05 y M06 |
 
-- **Lote 2 cerrado:** M04 a M07 integrados en `feature/show-varios-uid-lote-2` y el lote en la rama de la unidad; `develop` (`0c9ab0a`) integrado en la rama. Fase 3 en curso.
+- **Lote 2 cerrado:** M04 a M07 integrados en `feature/show-varios-uid-lote-2` y el lote en la rama de la unidad; `develop` (`0c9ab0a`) integrado en la rama; fase 3 cerrada con la conciliación del PRD y la matriz verde del PR.
 
 ## Dependencias y oleadas
 

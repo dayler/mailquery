@@ -20,6 +20,8 @@ store real del equipo; la corrida del gate, con el mismo código, volvió a 8.
 
 ## Grupos del milestone ejecutados solos
 
+**Tabla: Evidencia**
+
 | Comando | Resultado |
 |---|---|
 | `-k ut_sr` | 72 tests, `OK` |
@@ -33,6 +35,8 @@ store real del equipo; la corrida del gate, con el mismo código, volvió a 8.
 
 `shown_message()` / `shown_messages()` / `run_show_message()` por archivo, contando
 cada uso:
+
+**Tabla: Evidencia**
 
 | Archivo | Usos |
 |---|---|
@@ -64,6 +68,8 @@ Búsqueda final: `["message"]` ya no aparece en `tests/` fuera de
 `["fields"]["message"]` (objeto de error y campo de log).
 
 ## Tests a los que se añadió `--fields all`
+
+**Tabla: Evidencia**
 
 | Test | Motivo |
 |---|---|

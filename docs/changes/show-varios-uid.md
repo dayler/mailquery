@@ -200,10 +200,10 @@ Cada texto es un solo `help` sin saltos de línea; aquí se parte solo para leer
   selects the fields of each message (uid is always included); without --fields:
   uid, subject, from, date_received, body_text, body_truncated, attachments;
   body_truncated always comes with body_text; comma-separated or repeatable; all
-  selects every field; valid fields: uid, message_id, subject, from, to, cc,
-  date_sent, date_received, mailbox, is_read, is_flagged, has_attachments,
-  size_bytes, headers, body_text, body_truncated, attachments, partial, readable,
-  source, all
+  selects every field; valid fields: uid, message_id, conversation_id, subject,
+  from, to, cc, date_sent, date_received, mailbox, is_read, is_flagged,
+  has_attachments, size_bytes, headers, body_text, body_truncated, attachments,
+  partial, readable, source, all
   ```
 
 - **`--show-native-id`.** `debugging option: show the driver's native id in messages[].uid instead of the short uid; the native id is not accepted as input`.
@@ -338,14 +338,14 @@ Sin cambios
 - docs/recipes/: actualizado
 - docs/security/threat-model.md: sin cambio
 - docs/tests/acceptance-matrix.md: actualizado
-- docs/tests/attachments-command.md: actualizado
+- docs/tests/attachments-command.md: sin cambio
 - docs/tests/cli-config.md: actualizado
 - docs/tests/content-wiring.md: actualizado
 - docs/tests/docs-packaging.md: actualizado
 - docs/tests/end-to-end.md: actualizado
 - docs/tests/log-output.md: actualizado
 - docs/tests/mcp-server.md: actualizado
-- docs/tests/outlook-data.md: actualizado
+- docs/tests/outlook-data.md: sin cambio
 - docs/tests/outlook-runtime.md: actualizado
 - docs/tests/output-shape.md: actualizado
 - docs/tests/packaging.md: actualizado

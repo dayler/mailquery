@@ -17,6 +17,8 @@ casos que ya existían). Los 8 saltos son los mismos de la línea base.
 
 ## Grupos del milestone ejecutados solos
 
+**Tabla: Evidencia**
+
 | Comando | Resultado |
 |---|---|
 | `-k ut_sr_18` | 10 tests, `OK` |
@@ -53,6 +55,8 @@ casos que ya existían). Los 8 saltos son los mismos de la línea base.
 
 ## Tests nuevos
 
+**Tabla: Evidencia**
+
 | Grupo | Casos | AC | Archivo |
 |---|---|---|---|
 | UT-SR-18 | .01 a .10 | AC-91 | `tests/test_search.py` |
@@ -61,6 +65,8 @@ casos que ya existían). Los 8 saltos son los mismos de la línea base.
 | UT-SNI-02 | .01 y .02 | AC-91, RF-83 | `tests/test_show_native_id.py` |
 
 ## Tests existentes cambiados
+
+**Tabla: Evidencia**
 
 | Test | Motivo |
 |---|---|
@@ -80,6 +86,8 @@ Ningún test cambia de ID, nombre ni número.
 ## Goldens
 
 **Tabla: Goldens regenerados en M02**
+
+**Tabla: Evidencia**
 
 | Golden | Cambio |
 |---|---|
