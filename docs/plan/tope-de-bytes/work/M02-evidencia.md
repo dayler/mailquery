@@ -7,7 +7,7 @@
   1. `json_utf8_size` en el import de `mailquery.output` de `cli.py`.
   2. Cuerpo nuevo de `_show_call`: mide cada candidato con `build_success_envelope("show", ...)` + `json_utf8_size(..., compact=compact)` (D-04), con `generated_at` ya fijado y los uids restantes incluidos en `not_delivered[]`; corta por el primero de los dos topes (60.000 caracteres de cuerpo o bytes); el primer mensaje legible se entrega completo; un fallo posterior que ya no cabe pasa a `not_delivered[]` en lugar de `failed[]`; no añade warnings por el corte.
   3. `_SHOW_VALUE_OPTIONS = ("--fields", "--max-bytes")`, para que `--max-bytes` consuma su valor al reordenar los uids y el orden de las opciones deje de importar.
-- **Commits sobre `8ecc68b`:** 5 (tres de la primera sesión, `f8b6265` del orquestador y el de implementación y evidencia de este relanzamiento).
+- **Commits sobre `8ecc68b`:** tres de la primera sesión, `f8b6265` del orquestador y los de implementación y cierre de este relanzamiento.
 
 ## Gates
 
@@ -21,7 +21,7 @@
 | Suite completa | `python -B -m unittest discover -s tests -t .` | 0 | `Ran 1949 tests in 186.919s` — `OK (skipped=8)`. Sin fallos y con los mismos 8 saltos de la línea base (1943 tests / `OK (skipped=8)`); los 6 tests nuevos no añaden saltos. Log `~/mailquery-logs/tope-de-bytes/M02/suite_final.log`. |
 | Cobertura | `python -B -m coverage run -m unittest discover -s tests -t .` y `python -m coverage report --include=src/mailquery/search.py,src/mailquery/cli.py` | 0 | `Ran 1949 tests` — `OK (skipped=8)`; informe: `search.py` **95.0%**, `cli.py` **92.8%**, total 93.9%. Logs `~/mailquery-logs/tope-de-bytes/M02/coverage_run.log` y `~/mailquery-logs/tope-de-bytes/M02/coverage_report.log`. |
 | Espacios | `git diff --check 8ecc68b` | 0 | Sin avisos. |
-| Resumen del diff | `git diff --stat 8ecc68b` | — | `6 files changed, 659 insertions(+), 21 deletions(-)`: `src/mailquery/cli.py`, `tests/test_search.py`, el brief y los tres archivos de `work/`. |
+| Resumen del diff | `git diff --stat 8ecc68b` | — | Seis archivos: `src/mailquery/cli.py`, `tests/test_search.py`, el brief y los tres archivos de `work/`. La cifra exacta de líneas la da el comando; los commits de cierre de la evidencia añaden solo líneas de `work/`. |
 
 ## Tests
 
