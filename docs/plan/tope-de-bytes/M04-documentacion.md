@@ -3,7 +3,7 @@
 - **Unidad:** `docs/changes/tope-de-bytes.md` (la completa junto con M02 y M03).
 - **Oleada / lote:** 2 / 1. **Rama del lote:** `feature/tope-de-bytes-lote-1`. **Rama del milestone:** `feature/tope-de-bytes-m04`, creada desde el tip del lote.
 - **Directorio de logs:** `../mailquery-logs/tope-de-bytes/M04/`.
-- **Commit base:** `e2b87e5` (tip de `feature/tope-de-bytes-lote-1` al lanzar; el orquestador confirma el sha real de lanzamiento y tú lo copias aquí en tu primer commit). **Línea base de la suite:** 1922 tests, `OK (skipped=8)`, sin fallos ni saltos nuevos, medida en `develop` `e2b87e5`.
+- **Commit base:** el tip de `feature/tope-de-bytes-lote-1` al lanzar (`c967012` más los commits del lanzamiento; el orquestador te da el sha exacto y tú lo copias aquí en tu primer commit). **Línea base de la suite:** 1922 tests, `OK (skipped=8)`, sin fallos ni saltos nuevos, medida en `develop` `e2b87e5`.
 - **Depende de:** M01 (textos de ayuda en `src/mailquery/cli.py`). **Lo usan:** —.
 - **ACs:** — (documentos consumidores de RF-73 / RF-94 y textos obsoletos de CL-06).
 
