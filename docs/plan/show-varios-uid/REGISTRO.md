@@ -6,7 +6,7 @@ Se completa al cerrar cada milestone y cada lote, y con cada relanzamiento.
 
 | Fecha | Milestone o lote | Estado anterior → nuevo | Resultado de la suite | Evidencia | HITL / notas |
 |---|---|---|---|---|---|
-| 2026-11-29 | Revisión de la implementación | — | 1849 tests, `OK (skipped=8)` | — | 3 bloqueantes y 7 no bloqueantes corregidos en commits nuevos sobre `e298dda`: SMOKE con la forma vieja (`tests/test_smoke.py`), Anexo D y versión 2.12 del PRD, y las correcciones de pruebas y documentos; los dos saltos falsos desaparecen y quedan los 8 de plataforma |
+| 2026-11-29 | Revisión de la implementación | — | 1849 tests, `OK (skipped=8)` | — | 3 bloqueantes y 7 no bloqueantes corregidos en commits nuevos sobre `e298dda`: SMOKE con la forma vieja (`tests/test_smoke.py`), Anexo D y versión 2.12 del PRD, y las correcciones de pruebas y documentos; los dos saltos falsos desaparecen y quedan los 8 de plataforma; matriz verde en el PR (corrida https://github.com/dayler/mailquery/actions/runs/46258876331) |
 | 2026-11-29 | Fase 3 | 🟡 → 🟢 | 1849 tests, `OK (skipped=8)` | — | Matriz completa verde en el PR #23 (15 jobs) en la corrida https://github.com/dayler/mailquery/actions/runs/46254743311; worktree retirado y ramas fusionadas borradas |
 | 2026-11-29 | Lote 2 | 🟡 → 🟢 | 1832 tests, `OK (skipped=10)` | `evidence/M04.md` a `evidence/M07.md` | M04 a M07 integrados con `--no-ff` en `feature/show-varios-uid-lote-2` y el lote en `feature/show-varios-uid`; PR #23 actualizado |
 | 2026-11-29 | `develop` | — | 1849 tests, `OK (skipped=8)` | — | `develop` (`0c9ab0a`, con `remitente-exchange`) integrado en la rama de la unidad; un conflicto semántico en `tests/test_outlook.py` (una lectura de `message` en OL-16.10) resuelto a favor de `messages[]` |
