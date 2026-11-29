@@ -3,6 +3,7 @@
 - **Unidad:** `docs/changes/agrupar-por-conversacion.md` (contribuye).
 - **Oleada / lote:** 2 / 1. **Rama del lote:** `feature/agrupar-por-conversacion-lote-1`. **Rama del milestone:** `feature/agrupar-por-conversacion-m03`, creada desde el tip de la rama del lote (con M01 y M02 integrados).
 - **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Directorio de logs:** `/tmp/mailquery-logs/agrupar-por-conversacion/M03/` (desviación de entorno: el sandbox deniega `../mailquery-logs`; ver `REGISTRO.md`).
 - **Depende de:** M01 (Apple Mail y `MessageRow`), M02 (Outlook `PR_CONVERSATION_ID`), ambos integrados en el lote 1. **Lo usan:** M04, M05.
 - **ACs:** AC-82 (núcleo/CLI), AC-83 (núcleo/Apple Mail), criterios sin ID de `hint`, ayuda CLI, `SKILL.md` y READMEs.
 

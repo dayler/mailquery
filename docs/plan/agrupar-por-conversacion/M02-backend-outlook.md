@@ -3,6 +3,7 @@
 - **Unidad:** `docs/changes/agrupar-por-conversacion.md` (contribuye).
 - **Oleada / lote:** 1 / 1. **Rama del lote:** `feature/agrupar-por-conversacion-lote-1`. **Rama del milestone:** `feature/agrupar-por-conversacion-m02`, creada desde el tip de la rama del lote.
 - **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Directorio de logs:** `/tmp/mailquery-logs/agrupar-por-conversacion/M02/` (desviación de entorno: el sandbox deniega `../mailquery-logs`; ver `REGISTRO.md`).
 - **Depende de:** ninguno. **Lo usan:** M03, M04.
 - **ACs:** AC-82 (extracción en Outlook), AC-84 (lectura desde tabla sin abrir ítems ni ampliar lista blanca COM).
 

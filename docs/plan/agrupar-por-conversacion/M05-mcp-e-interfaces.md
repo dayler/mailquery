@@ -3,6 +3,7 @@
 - **Unidad:** `docs/changes/agrupar-por-conversacion.md` (la completa junto con M04).
 - **Oleada / lote:** 3 / 2. **Rama del lote:** `feature/agrupar-por-conversacion-lote-2`. **Rama del milestone:** `feature/agrupar-por-conversacion-m05`, creada desde el tip de la rama del lote (con el lote 1 integrado).
 - **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Directorio de logs:** `/tmp/mailquery-logs/agrupar-por-conversacion/M05/` (desviación de entorno: el sandbox deniega `../mailquery-logs`; ver `REGISTRO.md`).
 - **Depende de:** M03 (núcleo, CLI, `SKILL.md` y READMEs), integrado en el lote 1. **Lo usan:** nadie.
 - **ACs:** criterios sin ID de `tools/list` en el servidor MCP y documentos consumidores (`docs/INTERFACES.md`, verificación de `SKILL.md` y READMEs).
 

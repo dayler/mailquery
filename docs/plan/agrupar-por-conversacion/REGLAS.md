@@ -5,7 +5,7 @@
 ## Ramas y worktrees
 
 - Rama del milestone: `feature/agrupar-por-conversacion-m<NN>`, creada desde el tip de la rama de su lote (`feature/agrupar-por-conversacion-lote-1` o `feature/agrupar-por-conversacion-lote-2`). Nunca desde `develop`.
-- Worktree: `../mailquery-wt/agrupar-por-conversacion-m<NN>`, uno por milestone activo, reseteado al tip del lote; no se crea otro por intento.
+- Worktree: `/tmp/mailquery-wt/agrupar-por-conversacion-m<NN>`, uno por milestone activo, reseteado al tip del lote; no se crea otro por intento (desviación de entorno: el sandbox deniega `../mailquery-wt`; ver `REGISTRO.md`).
 - El subagente no integra, no empuja y no abre PR. Commits en inglés, sin atribuciones a herramientas ni a modelos.
 
 ## Documentos compartidos
@@ -18,11 +18,11 @@ Solo los escribe el orquestador; el subagente propone sus cambios en `work/M<NN>
 
 ## Directorio de logs
 
-`../../mailquery-logs/agrupar-por-conversacion/M<NN>/` (desde el worktree; equivale a `../mailquery-logs/agrupar-por-conversacion/M<NN>/` desde el checkout principal), fuera de todo checkout. Se crea antes del primer comando y se guarda en `$LOG`.
+`/tmp/mailquery-logs/agrupar-por-conversacion/M<NN>/`, fuera de todo checkout. Se crea antes del primer comando y se guarda en `$LOG` (desviación de entorno: el sandbox deniega `../mailquery-logs`; ver `REGISTRO.md`).
 
 ## Formas de comando
 
-El intérprete es el del venv del checkout principal (desde el worktree): `../../mailquery/.venv/Scripts/python.exe` en Windows y `../../mailquery/.venv/bin/python` en macOS. Abajo, `python` es ese intérprete.
+El intérprete es el del venv del checkout principal, por ruta absoluta (la relativa no resuelve desde `/tmp`): `/Users/dayler/dev/github/mailquery/.venv/bin/python`. Abajo, `python` es ese intérprete.
 
 Suite completa, sin `-v` en la conversación:
 
