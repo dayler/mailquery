@@ -2980,3 +2980,283 @@ class MaxBytesSearchTests(unittest.TestCase):
         self.assertIs(payload["truncated"], True)
         self.assertEqual(payload["messages"][0]["subject"], huge)
         self.assertGreater(self._size(raw), 4096)
+
+
+# --------------------------------------------------------------------------- #
+# UT-SR-22 — top of bytes in ``show``
+# --------------------------------------------------------------------------- #
+
+_SHOW_MAX_BYTES_CONFIG = f'[scope."{PLUGIN_DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n'
+
+
+def _show_bytes_row(
+    native_id: str,
+    *,
+    subject: str,
+    body: str,
+    warnings: tuple[str, ...] = (),
+) -> dict:
+    """One row of the plugin double for the ``show`` byte-cap cases."""
+    row = dict(PLUGIN_DEFAULT_ROWS[0])
+    row.update(
+        {
+            "uid": native_id,
+            "native_order_key": native_id,
+            "subject": subject,
+            "body_text": body,
+            "warnings": list(warnings),
+        }
+    )
+    return row
+
+
+class ShowMaxBytesTests(unittest.TestCase):
+    """UT-SR-22: ``--max-bytes`` in ``show`` over the plugin double."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.home = self.root / "home"
+        self.home.mkdir()
+        write_config(self.home, _SHOW_MAX_BYTES_CONFIG)
+        self.addCleanup(cli_mod._close_logging_handlers)
+
+    # -- helpers ----------------------------------------------------------- #
+
+    def _run(self, argv: list[str], plugin: FakePluginBackend, reads: list[str] | None = None):
+        if reads is not None:
+            original = plugin.find_message
+
+            def recording(native: str):
+                reads.append(str(native))
+                return original(native)
+
+            plugin.find_message = recording
+        registry = cli_mod.BackendRegistry(
+            platform=sys.platform,
+            entry_points=[
+                *internal_entry_points(),
+                FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin),
+            ],
+        )
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = cli_mod.main(list(argv), home=self.home)
+        raw = stdout.getvalue()
+        return code, raw, (json.loads(raw) if raw.strip() else None), stderr.getvalue()
+
+    def _ok(self, argv: list[str], plugin: FakePluginBackend, reads: list[str] | None = None):
+        code, raw, payload, stderr = self._run(argv, plugin, reads)
+        self.assertEqual(code, 0, f"{argv}: {stderr or payload}")
+        assert payload is not None
+        self.assertIs(payload["ok"], True)
+        return raw, payload
+
+    @staticmethod
+    def _size(raw: str) -> int:
+        return len(raw.encode("utf-8"))
+
+    @staticmethod
+    def _messages(count: int) -> list[dict]:
+        """Five small messages: the third and the fourth carry a marker warning."""
+        markers = {
+            0: ("KEPT-MARKER",),
+            3: ("OVERFLOW-MARKER",),
+            4: ("COMPACT-OVERFLOW-MARKER",),
+        }
+        return [
+            _show_bytes_row(
+                f"m{index}",
+                subject=f"Subject {index} " + "x" * 200,
+                body=f"Body {index} " + "y" * 300,
+                warnings=markers.get(index, ()),
+            )
+            for index in range(count)
+        ]
+
+    # -- cases ------------------------------------------------------------- #
+
+    def test_ut_sr_22_01_show_cuts_by_bytes_without_cut_warnings(self) -> None:
+        """UT-SR-22.01: indented and compact cuts, and no warning of the overflow uid."""
+        uids = [prefixed_uid(f"m{index}", PLUGIN_DRIVER) for index in range(5)]
+
+        plugin = FakePluginBackend(rows=self._messages(5))
+        raw, payload = self._ok(["show", "--max-bytes", "4096", *uids], plugin)
+        self.assertTrue(raw.endswith("\n"))
+        self.assertLessEqual(self._size(raw), 4096)
+        self.assertEqual(
+            [message["uid"] for message in payload["messages"]],
+            ["graph:m0", "graph:m1", "graph:m2"],
+        )
+        self.assertEqual(payload["not_delivered"], ["graph:m3", "graph:m4"])
+        self.assertEqual(payload["warnings"], ["KEPT-MARKER in graph:m0"])
+        self.assertNotIn("OVERFLOW-MARKER", " ".join(payload["warnings"]))
+        self.assertEqual(
+            [message["subject"] for message in payload["messages"]],
+            ["Subject 0 " + "x" * 200, "Subject 1 " + "x" * 200, "Subject 2 " + "x" * 200],
+        )
+
+        compact_plugin = FakePluginBackend(rows=self._messages(5))
+        compact_raw, compact = self._ok(
+            ["--compact", "show", "--max-bytes", "4096", *uids], compact_plugin
+        )
+        self.assertEqual(compact_raw, compact_raw.strip() + "\n")
+        self.assertLessEqual(self._size(compact_raw), 4096)
+        self.assertEqual(
+            [message["uid"] for message in compact["messages"]],
+            ["graph:m0", "graph:m1", "graph:m2", "graph:m3"],
+        )
+        self.assertEqual(compact["not_delivered"], ["graph:m4"])
+        self.assertEqual(
+            compact["warnings"],
+            ["KEPT-MARKER in graph:m0", "OVERFLOW-MARKER in graph:m3"],
+        )
+        self.assertNotIn("COMPACT-OVERFLOW-MARKER", " ".join(compact["warnings"]))
+
+    def test_ut_sr_22_02_uids_past_the_overflow_are_not_read(self) -> None:
+        """UT-SR-22.02: only the overflow uid and the earlier ones reach the backend."""
+        uids = [prefixed_uid(f"m{index}", PLUGIN_DRIVER) for index in range(5)]
+        reads: list[str] = []
+        plugin = FakePluginBackend(rows=self._messages(5))
+        raw, payload = self._ok(["show", "--max-bytes", "4096", *uids], plugin, reads)
+        self.assertLessEqual(self._size(raw), 4096)
+        self.assertEqual(payload["not_delivered"], ["graph:m3", "graph:m4"])
+        self.assertEqual(reads, ["m0", "m1", "m2", "m3"])
+        self.assertEqual(plugin.calls.count("find_message"), 4)
+        self.assertEqual(plugin.calls.count("load_body"), 4)
+
+    def test_ut_sr_22_03_body_cap_and_byte_cap_cut_whichever_comes_first(self) -> None:
+        """UT-SR-22.03: the 60.000-character cap with a big N, --max-bytes with a small one."""
+        long_uids = [prefixed_uid(f"L{index}", PLUGIN_DRIVER) for index in range(4)]
+        long_rows = [
+            _show_bytes_row(f"L{index}", subject=f"Long {index}", body="a" * 70_000)
+            for index in range(4)
+        ]
+        long_plugin = FakePluginBackend(rows=long_rows)
+        long_raw, long_payload = self._ok(
+            ["show", "--max-bytes", "10000000", *long_uids], long_plugin
+        )
+        self.assertEqual(
+            [message["uid"] for message in long_payload["messages"]],
+            ["graph:L0", "graph:L1", "graph:L2"],
+        )
+        self.assertEqual(long_payload["not_delivered"], ["graph:L3"])
+        self.assertEqual(
+            [len(message["body_text"]) for message in long_payload["messages"]],
+            [20000, 20000, 20000],
+        )
+        self.assertEqual(
+            [message["body_truncated"] for message in long_payload["messages"]],
+            [True, True, True],
+        )
+        self.assertEqual(
+            sum(len(message["body_text"]) for message in long_payload["messages"]), 60000
+        )
+
+        short_uids = [prefixed_uid(f"s{index}", PLUGIN_DRIVER) for index in range(4)]
+        short_rows = [
+            _show_bytes_row(
+                f"s{index}", subject=f"S{index} " + "x" * 200, body="y" * 300
+            )
+            for index in range(4)
+        ]
+        short_plugin = FakePluginBackend(rows=short_rows)
+        short_raw, short_payload = self._ok(
+            ["show", "--max-bytes", "4096", *short_uids], short_plugin
+        )
+        self.assertLessEqual(self._size(short_raw), 4096)
+        self.assertEqual(
+            [message["uid"] for message in short_payload["messages"]],
+            ["graph:s0", "graph:s1", "graph:s2"],
+        )
+        self.assertEqual(short_payload["not_delivered"], ["graph:s3"])
+        self.assertEqual(
+            [message["body_text"] for message in short_payload["messages"]],
+            ["y" * 300, "y" * 300, "y" * 300],
+        )
+
+    def test_ut_sr_22_04_headers_without_body_cut_by_max_bytes(self) -> None:
+        """UT-SR-22.04: without ``body_text`` in the output only --max-bytes cuts."""
+        uids = [prefixed_uid(f"h{index}", PLUGIN_DRIVER) for index in range(5)]
+        rows = [
+            _show_bytes_row(
+                f"h{index}", subject=f"Header {index} " + "s" * 900, body="ignored body"
+            )
+            for index in range(5)
+        ]
+        plugin = FakePluginBackend(rows=rows)
+        raw, payload = self._ok(
+            ["show", "--fields", "headers", "--max-bytes", "4096", *uids], plugin
+        )
+        self.assertLessEqual(self._size(raw), 4096)
+        self.assertEqual(
+            [message["uid"] for message in payload["messages"]],
+            ["graph:h0", "graph:h1", "graph:h2"],
+        )
+        self.assertEqual(payload["not_delivered"], ["graph:h3", "graph:h4"])
+        for message in payload["messages"]:
+            self.assertEqual(list(message), ["uid", "headers"])
+        self.assertEqual(plugin.calls.count("load_body"), 0)
+        self.assertEqual(plugin.calls.count("find_message"), 4)
+
+    def test_ut_sr_22_05_failed_uid_over_the_cap_is_not_delivered(self) -> None:
+        """UT-SR-22.05: a failure that no longer fits moves to ``not_delivered[]``."""
+        rows = [
+            _show_bytes_row("m0", subject="Big message", body="q" * 19000),
+            _show_bytes_row("m2", subject="Small message", body="w" * 100),
+        ]
+        uids = ["graph:m0", "nosuchdriver:1", "graph:m2"]
+
+        reads: list[str] = []
+        plugin = FakePluginBackend(rows=rows)
+        raw, payload = self._ok(["show", "--max-bytes", "20000", *uids], plugin, reads)
+        self.assertLessEqual(self._size(raw), 20000)
+        self.assertEqual([message["uid"] for message in payload["messages"]], ["graph:m0"])
+        self.assertEqual(payload["failed"], [])
+        self.assertEqual(payload["not_delivered"], ["nosuchdriver:1", "graph:m2"])
+        self.assertEqual(reads, ["m0"])
+
+        big_plugin = FakePluginBackend(rows=rows)
+        big_raw, big_payload = self._ok(
+            ["show", "--max-bytes", "10000000", *uids], big_plugin
+        )
+        self.assertEqual(
+            [message["uid"] for message in big_payload["messages"]],
+            ["graph:m0", "graph:m2"],
+        )
+        self.assertEqual([failure["uid"] for failure in big_payload["failed"]], ["nosuchdriver:1"])
+        self.assertEqual(big_payload["failed"][0]["code"], "E_DRIVER_UNKNOWN")
+        self.assertEqual(big_payload["not_delivered"], [])
+        self.assertLess(self._size(raw), self._size(big_raw))
+
+    def test_ut_sr_22_06_first_readable_message_over_the_cap_is_delivered_whole(self) -> None:
+        """UT-SR-22.06: the first readable message after a failure is delivered whole."""
+        rows = [
+            _show_bytes_row(
+                "m0", subject="Huge first", body="z" * 5000, warnings=("FIRST-MARKER",)
+            ),
+            _show_bytes_row("m1", subject="Later", body="y" * 100),
+            _show_bytes_row("m2", subject="Later two", body="y" * 100),
+        ]
+        uids = ["graph:m9", "graph:m0", "graph:m1", "graph:m2"]
+        reads: list[str] = []
+        plugin = FakePluginBackend(rows=rows)
+        raw, payload = self._ok(["show", "--max-bytes", "4096", *uids], plugin, reads)
+        self.assertGreater(self._size(raw), 4096)
+        self.assertEqual(len(payload["messages"]), 1)
+        message = payload["messages"][0]
+        self.assertEqual(message["uid"], "graph:m0")
+        self.assertEqual(message["subject"], "Huge first")
+        self.assertEqual(message["body_text"], "z" * 5000)
+        self.assertIs(message["body_truncated"], False)
+        self.assertEqual(payload["warnings"], ["FIRST-MARKER in graph:m0"])
+        self.assertEqual([failure["uid"] for failure in payload["failed"]], ["graph:m9"])
+        self.assertEqual(payload["failed"][0]["code"], "E_USAGE")
+        self.assertEqual(payload["not_delivered"], ["graph:m1", "graph:m2"])
+        self.assertEqual(reads, ["m9", "m0", "m1"])
+        self.assertEqual(plugin.calls.count("load_body"), 2)

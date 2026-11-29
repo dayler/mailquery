@@ -3,7 +3,7 @@
 - **Unidad:** `docs/changes/tope-de-bytes.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 2 / 1. **Rama del lote:** `feature/tope-de-bytes-lote-1`. **Rama del milestone:** `feature/tope-de-bytes-m02`, creada desde el tip del lote.
 - **Directorio de logs:** `../mailquery-logs/tope-de-bytes/M02/`.
-- **Commit base:** el tip de `feature/tope-de-bytes-lote-1` al lanzar (`c967012` más los commits del lanzamiento; el orquestador te da el sha exacto y tú lo copias aquí en tu primer commit). **Línea base de la suite:** 1922 tests, `OK (skipped=8)`, sin fallos ni saltos nuevos, medida en `develop` `e2b87e5`.
+- **Commit base:** `8ecc68b` (tip de `feature/tope-de-bytes-lote-1` al lanzar). **Línea base de la suite:** 1943 tests, `OK (skipped=8)`, en `8ecc68b` (1922 tests, `OK (skipped=8)`, en `develop` `e2b87e5`).
 - **Depende de:** M01 (helpers de envoltorio y medición UTF-8 en `src/mailquery/output.py`, opción y validación previa en `src/mailquery/cli.py`, firma de `run_show`). **Lo usan:** —.
 - **ACs:** AC-114, AC-115 (`show`).
 
@@ -13,7 +13,8 @@ Implementar el corte por `--max-bytes` en `run_show` conviviendo con el tope de 
 
 ## Alcance
 
-- Completar `run_show` en `src/mailquery/search.py` cuando `max_bytes is not None`:
+- **Resolución del orquestador tras el primer lanzamiento (relanzamiento 1, 2026-11-29):** el corte de `show` no vive en `run_show` (`src/mailquery/search.py`, que procesa un solo uid) sino en `src/mailquery/cli.py`, función `_show_call`, donde `show-varios-uid` dejó el bucle de uids, el tope de 60.000 caracteres y `messages[]`/`failed[]`/`not_delivered[]`. El alcance de escritura se amplía a `src/mailquery/cli.py` y el trabajo se implementa allí; `src/mailquery/search.py` no cambia. El parche concreto está en `work/M02-propuestas.md` §1 (import de `json_utf8_size`, cuerpo nuevo de `_show_call` y corrección de `_SHOW_VALUE_OPTIONS` para que `--max-bytes` consuma su valor al reordenar los uids).
+- Aplicar el corte en `_show_call` (`src/mailquery/cli.py`) cuando `max_bytes is not None`:
   - Fijar `generated_at` una sola vez (recibido de `cli.py` o `output.now_iso()`) y medir cada candidato con `build_success_envelope("show", ...)` + `json_utf8_size(..., compact=compact)` (D-04).
   - Procesar los uids deduplicados en el orden pedido, respetando tanto el tope de 60.000 caracteres de `body_text` (cuando `body_text` está en la salida) como `--max-bytes`: corta el primero que se alcance (sin `body_text`, por ejemplo con `--fields headers`, actúa solo `--max-bytes`).
   - Cuando ya hay al menos un mensaje en `messages[]`:
@@ -32,7 +33,8 @@ Implementar el corte por `--max-bytes` en `run_show` conviviendo con el tope de 
 
 ## Alcance de escritura
 
-- `src/mailquery/search.py`
+- `src/mailquery/cli.py` (ampliado por decisión del orquestador; ver "Alcance")
+- `src/mailquery/search.py` (solo si la firma de `run_show` necesitara ajuste)
 - `tests/test_search.py`
 - `docs/plan/tope-de-bytes/M02-show-max-bytes.md`
 - `docs/plan/tope-de-bytes/work/M02-evidencia.md`
@@ -50,7 +52,8 @@ Rangos de `docs/changes/tope-de-bytes.md` en el commit `cff21c8`:
 
 En el commit `e2b87e5` (localizar por nombre tras M01 y `show-varios-uid`):
 
-- `src/mailquery/search.py`: `run_show` (L974).
+- `src/mailquery/search.py`: `run_show` (L974, un solo uid).
+- `src/mailquery/cli.py`: `_show_call` (L1171, bucle de uids con el tope de 60.000 caracteres), `_execute` (L1612), `_reorder_show_argv`/`_SHOW_VALUE_OPTIONS` (la constante en el bloque de constantes de `show`), import de `mailquery.output` (L56).
 - `src/mailquery/output.py`: `build_success_envelope`, `json_utf8_size` (añadidos en M01).
 
 ## Refactors previos
@@ -67,9 +70,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Implementar el corte por `--max-bytes` en `run_show` (`src/mailquery/search.py`) | ⚪ |
-| 2 | Escribir `UT-SR-22` en `tests/test_search.py` | ⚪ |
-| 3 | Gates locales, cobertura, `work/M02-evidencia.md` y `work/M02-propuestas.md` | ⚪ |
+| 1 | Implementar el corte por `--max-bytes` en `_show_call` (`src/mailquery/cli.py`) | 🟢 |
+| 2 | Escribir `UT-SR-22` en `tests/test_search.py` | 🟢 |
+| 3 | Gates locales, cobertura, `work/M02-evidencia.md` y `work/M02-propuestas.md` | 🟢 |
 
 ## Tests
 
@@ -119,3 +122,10 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`.
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1–2 | Arranque: commit base `8ecc68b` y línea base fijados. El corte de `show` vive en `cli.py::_show_call`, fuera del alcance de escritura del brief; se prepara la propuesta y se escriben los casos de `UT-SR-22`. |
+| 2026-11-29 | 1 | Bloqueada: el corte corresponde a `src/mailquery/cli.py` (`_show_call`); propuesta exacta y validada en `work/M02-propuestas.md` §1. |
+| 2026-11-29 | 2 | `UT-SR-22.01`–`.06` en `tests/test_search.py`: verdes con la propuesta aplicada en memoria; rojos en el árbol hasta aplicarla. |
+| 2026-11-29 | 3 | Evidencia, propuestas y handoff en `work/`; `-k ut_sr_21` y `-k test_tc_03` verdes; cobertura pendiente de la implementación. |
+| 2026-11-29 | Relanzamiento 1 | El corte de `show` está en `cli.py::_show_call`, no en `run_show`. Alcance ampliado a `src/mailquery/cli.py`; tests `UT-SR-22` ya escritos y rojos a la espera del corte. Parche en `work/M02-propuestas.md` §1. |
+| 2026-11-29 | Relanzamiento 1 — fase 1 | Alcance ampliado a `src/mailquery/cli.py` (`f8b6265`); aplicadas §1.1–§1.3: import de `json_utf8_size`, corte por bytes en `_show_call` y `_SHOW_VALUE_OPTIONS` con `--max-bytes`. Fase 1 🟢. |
+| 2026-11-29 | Relanzamiento 1 — fases 2–3 | `-k ut_sr_22` (6), `-k ut_sr_21` (12) y `-k test_tc_03` (2) verdes; suite completa 1949 tests, `OK (skipped=8)`; cobertura y diffs en `work/M02-evidencia.md`. Fase 3 🟢. |
