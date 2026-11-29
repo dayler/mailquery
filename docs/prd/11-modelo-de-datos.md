@@ -68,7 +68,7 @@ En todas las plataformas, `last_uid` y los elementos de `emitted_uids` son strin
 | Mensajes buscables | Los no borrados. | Correos (incluidos S/MIME) y convocatorias de reunión, sin marca de borrado IMAP; el resto (acuses, tareas, etc.) se ignora en `search`, `new`, `show` y contadores. |
 | `total` / `unread` (con `mailboxes --fields`, RF-78) | Recuento real de los mensajes de la carpeta (no los contadores que guarda Mail). | Recuento de los items buscables de la carpeta. |
 | `date_received` / `date_sent` | Fechas de recepción y envío de Mail. | Hora real de entrega y de envío. |
-| `from` / `to` / `cc` | Dirección y nombre del mensaje. | Dirección SMTP que trae el propio item, nunca una dirección interna de Exchange; si el item no la trae, `address` es `""` y se conserva `name`. Nunca se consulta la libreta de direcciones. |
+| `from` / `to` / `cc` | Dirección y nombre del mensaje. | Dirección SMTP que trae el propio item; si no la trae y su EntryID es el del usuario de una cuenta Exchange del perfil (`NameSpace.CompareEntryIDs`), la dirección de esa cuenta; si no, `address` es `""` y se conserva `name`. Nunca una dirección interna de Exchange ni una búsqueda en la libreta de direcciones. |
 | `is_flagged` | Marcado. | Marcado y no completado; un marcado como completado es `false`. |
 | Cabeceras de `show` | Las del mensaje. | Las de transporte; si faltan (correo interno), From/To/Cc/Subject/Date/Message-ID con los datos del item. |
 | Cabeceras de A6 (RF-60, RF-61) | La primera `Authentication-Results` y `Reply-To` del `.emlx`. | La primera `Authentication-Results` y `Reply-To` de las cabeceras de transporte; ninguna en un item S/MIME, que no se abre. |

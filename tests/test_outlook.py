@@ -673,6 +673,8 @@ class OutlookReadOnlyProxyTests(unittest.TestCase):
         store = session.Stores.Item(1)
         folder = store.GetRootFolder().Folders.Item(1)
         recipient = item.Recipients.Item(1)
+        account = session.Accounts.Item(1)
+        current_user = account.CurrentUser
         targets = {
             "Item": item,
             "Folder": folder,
@@ -711,6 +713,13 @@ class OutlookReadOnlyProxyTests(unittest.TestCase):
         for kind, name in cases:
             with self.subTest(kind=kind, member=name):
                 _assert_internal(self, lambda: getattr(targets[kind], name))
+        # The account user is a Recipient: the address book stays out of reach there too.
+        for name in (
+            "AddressEntry", "GetExchangeUser", "GetExchangeDistributionList", "Address",
+            "Details", "Delete", "Resolve",
+        ):
+            with self.subTest(kind="Recipient", member=name, target="CurrentUser"):
+                _assert_internal(self, lambda: getattr(current_user, name))
         self.assertEqual(len(fake.call_log), 0, list(fake.call_log))
         self.assertEqual(fake.mutations.total, 0)
         # The whitelist is exactly the documented OOM surface the fake implements.
@@ -809,6 +818,7 @@ class OutlookReadOnlyProxyTests(unittest.TestCase):
             ("Folder", inbox),
             ("Folder", item.Parent),
             ("Store", account.DeliveryStore),
+            ("Recipient", account.CurrentUser),
             ("Attachment", attachments.Item(1)),
             ("Recipient", recipients.Item(1)),
             ("PropertyAccessor", store.PropertyAccessor),
@@ -829,6 +839,38 @@ class OutlookReadOnlyProxyTests(unittest.TestCase):
         while not table.EndOfTable:
             table.GetNextRow()
         self.assertIsNone(table.GetNextRow())
+        self.assertEqual(fake.mutations.total, 0)
+
+    def test_ol_01_05_account_user_and_entry_id_comparison_are_whitelisted(self) -> None:
+        """OL-01.05: the user of an account and the EntryID comparison pass; the address book does not."""
+        oc = _oc()
+        fake = fk.FakeOutlook.default()
+        app = _app(fake)
+        session = app.Session
+        account = session.Accounts.Item(1)
+        fake.call_log.clear()
+        user = account.CurrentUser
+        self.assertIs(type(user), oc.ReadOnlyCom)
+        self.assertEqual(repr(user), "<ReadOnlyCom Recipient>")
+        entry_id = user.EntryID
+        self.assertIsInstance(entry_id, str)
+        self.assertTrue(entry_id)
+        self.assertTrue(session.CompareEntryIDs(entry_id, entry_id.lower()))
+        self.assertFalse(session.CompareEntryIDs(entry_id, "AB" * 10))
+        self.assertEqual(
+            fake.call_log.members(),
+            {
+                ("Account", "CurrentUser"),
+                ("Recipient", "EntryID"),
+                ("NameSpace", "CompareEntryIDs"),
+            },
+        )
+        for name in (
+            "AddressEntry", "GetExchangeUser", "GetExchangeDistributionList", "Address",
+            "Details", "Resolve", "Delete",
+        ):
+            with self.subTest(member=name):
+                _assert_internal(self, lambda: getattr(user, name))
         self.assertEqual(fake.mutations.total, 0)
 
 
@@ -2256,6 +2298,268 @@ class OutlookAddressTests(_ItemCase):
             {"to": [{"name": "Destino sin SMTP", "address": ""}], "cc": []},
         )
         self.assert_read_only(fake)
+        # An EntryID that is no account user leaves the address empty and keeps the name,
+        # and the internal Exchange DN never reaches the output.
+        other = fk.FakeOutlook()
+        store = other.add_exchange_account("exchange", "ana@example.com")
+        dn = "/O=EXAMPLE/OU=EXCHANGE/CN=RECIPIENTS/CN=EXTERNO"
+        assert store.inbox is not None
+        store.inbox.add_message(
+            "external_ex",
+            sender=("Externo", None),
+            sender_addrtype="EX",
+            sender_email=dn,
+            sender_entry_id="FE" * 20,
+        )
+        other_backend = self.make(other)
+        row = self.row_of(other, other_backend, "external_ex")
+        self.assertEqual((row["sender_name"], row["sender_address"]), ("Externo", ""))
+        self.assertNotIn("CN=EXTERNO", str(row))
+        self.assertGreater(other.call_log.count(kind="NameSpace", member="CompareEntryIDs"), 0)
+        self.assert_read_only(other)
+
+    def _account_fake(self, *accounts: tuple[str, str]) -> fk.FakeOutlook:
+        """A profile with one cached Exchange account per ``(key, address)`` pair."""
+        fake = fk.FakeOutlook()
+        for key, address in accounts:
+            fake.add_exchange_account(key, address)
+        return fake
+
+    def test_ol_16_04_exchange_sender_is_the_user_of_the_account(self) -> None:
+        """OL-16.04: an EX sender whose EntryID is the account user gets the account address."""
+        fake = self._account_fake(("a", "ana@example.com"))
+        account = fake.account_for("a")
+        assert account is not None and account.user_entry_id
+        store = fake.store("a")
+        sent = store.default_folders[fk.OL_FOLDER_SENT]
+        dn = "/O=EXAMPLE/OU=EXCHANGE/CN=RECIPIENTS/CN=ANA"
+        sent.add_message(
+            "sent_by_user",
+            sender=("Ana Pérez", None),
+            sender_addrtype="EX",
+            sender_email=dn,
+            sender_entry_id=account.user_entry_id,
+        )
+        # The same user under another EntryID form that CompareEntryIDs reports as equal.
+        fake.add_entry_equivalence(account.user_entry_id, "AB" * 20)
+        sent.add_message(
+            "sent_other_form",
+            sender=("Ana Pérez", None),
+            sender_addrtype="EX",
+            sender_email=dn,
+            sender_entry_id="AB" * 20,
+        )
+        backend = self.make(fake)
+        for key in ("sent_by_user", "sent_other_form"):
+            with self.subTest(item=key):
+                row = self.row_of(fake, backend, key)
+                self.assertEqual(
+                    (row["sender_name"], row["sender_address"]), ("Ana Pérez", "ana@example.com")
+                )
+                found, _mailbox = backend.find_message(row["uid"])
+                self.assertEqual(
+                    (found["sender_name"], found["sender_address"]),
+                    ("Ana Pérez", "ana@example.com"),
+                )
+        self.assert_read_only(fake)
+
+    def test_ol_16_05_rule_applies_to_every_folder_and_store(self) -> None:
+        """OL-16.05: the same item in another folder, a PST and another account store."""
+        fake = self._account_fake(("a", "ana@example.com"), ("b", "beto@example.com"))
+        ana = fake.account_for("a")
+        assert ana is not None and ana.user_entry_id
+        a_store, b_store = fake.store("a"), fake.store("b")
+        archive = a_store.add_folder("Archivo", key="a:archive")
+        pst = fake.add_pst("pst", "Archivo local", "C:\\Users\\ana\\Documents\\old.pst")
+        dn = "/O=EXAMPLE/OU=EXCHANGE/CN=RECIPIENTS/CN=ANA"
+        for folder, key in (
+            (a_store.default_folders[fk.OL_FOLDER_SENT], "in_sent"),
+            (archive, "in_archive"),
+            (pst.inbox, "in_pst"),
+            (b_store.inbox, "in_other_account"),
+        ):
+            assert folder is not None
+            folder.add_message(
+                key,
+                sender=("Ana Pérez", None),
+                sender_addrtype="EX",
+                sender_email=dn,
+                sender_entry_id=ana.user_entry_id,
+            )
+        backend = self.make(fake)
+        for key in ("in_sent", "in_archive", "in_pst", "in_other_account"):
+            with self.subTest(item=key):
+                row = self.row_of(fake, backend, key)
+                self.assertEqual(row["sender_address"], "ana@example.com")
+                self.assertEqual(row["sender_name"], "Ana Pérez")
+        self.assert_read_only(fake)
+
+    def test_ol_16_06_smtp_address_of_the_item_wins_over_the_account(self) -> None:
+        """OL-16.06: an address the item carries is kept; the same sender without one is completed."""
+        # The guard alone: the item carries an address, so no identity is read.
+        guard = self._account_fake(("a", "ana@example.com"))
+        account = guard.account_for("a")
+        assert account is not None and account.user_entry_id
+        guard.store("a").default_folders[fk.OL_FOLDER_SENT].add_message(
+            "alias_sender",
+            sender=("Ana Pérez", "ana.alias@example.com"),
+            sender_addrtype="EX",
+            sender_email="/O=EXAMPLE/CN=ANA",
+            sender_entry_id=account.user_entry_id,
+        )
+        guard_backend = self.make(guard)
+        row = self.row_of(guard, guard_backend, "alias_sender")
+        self.assertEqual(row["sender_address"], "ana.alias@example.com")
+        self.assertEqual(guard.call_log.count(kind="Account", member="CurrentUser"), 0)
+        self.assertEqual(guard.call_log.count(kind="NameSpace", member="CompareEntryIDs"), 0)
+        # The same sender and EntryID without an address needs rule 2 and gets the account one.
+        paired = self._account_fake(("a", "ana@example.com"))
+        paired_account = paired.account_for("a")
+        assert paired_account is not None and paired_account.user_entry_id
+        sent = paired.store("a").default_folders[fk.OL_FOLDER_SENT]
+        for key, smtp in (("alias_sender", "ana.alias@example.com"),
+                          ("alias_sender_without_smtp", None)):
+            sent.add_message(
+                key,
+                sender=("Ana Pérez", smtp),
+                sender_addrtype="EX",
+                sender_email="/O=EXAMPLE/CN=ANA",
+                sender_entry_id=paired_account.user_entry_id,
+            )
+        paired_backend = self.make(paired)
+        self.assertEqual(
+            self.row_of(paired, paired_backend, "alias_sender")["sender_address"],
+            "ana.alias@example.com",
+        )
+        self.assertEqual(
+            self.row_of(paired, paired_backend, "alias_sender_without_smtp")["sender_address"],
+            "ana@example.com",
+        )
+        self.assert_read_only(guard)
+        self.assert_read_only(paired)
+
+    def test_ol_16_07_exchange_recipients_get_the_user_address(self) -> None:
+        """OL-16.07: EX to/cc without an SMTP address take the user address; no match ⇒ ""."""
+        fake = self._account_fake(("a", "ana@example.com"), ("b", "beto@example.com"))
+        ana, beto = fake.account_for("a"), fake.account_for("b")
+        assert ana is not None and beto is not None
+        dn = "/O=EXAMPLE/OU=EXCHANGE/CN=RECIPIENTS/CN="
+        inbox = fake.store("a").inbox
+        assert inbox is not None
+        inbox.add_message(
+            "with_exchange_recipients",
+            sender=("Remitente", "remitente@example.com"),
+            to=[
+                fk.RecipientSpec(
+                    "Ana Pérez", None, fk.OL_TO, "EX", dn + "ANA", entry_id=ana.user_entry_id
+                ),
+                fk.RecipientSpec(
+                    "Ajeno", None, fk.OL_TO, "EX", dn + "AJENO", entry_id="CD" * 20
+                ),
+            ],
+            cc=[
+                fk.RecipientSpec(
+                    "Beto Ruiz", None, fk.OL_CC, "EX", dn + "BETO", entry_id=beto.user_entry_id
+                )
+            ],
+        )
+        backend = self.make(fake)
+        row = self.row_of(fake, backend, "with_exchange_recipients")
+        recipients = backend.recipients([row["uid"]])
+        self.assertEqual(
+            recipients[row["uid"]],
+            {
+                "to": [
+                    {"name": "Ana Pérez", "address": "ana@example.com"},
+                    {"name": "Ajeno", "address": ""},
+                ],
+                "cc": [{"name": "Beto Ruiz", "address": "beto@example.com"}],
+            },
+        )
+        self.assertNotIn("CN=AJENO", str(recipients))
+        self.assert_read_only(fake)
+
+    def test_ol_16_08_a_failing_account_or_comparison_completes_nothing(self) -> None:
+        """OL-16.08: a failing account user and a failing comparison mean no address, no error."""
+        fake = fk.FakeOutlook()
+        fake.add_exchange_account(
+            "a", "ana@example.com", current_user_error=fk.E_FAIL
+        )
+        fake.add_exchange_account("b", "beto@example.com")
+        beto = fake.account_for("b")
+        assert beto is not None and beto.user_entry_id
+        ana = fake.account_for("a")
+        assert ana is not None and ana.user_entry_id
+        dn = "/O=EXAMPLE/OU=EXCHANGE/CN=RECIPIENTS/CN="
+        inbox = fake.store("a").inbox
+        assert inbox is not None
+        for key, entry_id in (("sent_by_failing_user", ana.user_entry_id),
+                              ("sent_by_healthy_user", beto.user_entry_id)):
+            inbox.add_message(
+                key,
+                sender=("Alguien", None),
+                sender_addrtype="EX",
+                sender_email=dn + "ALGUIEN",
+                sender_entry_id=entry_id,
+            )
+        backend = self.make(fake)
+        failing = self.row_of(fake, backend, "sent_by_failing_user")
+        healthy = self.row_of(fake, backend, "sent_by_healthy_user")
+        self.assertEqual(failing["sender_address"], "")
+        self.assertEqual(healthy["sender_address"], "beto@example.com")
+        # A comparison that fails counts as no match for that pair: no address, no error.
+        other = self._account_fake(("b", "beto@example.com"))
+        user = other.account_for("b")
+        assert user is not None and user.user_entry_id
+        other.store("b").inbox.add_message(
+            "sent_by_user",
+            sender=("Beto Ruiz", None),
+            sender_addrtype="EX",
+            sender_email=dn + "BETO",
+            sender_entry_id=user.user_entry_id,
+        )
+        other.fail_next(fk.E_FAIL, kind="NameSpace", member="CompareEntryIDs")
+        other_backend = self.make(other)
+        row = self.row_of(other, other_backend, "sent_by_user")
+        self.assertEqual(row["sender_address"], "")
+        self.assertEqual(row["sender_name"], "Beto Ruiz")
+        self.assert_read_only(fake)
+
+    def test_ol_16_09_identities_are_lazy_and_cached(self) -> None:
+        """OL-16.09: no identity without need; one read per account and one comparison per EntryID."""
+        plain = fk.FakeOutlook.item_matrix(_ITEMS_NOW)
+        backend = self.make(plain)
+        rows = backend.query(self.all_ids(backend))
+        self.assertTrue(rows)
+        self.assertEqual(plain.call_log.count(kind="Account", member="CurrentUser"), 0)
+        self.assertEqual(plain.call_log.count(kind="NameSpace", member="CompareEntryIDs"), 0)
+        # Several items sharing one EntryID, plus one other EntryID.
+        fake = self._account_fake(("a", "ana@example.com"))
+        account = fake.account_for("a")
+        assert account is not None and account.user_entry_id
+        dn = "/O=EXAMPLE/OU=EXCHANGE/CN=RECIPIENTS/CN=ANA"
+        inbox = fake.store("a").inbox
+        assert inbox is not None
+        for key in ("shared_a", "shared_b", "shared_c"):
+            inbox.add_message(
+                key,
+                sender=("Ana Pérez", None),
+                sender_addrtype="EX",
+                sender_email=dn,
+                sender_entry_id=account.user_entry_id,
+            )
+        inbox.add_message(
+            "other_entry",
+            sender=("Otra", None),
+            sender_addrtype="EX",
+            sender_email=dn,
+            sender_entry_id="EF" * 20,
+        )
+        backend = self.make(fake)
+        backend.query(self.all_ids(backend))
+        self.assertEqual(fake.call_log.count(kind="Account", member="CurrentUser"), 1)
+        self.assertEqual(fake.call_log.count(kind="NameSpace", member="CompareEntryIDs"), 2)
+        self.assert_read_only(fake)
 
 
 class OutlookFlagAttachmentTests(_ItemCase):
@@ -2617,6 +2921,257 @@ class _OutlookCommandCase(_OutlookCliCase):
         members = {member for _kind, member in self.fake.call_log.members()}
         self.assertFalse(members & _ADDRESS_BOOK_MEMBERS)
         self.assertEqual(self.fake.mutations.total, 0)
+
+
+class OutlookAddressCliTests(_OutlookCommandCase):
+    """OL-16 CLI cases: the completed address reaches `search`, `new` and `show`."""
+
+    _SCOPE = '[scope."ana@example.com"]\nmailbox_list = ["Sent Items", "INBOX"]\n'
+    _DN = "/O=EXAMPLE/OU=EXCHANGE ADMINISTRATIVE GROUP (FYDIBOHF23SPDLT)/CN=RECIPIENTS/CN="
+
+    def profile(self, *, failing_user: bool = False) -> fk.FakeOutlook:
+        """One Exchange account whose user sent a message without an SMTP address."""
+        fake = fk.FakeOutlook()
+        fake.add_exchange_account(
+            "a", "ana@example.com", current_user_error=fk.E_FAIL if failing_user else None
+        )
+        ana = fake.account_for("a")
+        assert ana is not None and ana.user_entry_id
+        received = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(hours=2)
+        sent = fake.store("a").default_folders[fk.OL_FOLDER_SENT]
+        sent.add_message(
+            "sent_by_user",
+            subject="Enviado por el usuario",
+            sender=("Ana Pérez", None),
+            sender_addrtype="EX",
+            sender_email=self._DN + "ANA",
+            sender_entry_id=ana.user_entry_id,
+            received=received,
+            sent=received - timedelta(minutes=1),
+            to=[
+                fk.RecipientSpec(
+                    "Ana Pérez", None, fk.OL_TO, "EX", self._DN + "ANA",
+                    entry_id=ana.user_entry_id,
+                )
+            ],
+            cc=[
+                fk.RecipientSpec(
+                    "Ana Pérez copia", None, fk.OL_CC, "EX", self._DN + "ANA",
+                    entry_id=ana.user_entry_id,
+                )
+            ],
+        )
+        sent.add_message(
+            "sent_by_other",
+            subject="Enviado por otra persona",
+            sender=("Otra Persona", None),
+            sender_addrtype="EX",
+            sender_email=self._DN + "OTRA",
+            sender_entry_id="EF" * 20,
+            received=received - timedelta(minutes=10),
+            sent=received - timedelta(minutes=11),
+            to=[("Ana Pérez", "ana@example.com")],
+        )
+        return fake
+
+    def test_ol_16_10_search_new_and_show_report_the_completed_address(self) -> None:
+        """OL-16.10: `search`, `new` and `show` give the account address of the sender and recipients."""
+        self.use(self.profile(), self._SCOPE)
+        uid = self.uid_of("sent_by_user")
+        prefixed = _uid(self.fake.item("sent_by_user").entry_id)
+        expected = {"name": "Ana Pérez", "address": "ana@example.com"}
+        searched = next(
+            message for message in self.search()["messages"] if message["uid"] == prefixed
+        )
+        self.assertEqual(searched["from"], expected)
+        self.assertEqual(searched["to"], [expected])
+        self.assertEqual(searched["cc"], [{"name": "Ana Pérez copia", "address": "ana@example.com"}])
+        shown = self.run_json("show", uid, "--fields", "all")["message"]
+        self.assertEqual(shown["from"], expected)
+        self.assertEqual(shown["to"], [expected])
+        self.assertEqual(shown["cc"], [{"name": "Ana Pérez copia", "address": "ana@example.com"}])
+        first = self.run_json("new", "--fields", "all")
+        self.assertTrue(all(text.startswith("W_FIRST_RUN") for text in first["warnings"]))
+        delivered = next(
+            message for message in first["messages"] if message["uid"] == prefixed
+        )
+        self.assertEqual(delivered["from"], expected)
+        self.assertEqual(delivered["to"], [expected])
+        # A second run neither warns nor loses the address.
+        second = self.run_json("new", "--fields", "all")
+        self.assertEqual(second["warnings"], [])
+        self.assert_read_only()
+
+    def test_ol_16_10_a_failing_account_user_keeps_the_command_quiet(self) -> None:
+        """OL-16.10: an account whose user cannot be read ⇒ exit 0, empty address, no warnings."""
+        self.use(self.profile(failing_user=True), self._SCOPE)
+        uid = self.uid_of("sent_by_user")
+        prefixed = _uid(self.fake.item("sent_by_user").entry_id)
+        payload = self.search()
+        message = next(row for row in payload["messages"] if row["uid"] == prefixed)
+        self.assertEqual(message["from"], {"name": "Ana Pérez", "address": ""})
+        self.assertEqual(message["to"], [{"name": "Ana Pérez", "address": ""}])
+        self.assertEqual(payload["warnings"], [])
+        self.assertEqual(self.run_json("show", uid)["warnings"], [])
+        self.assert_read_only()
+
+    def test_ol_16_11_from_filter_and_domain_group_use_the_completed_address(self) -> None:
+        """OL-16.11: `--from` and `--group-by domain` see the completed address."""
+        self.use(self.profile(), self._SCOPE)
+        uid = _uid(self.fake.item("sent_by_user").entry_id)
+        other = _uid(self.fake.item("sent_by_other").entry_id)
+        filtered = self.run_json(
+            "search", "--since", "2026-01-01", "--from", "ana@example.com", "--fields", "all"
+        )
+        self.assertEqual([message["uid"] for message in filtered["messages"]], [uid])
+        self.assertNotIn(other, [message["uid"] for message in filtered["messages"]])
+        grouped = self.run_json(
+            "search", "--since", "2026-01-01", "--group-by", "domain", "--fields", "all"
+        )
+        by_domain = {
+            group["domain"]: {message["uid"] for message in group["messages"]}
+            for group in grouped["groups"]
+        }
+        self.assertIn(uid, by_domain["example.com"])
+        self.assertNotIn(uid, by_domain[None])
+        self.assertIn(other, by_domain[None])
+        self.assert_read_only()
+
+    def test_ol_16_12_identity_edge_cases_and_recipient_filters(self) -> None:
+        """OL-16.12: account without address, two identities and the recipient filters."""
+        dn = self._DN
+
+        def rows_of(backend):
+            return backend.query([mailbox["id"] for mailbox in backend.mailboxes()])
+
+        def row_of_batch(fake, backend, key):
+            entry_id = fake.item(key).entry_id
+            return next(row for row in rows_of(backend) if row["native_order_key"] == entry_id)
+
+        # (a) An Exchange account without an SMTP address completes nothing, and its user is
+        # not even read.
+        blank = fk.FakeOutlook()
+        blank.add_exchange_account("a", "", user_entry_id="AA" * 20)
+        blank_inbox = blank.store("a").inbox
+        assert blank_inbox is not None
+        blank_inbox.add_message(
+            "sent_by_blank_account",
+            sender=("Ana Pérez", None),
+            sender_addrtype="EX",
+            sender_email=dn + "ANA",
+            sender_entry_id="AA" * 20,
+        )
+        blank_backend = _backend(blank)
+        self.addCleanup(blank_backend.close)
+        self.assertEqual(
+            row_of_batch(blank, blank_backend, "sent_by_blank_account")["sender_address"], ""
+        )
+        self.assertEqual(blank.call_log.count(kind="Account", member="CurrentUser"), 0)
+        self.assertEqual(blank.call_log.count(kind="NameSpace", member="CompareEntryIDs"), 0)
+
+        # (b) Two identities: each EntryID is compared with both, and the result is remembered.
+        pair = fk.FakeOutlook()
+        pair.add_exchange_account("a", "ana@example.com")
+        pair.add_exchange_account("b", "beto@example.com")
+        beto = pair.account_for("b")
+        assert beto is not None and beto.user_entry_id
+        pair_inbox = pair.store("a").inbox
+        assert pair_inbox is not None
+        for key in ("from_b_one", "from_b_two"):
+            pair_inbox.add_message(
+                key,
+                sender=("Beto Ruiz", None),
+                sender_addrtype="EX",
+                sender_email=dn + "BETO",
+                sender_entry_id=beto.user_entry_id,
+            )
+        pair_inbox.add_message(
+            "from_unknown",
+            sender=("Ajeno", None),
+            sender_addrtype="EX",
+            sender_email=dn + "AJENO",
+            sender_entry_id="EF" * 20,
+        )
+        pair_backend = _backend(pair)
+        self.addCleanup(pair_backend.close)
+        for key in ("from_b_one", "from_b_two"):
+            with self.subTest(item=key):
+                self.assertEqual(
+                    row_of_batch(pair, pair_backend, key)["sender_address"], "beto@example.com"
+                )
+        self.assertEqual(row_of_batch(pair, pair_backend, "from_unknown")["sender_address"], "")
+        # One read of the user per account and two comparisons per distinct EntryID.
+        self.assertEqual(pair.call_log.count(kind="Account", member="CurrentUser"), 2)
+        self.assertEqual(pair.call_log.count(kind="NameSpace", member="CompareEntryIDs"), 4)
+        rows_of(pair_backend)  # a second query of the same command reuses the cache
+        self.assertEqual(pair.call_log.count(kind="Account", member="CurrentUser"), 2)
+        self.assertEqual(pair.call_log.count(kind="NameSpace", member="CompareEntryIDs"), 4)
+
+        # (c) `--to`, `--cc` and `--group-by from` use the completed address.
+        fake = fk.FakeOutlook()
+        fake.add_exchange_account("a", "ana@example.com")
+        fake.add_exchange_account("b", "beto@example.com")
+        ana, filter_beto = fake.account_for("a"), fake.account_for("b")
+        assert ana is not None and ana.user_entry_id
+        assert filter_beto is not None and filter_beto.user_entry_id
+        received = datetime.now(timezone.utc).replace(microsecond=0) - timedelta(hours=2)
+        sent = fake.store("a").default_folders[fk.OL_FOLDER_SENT]
+        sent.add_message(
+            "sent_by_user",
+            sender=("Ana Pérez", None),
+            sender_addrtype="EX",
+            sender_email=dn + "ANA",
+            sender_entry_id=ana.user_entry_id,
+            received=received,
+            sent=received - timedelta(minutes=1),
+            to=[
+                fk.RecipientSpec(
+                    "Ana Pérez", None, fk.OL_TO, "EX", dn + "ANA",
+                    entry_id=ana.user_entry_id,
+                )
+            ],
+            cc=[
+                fk.RecipientSpec(
+                    "Beto Ruiz", None, fk.OL_CC, "EX", dn + "BETO",
+                    entry_id=filter_beto.user_entry_id,
+                )
+            ],
+        )
+        sent.add_message(
+            "sent_by_other",
+            sender=("Otra Persona", None),
+            sender_addrtype="EX",
+            sender_email=dn + "OTRA",
+            sender_entry_id="EF" * 20,
+            received=received - timedelta(minutes=10),
+            sent=received - timedelta(minutes=11),
+            to=[("Otra", "otra@example.org")],
+        )
+        self.use(fake, self._SCOPE)
+        uid = _uid(fake.item("sent_by_user").entry_id)
+        other = _uid(fake.item("sent_by_other").entry_id)
+        to_hit = self.run_json(
+            "search", "--since", "2026-01-01", "--to", "ana@example.com", "--fields", "all"
+        )
+        self.assertEqual([message["uid"] for message in to_hit["messages"]], [uid])
+        cc_hit = self.run_json(
+            "search", "--since", "2026-01-01", "--cc", "beto@example.com", "--fields", "all"
+        )
+        self.assertEqual([message["uid"] for message in cc_hit["messages"]], [uid])
+        to_cc_miss = self.run_json(
+            "search", "--since", "2026-01-01", "--to", "beto@example.com", "--fields", "all"
+        )
+        self.assertEqual(to_cc_miss["messages"], [])
+        grouped = self.run_json(
+            "search", "--since", "2026-01-01", "--group-by", "from", "--fields", "all"
+        )
+        by_from = {
+            group["from"]: {message["uid"] for message in group["messages"]}
+            for group in grouped["groups"]
+        }
+        self.assertEqual(by_from["ana@example.com"], {uid})
+        self.assertEqual(by_from[None], {other})
+        self.assert_read_only()
 
 
 class OutlookDedupeTests(_OutlookCommandCase):
@@ -3769,72 +4324,120 @@ class OutlookReadOnlyGateTests(_CommandScenarioCase):
         self.assertTrue(stdout.startswith("mailquery doctor - "), stdout + stderr)
         return code, {"report": stdout, "stderr": stderr}
 
+    #: Scope of the extra scenario: every folder of the account, so the item the
+    #: account user sent in Enviados is scanned too.
+    _USER_SCOPE = '[scope."ana@example.com"]\nmailbox_list = ["INBOX", "Sent Items"]\n'
+
+    @classmethod
+    def _user_identity_scenario(cls) -> fk.FakeOutlook:
+        """The item matrix plus two items that need the account user's EntryID.
+
+        ``user_sent`` is in Enviados with an EX sender and an EX recipient whose
+        EntryID is the account user's; ``user_other`` has an EX sender whose
+        EntryID matches no account. The sweep then reaches ``Account.CurrentUser``,
+        ``Recipient.EntryID`` and ``NameSpace.CompareEntryIDs``.
+        """
+        fake = fk.FakeOutlook.item_matrix(_ITEMS_NOW)
+        account = fake.account_for("exchange")
+        assert account is not None and account.user_entry_id
+        sent = fake.store("exchange").default_folders[fk.OL_FOLDER_SENT]
+        dn = "/O=EXAMPLE/OU=EXCHANGE ADMINISTRATIVE GROUP (FYDIBOHF23SPDLT)/CN=RECIPIENTS/CN="
+        sent.add_message(
+            "user_sent",
+            sender=("Ana Pérez", None),
+            sender_addrtype="EX",
+            sender_email=dn + "ANA",
+            sender_entry_id=account.user_entry_id,
+            to=[
+                fk.RecipientSpec(
+                    "Ana Pérez", None, fk.OL_TO, "EX", dn + "ANA",
+                    entry_id=account.user_entry_id,
+                )
+            ],
+        )
+        sent.add_message(
+            "user_other",
+            sender=("Otra Persona", None),
+            sender_addrtype="EX",
+            sender_email=dn + "OTRA",
+            sender_entry_id="EF" * 20,
+            to=[("Ana Pérez", "ana@example.com")],
+        )
+        return fake
+
     def sweep(self) -> list[tuple[fk.FakeOutlook, list[tuple[tuple[str, ...], int, dict]]]]:
         """Every command over every fake scenario: ``[(fake, [(argv, exit, payload)])]``."""
         results = []
         for name, scope in self._SCOPES.items():
-            fake = self.use(fk.SCENARIOS[name](), scope)
-            (self.home / "state.json").unlink(missing_ok=True)  # each scenario starts afresh
-            runs: list[tuple[str, ...]] = [
-                ("mailboxes",),
-                ("mailboxes", "--fields", "total,unread"),
-                ("mailboxes", "--fields", "name,url"),
-            ]
-            runs += [("search", *flags, "--strip-links") for flags in self._SEARCHES]
-            runs += [
-                ("search", "--group-by", "from,month"),
-                ("search", "--count"),
-            ]
-            runs += [("new", *flags, "--strip-links") for flags in self._NEWS]
-            runs += [
-                ("show", spec.entry_id, "--strip-links")
-                for spec in fake.items.values()
-            ]
-            if fake.items:
-                first_uid = next(iter(fake.items.values())).entry_id
-                runs += [("show", first_uid, "--fields", "attachments")]
-            runs += [
-                ("show", "00AB", "--strip-links"),
-                ("show", "ab12", "--strip-links"),
-            ]
-            attachment_items = [
-                spec for spec in fake.items.values() if spec.attachments
-            ] or list(fake.items.values())
-            if attachment_items:
-                attachment_uid = attachment_items[0].entry_id
-                runs += [
-                    ("attachment", attachment_uid, "--index", "1"),
-                    ("attachment", attachment_uid, "--all"),
-                    ("attachment", attachment_uid, "--index", "1", "--force"),
-                ]
-            runs += [("attachment", "00AB", "--index", "1")]
-            runs += [("attachment", "ab12", "--index", "1")]
-            runs += [("doctor", *flags) for flags in self._DOCTORS]
-            outcomes = [
-                (
-                    argv,
-                    *(
-                        self.run_report(*argv)
-                        if argv[0] == "doctor" and "--json" not in argv
-                        else self.run_any(*argv)
-                    ),
-                )
-                for argv in runs
-            ]
-            # `show --show-native-id` on a uid the sweep itself printed.
-            printed = next(
-                (
-                    payload["messages"][0]["uid"]
-                    for argv, _code, payload in outcomes
-                    if argv[0] == "search" and payload.get("messages")
-                ),
-                None,
-            )
-            if printed is not None:
-                argv = ("show", str(printed), "--strip-links", "--show-native-id")
-                outcomes.append((argv, *self.run_any(*argv)))
-            results.append((fake, outcomes))
+            results.append(self._sweep_scenario(fk.SCENARIOS[name](), scope))
+        results.append(self._sweep_scenario(self._user_identity_scenario(), self._USER_SCOPE))
         return results
+
+    def _sweep_scenario(
+        self, scenario: fk.FakeOutlook, scope: str
+    ) -> tuple[fk.FakeOutlook, list[tuple[tuple[str, ...], int, dict]]]:
+        """Every command of the sweep over one fake scenario."""
+        fake = self.use(scenario, scope)
+        (self.home / "state.json").unlink(missing_ok=True)  # each scenario starts afresh
+        runs: list[tuple[str, ...]] = [
+            ("mailboxes",),
+            ("mailboxes", "--fields", "total,unread"),
+            ("mailboxes", "--fields", "name,url"),
+        ]
+        runs += [("search", *flags, "--strip-links") for flags in self._SEARCHES]
+        runs += [
+            ("search", "--group-by", "from,month"),
+            ("search", "--count"),
+        ]
+        runs += [("new", *flags, "--strip-links") for flags in self._NEWS]
+        runs += [
+            ("show", spec.entry_id, "--strip-links")
+            for spec in fake.items.values()
+        ]
+        if fake.items:
+            first_uid = next(iter(fake.items.values())).entry_id
+            runs += [("show", first_uid, "--fields", "attachments")]
+        runs += [
+            ("show", "00AB", "--strip-links"),
+            ("show", "ab12", "--strip-links"),
+        ]
+        attachment_items = [
+            spec for spec in fake.items.values() if spec.attachments
+        ] or list(fake.items.values())
+        if attachment_items:
+            attachment_uid = attachment_items[0].entry_id
+            runs += [
+                ("attachment", attachment_uid, "--index", "1"),
+                ("attachment", attachment_uid, "--all"),
+                ("attachment", attachment_uid, "--index", "1", "--force"),
+            ]
+        runs += [("attachment", "00AB", "--index", "1")]
+        runs += [("attachment", "ab12", "--index", "1")]
+        runs += [("doctor", *flags) for flags in self._DOCTORS]
+        outcomes = [
+            (
+                argv,
+                *(
+                    self.run_report(*argv)
+                    if argv[0] == "doctor" and "--json" not in argv
+                    else self.run_any(*argv)
+                ),
+            )
+            for argv in runs
+        ]
+        # `show --show-native-id` on a uid the sweep itself printed.
+        printed = next(
+            (
+                payload["messages"][0]["uid"]
+                for argv, _code, payload in outcomes
+                if argv[0] == "search" and payload.get("messages")
+            ),
+            None,
+        )
+        if printed is not None:
+            argv = ("show", str(printed), "--strip-links", "--show-native-id")
+            outcomes.append((argv, *self.run_any(*argv)))
+        return fake, outcomes
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -3865,10 +4468,19 @@ class OutlookReadOnlyGateTests(_CommandScenarioCase):
             )
             self.assertEqual({entry.action for entry in fake.call_log}, {"get", "call"})
 
-        # The sweep reaches the content members (--text, --to/--cc, new and show).
+        # The sweep reaches the content members (--text, --to/--cc, new and show) and
+        # the account user and EntryID comparison of a sender without an SMTP address.
         reached = set().union(*(fake.call_log.members() for fake, _outcomes in self.results()))
         self.assertTrue(
-            {("Item", "Body"), ("Item", "Recipients"), ("NameSpace", "GetItemFromID")} <= reached
+            {
+                ("Item", "Body"),
+                ("Item", "Recipients"),
+                ("NameSpace", "GetItemFromID"),
+                ("Account", "CurrentUser"),
+                ("Recipient", "EntryID"),
+                ("NameSpace", "CompareEntryIDs"),
+            }
+            <= reached
         )
 
     def test_ol_30_02_no_assignment(self) -> None:

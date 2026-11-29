@@ -198,6 +198,7 @@ PR_CONTENT_UNREAD = proptag(0x36030003)
 PR_ATTACH_LONG_FILENAME = proptag(0x3707001F)
 PR_SMTP_ADDRESS = proptag(0x39FE001F)
 PR_SENDER_SMTP_ADDRESS = proptag(0x5D01001F)
+PR_SENDER_ENTRYID = proptag(0x0C190102)
 PR_LONGTERM_ENTRYID_FROM_TABLE = proptag(0x66700102)
 PR_ATTACHMENT_HIDDEN = proptag(0x7FFE000B)
 PID_LID_SMART_NO_ATTACH = (
@@ -217,7 +218,12 @@ _BUILTIN_COLUMNS = {
 
 OOM_MEMBERS: dict[str, dict[str, str | None]] = {
     "Application": {"Version": None, "Session": "NameSpace"},
-    "NameSpace": {"Stores": "Stores", "Accounts": "Accounts", "GetItemFromID": "Item"},
+    "NameSpace": {
+        "Stores": "Stores",
+        "Accounts": "Accounts",
+        "GetItemFromID": "Item",
+        "CompareEntryIDs": None,
+    },
     "Stores": {"Count": None, "Item": "Store"},
     "Store": {
         "DisplayName": None,
@@ -230,7 +236,12 @@ OOM_MEMBERS: dict[str, dict[str, str | None]] = {
         "GetDefaultFolder": "Folder",
     },
     "Accounts": {"Count": None, "Item": "Account"},
-    "Account": {"AccountType": None, "SmtpAddress": None, "DeliveryStore": "Store"},
+    "Account": {
+        "AccountType": None,
+        "SmtpAddress": None,
+        "DeliveryStore": "Store",
+        "CurrentUser": "Recipient",
+    },
     "Folders": {"Count": None, "Item": "Folder"},
     "Folder": {
         "Name": None,
@@ -276,7 +287,12 @@ OOM_MEMBERS: dict[str, dict[str, str | None]] = {
         "SaveAsFile": None,
     },
     "Recipients": {"Count": None, "Item": "Recipient"},
-    "Recipient": {"Name": None, "Type": None, "PropertyAccessor": "PropertyAccessor"},
+    "Recipient": {
+        "Name": None,
+        "Type": None,
+        "EntryID": None,
+        "PropertyAccessor": "PropertyAccessor",
+    },
 }
 
 # Mutating / unsafe OOM members: touching any of them (outside a kind that
@@ -869,6 +885,8 @@ class RecipientSpec:
     type: int = OL_TO
     addrtype: str = "SMTP"
     email: str | None = None
+    #: ``Recipient.EntryID`` in its hexadecimal form; ``None`` leaves it empty.
+    entry_id: str | None = None
 
 
 @dataclass(eq=False)
@@ -880,6 +898,8 @@ class ItemSpec:
     sender_smtp: str | None = None
     sender_email: str | None = None
     sender_addrtype: str = "SMTP"
+    #: ``PR_SENDER_ENTRYID`` as hexadecimal; ``None`` leaves the property missing.
+    sender_entry_id: str | None = None
     received: datetime | None = None
     sent: datetime | None = None
     read: bool = False
@@ -958,6 +978,10 @@ class ItemSpec:
         }
         if schema in (PR_LONGTERM_ENTRYID_FROM_TABLE, PR_ENTRYID):
             return memoryview(bytes.fromhex(self.entry_id))
+        if schema == PR_SENDER_ENTRYID:
+            if self.sender_entry_id is None:
+                return _MISSING
+            return memoryview(bytes.fromhex(self.sender_entry_id))
         value = values.get(schema)
         return _MISSING if value is None else value
 
@@ -994,6 +1018,11 @@ class AccountSpec:
     account_type: int
     smtp: str
     store: "StoreSpec"
+    #: ``Account.CurrentUser.EntryID`` as hexadecimal; ``None`` returns an empty one.
+    user_entry_id: str | None = None
+    user_name: str = ""
+    #: HRESULT raised by ``Account.CurrentUser`` instead of returning the user.
+    current_user_error: int | None = None
 
 
 LOCALES: dict[str, dict[str, str]] = {
@@ -1023,6 +1052,13 @@ _EXCHANGE_TYPES = (
     OL_EXCHANGE_PUBLIC_FOLDER,
     OL_ADDITIONAL_EXCHANGE_MAILBOX,
 )
+
+
+def entry_key(value: Any) -> str:
+    """Normalised form of an EntryID: binary as uppercase hex, text trimmed and uppercased."""
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return bytes(value).hex().upper()
+    return str(value).strip().upper()
 
 
 def _digest(size: int, *parts: Any) -> bytes:
@@ -1231,7 +1267,7 @@ class FakeApplication(_ComObject):
 class FakeNameSpace(_ComObject):
     _KIND = "NameSpace"
     _PROPS = ("Stores", "Accounts")
-    _METHODS = ("GetItemFromID",)
+    _METHODS = ("GetItemFromID", "CompareEntryIDs")
 
     def __init__(self, runtime: _Runtime, owner: "FakeOutlook") -> None:
         super().__init__(runtime)
@@ -1242,6 +1278,9 @@ class FakeNameSpace(_ComObject):
 
     def _get_Accounts(self) -> "FakeAccounts":
         return FakeAccounts(self._rt, self._owner)
+
+    def _call_CompareEntryIDs(self, first: Any, second: Any) -> bool:
+        return self._owner.entry_ids_match(first, second)
 
     def _call_GetItemFromID(self, entry_id: Any, store_id: Any = None) -> "FakeItem":
         spec = self._owner.find_item(entry_id)
@@ -1347,7 +1386,7 @@ class FakeAccounts(_ComObject):
 
 class FakeAccount(_ComObject):
     _KIND = "Account"
-    _PROPS = ("AccountType", "SmtpAddress", "DeliveryStore")
+    _PROPS = ("AccountType", "SmtpAddress", "DeliveryStore", "CurrentUser")
 
     def __init__(self, runtime: _Runtime, spec: AccountSpec) -> None:
         super().__init__(runtime)
@@ -1361,6 +1400,15 @@ class FakeAccount(_ComObject):
 
     def _get_DeliveryStore(self) -> FakeStore:
         return FakeStore(self._rt, self._spec.store)
+
+    def _get_CurrentUser(self) -> "FakeRecipient":
+        spec = self._spec
+        if spec.current_user_error is not None:
+            raise make_com_error(spec.current_user_error, wrapped=True)
+        user = RecipientSpec(
+            name=spec.user_name or spec.smtp, smtp=None, entry_id=spec.user_entry_id
+        )
+        return FakeRecipient(self._rt, user)
 
 
 class FakeFolders(_ComObject):
@@ -1622,7 +1670,7 @@ class FakeRecipients(_ComObject):
 
 class FakeRecipient(_ComObject):
     _KIND = "Recipient"
-    _PROPS = ("Name", "Type", "PropertyAccessor")
+    _PROPS = ("Name", "Type", "EntryID", "PropertyAccessor")
 
     def __init__(self, runtime: _Runtime, spec: RecipientSpec) -> None:
         super().__init__(runtime)
@@ -1633,6 +1681,9 @@ class FakeRecipient(_ComObject):
 
     def _get_Type(self) -> int:
         return self._spec.type
+
+    def _get_EntryID(self) -> str:
+        return self._spec.entry_id or ""
 
     def _get_PropertyAccessor(self) -> FakePropertyAccessor:
         spec = self._spec
@@ -1718,6 +1769,21 @@ COM_CLASSES: dict[str, type[_ComObject]] = {
 # --------------------------------------------------------------------------- #
 
 
+def _recipient_spec(entry: Any, type_: int) -> RecipientSpec:
+    """A recipient from ``(name, address)`` or from a prepared :class:`RecipientSpec`."""
+    if isinstance(entry, RecipientSpec):
+        return RecipientSpec(
+            name=entry.name,
+            smtp=entry.smtp,
+            type=type_,
+            addrtype=entry.addrtype,
+            email=entry.email,
+            entry_id=entry.entry_id,
+        )
+    name, address = entry
+    return RecipientSpec(name, address, type_)
+
+
 def _utc(year: int, month: int, day: int, hour: int = 0, minute: int = 0, second: int = 0) -> datetime:
     return datetime(year, month, day, hour, minute, second, tzinfo=timezone.utc)
 
@@ -1754,6 +1820,8 @@ class FakeOutlook:
         self.drive_types: dict[str, int] = {"C:": DRIVE_FIXED}
         self.stores: list[StoreSpec] = []
         self.accounts: list[AccountSpec] = []
+        #: Groups of EntryID forms that name the same user (how Exchange returns them).
+        self.entry_equivalences: list[frozenset[str]] = []
         self.items: dict[str, ItemSpec] = {}
         self.folders: dict[str, FolderSpec] = {}
         self._counter = 0
@@ -1873,6 +1941,20 @@ class FakeOutlook:
                 return account
         return None
 
+    def add_entry_equivalence(self, *forms: str) -> None:
+        """Record distinct EntryID forms that ``CompareEntryIDs`` reports as equal."""
+        self.entry_equivalences.append(frozenset(entry_key(form) for form in forms))
+
+    def entry_ids_match(self, first: Any, second: Any) -> bool:
+        """``NameSpace.CompareEntryIDs``: same hex form, or a configured equivalence."""
+        one = entry_key(first)
+        other = entry_key(second)
+        if not one or not other:
+            return False
+        if one == other:
+            return True
+        return any(one in group and other in group for group in self.entry_equivalences)
+
     def find_item(self, entry_id: Any) -> ItemSpec | None:
         wanted = str(entry_id).upper()
         for spec in self.items.values():
@@ -1946,8 +2028,24 @@ class FakeOutlook:
         self.stores.append(spec)
         return spec
 
-    def add_account(self, store: StoreSpec, account_type: int, smtp: str) -> AccountSpec:
-        account = AccountSpec(account_type, smtp, store)
+    def add_account(
+        self,
+        store: StoreSpec,
+        account_type: int,
+        smtp: str,
+        *,
+        user_entry_id: str | None = None,
+        user_name: str = "",
+        current_user_error: int | None = None,
+    ) -> AccountSpec:
+        account = AccountSpec(
+            account_type,
+            smtp,
+            store,
+            user_entry_id=user_entry_id,
+            user_name=user_name,
+            current_user_error=current_user_error,
+        )
         self.accounts.append(account)
         return account
 
@@ -1959,6 +2057,8 @@ class FakeOutlook:
         cached: bool = True,
         locale: str = "en",
         record_key: bytes | None = None,
+        user_entry_id: str | None = None,
+        current_user_error: int | None = None,
     ) -> StoreSpec:
         """Delivery store of an Exchange account (type 0 for the first, 4 after: host values)."""
         first = not any(a.account_type == OL_EXCHANGE for a in self.accounts)
@@ -1971,7 +2071,15 @@ class FakeOutlook:
             record_key=record_key,
         )
         store.add_standard_folders(locale)
-        self.add_account(store, OL_EXCHANGE, smtp)
+        identity = user_entry_id or _digest(20, "current-user", key, smtp).hex().upper()
+        self.add_account(
+            store,
+            OL_EXCHANGE,
+            smtp,
+            user_entry_id=identity,
+            user_name=smtp,
+            current_user_error=current_user_error,
+        )
         return store
 
     def _file_account(
@@ -2037,8 +2145,8 @@ class FakeOutlook:
         key: str,
         *,
         sender: tuple[str, str | None] | None = None,
-        to: Sequence[tuple[str, str | None]] = (),
-        cc: Sequence[tuple[str, str | None]] = (),
+        to: Sequence[tuple[str, str | None] | RecipientSpec] = (),
+        cc: Sequence[tuple[str, str | None] | RecipientSpec] = (),
         **fields: Any,
     ) -> ItemSpec:
         if key in self.items:
@@ -2047,8 +2155,8 @@ class FakeOutlook:
         index = self._next()
         if sender is not None:
             spec.sender_name, spec.sender_smtp = sender
-        spec.recipients.extend(RecipientSpec(n, a, OL_TO) for n, a in to)
-        spec.recipients.extend(RecipientSpec(n, a, OL_CC) for n, a in cc)
+        spec.recipients.extend(_recipient_spec(entry, OL_TO) for entry in to)
+        spec.recipients.extend(_recipient_spec(entry, OL_CC) for entry in cc)
         if spec.received is None:
             spec.received = _BASE_DATE + timedelta(hours=index)
         if spec.sent is None:
