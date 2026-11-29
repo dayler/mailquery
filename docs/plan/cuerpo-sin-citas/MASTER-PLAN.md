@@ -8,7 +8,7 @@
 
 - **Veredicto del plan:** listo (2026-11-28, 3 revisiones independientes de un máximo de 3; 0 bloqueantes, 3 no bloqueantes en la última ronda, 0 preguntas)
 - **Aprobación:** aprobado por Ariel Salazar Hinojosa (2026-11-29)
-- **Veredicto de la implementación:** sin verificar (fecha —, revisiones —)
+- **Veredicto de la implementación:** verificado (fecha 2026-11-29, 1 revisión independiente: 2 bloqueantes (AC-100 truncado en el PRD y siete definiciones duplicadas en `output.py`), 12 no bloqueantes y 1 pregunta, todo corregido o resuelto en `cee4f4b`. Suite final: 1897 tests, `OK (skipped=8)`. PRD 2.13 conciliado; matriz del PR verde, 15/15 jobs, en la corrida `46273621601`.)
 
 ## Preguntas sin resolver
 
