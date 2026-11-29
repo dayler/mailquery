@@ -8,7 +8,7 @@
 
 - **Veredicto del plan:** listo (fecha 2026-11-29, revisiones 1 de un máximo de 3; 0 bloqueantes aceptados — V-01 rechazado como precondición de ejecución ya cubierta por Fase 0 🔴 / D-01 — y 4 no bloqueantes corregidos)
 - **Aprobación:** aprobado por Ariel Salazar Hinojosa (2026-11-29)
-- **Veredicto de la implementación:** pendiente de la revisión independiente del dueño (fecha —, revisiones —); la revisión no la escribe el orquestador en esta unidad.
+- **Veredicto de la implementación:** verificado (fecha 2026-11-29, 1 revisión independiente: 1 bloqueante (la parte `new` de AC-115 sin test), 7 no bloqueantes y 1 pregunta, todo corregido o resuelto. Suite final: 1960 tests, `OK (skipped=8)`. PRD 2.15 conciliado; versión `3.0.0a5`; matriz del PR con 15/15 jobs verdes en la corrida `46293950817`, sobre `5b9b82a`.)
 
 ## Preguntas sin resolver
 
