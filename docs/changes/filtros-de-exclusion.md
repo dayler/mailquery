@@ -72,6 +72,15 @@ Condiciones:
 
 Se comprueba con AC-117, AC-118, AC-119, AC-120, AC-121 y AC-122.
 
+### Decisión de arquitectura
+
+**ADR-53. Filtros de exclusión en `search`, aplicados en el núcleo junto a los filtros de metadatos.**
+
+`search` acepta `--not-from` y `--not-subject`; el comparador es el de `--from`/`--subject` (subcadena o comodines, sin mayúsculas ni acentos, A2) y repetir una opción descarta el mensaje que coincide con cualquiera de sus valores. Las exclusiones se aplican antes de contar candidatos, de `--limit`, `--group-by`, `--count` y `--max-bytes`, y un mensaje excluido nunca se abre ni se lee.
+
+- **Motivo.** Un mensaje excluido no debe ocupar el tope de `--limit`, inflar `--count` ni los grupos, y aplicarlo antes de contar candidatos evita abrirlo o leerlo; en `new` un mensaje excluido no se entregaría y el cursor lo saltaría.
+- **Alternativas descartadas.** Exclusiones en `new` (el cursor saltaría los mensajes); `--not-to`, `--not-cc` y `--not-text` (obligan a leer destinatarios o cuerpos); prefijo de negación dentro del patrón; lista separada por comas dentro de un valor; valor vacío como error.
+
 ### Ejemplos
 
 **Figura: Resumen de pendientes sin notificaciones automáticas**
@@ -114,6 +123,7 @@ is excluded)
 - **RF-73.** `search --help` describe `--not-from` y `--not-subject`; la skill y `README.md`/`README.es.md` explican las exclusiones, su repetición (se descarta el mensaje que coincide con cualquier valor), que solo existen en `search` y que conviene usar patrones de dominio o de dirección completos (RF-95).
 - **§12.2.** La tabla de opciones añade `--not-from` y `--not-subject`; el párrafo de términos dice que en las exclusiones repetir una opción descarta lo que coincide con cualquiera de sus valores; el párrafo del orden de `messages[]` dice que las exclusiones se aplican antes de `--limit`, `--group-by`, `--count` y `--max-bytes` (RF-95).
 - **§12.12, punto 5.** A2 se aplica también a los patrones de `--not-from` y `--not-subject`.
+- **ADR-53.** Nueva, en `08-adr.md`, con su motivo y sus alternativas descartadas.
 - **§1, §20, §22.4, §23 y Anexo E,** según la tabla de conciliación.
 
 ### Lo que se elimina
@@ -148,7 +158,7 @@ Ninguno.
 
 ## IDs
 
-- Crea: RF-95, AC-117…AC-122
+- Crea: RF-95, ADR-53, AC-117…AC-122
 - Elimina: —
 
 ## Dependencias
@@ -189,6 +199,7 @@ Ninguno.
 | RC-11 | Cambios visibles de `3.0.0` | `22-versiones.md` | `` Opciones de `search`, `new` y `show` `` | Añade `--not-from` y `--not-subject` en `search` (RF-95). | conciliado |
 | RC-12 | Riesgo de exclusión demasiado amplia | `23-riesgos.md` | después de `Config mal escrita o sin cuentas declaradas` | Fila nueva: un patrón corto de `--not-from` o `--not-subject` descarta casi todo sin que el harness lo note; probabilidad baja, impacto medio; mitigación: la skill y los README recomiendan patrones de dominio o de dirección completos; se acepta que la salida no diga cuántos mensajes se excluyeron (RF-95). | conciliado |
 | RC-13 | Ejemplos de invocación | `anexos/E-ejemplos-invocacion.md` | después de `mailquery search --subject "*factura*" --since 2w` | Ejemplo `mailquery search --since 2w --not-from "*@jira.*" --not-subject "[statuspage]"` (RF-95). | conciliado |
+| RC-14 | Decisión de arquitectura de los filtros de exclusión | `08-adr.md` | después de ADR-52 | ADR-53, con su motivo y sus alternativas descartadas. | conciliado |
 
 ## Documentos consumidores
 
@@ -215,7 +226,7 @@ Ninguno.
 | ID | Ítem | Cómo se verifica | Estado |
 |---|---|---|---|
 | CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | cumplido |
-| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | cumplido |
+| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla (incluido `08-adr.md`), el glosario, el Anexo D, la portada y el historial | cumplido |
 | CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | cumplido |
 | CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | cumplido |
 | CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | cumplido |

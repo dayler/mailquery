@@ -283,7 +283,7 @@ Requisitos: RF-94, AC-110 · Archivo: `tests/test_outlook.py`
 
 #### OL-44 — Filtros de exclusión en `search` sobre Outlook
 
-Requisitos: RF-95, AC-117, AC-120 · Archivo: `tests/test_outlook.py`
+Requisitos: RF-95, AC-117, AC-118, AC-120 · Archivo: `tests/test_outlook.py`
 
 **Tabla: Casos de OL-44**
 

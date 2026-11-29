@@ -267,7 +267,7 @@ Requisitos: RF-94, RF-90, RF-72, AC-114, AC-115 · Archivo: `tests/test_search.p
 
 #### UT-SR-23 — Filtros de exclusión en el núcleo de `search` y en el fixture nativo de Apple Mail
 
-Requisitos: RF-95, AC-117, AC-118, AC-119, AC-120, AC-121 · Archivo: `tests/test_search.py`
+Requisitos: RF-95, RF-15, AC-117, AC-118, AC-119, AC-120, AC-121 · Archivo: `tests/test_search.py`
 
 **Tabla: Casos de UT-SR-23**
 

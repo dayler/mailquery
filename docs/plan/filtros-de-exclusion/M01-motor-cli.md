@@ -95,6 +95,7 @@ IDs confirmados en la fase 0 (D-10): `UT-SR-23` y `UT-CLI-21` (los provisionales
   - `.12` (P, AC-120): `search --text factura --since 2w --not-from jira` no lee el cuerpo de los excluidos; `scan.candidates` y `scan.messages_read` no los cuentan.
   - `.13` (B, AC-120): con `[search].max_scan` menor que los candidatos sin exclusión y ≥ los candidatos con exclusión, no da `E_SCAN_TOO_LARGE`.
   - `.14` (B, AC-121): `--not-from ""`, `--not-subject "   "` y `--not-from "\u200b"` devuelven los mismos mensajes que sin esas opciones, con exit 0.
+  - `.15` (P, AC-117, AC-118): añadido en la revisión; sobre el fixture nativo de Apple Mail, `--not-from` descarta por dirección y nombre visible, `--not-subject` por términos AND y la combinación con `--from` conserva el AND.
 - **`UT-CLI-21` (`tests/test_cli.py`, catálogo `docs/tests/cli-config.md`, requisitos RF-95, RF-73; comando `-k ut_cli_21`):**
   - `.01` (N, AC-122): `new --not-from x`, `new --not-subject x`, `show --not-from x <uid>`, `attachment <uid> --all --not-from x`, `mailboxes --not-from x` y `doctor --not-from x` devuelven `E_USAGE` (exit 2).
   - `.02` (P, AC-122 / RF-73): `search --help` contiene literalmente los textos de "Ayuda" de `--not-from` y `--not-subject`.
