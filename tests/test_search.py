@@ -609,7 +609,13 @@ class SearchMetadataTest(SearchFixtureTest):
         self.assertIn("Duplicate body from the inbox.", shared["snippet"])
         self.assertEqual(
             shared["body"],
-            {"available": True, "readable": True, "partial": False, "truncated": False},
+            {
+                "available": True,
+                "readable": True,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            },
         )
 
         partial = self.message_by_uid(
@@ -1394,6 +1400,7 @@ class ShowTest(SearchFixtureTest):
         "headers",
         "body_text",
         "body_truncated",
+        "quoted_chars",
         "attachments",
         "partial",
         "readable",
@@ -1728,7 +1735,13 @@ class SearchBodyTest(SearchFixtureTest):
             result = self.search_shared()
         self.assertEqual(
             result["messages"][0]["body"],
-            {"available": False, "readable": False, "partial": False, "truncated": False},
+            {
+                "available": False,
+                "readable": False,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            },
         )
         self.assertEqual(warning_codes(result["warnings"]), ["W_BODY_UNREADABLE"])
 
@@ -1738,7 +1751,13 @@ class SearchBodyTest(SearchFixtureTest):
             result = self.search_shared()
         self.assertEqual(
             result["messages"][0]["body"],
-            {"available": False, "readable": False, "partial": False, "truncated": False},
+            {
+                "available": False,
+                "readable": False,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            },
         )
         self.assertEqual(warning_codes(result["warnings"]), ["W_BODY_UNREADABLE"])
 
@@ -1749,7 +1768,13 @@ class SearchBodyTest(SearchFixtureTest):
         self.assertEqual(search._body_snippet(body.text, "neutralize"), "")
         self.assertEqual(
             search._body_payload(body, body.text, "neutralize"),
-            {"available": False, "readable": False, "partial": False, "truncated": False},
+            {
+                "available": False,
+                "readable": False,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            },
         )
         self.assertIsNone(body.source["emlx_path"])
         self.assertEqual(warning_codes(body.warnings), ["W_BODY_UNREADABLE"])
@@ -1777,7 +1802,13 @@ class SearchBodyTest(SearchFixtureTest):
         )
         self.assertEqual(
             result["messages"][0]["body"],
-            {"available": True, "readable": True, "partial": False, "truncated": False},
+            {
+                "available": True,
+                "readable": True,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            },
         )
         self.assertEqual(warning_codes(result["warnings"]), ["W_EMLX_CORRUPT"])
 
@@ -1817,7 +1848,13 @@ class SearchBodyTest(SearchFixtureTest):
         self.assertEqual(found[0]["snippet"], "")
         self.assertEqual(
             found[0]["body"],
-            {"available": True, "readable": True, "partial": False, "truncated": False},
+            {
+                "available": True,
+                "readable": True,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            },
         )
         self.assertEqual(warning_codes(result["warnings"]), ["W_HTML_NO_TEXT"])
 
@@ -1834,7 +1871,13 @@ class SearchBodySmimeTest(ExtendedSearchFixtureTest):
         message, result = self.smime_result(UID_SMIME_ENCRYPTED, "Encrypted S/MIME")
         self.assertEqual(
             message["body"],
-            {"available": True, "readable": False, "partial": False, "truncated": False},
+            {
+                "available": True,
+                "readable": False,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            },
         )
         self.assertEqual(
             result["warnings"],
@@ -1849,7 +1892,13 @@ class SearchBodySmimeTest(ExtendedSearchFixtureTest):
         message, result = self.smime_result(UID_SMIME_SIGNED, "Signed S/MIME")
         self.assertEqual(
             message["body"],
-            {"available": True, "readable": False, "partial": False, "truncated": False},
+            {
+                "available": True,
+                "readable": False,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            },
         )
         self.assertEqual(
             result["warnings"],
@@ -2409,3 +2458,142 @@ class MessageWarningUidTest(ExtendedSearchFixtureTest):
 
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()
+
+
+class QuotedBodyTests(SearchFixtureTest):
+    """UT-SR-20: quoted text removed from ``show``, ``search`` and ``new``."""
+
+    UID = 2714
+
+    def replace_body(
+        self,
+        uid: int = UID,
+        *,
+        html: str | None = None,
+        body: str | None = None,
+        reply: bool = True,
+        missing: bool = False,
+    ) -> None:
+        """Rewrite one fixture message with another body and reply evidence."""
+        message = self.fx.message(uid)
+        headers = message.extra_headers
+        if reply:
+            headers = headers + (("In-Reply-To", "<parent@fixture.example>"),)
+        message = dataclasses.replace(
+            message,
+            html=html,
+            body=body,
+            extra_headers=headers,
+            missing_emlx=missing,
+        )
+        make_fixtures._write_emlx_files(self.fx.mail_root, message, self.fx.now)
+
+    def shown(self, uid: int = UID, **kwargs: object) -> dict:
+        payload = search.run_show(self.backend, self.config, uid, **kwargs)
+        return run_show_message(payload)
+
+    REPLY = (
+        '<div>Yes.</div><div id="divRplyFwdMsg"><b>From:</b> A<br>'
+        "<b>Sent:</b> today<br><b>To:</b> B<br>old conversation</div>"
+    )
+
+    def test_ut_sr_20_01_show_removes_the_quoted_text(self) -> None:
+        """UT-SR-20.01: a reply delivers its new part and the placeholder count."""
+        self.replace_body(html=self.REPLY)
+        message = self.shown()
+        self.assertEqual(message["body_text"], "Yes. [quoted text omitted: 42 chars]")
+        self.assertEqual(message["quoted_chars"], 42)
+        self.assertIs(message["body_truncated"], False)
+        full = self.shown(keep_quoted=True)
+        self.assertEqual(full["quoted_chars"], 0)
+        self.assertIn("old conversation", full["body_text"])
+        self.assertNotIn("quoted text omitted", full["body_text"])
+
+    def test_ut_sr_20_02_search_and_new_snippets(self) -> None:
+        """UT-SR-20.02: the snippet is cut, ``body.quoted_chars`` is reported, the cursor moves."""
+        self.replace_body(html=self.REPLY)
+        result = self.run_search(limit=10)
+        message = self.message_by_uid(result, self.UID)
+        self.assertEqual(message["snippet"], "Yes. [quoted text omitted: 42 chars]")
+        self.assertEqual(message["body"]["quoted_chars"], 42)
+        kept = search.run_search(
+            self.backend,
+            self.config,
+            search.Filters(limit=10),
+            fields=("all",),
+            keep_quoted=True,
+        )
+        message = self.message_by_uid(kept, self.UID)
+        self.assertIn("old conversation", message["snippet"])
+        self.assertEqual(message["body"]["quoted_chars"], 0)
+        store = self.fresh_state()
+        first = search.run_new(self.backend, self.config, store, limit=10)
+        second = search.run_new(self.backend, self.config, store, limit=10)
+        self.assertGreaterEqual(len(first["messages"]), 1)
+        self.assertEqual(second["messages"], [])
+        bought = store.load()
+        self.assertIsNotNone(bought.cursor)
+
+    def test_ut_sr_20_03_show_body_limits_use_the_cut_text(self) -> None:
+        """UT-SR-20.03: four replies with 30,000 quoted characters fit in one response."""
+        quoted = "q" * 30_000
+        for uid in (2714, 79658, 83150, 83170):
+            self.replace_body(
+                uid,
+                html=(
+                    "<div>" + "o" * 100 + "</div><div id=\"divRplyFwdMsg\">"
+                    "<b>From:</b> A<br><b>Sent:</b> today<br><b>To:</b> B<br>"
+                    + quoted
+                    + "</div>"
+                )
+            )
+        uids = (2714, 79658, 83150, 83170)
+        cut = [search.run_show(self.backend, self.config, uid)["message"] for uid in uids]
+        self.assertTrue(all(message["body_truncated"] is False for message in cut))
+        self.assertTrue(all(message["quoted_chars"] > 30_000 for message in cut))
+        kept = [
+            search.run_show(self.backend, self.config, uid, keep_quoted=True)["message"]
+            for uid in uids
+        ]
+        self.assertEqual(
+            [message["body_truncated"] for message in kept], [True, True, True, True]
+        )
+
+    def test_ut_sr_20_04_unreadable_body_and_body_without_own_text(self) -> None:
+        """UT-SR-20.04: an unreadable body and a body that is only a quote remove nothing."""
+        only_quote = '<blockquote type="cite">quoted text</blockquote>'
+        self.replace_body(html=only_quote)
+        message = self.shown()
+        self.assertEqual(message["quoted_chars"], 0)
+        self.assertIn("quoted text", message["body_text"])
+        self.replace_body(missing=True)
+        self.assertEqual(self.shown()["quoted_chars"], 0)
+
+    def test_ut_sr_20_05_body_limit_stops_before_the_placeholder(self) -> None:
+        """UT-SR-20.05: the 20,000-character limit never splits a placeholder."""
+        self.replace_body(
+            html=(
+                "<div>" + "o" * 19_990 + "</div><div id=\"divRplyFwdMsg\">"
+                "<b>From:</b> A<br><b>Sent:</b> today<br><b>To:</b> B<br>"
+                + "q" * 500
+                + "</div><div>tail</div>"
+            )
+        )
+        message = self.shown()
+        self.assertIs(message["body_truncated"], True)
+        self.assertEqual(message["body_text"], "o" * 19_990 + " ")
+        self.assertEqual(message["quoted_chars"], 531)
+
+    def test_ut_sr_20_06_reply_evidence_and_forwarding(self) -> None:
+        """UT-SR-20.06: a separator needs a reply prefix and a forwarding subject keeps the body."""
+        html = (
+            "<div>own</div><hr><div><b>From:</b> A<br><b>Sent:</b> today"
+            "<br><b>To:</b> B</div><div>quoted tail</div>"
+        )
+        self.replace_body(html=html, reply=False)
+        self.assertEqual(self.shown()["quoted_chars"], 0)
+        self.replace_body(html=html)
+        self.assertGreater(self.shown()["quoted_chars"], 0)
+        self.replace_body(html=self.REPLY)
+        self.assertEqual(self.shown()["quoted_chars"], 42)
+        self.assertEqual(self.shown(keep_quoted=True)["quoted_chars"], 0)

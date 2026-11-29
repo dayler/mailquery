@@ -544,7 +544,13 @@ class SearchTest(IntegrationBase):
         self.assertEqual(invoice["snippet"], "Please find the invoice attached.")
         self.assertEqual(
             invoice["body"],
-            {"available": True, "readable": True, "partial": False, "truncated": False},
+            {
+                "available": True,
+                "readable": True,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            },
         )
         self.assertEqual(invoice["duplicate_count"], 1)
         self.assertEqual(invoice["message_id"], "<invoice-2714@fixture.example>")
