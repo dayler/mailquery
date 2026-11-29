@@ -1487,7 +1487,7 @@ campos. `--group-by` (`action="append"`, `metavar="KEYS"`) y `--count` (`store_t
 comas, recorta los espacios y compara las claves distinguiendo mayúsculas; una clave
 desconocida o vacía ⇒ `unknown key '<clave>' in --group-by`, una repetida ⇒ `duplicate key
 '<clave>' in --group-by` y más de dos ⇒ `--group-by accepts at most two keys`, todas con el
-hint `valid keys: from, domain, mailbox, account, day, week, month; at most two`.
+hint `valid keys: from, domain, mailbox, account, day, week, month, thread; at most two`.
 `--count` combinado con `--fields`, `--group-by` o `--limit` ⇒ `--count cannot be combined
 with --fields, --group-by or --limit` con el hint `use --count alone, or drop it to list the
 messages`. Con `--group-by`, `--limit` se valida en 0–50 ⇒ `invalid --limit <v> with
