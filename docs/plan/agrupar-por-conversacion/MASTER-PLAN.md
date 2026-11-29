@@ -8,7 +8,7 @@
 
 - **Veredicto del plan:** listo (fecha 2026-11-28, revisiones 3: 1 inicial + 2 revalidaciones)
 - **Aprobación:** aprobado por Ariel Salazar Hinojosa (2026-11-29)
-- **Veredicto de la implementación:** bloqueado (fecha 2026-11-29, revisiones independientes 0: la sesión no puede lanzar subagentes, así que la revisión con `assets/impl-reviewer-brief.md` no llegó a correr. Verificación interna del orquestador contra ese brief: 8 comprobaciones sin bloqueantes, 0 no bloqueantes, 0 preguntas; se deja constancia para que el lead ejecute la revisión independiente).
+- **Veredicto de la implementación:** verificado (fecha 2026-11-29, 2 revisiones independientes de un máximo de 2. Ronda 1 sobre `668b154`: 1 bloqueante, 4 no bloqueantes y 2 preguntas, todo corregido o resuelto en `1541583`, `4999c64`, `73a984c` y `c492c2a`. Ronda 2 sobre `c492c2a`: 0 bloqueantes, 6 no bloqueantes y 1 pregunta, todo corregido o resuelto en `d3ce46f`, `b166a17` y `626547a`. Suite final: 1750 tests, `OK (skipped=8)`. PR #21 con 15/15 jobs verdes en la corrida `46242337025`.)
 
 ## Preguntas sin resolver
 
