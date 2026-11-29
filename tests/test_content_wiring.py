@@ -79,7 +79,7 @@ SHOW_MESSAGE_FIELDS = (
     "uid", "message_id", "conversation_id", "subject", "from", "to", "cc",
     "date_sent", "date_received", "mailbox", "is_read", "is_flagged",
     "has_attachments", "size_bytes", "headers", "body_text", "body_truncated",
-    "attachments", "partial", "readable", "source",
+    "quoted_chars", "attachments", "partial", "readable", "source",
 )
 
 #: Fixed notice of every successful content command.
@@ -2088,3 +2088,72 @@ class ConversationIdNoCacheTests(_AppleCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# --------------------------------------------------------------------------- #
+# UT-CW-15 — signals and --text with the quoted text removed (RF-55, RF-56,
+# RF-72, RF-91)
+# --------------------------------------------------------------------------- #
+
+
+class QuotedBodySignalTests(_AppleCase):
+    """UT-CW-15: ``--text``, ``W_HIDDEN_CONTENT`` and the link signals with a cut body."""
+
+    UID = 2714
+
+    HTML = (
+        '<div>own text</div><div id="divRplyFwdMsg"><b>From:</b> A<br>'
+        "<b>Sent:</b> today<br><b>To:</b> B<br>"
+        '<span style="display:none">hiddenquoted</span>'
+        '<a href="https://evil.example/pay">https://evil.example/pay</a>'
+        " quotedword</div>"
+    )
+
+    def setUp(self) -> None:
+        super().setUp()
+        import dataclasses
+
+        from tests.fixtures import make_fixtures
+
+        message = self.fx.message(self.UID)
+        message = dataclasses.replace(
+            message,
+            html=self.HTML,
+            body=None,
+            extra_headers=(("In-Reply-To", "<parent@fixture.example>"),),
+        )
+        make_fixtures._write_emlx_files(self.fx.mail_root, message, self.fx.now)
+
+    def test_ut_cw_15_01_text_filter_sees_the_quoted_text(self) -> None:
+        """UT-CW-15.01: ``--text`` matches a word that only exists in the quote."""
+        payload = self.run_ok(["search", "--text", "quotedword", "--limit", "10"])
+        self.assertEqual(payload["count"], 1)
+        self.assertEqual(
+            payload["messages"][0]["uid"], prefixed_uid(self.UID)
+        )
+
+    def test_ut_cw_15_02_hidden_content_is_counted_on_the_whole_body(self) -> None:
+        """UT-CW-15.02: ``W_HIDDEN_CONTENT`` is the same with and without ``--keep-quoted``."""
+        cut = self.run_ok(["show", prefixed_uid(self.UID)])
+        kept = self.run_ok(["show", prefixed_uid(self.UID), "--keep-quoted"])
+        cut_hidden = [
+            warning for warning in cut["warnings"] if "W_HIDDEN_CONTENT" in warning
+        ]
+        kept_hidden = [
+            warning for warning in kept["warnings"] if "W_HIDDEN_CONTENT" in warning
+        ]
+        self.assertTrue(cut_hidden)
+        self.assertEqual(cut_hidden, kept_hidden)
+        self.assertGreater(shown_message(cut)["quoted_chars"], 0)
+        self.assertEqual(shown_message(kept)["quoted_chars"], 0)
+
+    def test_ut_cw_15_03_external_link_of_the_quote_does_not_count(self) -> None:
+        """UT-CW-15.03: an external link inside the quote counts only without ``--keep-quoted``."""
+        cut = self.run_ok(["show", prefixed_uid(self.UID)])
+        kept = self.run_ok(["show", prefixed_uid(self.UID), "--keep-quoted"])
+        self.assertFalse(
+            [warning for warning in cut["warnings"] if "W_EXTERNAL_LINKS" in warning]
+        )
+        self.assertTrue(
+            [warning for warning in kept["warnings"] if "W_EXTERNAL_LINKS" in warning]
+        )

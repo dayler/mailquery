@@ -2,9 +2,9 @@
 
 - **Unidad:** `docs/changes/cuerpo-sin-citas.md` (contribuye).
 - **Oleada / lote:** 2 / 1. **Rama del lote:** `feature/cuerpo-sin-citas-lote-1`. **Rama del milestone:** `feature/cuerpo-sin-citas-m02`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `698424d` (`feature/cuerpo-sin-citas-lote-1`). **Línea base de la suite:** 1849 tests, `OK (skipped=8)`.
 - **Depende de:** M01 (`QuoteSegment`, `HtmlText.segments`, `plain_text_quotes`, `classify_subject_prefix`), integrado en el lote 1. **Lo usan:** M04.
-- **ACs:** AC-97 (A2 `U+200B`, cita vacía, `--keep-quoted`), AC-98 (marcadores, `N=1`, sin prueba), AC-100 (`<hr>` sin prueba + `gmail_quote`), AC-101 (decisión de reenvío), AC-102 (múltiples separadores y envolventes tras separador), AC-103 (sin texto propio), AC-104 (corte en texto plano: marcador en línea propia, intercalado y sin prueba), AC-106 (truncado sin partir marcador).
+- **ACs:** AC-93 (A2 `U+200B`, cita vacía, `--keep-quoted`), AC-94 (marcadores, `N=1`, sin prueba), AC-96 (`<hr>` sin prueba + `gmail_quote`), AC-97 (decisión de reenvío), AC-98 (múltiples separadores y envolventes tras separador), AC-99 (sin texto propio), AC-100 (corte en texto plano: marcador en línea propia, intercalado y sin prueba), AC-102 (truncado sin partir marcador).
 
 ## Objetivo
 
@@ -38,9 +38,9 @@ Implementar en `src/mailquery/output.py` la función pura de corte de citas sobr
 
 Rangos de `docs/changes/cuerpo-sin-citas.md` en el commit `cff21c8`:
 
-- RF-93 (reglas de decisión, reenvío, sin texto propio, marcador, límites, citas seguidas, espacio junto al marcador, A2 por segmento, marcador entero): 92-121.
+- RF-91 (reglas de decisión, reenvío, sin texto propio, marcador, límites, citas seguidas, espacio junto al marcador, A2 por segmento, marcador entero): 92-121.
 - "Contrato del driver" (decisión del núcleo): 235.
-- Criterios: AC-97 (358), AC-98 (360), AC-100 (364), AC-101 (366), AC-102 (368), AC-103 (370), AC-104 (372-377), AC-106 (381).
+- Criterios: AC-93 (358), AC-94 (360), AC-96 (364), AC-97 (366), AC-98 (368), AC-99 (370), AC-100 (372-377), AC-102 (381).
 
 ## Puntos de entrada en el código
 
@@ -63,14 +63,14 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Tests de `UT-CNT-12` en rojo | ⚪ |
-| 2 | `strip_quoted_text` y A2 por segmento en `output.py` | ⚪ |
-| 3 | Truncado seguro de marcadores (`truncate_body` y `make_snippet`) | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Tests de `UT-CNT-12` en rojo | 🟢 |
+| 2 | `strip_quoted_text` y A2 por segmento en `output.py` | 🟢 |
+| 3 | Truncado seguro de marcadores (`truncate_body` y `make_snippet`) | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
-Grupo nuevo `UT-CNT-12 — Motor de corte, marcadores y truncado seguro` en `tests/test_content.py` (Requisitos: RF-93, AC-97, AC-98, AC-100, AC-101, AC-102, AC-103, AC-104, AC-106); definición en `docs/tests/content.md`, detrás de `UT-CNT-11`:
+Grupo nuevo `UT-CNT-12 — Motor de corte, marcadores y truncado seguro` en `tests/test_content.py` (Requisitos: RF-91, AC-93, AC-94, AC-96, AC-97, AC-98, AC-99, AC-100, AC-102); definición en `docs/tests/content.md`, detrás de `UT-CNT-11`:
 
 - **.01 P.** `U+200B` dentro de una cita no cuenta en `N`; una cita que solo tiene `U+200B` se omite sin marcador, da `quoted_chars: 0` y en HTML no deja espacios sobrantes; `--keep-quoted` devuelve cuerpo completo con `quoted_chars: 0`.
 - **.02 P.** Dos citas separadas por texto propio dejan dos marcadores y suman sus `N`; dos citas seguidas separadas solo por espacio se funden en un marcador incluyendo ese espacio en `N`; cita de 1 carácter deja `[quoted text omitted: 1 chars]`.
@@ -112,3 +112,4 @@ Los de `REGLAS.md`.
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1–4 | `UT-CNT-12` verde solo; `-k ut_cnt` 91 verdes; evidencia en `work/M02-evidencia.md`. |

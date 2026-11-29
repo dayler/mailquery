@@ -301,7 +301,7 @@ Notes:
   by default ([content].url_display = "keep" keeps the exact text) and
   --strip-links replaces them with [link omitted].
   Without --fields each message carries uid, subject, from, date_received,
-  body_text, body_truncated and attachments; --fields selects the fields of
+  body_text, body_truncated, quoted_chars and attachments; --fields selects the fields of
   each message (uid is always included), comma-separated or with the option
   repeated, and --fields all returns every field.
 """
@@ -563,6 +563,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="replace every URL with [link omitted] (overrides [content].url_display)",
     )
     search_parser.add_argument(
+        "--keep-quoted",
+        action="store_true",
+        help="deliver the body with the text quoted from earlier messages; by default "
+        "each quote is replaced by [quoted text omitted: N chars]",
+    )
+    search_parser.add_argument(
         "--fields",
         action="append",
         metavar="LIST",
@@ -611,6 +617,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="replace every URL with [link omitted] (overrides [content].url_display)",
     )
     new_parser.add_argument(
+        "--keep-quoted",
+        action="store_true",
+        help="deliver the body with the text quoted from earlier messages; by default "
+        "each quote is replaced by [quoted text omitted: N chars]",
+    )
+    new_parser.add_argument(
         "--fields",
         action="append",
         metavar="LIST",
@@ -635,13 +647,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="replace every URL with [link omitted] (overrides [content].url_display)",
     )
     show_parser.add_argument(
+        "--keep-quoted",
+        action="store_true",
+        help="deliver the body with the text quoted from earlier messages; by default "
+        "each quote is replaced by [quoted text omitted: N chars]",
+    )
+    show_parser.add_argument(
         "--fields",
         action="append",
         metavar="LIST",
         help="selects the fields of each message (uid is always included); without "
         "--fields: uid, subject, from, date_received, body_text, body_truncated, "
-        "attachments; body_truncated always comes with body_text; comma-separated or "
-        "repeatable; all selects every field; valid fields: "
+        "quoted_chars, attachments; body_truncated and quoted_chars always come with "
+        "body_text; comma-separated or repeatable; all selects every field; valid "
+        "fields: "
         f"{_SHOW_FIELDS_TEXT}",
     )
     show_parser.add_argument(
@@ -1156,6 +1175,7 @@ def _show_call(
                 url_mode=_url_mode(config, args),
                 fields=getattr(args, "fields_selection", None),
                 show_native_id=bool(getattr(args, "show_native_id", False)),
+                keep_quoted=bool(getattr(args, "keep_quoted", False)),
             )
         except MailqueryError as exc:
             if exc.code not in _SHOW_UID_ERRORS:
@@ -1621,6 +1641,7 @@ def _execute(
             fields=fields,
             group_by=group_keys,
             count=bool(getattr(args, "count_only", False)),
+            keep_quoted=bool(getattr(args, "keep_quoted", False)),
             **extra,
         )
     elif command == "new":
@@ -1633,6 +1654,7 @@ def _execute(
             limit=new_limit,
             url_mode=_url_mode(config, args),
             fields=fields,
+            keep_quoted=bool(getattr(args, "keep_quoted", False)),
             **extra,
         )
     elif command == "show":

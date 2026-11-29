@@ -101,8 +101,8 @@ use `new --fields snippet` when summarizing new mail in one pass. In `show`,
 `--fields` selects the fields of each message (`uid` is always included), so
 `show UID --fields attachments` avoids delivering the body; without `--fields`
 each message carries the minimal row `uid, subject, from, date_received,
-body_text, body_truncated, attachments`, and `body_truncated` always comes with
-`body_text`. The body warnings
+body_text, body_truncated, quoted_chars, attachments`, and `body_truncated` and
+`quoted_chars` always come with `body_text`. The body warnings
 and `W_HIDDEN_CONTENT` only appear when the body is delivered; the sender
 warnings appear with or without `--fields`. `--text` (and on Windows
 `--to`/`--cc`) reads bodies, so it needs a narrowing filter (`--since`, `--until`,
@@ -120,13 +120,24 @@ each MCP tool and the `--fields` line of `<command> --help` carry them:
   has_attachments, size_bytes, snippet, body, all`
 - `show` (message): `uid, message_id, conversation_id, subject, from, to, cc,
   date_sent, date_received, mailbox, is_read, is_flagged, has_attachments,
-  size_bytes, headers, body_text, body_truncated, attachments, partial,
-  readable, source, all`
+  size_bytes, headers, body_text, body_truncated, quoted_chars, attachments,
+  partial, readable, source, all`
 
 In `search` and `new`, `body` is the body state and carries no text; the body
 text is `body_text`, only in `show`. To read the body of a chosen message, use
-`show UID --fields body_text`: it returns only `uid`, the body and
-`body_truncated`, without headers or attachments.
+`show UID --fields body_text`: it returns only `uid`, the body,
+`body_truncated` and `quoted_chars`, without headers or attachments.
+
+**Quoted text.** `show`, `search` and `new` deliver the body without the text
+quoted from earlier messages: each quote is replaced by `[quoted text omitted: N
+chars]`, and `quoted_chars` (next to `body_text` in `show`, inside `body` in
+`search` and `new`) says how many characters were removed. `--keep-quoted` in
+the three commands, or `keep_quoted: true` in the three MCP tools, delivers the
+whole body with `quoted_chars: 0`. Only marks of known clients are removed, a
+forwarded message is never cut, and a body that would be left without text
+comes complete. Pass `--keep-quoted` when the message looks suspicious, when
+`quoted_chars` is high and the thread context is needed, and when the new part
+refers to the quoted text.
 
 **Several messages in one call.** `show` takes one or more uids and reads them in
 a single run: read the messages the user chose with `show UID [UID …]` instead of

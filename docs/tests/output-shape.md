@@ -48,7 +48,7 @@ Requisitos: AC-48 · Archivo: `tests/test_fields.py`
 | .01 | P | `--fields attachments` → un elemento de `messages[]` con solo `uid` y `attachments`; ningún warning de cuerpo; en un mensaje S/MIME, `attachments: []` (se lee el cuerpo para aplicar la regla, sin entregarlo). |
 | .02 | P | `--fields body_text` → no consulta los adjuntos (`attachments()` y `attachment_names()` del backend no se llaman). |
 | .03 | P | `--fields headers` → `uid` y `headers` sin leer el cuerpo (Apple Mail con `load_headers`; Outlook sin `Body`/`HTMLBody`). |
-| .04 | P | Sin `--fields` → la fila mínima `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated` y `attachments`, con los mismos valores que la fila completa. |
+| .04 | P | Sin `--fields` → la fila mínima `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated`, `quoted_chars` y `attachments`, con los mismos valores que la fila completa. |
 | .05 | N | Campo desconocido ⇒ `E_USAGE` con la lista de `show`, que incluye `conversation_id` tras `message_id`. |
 | .06 | P | `--fields source` y `--fields partial`, cada uno solo: leen el cuerpo, entregan `uid` y ese campo, y emiten los warnings del cuerpo (cuerpo entregado según RF-72). |
 
@@ -103,11 +103,11 @@ Requisitos: RF-69, AC-89, AC-48, AC-35 · Archivo: `tests/test_fields.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Sin `--fields`, Apple Mail: el mensaje tiene exactamente `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated` y `attachments`, en ese orden. |
+| .01 | P | Sin `--fields`, Apple Mail: el mensaje tiene exactamente `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated`, `quoted_chars` y `attachments`, en ese orden. |
 | .02 | P | Lo mismo con el doble de Outlook. |
 | .03 | P | `--fields all`: todos los campos de `SHOW_FIELDS`, en su orden. |
 | .04 | P | `--fields headers`: `uid` y `headers`. |
-| .05 | P | `--fields body_text`: `uid`, `body_text` y `body_truncated`. |
+| .05 | P | `--fields body_text`: `uid`, `body_text`, `body_truncated` y `quoted_chars`. |
 | .06 | B | `--fields body_truncated`: `uid` y `body_truncated`. |
 | .07 | P | Cuerpo de 20.001 caracteres, sin `--fields` y con `--fields body_text`: `body_truncated: true`, 20.000 caracteres y ningún `W_BODY_TRUNCATED` en `warnings`. |
 | .08 | P | `--fields attachments` sobre un mensaje con cuerpo ilegible y adjuntos: `uid` y `attachments`, sin `body_text` ni warnings del cuerpo. |
@@ -298,3 +298,17 @@ Requisitos: AC-60 · Archivo: `tests/test_mailboxes.py`
 |---|---|---|
 | .01 | P | `mailboxes --help` describe `--fields` con `name, path, url, total, unread, included` y que los contadores solo se calculan con `--fields total` o `unread`. |
 | .02 | P | La ayuda general muestra `list accounts and their folders (counters with --fields)` para `mailboxes`. |
+
+#### UT-FLD-10 — Campo `quoted_chars` en `show` y `body.quoted_chars`
+
+Requisitos: RF-69, RF-72, RF-91, AC-103, AC-89 · Archivo: `tests/test_fields.py`
+
+**Tabla: Casos de UT-FLD-10**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `show` sin `--fields` emite `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated`, `quoted_chars` y `attachments`, en ese orden. |
+| .02 | P | `--fields body_text` da `uid`, `body_text`, `body_truncated` y `quoted_chars`; `--fields quoted_chars` da `uid` y `quoted_chars` y emite los warnings del estado del cuerpo. |
+| .03 | P | El objeto `body` de `search` y `new` tiene, en orden, `available`, `readable`, `partial`, `truncated` y `quoted_chars`. |
+| .04 | P | Con `--keep-quoted`, cuatro respuestas de 100 caracteres propios y 30.000 citados dan tres cuerpos truncados a 20.000 y el cuarto uid en `not_delivered[]`; sin la opción se entregan los cuatro con `body_truncated: false`. |
+

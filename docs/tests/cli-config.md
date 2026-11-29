@@ -230,3 +230,15 @@ Requisitos: RF-90, AC-85, AC-86, AC-87, AC-88, AC-91, AC-92 · Archivo: `tests/t
 | .22 | B | Cinco cuerpos largos seguidos de `nosuchdriver:1` y de un uid de una cuenta no declarada, pedidos después del cuarto: los dos van a `not_delivered[]`, no a `failed[]`. |
 | .23 | N | `show -- -x`: el separador se conserva y `-x` se valida como uid, que da el `E_USAGE` de formato de `show -x` con `-x` en el mensaje, no el de argumento obligatorio ausente. |
 | .24 | P | Con varios uids, los warnings de cuerpo de cada mensaje salen agrupados en el orden de `messages[]`, y los de la llamada primero. |
+
+#### UT-CLI-18 — Opción `--keep-quoted` y ayuda de `show`
+
+Requisitos: RF-73, RF-91, AC-104, AC-92 · Archivo: `tests/test_cli.py`
+
+**Tabla: Casos de UT-CLI-18**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `show --help`, `search --help` y `new --help` muestran el texto literal de `--keep-quoted`; `show --help` muestra el de `--fields`. |
+| .02 | N | `--keep-quoted` en `mailboxes`, `doctor`, `attachment` y `mcp` devuelve `E_USAGE`. |
+

@@ -214,3 +214,15 @@ Requisitos: RF-85, RF-86, AC-90, AC-72, AC-73 · Archivo: `tests/test_mcp_server
 | .06 | N | Un elemento con NUL: `E_USAGE` sin proceso hijo. |
 | .07 | P | Con el ejecutor real, `show` con 51 uids devuelve el JSON de error de la CLI (`show accepts at most 50 uids, got 51`) con `isError: true`. |
 
+#### UT-MCP-16 — Parámetro `keep_quoted` en el servidor MCP
+
+Requisitos: RF-85, RF-91, AC-103 · Archivo: `tests/test_mcp_server.py`
+
+**Tabla: Casos de UT-MCP-16**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `tools/list` incluye `keep_quoted` de tipo `boolean` con la descripción de la ayuda de `--keep-quoted` en `search`, `new` y `show`, y no lo incluye en `attachment`, `mailboxes` ni `doctor`. |
+| .02 | P | `tools/call` con `"keep_quoted": true` pasa `--keep-quoted` al proceso hijo; con `false` u omitido no lo pasa. |
+| .03 | N | `"keep_quoted": "yes"` devuelve `E_USAGE` sin proceso hijo. |
+

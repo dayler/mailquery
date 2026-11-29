@@ -2,9 +2,9 @@
 
 - **Unidad:** `docs/changes/cuerpo-sin-citas.md` (contribuye).
 - **Oleada / lote:** 1 / 1. **Rama del lote:** `feature/cuerpo-sin-citas-lote-1`. **Rama del milestone:** `feature/cuerpo-sin-citas-m01`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `d090751` (`feature/cuerpo-sin-citas-lote-1`). **Línea base de la suite:** `develop` en `c96132a`, 1849 tests, `OK (skipped=8)`.
 - **Depende de:** ninguno. **Lo usan:** M02, M03.
-- **ACs:** AC-98 (marcas envolventes HTML), AC-99 (Outlook escritorio), AC-100 (`<hr>` y elemento oculto), AC-101 (marcas de reenvío y prefijos de asunto), AC-102 (marcas anidadas y múltiples separadores), AC-104 (marcas de texto plano).
+- **ACs:** AC-94 (marcas envolventes HTML), AC-95 (Outlook escritorio), AC-96 (`<hr>` y elemento oculto), AC-97 (marcas de reenvío y prefijos de asunto), AC-98 (marcas anidadas y múltiples separadores), AC-100 (marcas de texto plano).
 
 ## Objetivo
 
@@ -40,11 +40,11 @@ Añadir a `src/mailquery/output.py` `QuoteSegment`, los segmentos en `HtmlText` 
 
 Rangos de `docs/changes/cuerpo-sin-citas.md` en el commit `cff21c8`:
 
-- RF-93 (condiciones de marcas y visibilidad): 91-101.
+- RF-91 (condiciones de marcas y visibilidad): 91-101.
 - ADR-52: 132-137.
 - "Formatos de cita" completo (envolventes HTML, separadores HTML, texto plano, bloque de cabeceras, marcas de reenvío, prefijos del asunto, reglas comunes): 139-200.
 - "Contrato del driver" (reglas de segmentos y firmas de `output.py`): 219-240.
-- Criterios: AC-98 (360), AC-99 (362), AC-100 (364), AC-101 (366), AC-102 (368), AC-104 (372-377).
+- Criterios: AC-94 (360), AC-95 (362), AC-96 (364), AC-97 (366), AC-98 (368), AC-100 (372-377).
 
 ## Puntos de entrada en el código
 
@@ -68,23 +68,23 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Fixtures anonimizados y tests `UT-CNT-10` y `UT-CNT-11` en rojo | ⚪ |
-| 2 | `QuoteSegment`, `HtmlText.segments` y marcado HTML en `output.py` | ⚪ |
-| 3 | `plain_text_quotes` y `classify_subject_prefix` en `output.py` | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Fixtures anonimizados y tests `UT-CNT-10` y `UT-CNT-11` en rojo | 🟢 |
+| 2 | `QuoteSegment`, `HtmlText.segments` y marcado HTML en `output.py` | 🟢 |
+| 3 | `plain_text_quotes` y `classify_subject_prefix` en `output.py` | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
 En `tests/test_content.py` (definiciones en `docs/tests/content.md`, detrás de `UT-CNT-09`):
 
-- Grupo nuevo `UT-CNT-10 — Marcado de citas y reenvíos en HTML` (Requisitos: RF-93, ADR-52, AC-98, AC-99, AC-100, AC-101, AC-102):
+- Grupo nuevo `UT-CNT-10 — Marcado de citas y reenvíos en HTML` (Requisitos: RF-91, ADR-52, AC-94, AC-95, AC-96, AC-97, AC-98):
   - **.01 P.** Todas las envolventes HTML (`blockquote[type=cite]`, `gmail_quote` con múltiples clases, `x_gmail_quote`, `yahoo_quoted`, `protonmail_quote`, `mail-editor-reference-message-container`, `ms-outlook-mobile-reference-message`, `moz-cite-prefix` + `blockquote[type=cite]`, atribución previa a envolvente) producen `wrap` e invariante `"".join == text`.
   - **.02 N.** `<blockquote>` sin atributos queda como `own`.
   - **.03 P.** Separadores HTML: `divRplyFwdMsg`, `x_divRplyFwdMsg`, Outlook escritorio (`border:none;border-top:solid #E1E1E1 1.0pt` con cabeceras ES/PT y tras `<style>` inline), `<hr>` + cabeceras producen `cut`; Outlook escritorio o `<hr>` sin bloque de cabeceras quedan como `own`.
   - **.04 N.** `<hr>` + cabeceras dentro de `display:none` no produce `cut` (texto oculto).
   - **.05 P.** Marcas anidadas (`mail-editor-reference-message-container` con `divRplyFwdMsg` dentro) producen un único `wrap`.
   - **.06 P.** `forward_mark=True` en `own`/`cut` y al inicio de `wrap` (Gmail y Apple Mail, 6 idiomas); `False` cuando aparece tras atribución dentro de `wrap`.
-- Grupo nuevo `UT-CNT-11 — Marcado de citas en texto plano y prefijos de asunto` (Requisitos: RF-93, ADR-52, AC-100, AC-101, AC-102, AC-104):
+- Grupo nuevo `UT-CNT-11 — Marcado de citas en texto plano y prefijos de asunto` (Requisitos: RF-91, ADR-52, AC-96, AC-97, AC-98, AC-100):
   - **.01 P.** `plain_text_quotes`: atribución en 2 líneas + línea en blanco + `>` produce `plain_wrap`; respuesta intercalada entre dos bloques `>` conserva `own` en medio; invariante `"".join == text`.
   - **.02 P.** Separadores de texto plano: `-----Original Message-----` y sus 6 traducciones, atribución en 1-2 líneas sin `>` en los 6 idiomas, 32 `_` + bloque de cabeceras (`*De:*`, `Envoyé :`, `À :`, `Objet :`) producen `cut`; 32 `_` sin cabeceras queda `own`.
   - **.03 P.** Marcas de reenvío en texto plano (Gmail y Apple Mail, 6 idiomas) marcan `forward_mark=True`.
@@ -122,3 +122,4 @@ Los de `REGLAS.md`, más la lista de fixtures anonimizados creados en `tests/fix
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1–4 | `UT-CNT-10` y `UT-CNT-11` verdes solos; suite 1859 tests, `OK`; evidencia en `work/M01-evidencia.md`. |

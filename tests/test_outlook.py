@@ -2719,7 +2719,8 @@ _SHOW_FIELDS = [
     "uid", "message_id", "conversation_id", "subject", "from", "to", "cc",
     "date_sent", "date_received",
     "mailbox", "is_read", "is_flagged", "has_attachments", "size_bytes", "headers",
-    "body_text", "body_truncated", "attachments", "partial", "readable", "source",
+    "body_text", "body_truncated", "quoted_chars", "attachments", "partial",
+    "readable", "source",
 ]
 _HEADER_NAMES = ["From", "To", "Cc", "Subject", "Date", "Message-ID"]
 class OutlookFolderLocationTests(_ItemCase):
@@ -3225,7 +3226,13 @@ class OutlookBodyTests(_OutlookCommandCase):
         message, warnings = self.body_of("normal")
         self.assertEqual(message["snippet"], "Cuerpo de normal.")
         self.assertEqual(
-            message["body"], {"available": True, "readable": True, "partial": False, "truncated": False}
+            message["body"], {
+                "available": True,
+                "readable": True,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            }
         )
         self.assertEqual(warnings, [])
         fake = self.use(fk.FakeOutlook.default(), '[scope."ana.perez@example.com"]\n')
@@ -3262,7 +3269,13 @@ class OutlookBodyTests(_OutlookCommandCase):
         message, warnings = self.body_of("html_only")
         self.assertEqual(message["snippet"], "Solo HTML")
         self.assertEqual(
-            message["body"], {"available": True, "readable": True, "partial": False, "truncated": False}
+            message["body"], {
+                "available": True,
+                "readable": True,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            }
         )
         self.assertEqual(warnings, [])
         self.assertEqual(shown_message(self.show("html_only"))["body_text"], "Solo HTML")
@@ -3275,7 +3288,13 @@ class OutlookBodyTests(_OutlookCommandCase):
         message, warnings = self.body_of("meeting_no_body")
         self.assertEqual(message["snippet"], "")
         self.assertEqual(
-            message["body"], {"available": True, "readable": True, "partial": False, "truncated": False}
+            message["body"], {
+                "available": True,
+                "readable": True,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            }
         )
         self.assertEqual(warnings, [])
         self.assertIn(("Item", "BodyFormat"), fake.call_log.members())
@@ -3286,7 +3305,13 @@ class OutlookBodyTests(_OutlookCommandCase):
         message, warnings = self.body_of("html_no_text")
         self.assertEqual(message["snippet"], "")
         self.assertEqual(
-            message["body"], {"available": True, "readable": True, "partial": False, "truncated": False}
+            message["body"], {
+                "available": True,
+                "readable": True,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            }
         )
         self.assertEqual(
             warnings,
@@ -3302,7 +3327,13 @@ class OutlookBodyTests(_OutlookCommandCase):
         message, warnings = self.body_of("header_only")
         self.assertEqual(message["snippet"], "")
         self.assertEqual(
-            message["body"], {"available": False, "readable": False, "partial": False, "truncated": False}
+            message["body"], {
+                "available": False,
+                "readable": False,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            }
         )
         self.assertEqual(len(warnings), 1, warnings)
         self.assertTrue(warnings[0].startswith("W_BODY_NOT_LOCAL: "), warnings)
@@ -3320,7 +3351,13 @@ class OutlookBodyTests(_OutlookCommandCase):
         message, warnings = self.body_of(key)
         self.assertEqual(message["snippet"], "")
         self.assertEqual(
-            message["body"], {"available": True, "readable": False, "partial": False, "truncated": False}
+            message["body"], {
+                "available": True,
+                "readable": False,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            }
         )
         self.assertEqual(warnings, [warning])
         payload = self.show(key, "--fields", "all")
@@ -3351,7 +3388,13 @@ class OutlookBodyTests(_OutlookCommandCase):
                 self.assertEqual(message["snippet"], "")
                 self.assertEqual(
                     message["body"],
-                    {"available": False, "readable": False, "partial": False, "truncated": False},
+                    {
+                "available": False,
+                "readable": False,
+                "partial": False,
+                "truncated": False,
+                "quoted_chars": 0,
+            },
                 )
                 self.assertEqual(len(warnings), 1, warnings)
                 self.assertTrue(warnings[0].startswith("W_BODY_UNREADABLE: "), warnings)
@@ -7299,3 +7342,116 @@ class OutlookManyUidsTests(_OutlookCommandCase):
         self.assertNotIn("messages", payload)
         self.assertNotIn("warnings", payload)
         self.assertEqual(payload["error"]["code"], "E_INTERNAL")
+
+
+class OutlookQuoteSegmentTests(_StoreCase):
+    """OL-41: quote segments and reply evidence in the Outlook backend."""
+
+    def make_body(self):
+        fake = fk.FakeOutlook()
+        account = fake.add_exchange_account("exchange", "ana@example.com")
+        return fake, account.inbox, self.make(fake)
+
+    def add(self, inbox, key: str, **fields: Any):
+        fields.setdefault("subject", key)
+        fields.setdefault("sender", ("Sender", "sender@example.com"))
+        fields.setdefault("to", [("Ana", "ana@example.com")])
+        return inbox.add_message(key, **fields)
+
+    def body_of(self, fake, backend, key: str) -> dict:
+        entry_id = fake.item(key).entry_id
+        found = backend.find_message(backend._uid_part(entry_id))
+        self.assertIsNotNone(found)
+        return backend.load_body(found[0])
+
+    def test_ol_41_01_body_delivers_quote_segments(self) -> None:
+        """OL-41.01: an HTML item and a plain item deliver segments that join back."""
+        fake, inbox, backend = self.make_body()
+        self.add(
+            inbox,
+            "html_quote",
+            html=(
+                "<div>Yes.</div><div id=\"divRplyFwdMsg\"><b>From:</b> A<br>"
+                "<b>Sent:</b> today<br><b>To:</b> B<br>old text</div>"
+            ),
+            body_format=2,
+        )
+        self.add(
+            inbox,
+            "plain_quote",
+            body="Gracias.\n\nEl 25 nov 2026, Ana escribió:\n\n> Hola,\n> adjunto.",
+            body_format=1,
+        )
+        body = self.body_of(fake, backend, "html_quote")
+        self.assertEqual(
+            [segment.kind for segment in body["quote_segments"]], ["own", "cut"]
+        )
+        self.assertEqual(
+            "".join(segment.text for segment in body["quote_segments"]),
+            body["body_text"],
+        )
+        body = self.body_of(fake, backend, "plain_quote")
+        self.assertEqual(
+            [segment.kind for segment in body["quote_segments"]],
+            ["own", "plain_wrap"],
+        )
+        self.assertEqual(
+            "".join(segment.text for segment in body["quote_segments"]),
+            body["body_text"],
+        )
+
+    def test_ol_41_02_reply_evidence_from_the_item_properties(self) -> None:
+        """OL-41.02: PR_IN_REPLY_TO_ID, PR_INTERNET_REFERENCES and a 27-byte index."""
+        for key, fields in (
+            ("in_reply_to", {"in_reply_to": "<parent@example.com>"}),
+            ("references", {"internet_references": "<a@example.com> <b@example.com>"}),
+            ("index_27", {"conversation_index": memoryview(b"\x01" * 27)}),
+        ):
+            with self.subTest(key=key):
+                fake, inbox, backend = self.make_body()
+                self.add(inbox, key, body="Cuerpo.", body_format=1, **fields)
+                self.assertTrue(self.body_of(fake, backend, key)["reply_evidence"])
+
+    def test_ol_41_03_index_of_22_bytes_is_not_reply_evidence(self) -> None:
+        """OL-41.03: a 22-byte index is a thread root and an empty item has no evidence."""
+        fake, inbox, backend = self.make_body()
+        self.add(
+            inbox,
+            "index_22",
+            body="Cuerpo.",
+            body_format=1,
+            conversation_index=memoryview(b"\x01" * 22),
+        )
+        self.add(inbox, "plain_root", body="Cuerpo.", body_format=1)
+        self.add(inbox, "empty_refs", body="Cuerpo.", body_format=1, in_reply_to="")
+        for key in ("index_22", "plain_root", "empty_refs"):
+            with self.subTest(key=key):
+                self.assertFalse(self.body_of(fake, backend, key)["reply_evidence"])
+
+
+class OutlookQuotedShowTests(_OutlookCommandCase):
+    """OL-41.04: ``show`` of an Outlook reply removes the quoted text."""
+
+    def test_ol_41_04_show_removes_the_quoted_body(self) -> None:
+        """OL-41.04: a reply over the fake delivers the new part and the placeholder count."""
+        fake = fk.FakeOutlook()
+        account = fake.add_exchange_account("exchange", "ana@example.com")
+        account.inbox.add_message(
+            "quoted",
+            subject="RE: Contrato",
+            sender=("Ana", "ana@example.com"),
+            to=[("Luis", "luis@example.com")],
+            html=(
+                "<div>Yes.</div><div id=\"divRplyFwdMsg\"><b>From:</b> A<br>"
+                "<b>Sent:</b> today<br><b>To:</b> B<br>old conversation</div>"
+            ),
+            body_format=2,
+            in_reply_to="<parent@example.com>",
+        )
+        self.use(fake, '[scope."ana@example.com"]\n')
+        message = self.show("quoted")["messages"][0]
+        self.assertEqual(message["body_text"], "Yes. [quoted text omitted: 42 chars]")
+        self.assertEqual(message["quoted_chars"], 42)
+        kept = self.show("quoted", "--keep-quoted")["messages"][0]
+        self.assertIn("old conversation", kept["body_text"])
+        self.assertEqual(kept["quoted_chars"], 0)

@@ -2,9 +2,9 @@
 
 - **Unidad:** `docs/changes/cuerpo-sin-citas.md` (contribuye).
 - **Oleada / lote:** 3 / 2. **Rama del lote:** `feature/cuerpo-sin-citas-lote-2`. **Rama del milestone:** `feature/cuerpo-sin-citas-m04`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `1d2fd39` (`feature/cuerpo-sin-citas-lote-2`). **Línea base de la suite:** 1849 tests, `OK (skipped=8)`.
 - **Depende de:** M02 (`strip_quoted_text`, `truncate_body`, `make_snippet`), M03 (`quote_segments`, `reply_evidence` en backends nativos), integrados en el lote 1. **Lo usan:** M05, M06.
-- **ACs:** AC-97, AC-100 (flujo completo), AC-101 (flujo completo), AC-103, AC-105, AC-106, AC-107 (CLI y campos), AC-108, AC-89, AC-92.
+- **ACs:** AC-93, AC-96 (flujo completo), AC-97 (flujo completo), AC-99, AC-101, AC-102, AC-103 (CLI y campos), AC-104, AC-89, AC-92.
 
 ## Objetivo
 
@@ -23,7 +23,7 @@ Conectar el corte de citas por defecto, `--keep-quoted`, `quoted_chars` y `body.
 - `src/mailquery/cli.py`:
   - Añadir `--keep-quoted` (`action="store_true"`) a `search`, `new` y `show` con el texto literal de "Ayuda" de la unidad; los demás comandos la rechazan con `E_USAGE`.
   - Actualizar la ayuda de `--fields` en `show` con el texto literal de "Ayuda" de la unidad.
-- Actualizar tests existentes (incluidos `_SHOW_FIELDS` y los casos `OL-20` de `tests/test_outlook.py` que comparan el diccionario `body` exacto) y goldens de `tests/fixtures/expected/` afectados por `quoted_chars`, `body.quoted_chars` y el corte por defecto; añadir grupos `UT-SR-19`, `UT-FLD-10`, `UT-CW-15`, `UT-CLI-18`.
+- Actualizar tests existentes (incluidos `_SHOW_FIELDS` y los casos `OL-20` de `tests/test_outlook.py` que comparan el diccionario `body` exacto) y goldens de `tests/fixtures/expected/` afectados por `quoted_chars`, `body.quoted_chars` y el corte por defecto; añadir grupos `UT-SR-20`, `UT-FLD-10`, `UT-CW-15`, `UT-CLI-18`.
 
 ## Fuera de alcance
 
@@ -38,12 +38,12 @@ Conectar el corte de citas por defecto, `--keep-quoted`, `quoted_chars` y `body.
 
 Rangos de `docs/changes/cuerpo-sin-citas.md` en el commit `cff21c8`:
 
-- "Lo que no cambia" y RF-93: 66-128.
+- "Lo que no cambia" y RF-91: 66-128.
 - "Contrato de salida": 210-216.
 - "Cadena del cuerpo": 242-244.
 - "Ayuda": 246-267.
 - "Ejemplos": 269-317.
-- Criterios: AC-97 (358), AC-100 (364), AC-101 (366), AC-103 (370), AC-105 (379), AC-106 (381), AC-107 (383), AC-108 (385), AC-89 y AC-92 (389-390).
+- Criterios: AC-93 (358), AC-96 (364), AC-97 (366), AC-99 (370), AC-101 (379), AC-102 (381), AC-103 (383), AC-104 (385), AC-89 y AC-92 (389-390).
 
 ## Puntos de entrada en el código
 
@@ -66,29 +66,29 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Tests `UT-SR-19`, `UT-FLD-10`, `UT-CW-15`, `UT-CLI-18` en rojo | ⚪ |
-| 2 | Cableado en `search.py` y `--keep-quoted` / ayudas en `cli.py` | ⚪ |
-| 3 | Actualización de tests existentes y goldens afectados | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Tests `UT-SR-20`, `UT-FLD-10`, `UT-CW-15`, `UT-CLI-18` en rojo | 🟢 |
+| 2 | Cableado en `search.py` y `--keep-quoted` / ayudas en `cli.py` | 🟢 |
+| 3 | Actualización de tests existentes y goldens afectados | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
-- Grupo nuevo `UT-SR-19 — Corte de citas en show, search y new` en `tests/test_search.py` (Requisitos: RF-93, AC-97, AC-100, AC-101, AC-103, AC-105, AC-106); en `docs/tests/search.md`:
+- Grupo nuevo `UT-SR-20 — Corte de citas en show, search y new` en `tests/test_search.py` (Requisitos: RF-91, AC-93, AC-96, AC-97, AC-99, AC-101, AC-102); en `docs/tests/search.md`:
   - **.01 P.** `show` de respuesta HTML con `divRplyFwdMsg` devuelve `Yes. [quoted text omitted: N chars]` y `quoted_chars: N`; con `--keep-quoted`, cuerpo completo y `quoted_chars: 0`.
   - **.02 P.** `search --fields snippet,body` y `new --fields snippet,body`: `snippet` sobre cuerpo cortado y `body.quoted_chars`; con `--keep-quoted`, cuerpo completo y `0`; `new` avanza el cursor igual.
   - **.03 P.** Topes: 4 respuestas con 100 chars propios + 30.000 citados caben las 4 en `show` (`body_truncated: false`); con `--keep-quoted`, entrega 3 (`body_truncated: true`) y la 4.ª va a `not_delivered[]`.
   - **.04 B.** Cuerpo no disponible/no legible da `quoted_chars: 0`; cuerpo solo cita sale completo con `quoted_chars: 0`.
   - **.05 B.** Cuerpo en `show` con 19.990 chars propios + una cita + más texto propio: `body_text` termina antes del marcador sin partirlo, `body_truncated: true` y `quoted_chars` igual a la longitud de la cita.
-  - **.06 P.** Flujo completo de `AC-100` y `AC-101` en `show`: `<hr>` + bloque de cabeceras corta con prueba de respuesta y no corta sin ella; un reenvío por prefijo de asunto o marca de reenvío sale completo con `quoted_chars: 0`.
-- Grupo nuevo `UT-FLD-10 — Campo quoted_chars en show y body.quoted_chars` en `tests/test_fields.py` (Requisitos: RF-69, RF-72, RF-93, AC-107, AC-89); en `docs/tests/output-shape.md`:
+  - **.06 P.** Flujo completo de `AC-96` y `AC-97` en `show`: `<hr>` + bloque de cabeceras corta con prueba de respuesta y no corta sin ella; un reenvío por prefijo de asunto o marca de reenvío sale completo con `quoted_chars: 0`.
+- Grupo nuevo `UT-FLD-10 — Campo quoted_chars en show y body.quoted_chars` en `tests/test_fields.py` (Requisitos: RF-69, RF-72, RF-91, AC-103, AC-89); en `docs/tests/output-shape.md`:
   - **.01 P.** `show` sin `--fields` emite `uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated`, `quoted_chars`, `attachments` en ese orden.
   - **.02 P.** `--fields body_text` da `uid`, `body_text`, `body_truncated`, `quoted_chars`; `--fields quoted_chars` da `uid`, `quoted_chars` y emite los warnings de estado del cuerpo.
   - **.03 P.** `body` en `search` y `new` tiene claves en orden `available`, `readable`, `partial`, `truncated`, `quoted_chars`.
-- Grupo nuevo `UT-CW-15 — Señales A5, W_HIDDEN_CONTENT y --text con corte de citas` en `tests/test_content_wiring.py` (Requisitos: RF-55, RF-56, RF-72, RF-93, AC-105, AC-106); en `docs/tests/content-wiring.md`:
+- Grupo nuevo `UT-CW-15 — Señales A5, W_HIDDEN_CONTENT y --text con corte de citas` en `tests/test_content_wiring.py` (Requisitos: RF-55, RF-56, RF-72, RF-91, AC-101, AC-102); en `docs/tests/content-wiring.md`:
   - **.01 P.** `search --text` encuentra texto que solo está en la cita.
   - **.02 P.** Elemento oculto en la cita da el mismo conteo de `W_HIDDEN_CONTENT` con y sin `--keep-quoted`.
   - **.03 P.** Enlace externo solo en la cita no dispara `W_EXTERNAL_LINKS` sin `--keep-quoted` y sí con `--keep-quoted`.
-- Grupo nuevo `UT-CLI-18 — Opción --keep-quoted y ayuda de show` en `tests/test_cli.py` (Requisitos: RF-73, RF-93, AC-108, AC-92); en `docs/tests/cli-config.md`:
+- Grupo nuevo `UT-CLI-18 — Opción --keep-quoted y ayuda de show` en `tests/test_cli.py` (Requisitos: RF-73, RF-91, AC-104, AC-92); en `docs/tests/cli-config.md`:
   - **.01 P.** `show --help`, `search --help` y `new --help` muestran el texto literal de `--keep-quoted`; `show --help` muestra el de `--fields`.
   - **.02 N.** `--keep-quoted` en `mailboxes`, `doctor`, `attachment` y `mcp` devuelve `E_USAGE`.
 
@@ -100,7 +100,7 @@ Solo textos de ayuda de la CLI en `cli.py` (el resto es de M06).
 
 ## Actualizaciones de la unidad
 
-Propón al orquestador quitar `[pendiente]` de `UT-SR-19`, `UT-FLD-10`, `UT-CW-15`, `UT-CLI-18` y `[por actualizar]` de los casos existentes resueltos, y pasar a `implementado` las filas RC de núcleo/CLI que correspondan.
+Propón al orquestador quitar `[pendiente]` de `UT-SR-20`, `UT-FLD-10`, `UT-CW-15`, `UT-CLI-18` y `[por actualizar]` de los casos existentes resueltos, y pasar a `implementado` las filas RC de núcleo/CLI que correspondan.
 
 ## Gates
 
@@ -124,3 +124,4 @@ Los de `REGLAS.md`, más la lista de goldens regenerados y el motivo de cada cam
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1–4 | Grupos nuevos verdes solos; suite 1886 tests con los 3 fallos de documentación que D-08 admite; evidencia en `work/M04-evidencia.md`. |

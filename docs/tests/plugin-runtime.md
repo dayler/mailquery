@@ -205,3 +205,15 @@ Requisitos: RF-90 · Archivo: `tests/test_multidriver.py`
 | .03 | N | El plugin no carga: la llamada falla con el error de hoy, sin `messages`. |
 | .04 | N | Un plugin instalado sin bloque `[scope]`: su uid en `failed[]` con `E_ACCOUNT_NOT_IN_SCOPE`, sin cargarlo; los uids de `apple_mail` se entregan. |
 | .05 | N | El plugin da `E_PLUGIN_FAILED` al buscar el segundo de sus uids: la llamada falla con ese error. |
+
+#### UT-MD-11 — Corte de citas en un driver de plugin (`plugin_api = 1`)
+
+Requisitos: RF-53, RF-91, ADR-52, AC-105 · Archivo: `tests/test_multidriver.py`
+
+**Tabla: Casos de UT-MD-11**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Un mensaje de plugin con asunto `RE: Contrato` y `-----Original Message-----` en su `body_text` devuelve el texto anterior y `[quoted text omitted: N chars]` con `quoted_chars: N`; con `--keep-quoted`, el cuerpo completo y `quoted_chars: 0`. |
+| .02 | P | El mismo mensaje con asunto `Contrato` sale completo con `quoted_chars: 0` aunque el plugin entregue `quote_segments` o `reply_evidence`, que se ignoran en los plugins. |
+

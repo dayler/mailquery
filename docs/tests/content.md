@@ -141,6 +141,51 @@ Requisitos: RF-60, RF-61 · Archivo: `tests/test_content.py`
 | .08 | P | Valor plegado: `"mx.example;\r\n\tspf=pass smtp.mailfrom=a.example;\r\n\tdmarc=fail header.from=a.example"` → `"spf=pass dmarc=fail"`. |
 | .09 | B | `sender_auth_failure("")`, una cabecera sin mecanismos reconocidos y `spf=temperror dkim=policy dmarc=pass` (sin fallo) → `None`. |
 
+#### UT-CNT-10 — Marcado de citas y reenvíos en HTML
+
+Requisitos: RF-91, ADR-52, AC-94, AC-95, AC-96, AC-97, AC-98 · Archivo: `tests/test_content.py`
+
+**Tabla: Casos de UT-CNT-10**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Cada envolvente HTML (`blockquote[type=cite]`, `gmail_quote` con varias clases, `x_gmail_quote`, `yahoo_quoted`, `protonmail_quote`, `mail-editor-reference-message-container`, `ms-outlook-mobile-reference-message`, `moz-cite-prefix` con su `blockquote[type=cite]` y una línea de atribución delante de una envolvente) produce un segmento `wrap`, y la concatenación de los segmentos es igual a `text`. |
+| .02 | N | Un `<blockquote>` sin atributos queda como `own`. |
+| .03 | P | Producen `cut` los separadores HTML: `divRplyFwdMsg`, `x_divRplyFwdMsg`, el `div` de Outlook de escritorio (`border:none;border-top:solid #E1E1E1 1.0pt`) con un bloque de cabeceras en español y en portugués detrás de su hoja `<style>`, y un `<hr>` seguido de un bloque de cabeceras; el mismo `div` o el `<hr>` sin bloque de cabeceras quedan como `own`. |
+| .04 | N | Un `<hr>` con bloque de cabeceras dentro de un elemento `display:none` no produce `cut`. |
+| .05 | P | Una marca anidada (`mail-editor-reference-message-container` con un `divRplyFwdMsg` dentro) produce un solo `wrap`. |
+| .06 | P | `forward_mark` es `True` en un `own` o un `cut` que contiene una marca de reenvío y al inicio de un `wrap` (Gmail y Apple Mail, seis idiomas), y `False` cuando la marca aparece detrás de la atribución dentro de un `wrap`. |
+
+#### UT-CNT-11 — Marcado de citas en texto plano y prefijos de asunto
+
+Requisitos: RF-91, ADR-52, AC-96, AC-97, AC-98, AC-100 · Archivo: `tests/test_content.py`
+
+**Tabla: Casos de UT-CNT-11**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `plain_text_quotes`: una atribución de dos líneas y una línea en blanco seguidas de líneas `>` producen `plain_wrap`; una respuesta intercalada entre dos bloques `>` conserva el texto propio en medio; la concatenación de los segmentos es igual al texto. |
+| .02 | P | Producen `cut` los separadores de texto plano: `-----Original Message-----` y sus seis traducciones, una atribución de una o dos líneas sin `>` en los seis idiomas y 32 guiones bajos con un bloque de cabeceras (`*De:*`, `Envoyé :`, `À :`, `Objet :`); 32 guiones bajos sin cabeceras quedan como `own`. |
+| .03 | P | Las marcas de reenvío de texto plano de Gmail y de Apple Mail en los seis idiomas marcan `forward_mark=True`. |
+| .04 | P | `classify_subject_prefix`: todos los prefijos de respuesta y de reenvío, `[EXT] RE:`, `RE :`, `RE[2]:` y `RE: FW: Contrato` (cuenta solo el primero, `reply`); un asunto sin prefijo da `None`. |
+
+#### UT-CNT-12 — Motor de corte, marcadores y truncado seguro
+
+Requisitos: RF-91, AC-93, AC-94, AC-96, AC-97, AC-98, AC-99, AC-100, AC-102 · Archivo: `tests/test_content.py`
+
+**Tabla: Casos de UT-CNT-12**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Un `U+200B` dentro de una cita no cuenta en `N`; una cita que solo tiene `U+200B` se omite sin marcador, da `quoted_chars: 0` y no deja espacios sobrantes; `--keep-quoted` devuelve el cuerpo completo con `quoted_chars: 0`. |
+| .02 | P | Dos citas separadas por texto propio dejan dos marcadores y suman sus `N`; dos citas seguidas separadas solo por espacio se funden en un marcador que incluye ese espacio en `N`; una cita de un carácter deja `[quoted text omitted: 1 chars]`. |
+| .03 | P | Sin prueba de respuesta, un `<hr>` (`cut`) con texto y un `gmail_quote` (`wrap`) detrás conserva el `<hr>` y quita solo el `wrap`; con prueba, el primer `cut` quita hasta el final, con el `wrap` y los `cut` posteriores. |
+| .04 | P | Un reenvío por prefijo de asunto, por `forward_mark` en un `own` o al inicio de un `wrap` sin `cut` previo no corta (`quoted_chars: 0`); `RE: FW:` y una marca de reenvío detrás de un `cut` activo sí cortan. |
+| .05 | B | Un cuerpo que solo es una cita o que solo deja espacio propio sale completo, con `quoted_chars: 0`. |
+| .06 | B | El truncado a 20.000 caracteres y `make_snippet` a 200 cuando el límite cae dentro de un `[quoted text omitted: N chars]` cortan justo antes del marcador; el `snippet` termina con `…` sin pasar de 200. |
+| .07 | P | El corte de texto plano sobre la salida de `plain_text_quotes` deja el marcador en una línea propia, conserva la respuesta intercalada con sus marcadores y no corta el mismo cuerpo sin prueba de respuesta (`quoted_chars: 0`). |
+| .08 | P | Dos `-----Original Message-----` dejan un solo marcador, desde el primero; un contenedor envolvente con un separador dentro deja un solo marcador y conserva el texto propio de antes y de después. |
+
 #### UT-BOD-01 — Cuerpo en Apple Mail
 
 Requisitos: RF-53 · Archivo: `tests/test_body_sources.py`
@@ -203,3 +248,16 @@ Requisitos: RF-53, RF-60, RF-61 · Archivo: `tests/test_body_sources.py`
 | .01 | P | `search --text <palabra solo del HTML> --since …` encuentra el mensaje; `--text <palabra solo del texto plano>` no lo encuentra (Apple Mail y Outlook). |
 | .02 | P | `show` del mismo mensaje da `body_text` del HTML (Apple Mail y Outlook). |
 | .03 | P | Con `css_inline` simulado ausente (parcheando `output._css_inline` y el import), `search`, `new` y `show` terminan con exit 0 y convierten el HTML original (la omisión en línea sigue). |
+
+#### UT-BOD-06 — Segmentos de cita y pruebas de respuesta en Apple Mail
+
+Requisitos: RF-91, ADR-52, AC-93, AC-96 · Archivo: `tests/test_body_sources.py`
+
+**Tabla: Casos de UT-BOD-06**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Un `.emlx` HTML con `divRplyFwdMsg` entrega `quote_segments` cuya concatenación iguala `body_text`; un cuerpo multiparte HTML une las partes con un segmento `own` de `"\n"`. |
+| .02 | P | Un `.emlx` de texto plano entrega los `quote_segments` de `plain_text_quotes`. |
+| .03 | P | `reply_evidence` es `True` con `In-Reply-To` solo, con `References` solo, y `False` sin ninguna de las dos o con las dos vacías. |
+
