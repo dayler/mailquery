@@ -560,10 +560,10 @@ class _BodyTextExtractor(HTMLParser):
     # -- collection ---------------------------------------------------- #
 
     def _kind(self) -> str:
-        if self._cut_at is not None:
-            return CUT
         if self._wrap_at is not None:
             return WRAP
+        if self._cut_at is not None:
+            return CUT
         return OWN
 
     def _append(self, text: str) -> None:
@@ -598,8 +598,6 @@ class _BodyTextExtractor(HTMLParser):
         return None
 
     def _mark_start(self, tag: str, attrs, position: int) -> None:
-        if self._cut_at is not None:
-            return
         classes, ids = _element_tokens(attrs)
         if _is_wrap_tag(tag, attrs, classes, ids):
             if self._wrap_at is None:
@@ -610,7 +608,7 @@ class _BodyTextExtractor(HTMLParser):
                 )
                 self._wrap_starts.append(self._length)
             return
-        if self._wrap_at is not None:
+        if self._wrap_at is not None or self._cut_at is not None:
             return
         if tag == "hr":
             self._cut_candidates.append(("hr", self._length, None))
@@ -715,7 +713,9 @@ class _BodyTextExtractor(HTMLParser):
             kinds.extend([kind] * len(text))
         cut_start = self._first_cut(raw)
         if cut_start is not None:
-            kinds[cut_start:] = [CUT] * (len(kinds) - cut_start)
+            for position in range(cut_start, len(kinds)):
+                if kinds[position] != WRAP:
+                    kinds[position] = CUT
         self._absorb_attributions(raw, kinds)
         _trim_marks(raw, kinds)
         return _build_segments(raw, kinds)
@@ -959,6 +959,381 @@ def _plain_cut(lines: list[str]) -> int | None:
     return None
 
 
+class StrippedBody(NamedTuple):
+    """Text of a body after removing its quoted text, and the characters removed."""
+
+    text: str
+    quoted_chars: int
+
+
+def strip_quoted_text(
+    segments: Sequence[QuoteSegment],
+    *,
+    reply_evidence: bool,
+    subject: str,
+    keep_quoted: bool = False,
+) -> StrippedBody:
+    """Remove the quoted text of a body and replace each quote by a placeholder.
+
+    ``segments`` is the body split by its quote marks, already converted and
+    without sanitizing. A message is a reply when the driver found reply
+    evidence or its subject starts with a reply prefix; without that, only the
+    wrapping marks are removed and quoted lines and separators stay as text.
+    A forwarded message, one whose remaining text carries a forwarding mark or
+    one that would be left without text keeps its body complete. ``keep_quoted``
+    returns the whole body. The sanitizing pass runs over each segment, so the
+    placeholder length counts the text after it.
+    """
+    full = "".join(segment.text for segment in segments)
+    prefix = classify_subject_prefix(subject)
+    if keep_quoted or not segments or prefix == "forward":
+        return StrippedBody(sanitize_text(full), 0)
+    evidence = bool(reply_evidence) or prefix == "reply"
+    flags = _removal_flags(segments, evidence)
+    if _carries_forward_mark(segments, flags, evidence):
+        return StrippedBody(sanitize_text(full), 0)
+    chars, empty = _quote_chars(segments, flags)
+    if not "".join(char[0] for char in chars if not char[1]).strip():
+        return StrippedBody(sanitize_text(full), 0)
+    regions = _quote_regions(chars, empty)
+    if not regions:
+        return StrippedBody(sanitize_text(full), 0)
+    body, quoted = _strip_regions(chars, regions)
+    return StrippedBody(body, quoted)
+
+
+def _removal_flags(segments: Sequence[QuoteSegment], evidence: bool) -> list[bool]:
+    """Which segments are quoted text, in the order of the body."""
+    first_cut = None
+    for index, segment in enumerate(segments):
+        if segment.kind == CUT:
+            first_cut = index
+            break
+    flags: list[bool] = []
+    for index, segment in enumerate(segments):
+        removed = segment.kind == WRAP
+        if evidence and segment.kind == PLAIN_WRAP:
+            removed = True
+        if evidence and first_cut is not None and index >= first_cut:
+            removed = True
+        flags.append(removed)
+    return flags
+
+
+def _carries_forward_mark(
+    segments: Sequence[QuoteSegment], flags: list[bool], evidence: bool
+) -> bool:
+    """Whether a forwarding mark keeps the body from being cut.
+
+    A mark in text that stays counts, and so does one at the start of a
+    wrapping mark, unless that wrapping mark comes after a separator that
+    counts.
+    """
+    first_cut = None
+    if evidence:
+        for index, segment in enumerate(segments):
+            if flags[index] and segment.kind == CUT:
+                first_cut = index
+                break
+    for index, segment in enumerate(segments):
+        if not segment.forward_mark:
+            continue
+        if not flags[index]:
+            return True
+        if segment.kind == WRAP and (first_cut is None or index < first_cut):
+            return True
+    return False
+
+
+def _quote_chars(
+    segments: Sequence[QuoteSegment], flags: list[bool]
+) -> tuple[list[list], list[int]]:
+    """Characters of the body with their removal flag and line kind.
+
+    Also returns the offsets where a quoted segment was left empty by the
+    sanitizing pass, so the whitespace around it can be cleaned up.
+    """
+    chars: list[list] = []
+    empty: list[int] = []
+    for segment, removed in zip(segments, flags):
+        text = sanitize_text(segment.text)
+        if removed and not text.strip():
+            empty.append(len(chars))
+            continue
+        plain = segment.kind == PLAIN_WRAP
+        for char in text:
+            chars.append([char, removed, plain])
+    return chars, empty
+
+
+def _quote_regions(chars: list[list], empty: list[int]) -> list[list[int]]:
+    """Ranges of quoted characters, trimmed of their edge whitespace.
+
+    Two ranges separated only by whitespace become one, and the whitespace
+    between them counts as quoted text. A range left empty by the trimming is
+    returned as an empty range so its surrounding whitespace can be cleaned up.
+    """
+    regions: list[list[int]] = []
+    index = 0
+    total = len(chars)
+    while index < total:
+        if not chars[index][1]:
+            index += 1
+            continue
+        start = index
+        while index < total and chars[index][1]:
+            index += 1
+        regions.append([start, index])
+    merged: list[list[int]] = []
+    for region in regions:
+        if merged:
+            previous = merged[-1]
+            gap = chars[previous[1] : region[0]]
+            if gap and all(char[0].isspace() for char in gap):
+                for position in range(previous[1], region[0]):
+                    chars[position][1] = True
+                previous[1] = region[1]
+                continue
+        merged.append(region)
+    for region in merged:
+        start, end = region
+        while start < end and chars[start][0].isspace():
+            chars[start][1] = False
+            start += 1
+        while end > start and chars[end - 1][0].isspace():
+            chars[end - 1][1] = False
+            end -= 1
+        region[0], region[1] = start, end
+    for position in empty:
+        if any(start <= position < end for start, end in merged):
+            continue
+        merged.append([position, position])
+    return sorted(merged)
+
+
+def _strip_regions(
+    chars: list[list], regions: list[list[int]]
+) -> tuple[str, int]:
+    """The body with each quoted region replaced by its placeholder."""
+    parts: list[str] = []
+    quoted = 0
+    position = 0
+    pending_space = False
+    last_char = ""
+    for start, end in regions:
+        own = "".join(char[0] for char in chars[position:start] if not char[1])
+        if pending_space and own.startswith(" "):
+            own = own[1:]
+        pending_space = False
+        if own:
+            parts.append(own)
+            last_char = own[-1]
+        if start == end:
+            pending_space = last_char == " "
+            position = end
+            continue
+        text = "".join(char[0] for char in chars[start:end])
+        plain = chars[start][2]
+        if last_char and not last_char.isspace():
+            parts.append("\n" if plain else " ")
+        marker = quoted_marker(len(text))
+        parts.append(marker)
+        last_char = marker[-1]
+        quoted += len(text)
+        position = end
+    tail = "".join(char[0] for char in chars[position:] if not char[1])
+    if pending_space and tail.startswith(" "):
+        tail = tail[1:]
+    following = tail[:1]
+    if (
+        parts
+        and last_char
+        and not last_char.isspace()
+        and following
+        and not following.isspace()
+    ):
+        plain = chars[position][2] if position < len(chars) else False
+        parts.append("\n" if plain else " ")
+    if tail:
+        parts.append(tail)
+    return "".join(parts), quoted
+
+
+def plain_text_quotes(text: str) -> tuple[QuoteSegment, ...]:
+    """Split a plain-text body into quote segments.
+
+    Lines that start with ``>`` are ``plain_wrap`` and take the attribution line
+    in front of them. A separator - an attribution with no quoted line behind
+    it, a quoted original message line or a line of 32 underscores followed by
+    a header block - opens a ``cut`` that runs to the end of the body. The rest
+    is ``own``, and the segments join back to ``text``.
+    """
+    if not text:
+        return ()
+    lines = str(text).split("\n")
+    total = len(lines)
+    cut_at = _plain_cut(lines)
+    limit = total if cut_at is None else cut_at
+    kinds = [OWN] * total
+    for start, end in _quoted_blocks(lines, limit):
+        for index in range(start, end):
+            kinds[index] = PLAIN_WRAP
+    if cut_at is not None:
+        for index in range(cut_at, total):
+            kinds[index] = CUT
+    segments: list[QuoteSegment] = []
+    start = 0
+    while start < total:
+        end = start
+        while end < total and kinds[end] == kinds[start]:
+            end += 1
+        kind = kinds[start]
+        chunk = "\n".join(lines[start:end]) + ("\n" if end < total else "")
+        forward = kind in (OWN, CUT) and any(
+            _is_forward_line(line) for line in lines[start:end]
+        )
+        segments.append(QuoteSegment(chunk, kind, forward))
+        start = end
+    return tuple(segments)
+
+
+def _plain_cut(lines: list[str]) -> int | None:
+    """Index of the line that opens the quote that runs to the end, if any."""
+    total = len(lines)
+    for index in range(total):
+        stripped = lines[index].strip()
+        if not stripped or _is_quote_line(lines[index]):
+            continue
+        if _ORIGINAL_MESSAGE.match(stripped):
+            return index
+        if _UNDERSCORE_LINE.match(stripped) and _starts_with_headers(
+            lines[index + 1 :]
+        ):
+            return index
+        width = 0
+        if _is_attribution(stripped):
+            width = 1
+        elif index + 1 < total and _is_attribution(
+            stripped + " " + lines[index + 1].strip()
+        ):
+            width = 2
+        if not width:
+            continue
+        after = index + width
+        if after < total and not lines[after].strip():
+            after += 1
+        if after >= total or not _is_quote_line(lines[after]):
+            return index
+    return None
+
+
+class StrippedBody(NamedTuple):
+    """Text of a body after removing its quoted text, and the characters removed."""
+
+    text: str
+    quoted_chars: int
+
+
+def strip_quoted_text(
+    segments: Sequence[QuoteSegment],
+    *,
+    reply_evidence: bool,
+    subject: str,
+    keep_quoted: bool = False,
+) -> StrippedBody:
+    """Remove the quoted text of a body and replace each quote by a placeholder.
+
+    ``segments`` is the body split by its quote marks, already converted and
+    without sanitizing. A message is a reply when the driver found reply
+    evidence or its subject starts with a reply prefix; without that, only the
+    wrapping marks are removed and quoted lines and separators stay as text.
+    A forwarded message, one whose remaining text carries a forwarding mark or
+    one that would be left without text keeps its body complete. ``keep_quoted``
+    returns the whole body. The sanitizing pass runs over each segment, so the
+    placeholder length counts the text after it.
+    """
+    full = "".join(segment.text for segment in segments)
+    prefix = classify_subject_prefix(subject)
+    if keep_quoted or not segments or prefix == "forward":
+        return StrippedBody(sanitize_text(full), 0)
+    evidence = bool(reply_evidence) or prefix == "reply"
+    flags = _removal_flags(segments, evidence)
+    if _carries_forward_mark(segments, flags, evidence):
+        return StrippedBody(sanitize_text(full), 0)
+    chars, empty = _quote_chars(segments, flags)
+    if not "".join(char[0] for char in chars if not char[1]).strip():
+        return StrippedBody(sanitize_text(full), 0)
+    regions = _quote_regions(chars, empty)
+    if not regions:
+        return StrippedBody(sanitize_text(full), 0)
+    body, quoted = _strip_regions(chars, regions)
+    return StrippedBody(body, quoted)
+
+
+def _removal_flags(segments: Sequence[QuoteSegment], evidence: bool) -> list[bool]:
+    """Which segments are quoted text, in the order of the body."""
+    first_cut = None
+    for index, segment in enumerate(segments):
+        if segment.kind == CUT:
+            first_cut = index
+            break
+    flags: list[bool] = []
+    for index, segment in enumerate(segments):
+        removed = segment.kind == WRAP
+        if evidence and segment.kind == PLAIN_WRAP:
+            removed = True
+        if evidence and first_cut is not None and index >= first_cut:
+            removed = True
+        flags.append(removed)
+    return flags
+
+
+def _carries_forward_mark(
+    segments: Sequence[QuoteSegment], flags: list[bool], evidence: bool
+) -> bool:
+    """Whether a forwarding mark keeps the body from being cut.
+
+    A mark in text that stays counts, and so does one at the start of a
+    wrapping mark, unless that wrapping mark comes after a separator that
+    counts.
+    """
+    first_cut = None
+    if evidence:
+        for index, segment in enumerate(segments):
+            if flags[index] and segment.kind == CUT:
+                first_cut = index
+                break
+    for index, segment in enumerate(segments):
+        if not segment.forward_mark:
+            continue
+        if not flags[index]:
+            return True
+        if segment.kind == WRAP and (first_cut is None or index < first_cut):
+            return True
+    return False
+
+
+def _quote_chars(
+    segments: Sequence[QuoteSegment], flags: list[bool]
+) -> tuple[list[list], list[int]]:
+    """Characters of the body with their removal flag and line kind.
+
+    Also returns the offsets where a quoted segment was left empty by the
+    sanitizing pass, so the whitespace around it can be cleaned up.
+    """
+    chars: list[list] = []
+    empty: list[int] = []
+    for segment, removed in zip(segments, flags):
+        text = sanitize_text(segment.text)
+        if removed and not text.strip():
+            empty.append(len(chars))
+            continue
+        plain = segment.kind == PLAIN_WRAP
+        for char in text:
+            chars.append([char, removed, plain])
+    return chars, empty
+
+
 def _quoted_blocks(lines: list[str], limit: int) -> list[tuple[int, int]]:
     """Ranges of quoted lines, each one with its attribution line."""
     blocks: list[tuple[int, int]] = []
@@ -1013,11 +1388,43 @@ def html_to_text(html: str) -> str:
     return html_body_to_text(html).text
 
 
+#: Placeholder that replaces each removed quote.
+QUOTED_MARKER_TEMPLATE = "[quoted text omitted: {chars} chars]"
+
+#: A placeholder already present in a text.
+_QUOTED_MARKER = re.compile(r"\[quoted text omitted: \d+ chars\]")
+
+
+def quoted_marker(chars: int) -> str:
+    """The placeholder of a removed quote of ``chars`` characters."""
+    return QUOTED_MARKER_TEMPLATE.format(chars=chars)
+
+
+def _marker_safe_cut(text: str, limit: int) -> int:
+    """Offset where ``text`` can be cut without splitting a placeholder."""
+    for match in _QUOTED_MARKER.finditer(text):
+        if match.start() < limit < match.end():
+            return match.start()
+    return limit
+
+
+def truncate_body(text: str, max_chars: int) -> tuple[str, bool]:
+    """Cut a body to ``max_chars`` characters without splitting a placeholder.
+
+    Returns the cut text and whether it was cut. A placeholder that straddles
+    the limit is left out as a whole, so the result never ends inside one.
+    """
+    if len(text) <= max_chars:
+        return text, False
+    return text[: _marker_safe_cut(text, max_chars)], True
+
+
 def make_snippet(body_text: str, max_chars: int = SNIPPET_CHARS) -> str:
     """Return a single-line preview of a body, at most ``max_chars`` long.
 
     The truncation marker counts towards the limit (the snippet never exceeds
-    the documented 200 characters).
+    the documented 200 characters) and a quoted-text placeholder is never
+    split: when the limit falls inside one, the preview ends just before it.
     """
     text = sanitize_text(body_text)
     text = _MULTI_SPACE.sub(" ", text)
@@ -1027,7 +1434,7 @@ def make_snippet(body_text: str, max_chars: int = SNIPPET_CHARS) -> str:
         return text
     if max_chars <= 1:
         return text[:max_chars]
-    return text[: max_chars - 1].rstrip() + "\u2026"
+    return text[: _marker_safe_cut(text, max_chars - 1)].rstrip() + "\u2026"
 
 
 # ---------------------------------------------------------------------------
