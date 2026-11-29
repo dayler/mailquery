@@ -197,6 +197,8 @@ class ReadOnlyStoreTest(unittest.TestCase):
             (("new", "--strip-links"), "new"),
             (("new", "--strip-links"), "new"),
             (("new", "--peek", "--strip-links"), "new"),
+            (("show", "2714", "83143", "99999", "--strip-links"), "show"),
+            (("show", "83143", "2714", "--fields", "subject"), "show"),
             (("show", "2714", "--strip-links"), "show"),
             (("show", "2714", "--fields", "attachments"), "show"),
             (("show", "79658", "--strip-links"), "show"),
@@ -240,8 +242,15 @@ class ReadOnlyStoreTest(unittest.TestCase):
                 for account in payloads["mailboxes"][0]["accounts"]
             )
         )
-        self.assertEqual(shown_message(payloads["show"][0])["uid"], prefixed_uid(2714))
-        self.assertEqual(shown_message(payloads["show"][3])["uid"], prefixed_uid(83170))
+        multi = payloads["show"][0]
+        self.assertEqual(
+            [message["uid"] for message in multi["messages"]],
+            [prefixed_uid(2714), prefixed_uid(83143)],
+        )
+        self.assertEqual(len(multi["failed"]), 1)
+        self.assertEqual(multi["not_delivered"], [])
+        self.assertEqual(shown_message(payloads["show"][2])["uid"], prefixed_uid(2714))
+        self.assertEqual(shown_message(payloads["show"][5])["uid"], prefixed_uid(83170))
         # First run: emits the window and writes only the state; then nothing new.
         self.assertTrue(payloads["new"][0]["messages"])
         self.assertTrue(

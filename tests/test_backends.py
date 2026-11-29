@@ -576,7 +576,7 @@ class AppleMailAttachmentCommandTest(unittest.TestCase):
         self.assertIs(payload["ok"], False)
         error = payload["error"]
         self.assertEqual(error["code"], "E_ATTACHMENT_BLOCKED")
-        self.assertIn(fragment, shown_message(error))
+        self.assertIn(fragment, error["message"])
         self.assertIn("do not retry", error["hint"])
         self.assertEqual(self.cache_files(), [], "a blocked message must not write files")
         return payload

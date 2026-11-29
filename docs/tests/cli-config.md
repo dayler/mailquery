@@ -206,25 +206,25 @@ Requisitos: RF-90, AC-85, AC-86, AC-87, AC-88, AC-91, AC-92 · Archivo: `tests/t
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] `show A B C A`: exit 0, `content_notice`, `messages[]` con `A` y `B` en ese orden y una vez cada uno, `failed[]` con un objeto para `C` cuyo `code`, `message` y `hint` son los de `show C`, y `not_delivered: []`. |
-| .02 | P | [pendiente] Con tres uids, el lock se construye y se toma una vez y el driver nativo se abre una vez. |
-| .03 | P | [pendiente] `show A --fields subject B`, `show A B --fields subject` y `show --fields subject A B` dan la misma salida salvo `generated_at`. |
-| .04 | P | [pendiente] Con uno y con varios uids, las claves de primer nivel son exactamente `ok`, `command`, `generated_at`, `content_notice`, `messages`, `failed`, `not_delivered` y `warnings`, en ese orden; no hay `message` ni `count`. |
-| .05 | N | [pendiente] `show C`: el mismo objeto de error y el mismo exit que en la línea base (`E_USAGE`, 2, `message uid <C> was not found` y su hint) y el log tiene su `event=error`; `show C D` devuelve el error de `C`. |
-| .06 | N | [pendiente] 51 uids: `E_USAGE` (exit 2) con el mensaje `show accepts at most 50 uids, got 51` y el hint `split the uids into several calls`, sin crear `~/.mailquery` ni abrir el cliente; también si 50 son el mismo uid. |
-| .07 | B | [pendiente] 50 uids, con repeticiones: exit 0. |
-| .08 | N | [pendiente] `show A X`, con `X` de formato inválido (`apple_mail:abc`): el `E_USAGE` de `show X`, sin crear `~/.mailquery` ni abrir el cliente. |
-| .09 | N | [pendiente] `--fields foo` con 51 uids: el error de `--fields`; 51 uids con el primero de formato inválido: el error del número de uids. |
-| .10 | P | [pendiente] `show 83143 apple_mail:83143`: un solo mensaje; `show 99999 apple_mail:99999` (inexistente): un solo elemento en `failed[]`, con `uid` `99999`; en `not_delivered[]` cada uid sale con la forma escrita; `apple_mail:083143` y `apple_mail:83143` cuentan como dos uids distintos. |
-| .11 | P | [pendiente] `show B A`: `messages[]` con `B` y después `A`; `failed[]` y `not_delivered[]` siguen el orden pedido. |
-| .12 | P | [pendiente] Cinco mensajes con cuerpos de más de 20.000 caracteres y un uid inexistente pedido después del cuarto: `messages[]` con los tres primeros (`body_truncated: true`), `not_delivered[]` con el cuarto, el inexistente y el quinto, en ese orden, y `failed: []`; con `--fields subject`, los cinco en `messages[]`, `not_delivered: []` y el inexistente en `failed[]`. |
-| .13 | B | [pendiente] Tres cuerpos de 20.000 caracteres se entregan (60.000); un cuarto con un cuerpo de 1 carácter va a `not_delivered[]`; un cuarto con `body_text` `""` se entrega. |
-| .14 | P | [pendiente] Con `--fields attachments` y con `--fields body_truncated`, seis uids de cuerpo largo se entregan todos: sin `body_text` no hay tope. |
-| .15 | P | [pendiente] `show A B C --strip-links`, con `A` y `B` con enlaces externos y sin `Accounts4.sqlite`: las URLs de los dos mensajes se sustituyen; `warnings[]` lleva primero `W_ACCOUNT_LABELS_UNAVAILABLE` una vez, después los de `A` y después los de `B`, cada uno con el uid completo de su mensaje, y ninguno nombra `C`. |
-| .16 | N | [pendiente] Un uid de una cuenta no declarada: en `failed[]` con el `code`, `message` y `hint` de su `show` aislado (`E_ACCOUNT_NOT_IN_SCOPE`); los demás se entregan con exit 0. |
-| .17 | N | [pendiente] `nosuchdriver:1` (driver no instalado) junto a `A`: en `failed[]` con `E_DRIVER_UNKNOWN`; solo, el error de hoy sin crear `~/.mailquery`. |
-| .18 | N | [pendiente] `config.toml` inválido o lock ocupado con varios uids: el objeto de error de la llamada (`E_CONFIG_INVALID` o `E_LOCKED`) con su exit, sin `messages` ni `warnings`. |
-| .19 | P | [pendiente] `--show-native-id` con varios uids de Apple Mail: la salida es la misma que sin la opción salvo `generated_at`. |
-| .20 | P | [pendiente] `mailquery --help` muestra `show one or more messages by uid`; `show --help` muestra `UID [UID ...]`, la descripción `Show one or more messages by uid.`, el texto del posicional `message uid (see mailquery search); up to 50 per call`, el de `--fields` y el de `--show-native-id` de la sección "Ayuda" de la unidad (comparados con los espacios normalizados) y el epílogo de ejemplos y notas. |
-| .21 | P | [pendiente] El `event=end` de un `show` con dos mensajes entregados y un uid en `failed[]` lleva `count=2`, y el log no tiene `event=error`. |
-| .22 | B | [pendiente] Cinco cuerpos largos seguidos de `nosuchdriver:1` y de un uid de una cuenta no declarada, pedidos después del cuarto: los dos van a `not_delivered[]`, no a `failed[]`. |
+| .01 | P | `show A B C A`: exit 0, `content_notice`, `messages[]` con `A` y `B` en ese orden y una vez cada uno, `failed[]` con un objeto para `C` cuyo `code`, `message` y `hint` son los de `show C`, y `not_delivered: []`. |
+| .02 | P | Con tres uids, el lock se construye y se toma una vez y el driver nativo se abre una vez. |
+| .03 | P | `show A --fields subject B`, `show A B --fields subject` y `show --fields subject A B` dan la misma salida salvo `generated_at`. |
+| .04 | P | Con uno y con varios uids, las claves de primer nivel son exactamente `ok`, `command`, `generated_at`, `content_notice`, `messages`, `failed`, `not_delivered` y `warnings`, en ese orden; no hay `message` ni `count`. |
+| .05 | N | `show C`: el mismo objeto de error y el mismo exit que en la línea base (`E_USAGE`, 2, `message uid <C> was not found` y su hint) y el log tiene su `event=error`; `show C D` devuelve el error de `C`. |
+| .06 | N | 51 uids: `E_USAGE` (exit 2) con el mensaje `show accepts at most 50 uids, got 51` y el hint `split the uids into several calls`, sin crear `~/.mailquery` ni abrir el cliente; también si 50 son el mismo uid. |
+| .07 | B | 50 uids, con repeticiones: exit 0. |
+| .08 | N | `show A X`, con `X` de formato inválido (`apple_mail:abc`): el `E_USAGE` de `show X`, sin crear `~/.mailquery` ni abrir el cliente. |
+| .09 | N | `--fields foo` con 51 uids: el error de `--fields`; 51 uids con el primero de formato inválido: el error del número de uids. |
+| .10 | P | `show 83143 apple_mail:83143`: un solo mensaje; `show 99999 apple_mail:99999` (inexistente): un solo elemento en `failed[]`, con `uid` `99999`; en `not_delivered[]` cada uid sale con la forma escrita; `apple_mail:083143` y `apple_mail:83143` cuentan como dos uids distintos. |
+| .11 | P | `show B A`: `messages[]` con `B` y después `A`; `failed[]` y `not_delivered[]` siguen el orden pedido. |
+| .12 | P | Cinco mensajes con cuerpos de más de 20.000 caracteres y un uid inexistente pedido después del cuarto: `messages[]` con los tres primeros (`body_truncated: true`), `not_delivered[]` con el cuarto, el inexistente y el quinto, en ese orden, y `failed: []`; con `--fields subject`, los cinco en `messages[]`, `not_delivered: []` y el inexistente en `failed[]`. |
+| .13 | B | Tres cuerpos de 20.000 caracteres se entregan (60.000); un cuarto con un cuerpo de 1 carácter va a `not_delivered[]`; un cuarto con `body_text` `""` se entrega. |
+| .14 | P | Con `--fields attachments` y con `--fields body_truncated`, seis uids de cuerpo largo se entregan todos: sin `body_text` no hay tope. |
+| .15 | P | `show A B C --strip-links`, con `A` y `B` con enlaces externos y sin `Accounts4.sqlite`: las URLs de los dos mensajes se sustituyen; `warnings[]` lleva primero `W_ACCOUNT_LABELS_UNAVAILABLE` una vez, después los de `A` y después los de `B`, cada uno con el uid completo de su mensaje, y ninguno nombra `C`. |
+| .16 | N | Un uid de una cuenta no declarada: en `failed[]` con el `code`, `message` y `hint` de su `show` aislado (`E_ACCOUNT_NOT_IN_SCOPE`); los demás se entregan con exit 0. |
+| .17 | N | `nosuchdriver:1` (driver no instalado) junto a `A`: en `failed[]` con `E_DRIVER_UNKNOWN`; solo, el error de hoy sin crear `~/.mailquery`. |
+| .18 | N | `config.toml` inválido o lock ocupado con varios uids: el objeto de error de la llamada (`E_CONFIG_INVALID` o `E_LOCKED`) con su exit, sin `messages` ni `warnings`. |
+| .19 | P | `--show-native-id` con varios uids de Apple Mail: la salida es la misma que sin la opción salvo `generated_at`. |
+| .20 | P | `mailquery --help` muestra `show one or more messages by uid`; `show --help` muestra `UID [UID ...]`, la descripción `Show one or more messages by uid.`, el texto del posicional `message uid (see mailquery search); up to 50 per call`, el de `--fields` y el de `--show-native-id` de la sección "Ayuda" de la unidad (comparados con los espacios normalizados) y el epílogo de ejemplos y notas. |
+| .21 | P | El `event=end` de un `show` con dos mensajes entregados y un uid en `failed[]` lleva `count=2`, y el log no tiene `event=error`. |
+| .22 | B | Cinco cuerpos largos seguidos de `nosuchdriver:1` y de un uid de una cuenta no declarada, pedidos después del cuarto: los dos van a `not_delivered[]`, no a `failed[]`. |
