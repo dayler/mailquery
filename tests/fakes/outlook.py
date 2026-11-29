@@ -188,6 +188,7 @@ PR_ENTRYID = proptag(0x0FFF0102)
 PR_RECORD_KEY = proptag(0x0FF90102)
 PR_FLAG_STATUS = proptag(0x10900003)
 PR_INTERNET_MESSAGE_ID = proptag(0x1035001F)
+PR_CONVERSATION_ID = proptag(0x30130102)
 PR_DISPLAY_NAME = proptag(0x3001001F)
 PR_ADDRTYPE = proptag(0x3002001F)
 PR_EMAIL_ADDRESS = proptag(0x3003001F)
@@ -885,6 +886,8 @@ class ItemSpec:
     flag_status: int = 0
     size: int = 2048
     message_id: Any = AUTO  # None: missing; "": empty
+    #: ``PR_CONVERSATION_ID`` payload; ``None`` leaves the property missing.
+    conversation_id: bytes | None = None
     headers: Any = AUTO  # None: no transport headers (internal mail)
     body: str = ""
     html: str = ""
@@ -946,6 +949,7 @@ class ItemSpec:
             PR_FLAG_STATUS: self.flag_status,
             PR_MESSAGE_SIZE: self.size,
             PR_INTERNET_MESSAGE_ID: self.message_id,
+            PR_CONVERSATION_ID: self.conversation_id,
             PR_HASATTACH: self.pr_hasattach,
             PID_LID_SMART_NO_ATTACH: self.smart_no_attach,
             PR_MSG_STATUS: self.msg_status,
