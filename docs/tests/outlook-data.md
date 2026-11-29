@@ -128,8 +128,8 @@ Requisitos: RF-10, PRD §11.3 · Archivo: `tests/test_outlook.py`
 | .07 | P/N | Destinatario `to`/`cc` de tipo `EX` sin `PR_SMTP_ADDRESS` con `EntryID` del usuario de una cuenta ⇒ dirección de esa cuenta; sin coincidencia ⇒ `""` conservando `name`. |
 | .08 | N | Cuenta cuyo `CurrentUser` falla ⇒ no completa direcciones, la otra cuenta sigue funcionando y no hay error ni warning. |
 | .09 | B | Sin necesidad de la regla 2 no se lee ninguna identidad; cada EntryID distinto se compara como mucho una vez con cada identidad por comando. |
-| .10 | P | [pendiente] `search`, `new` y `show` por CLI dan `from.address` y las direcciones de `to`/`cc` completadas por la regla 2, con exit 0 y sin warnings nuevos. |
-| .11 | P | [pendiente] `search --from <dirección de A>` devuelve el item completado y `search --group-by domain` lo cuenta en el dominio de A. |
+| .10 | P | `search`, `new` y `show` por CLI dan `from.address` y las direcciones de `to`/`cc` completadas por la regla 2, con exit 0 y sin warnings nuevos. |
+| .11 | P | `search --from <dirección de A>` devuelve el item completado y `search --group-by domain` lo cuenta en el dominio de A. |
 
 #### OL-17 — Dedupe
 

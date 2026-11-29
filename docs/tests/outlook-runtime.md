@@ -154,7 +154,7 @@ Barrido de los comandos con todos sus flags —incluido `--strip-links` en cada 
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [por actualizar] Miembros invocados ⊆ lista blanca; el barrido incluye `show --show-native-id` y alcanza `Account.CurrentUser`, `Recipient.EntryID` y `NameSpace.CompareEntryIDs`, y la expectativa no cambia. |
+| .01 | P | Miembros invocados ⊆ lista blanca; el barrido incluye `show --show-native-id` y un escenario con un item de Enviados del usuario y destinatarios con `EntryID`, que alcanza `Account.CurrentUser`, `Recipient.EntryID` y `NameSpace.CompareEntryIDs`. |
 | .02 | N | 0 asignaciones. |
 | .03 | N | 0 mutaciones. |
 | .04 | N | Nunca aparecen errores ni warnings que no aplican al backend de Outlook, ni `E_INTERNAL`. |
