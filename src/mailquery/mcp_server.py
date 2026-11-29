@@ -38,7 +38,7 @@ _HIDDEN_PARAMETERS: dict[str, frozenset[str]] = {
 }
 
 #: ``--show-native-id`` and ``--help`` are never part of a schema.
-_SKIPPED_ACTIONS = frozenset({"help", "show_native_id", "json"})
+_SKIPPED_ACTIONS = frozenset({"help", "show_native_id", "json", "compact"})
 
 _MAX_WINDOWS_COMMAND_LINE = 32_767
 _DEFAULT_ARG_MAX = 131_072
@@ -335,7 +335,9 @@ def _check_argv_length(tool: str, argv: Sequence[str], longest_key: str) -> None
     """Reject an argv above the platform limit before any child is launched."""
     message = _argv_too_long_message(longest_key)
     if sys.platform == "win32":  # pragma: no cover - exercised on Windows only
-        line = subprocess.list2cmdline([sys.executable, "-P", "-m", "mailquery", *argv])
+        line = subprocess.list2cmdline(
+            [sys.executable, "-P", "-m", "mailquery", "--compact", *argv]
+        )
         if len(line) > _MAX_WINDOWS_COMMAND_LINE:
             raise _usage(tool, longest_key, message)
         return
@@ -343,7 +345,7 @@ def _check_argv_length(tool: str, argv: Sequence[str], longest_key: str) -> None
     total = sum(len(argument.encode("utf-8")) + 1 for argument in argv)
     total += len(sys.executable.encode("utf-8")) + len(b"-P") + len(b"-m") + len(
         b"mailquery"
-    )
+    ) + len(b"--compact") + 1
     for key, value in os.environ.items():
         total += len(key.encode("utf-8")) + len(value.encode("utf-8")) + 2
     if total > limit:
@@ -457,7 +459,7 @@ def _tools_call(
         cli_arguments = build_argv(name, arguments)
     except MailqueryError as exc:
         return _result(request_id, _error_result(name, exc))
-    argv = [sys.executable, "-P", "-m", "mailquery", *cli_arguments]
+    argv = [sys.executable, "-P", "-m", "mailquery", "--compact", *cli_arguments]
     started = time.perf_counter()
     try:
         outcome = runner.run(argv)
@@ -507,9 +509,9 @@ def _internal_result(tool: str, outcome: ToolOutcome) -> dict:
 
 
 def _error_result(tool: str, error: MailqueryError) -> dict:
-    """Wrap a mailquery error as a tool result with the CLI JSON format."""
+    """Wrap a mailquery error as a tool result in compact JSON."""
     return {
-        "content": [{"type": "text", "text": dumps_json(error.to_payload(tool))}],
+        "content": [{"type": "text", "text": dumps_json(error.to_payload(tool), True)}],
         "isError": True,
     }
 
