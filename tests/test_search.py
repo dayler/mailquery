@@ -3010,6 +3010,359 @@ class MaxBytesSearchTests(unittest.TestCase):
 
 
 # --------------------------------------------------------------------------- #
+# UT-SR-23 — exclusion filters (``--not-from``, ``--not-subject``)
+# --------------------------------------------------------------------------- #
+
+_EXCLUSION_CONFIG = (
+    f'[scope."{PLUGIN_DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n\n[search]\nmax_scan = 100\n'
+)
+
+
+def _exclusion_row(
+    native_id: str, *, minutes_ago: int, sender: tuple[str, str], subject: str
+) -> dict:
+    """One row of the plugin double, dated relative to the real clock."""
+    stamp = int(
+        (datetime.now(timezone.utc) - timedelta(minutes=minutes_ago)).timestamp()
+    )
+    row = dict(PLUGIN_DEFAULT_ROWS[0])
+    row.update(
+        {
+            "uid": native_id,
+            "native_order_key": native_id,
+            "global_message_id": 0,
+            "subject": subject,
+            "sender_name": sender[0],
+            "sender_address": sender[1],
+            "date_received": stamp,
+            "date_sent": stamp,
+            "has_attachments": False,
+            "read": 0,
+            "body_text": "factura adjunta",
+        }
+    )
+    return row
+
+
+class ExclusionFiltersTest(unittest.TestCase):
+    """UT-SR-23: ``--not-from`` and ``--not-subject`` filter ``search`` rows."""
+
+    JIRA = ("JIRA Bot", "jira@example.com")
+    HUBSPOT = ("HubSpot", "no-reply@hubspot.com")
+    STATUSPAGE = ("StatusPage", "status@statuspage.io")
+    SALAZAR = ("Salazar, Ariel", "ariel.salazar@example.com")
+    JOSE = ("José Álvarez", "jose@example.com")
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name) / "home"
+        self.home.mkdir()
+        write_config(self.home, _EXCLUSION_CONFIG)
+        self.addCleanup(cli_mod._close_logging_handlers)
+        self.rows = [
+            _exclusion_row(
+                "m01", minutes_ago=20, sender=self.JIRA, subject="Weekly report – Sales"
+            ),
+            _exclusion_row("m02", minutes_ago=25, sender=self.JIRA, subject="Jira outage"),
+            _exclusion_row(
+                "m03", minutes_ago=30, sender=self.HUBSPOT, subject="Status\u200bpage outage"
+            ),
+            _exclusion_row(
+                "m04",
+                minutes_ago=35,
+                sender=self.STATUSPAGE,
+                subject="Statuspage maintenance",
+            ),
+            _exclusion_row(
+                "m05", minutes_ago=40, sender=self.SALAZAR, subject="Report of the week"
+            ),
+            _exclusion_row(
+                "m06", minutes_ago=45, sender=self.SALAZAR, subject="Weekly summary"
+            ),
+            _exclusion_row(
+                "m07", minutes_ago=50, sender=self.SALAZAR, subject="Quarterly invoices"
+            ),
+            _exclusion_row(
+                "m08", minutes_ago=55, sender=self.JOSE, subject="Factura octubre"
+            ),
+            _exclusion_row(
+                "m09", minutes_ago=60, sender=self.JOSE, subject="Factura noviembre"
+            ),
+            _exclusion_row(
+                "m10", minutes_ago=65, sender=self.JOSE, subject="Factura remanente"
+            ),
+        ]
+
+    # -- helpers ----------------------------------------------------------- #
+
+    def _run(self, argv: list[str], plugin: FakePluginBackend | None = None):
+        backend = FakePluginBackend(rows=self.rows) if plugin is None else plugin
+        registry = cli_mod.BackendRegistry(
+            platform=sys.platform,
+            entry_points=[
+                *internal_entry_points(),
+                FakeEntryPoint(PLUGIN_DRIVER, plugin=backend),
+            ],
+        )
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = cli_mod.main(list(argv), home=self.home)
+        raw = stdout.getvalue()
+        return code, (json.loads(raw) if raw.strip() else None), backend
+
+    def _ok(self, argv: list[str], plugin: FakePluginBackend | None = None):
+        code, payload, backend = self._run(argv, plugin)
+        self.assertEqual(code, 0, payload)
+        assert payload is not None
+        self.assertIs(payload.get("ok"), True)
+        return payload, backend
+
+    @staticmethod
+    def _uids(payload: dict) -> list[str]:
+        return [message["uid"] for message in payload["messages"]]
+
+    @staticmethod
+    def _absent(payload: dict, *natives: str) -> list[str]:
+        present = {message["uid"] for message in payload["messages"]}
+        return [native for native in natives if prefixed_uid(native, PLUGIN_DRIVER) in present]
+
+    # -- cases ------------------------------------------------------------- #
+
+    def test_ut_sr_23_01_not_from_matches_name_and_address(self) -> None:
+        """UT-SR-23.01 (AC-117): --not-from matches name or address, case- and accent-insensitive."""
+        cases = {
+            ("--not-from", "JIRA"): {"m01", "m02"},
+            ("--not-from", "*@hubspot.*"): {"m03"},
+            ("--not-from", "statuspage.io"): {"m04"},
+            ("--not-from", "StatusPage"): {"m04"},
+            ("--not-from", "jose alvarez"): {"m08", "m09", "m10"},
+            ("--not-from", "*Salazar*"): {"m05", "m06", "m07"},
+        }
+        for argv, dropped in cases.items():
+            with self.subTest(argv=argv):
+                payload, _ = self._ok(["search", *argv])
+                self.assertEqual(self._absent(payload, *dropped), [])
+                self.assertEqual(payload["count"], 10 - len(dropped))
+
+    def test_ut_sr_23_02_not_from_values_are_or_and_commas_do_not_split(self) -> None:
+        """UT-SR-23.02 (AC-117): repeated --not-from is OR; a comma stays one pattern."""
+        payload, _ = self._ok(
+            ["search", "--not-from", "JIRA", "--not-from", "jose@example.com"]
+        )
+        self.assertEqual(
+            sorted(self._uids(payload)),
+            [
+                prefixed_uid(native, PLUGIN_DRIVER)
+                for native in ("m03", "m04", "m05", "m06", "m07")
+            ],
+        )
+        payload, _ = self._ok(["search", "--not-from", "Salazar, Ariel"])
+        self.assertEqual(
+            sorted(self._uids(payload)),
+            [
+                prefixed_uid(native, PLUGIN_DRIVER)
+                for native in ("m01", "m02", "m03", "m04", "m08", "m09", "m10")
+            ],
+        )
+
+    def test_ut_sr_23_03_positive_and_exclusion_filters_combine(self) -> None:
+        """UT-SR-23.03 (AC-117): a positive filter keeps its AND, an exclusion still drops."""
+        payload, _ = self._ok(["search", "--from", "example.com", "--not-from", "jira"])
+        self.assertEqual(payload["count"], 6)
+        self.assertEqual(self._absent(payload, "m01", "m02"), [])
+        payload, _ = self._ok(["search", "--from", "jira", "--not-from", "jira"])
+        self.assertEqual(payload["count"], 0)
+        self.assertEqual(self._uids(payload), [])
+
+    def test_ut_sr_23_04_not_subject_terms_are_and_within_one_value(self) -> None:
+        """UT-SR-23.04 (AC-118): --not-subject drops subjects with every term of the value."""
+        payload, _ = self._ok(["search", "--not-subject", "weekly report"])
+        self.assertEqual(payload["count"], 9)
+        self.assertEqual(self._absent(payload, "m01"), [])
+        kept = {message["subject"] for message in payload["messages"]}
+        self.assertIn("Report of the week", kept)
+        self.assertIn("Weekly summary", kept)
+
+    def test_ut_sr_23_05_repeated_not_subject_is_or_not_and(self) -> None:
+        """UT-SR-23.05 (AC-118): repeated --not-subject values are OR, never flattened into AND."""
+        payload, _ = self._ok(
+            ["search", "--not-subject", "jira*", "--not-subject", "statuspage"]
+        )
+        self.assertEqual(payload["count"], 7)
+        self.assertEqual(self._absent(payload, "m02", "m03", "m04"), [])
+        payload, _ = self._ok(
+            ["search", "--not-subject", "weekly report", "--not-subject", "statuspage"]
+        )
+        self.assertEqual(payload["count"], 7)
+        self.assertEqual(self._absent(payload, "m01", "m03", "m04"), [])
+        subjects = {message["subject"] for message in payload["messages"]}
+        self.assertIn("Report of the week", subjects)
+        self.assertIn("Weekly summary", subjects)
+
+    def test_ut_sr_23_06_invisible_character_in_subject_still_matches(self) -> None:
+        """UT-SR-23.06 (AC-118): an invisible character inside the subject does not hide the match."""
+        payload, _ = self._ok(["search", "--not-subject", "statuspage"])
+        self.assertEqual(self._absent(payload, "m03", "m04"), [])
+        self.assertEqual(payload["count"], 8)
+
+    def test_ut_sr_23_07_limit_and_count_ignore_excluded_rows(self) -> None:
+        """UT-SR-23.07 (AC-119): --limit, the default page and --count work on the six survivors."""
+        exclusion = [
+            "--not-from",
+            "jira",
+            "--not-from",
+            "*@hubspot.*",
+            "--not-from",
+            "statuspage",
+        ]
+        payload, _ = self._ok(["search", "--limit", "3", *exclusion])
+        self.assertEqual(payload["count"], 3)
+        self.assertIs(payload["truncated"], True)
+        self.assertEqual(
+            self._uids(payload),
+            [prefixed_uid(native, PLUGIN_DRIVER) for native in ("m05", "m06", "m07")],
+        )
+        payload, _ = self._ok(["search", *exclusion])
+        self.assertEqual(payload["count"], 6)
+        self.assertEqual(len(payload["messages"]), 6)
+        self.assertIs(payload["truncated"], False)
+        payload, _ = self._ok(["search", "--count", *exclusion])
+        self.assertEqual(payload["count"], 6)
+        self.assertNotIn("messages", payload)
+
+    def test_ut_sr_23_08_groups_and_truncation_count_only_survivors(self) -> None:
+        """UT-SR-23.08 (AC-119): groups and W_RESULTS_TRUNCATED leave the excluded rows out."""
+        exclusion = [
+            "--not-from",
+            "jira",
+            "--not-from",
+            "*@hubspot.*",
+            "--not-from",
+            "statuspage",
+        ]
+        payload, _ = self._ok(["search", "--group-by", "from", *exclusion])
+        self.assertEqual(sum(group["count"] for group in payload["groups"]), 6)
+        self.assertEqual(
+            sorted(group["from"] for group in payload["groups"]),
+            ["ariel.salazar@example.com", "jose@example.com"],
+        )
+        payload, _ = self._ok(["search", "--limit", "3", *exclusion])
+        self.assertIs(payload["truncated"], True)
+        self.assertEqual(
+            payload["warnings"],
+            ["W_RESULTS_TRUNCATED: 3 more messages match; refine the filters or raise --limit"],
+        )
+        self.assertEqual(
+            payload["hint"], "refine the filters or raise --limit (max 200)"
+        )
+
+    def test_ut_sr_23_09_max_bytes_cuts_the_surviving_rows(self) -> None:
+        """UT-SR-23.09 (AC-119): --max-bytes cuts the rows that were not excluded."""
+        rows = [
+            dict(row, subject=row["subject"] + " " + "q" * 1500) for row in self.rows
+        ]
+        payload, _ = self._ok(
+            [
+                "search",
+                "--max-bytes",
+                "4096",
+                "--not-from",
+                "jira",
+                "--not-from",
+                "*@hubspot.*",
+                "--not-from",
+                "statuspage",
+            ],
+            plugin=FakePluginBackend(rows=rows),
+        )
+        self.assertIs(payload["truncated"], True)
+        self.assertLess(payload["count"], 6)
+        self.assertEqual(
+            payload["warnings"],
+            [
+                f"W_RESULTS_TRUNCATED: {6 - payload['count']} more message(s) "
+                "omitted by --max-bytes"
+            ],
+        )
+
+    def test_ut_sr_23_10_all_rows_excluded_gives_count_zero_and_hint(self) -> None:
+        """UT-SR-23.10 (AC-119): excluding every row returns count 0 with the no-results hint."""
+        payload, _ = self._ok(["search", "--not-from", "*"])
+        self.assertEqual(payload["count"], 0)
+        self.assertEqual(payload["messages"], [])
+        self.assertEqual(
+            payload["hint"],
+            'no messages matched in 1 folder(s) of 1 account(s); run "mailquery '
+            'mailboxes" to see other folders, or add --include-mailbox',
+        )
+
+    def test_ut_sr_23_11_exclusions_do_not_bound_the_scan(self) -> None:
+        """UT-SR-23.11 (AC-120): --text with only an exclusion is still E_UNBOUNDED_SCAN."""
+        code, payload, _ = self._run(["search", "--text", "factura", "--not-from", "jira"])
+        self.assertEqual(code, 4)
+        assert payload is not None
+        self.assertEqual(payload["error"]["code"], "E_UNBOUNDED_SCAN")
+
+    def test_ut_sr_23_12_excluded_rows_are_not_candidates_or_read(self) -> None:
+        """UT-SR-23.12 (AC-120): --text never reads a body of an excluded row."""
+        payload, backend = self._ok(
+            ["search", "--text", "factura", "--since", "2w", "--not-from", "jira"]
+        )
+        self.assertEqual(payload["count"], 8)
+        self.assertEqual(payload["scan"]["candidates"], 8)
+        self.assertEqual(payload["scan"]["messages_read"], 8)
+        self.assertEqual(backend.calls.count("load_body"), 8)
+
+    def test_ut_sr_23_13_max_scan_bounds_the_surviving_candidates(self) -> None:
+        """UT-SR-23.13 (AC-120): max_scan compares the candidates left after the exclusions."""
+        rows = [
+            _exclusion_row(f"j{index:02d}", minutes_ago=index, sender=self.JIRA, subject="Jira")
+            for index in range(40)
+        ] + [
+            _exclusion_row(f"k{index:02d}", minutes_ago=100 + index, sender=self.JOSE, subject="Factura")
+            for index in range(80)
+        ]
+        big = FakePluginBackend(rows=rows)
+        code, payload, _ = self._run(
+            ["search", "--text", "factura", "--since", "2w"], plugin=big
+        )
+        self.assertEqual(code, 4)
+        assert payload is not None
+        self.assertEqual(payload["error"]["code"], "E_SCAN_TOO_LARGE")
+        self.assertEqual(
+            payload["error"]["message"],
+            "--text would read 120 messages, above the configured maximum of 100",
+        )
+        big = FakePluginBackend(rows=rows)
+        payload, _ = self._ok(
+            ["search", "--text", "factura", "--since", "2w", "--not-from", "jira"],
+            plugin=big,
+        )
+        self.assertEqual(payload["scan"]["candidates"], 80)
+        self.assertIs(payload["truncated"], True)
+
+    def test_ut_sr_23_14_empty_values_do_not_exclude(self) -> None:
+        """UT-SR-23.14 (AC-121): empty and invisible-only values leave the results unchanged."""
+        baseline, _ = self._ok(["search"])
+        expected = self._uids(baseline)
+        self.assertEqual(len(expected), 10)
+        for argv in (
+            ["search", "--not-from", ""],
+            ["search", "--not-subject", "   "],
+            ["search", "--not-from", "\u200b"],
+        ):
+            with self.subTest(argv=argv):
+                payload, _ = self._ok(argv)
+                self.assertEqual(self._uids(payload), expected)
+                self.assertEqual(payload["count"], 10)
+
+
+# --------------------------------------------------------------------------- #
 # UT-SR-22 — top of bytes in ``show``
 # --------------------------------------------------------------------------- #
 
