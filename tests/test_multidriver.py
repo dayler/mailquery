@@ -466,7 +466,7 @@ class MergeOrderTest(MultiDriverCase):
             message["uid"]: message for message in payload["messages"]
         }[prefixed_uid(83143)]
         self.assertEqual(canonical["duplicate_count"], 2)
-        self.assertEqual(canonical["mailbox"]["name"], "INBOX")
+        self.assertEqual(canonical["mailbox"], f"{ICLOUD_LABEL}/INBOX")
         self.assertNotIn(prefixed_uid(83142), self.uids(payload))
 
     def test_ut_md_02_05_native_order_key_is_compared_by_capability(self) -> None:
@@ -809,8 +809,7 @@ class ShowPluginTest(MultiDriverCase):
                 for entry in PLUGIN_ATTACHMENTS
             ],
         )
-        self.assertEqual(message["mailbox"]["account"]["uuid"], PLUGIN_ACCOUNT_UUID)
-        self.assertEqual(message["mailbox"]["account"]["label"], PLUGIN_ACCOUNT_LABEL)
+        self.assertEqual(message["mailbox"], f"{PLUGIN_ACCOUNT_LABEL}/INBOX")
 
     def test_ut_md_07_02_body_local_false_warnings_are_preserved(self) -> None:
         """UT-MD-07.02: a non-local plugin body applies W_BODY_NOT_LOCAL/W_BODY_UNREADABLE."""
@@ -1321,3 +1320,71 @@ class ShowManyDriversTest(ShowPluginTest):
         self.assertNotIn("messages", payload)
         self.assertNotIn("warnings", payload)
         self.assertEqual(payload["error"]["code"], "E_CLIENT_BUSY")
+
+
+# --------------------------------------------------------------------------- #
+# UT-MD-11 -- mailbox as a string with plugins (RF-91, AC-93, AC-94)
+# --------------------------------------------------------------------------- #
+
+
+class PluginMailboxStringTests(MultiDriverCase):
+    """UT-MD-11: the plugin driver reports ``"<label>/<path>"`` like the native one."""
+
+    def _plugin_messages(self, payload: dict) -> list[dict]:
+        rows = [
+            message
+            for message in payload["messages"]
+            if str(message["uid"]).startswith(f"{PLUGIN_DRIVER}:")
+        ]
+        self.assertTrue(rows)
+        return rows
+
+    def test_ut_md_11_01_the_mailbox_is_the_label_and_path_string(self) -> None:
+        """UT-MD-11.01: ``--fields mailbox``, ``--fields all``, ``new``, ``show`` and the key."""
+        expected = f"{PLUGIN_ACCOUNT_LABEL}/INBOX"
+        factory = plugin_factory(rows=[self.plugin_row("P1", minutes_ago=12)])
+        registry = registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=factory))
+
+        searched = self.run_cli_ok(
+            "search", "--since", "2000-01-01", "--fields", "mailbox", registry=registry
+        )
+        for message in self._plugin_messages(searched):
+            self.assertEqual(message["mailbox"], expected)
+
+        full = self.run_cli_ok(
+            "search", "--since", "2000-01-01", "--fields", "all", registry=registry
+        )
+        for message in self._plugin_messages(full):
+            self.assertIsInstance(message["mailbox"], str)
+            self.assertEqual(message["mailbox"], expected)
+
+        new = self.run_cli_ok("new", "--peek", "--fields", "mailbox", registry=registry)
+        for message in self._plugin_messages(new):
+            self.assertEqual(message["mailbox"], expected)
+
+        shown = self.run_cli_ok(
+            "show", f"{PLUGIN_DRIVER}:P1", "--fields", "mailbox", registry=registry
+        )
+        self.assertEqual(shown["messages"][0]["mailbox"], expected)
+        shown_all = self.run_cli_ok(
+            "show", f"{PLUGIN_DRIVER}:P1", "--fields", "all", registry=registry
+        )
+        self.assertEqual(shown_all["messages"][0]["mailbox"], expected)
+
+        grouped = self.run_cli_ok(
+            "search",
+            "--since",
+            "2000-01-01",
+            "--group-by",
+            "mailbox",
+            "--limit",
+            "5",
+            registry=registry,
+        )
+        values = {group["mailbox"] for group in grouped["groups"]}
+        self.assertIn(expected, values)
+        for value in values:
+            self.assertIsInstance(value, str)
+        for group in grouped["groups"]:
+            for message in group["messages"]:
+                self.assertNotIn("mailbox", message)

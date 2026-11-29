@@ -99,7 +99,6 @@ DEFAULT_UID_ORDER = [
 MESSAGE_FIELDS = set(SEARCH_ROW_FIELDS)
 DEFAULT_FIELDS = set(DEFAULT_ROW_FIELDS)
 BODY_FIELDS = {"available", "readable", "partial", "truncated"}
-MAILBOX_FIELDS = {"account", "name", "path", "url"}
 ACCOUNT_FIELDS = {"uuid", "label", "email"}
 
 ICLOUD_ONLY_CONFIG = f'[scope."{ICLOUD_LABEL}"]\n'
@@ -349,10 +348,7 @@ class IntegrationBase(unittest.TestCase):
         for field in ("date_sent", "date_received"):
             if message[field] is not None:
                 self.assertRegex(message[field], ISO_EXACT_RE)
-        self.assertTrue(MAILBOX_FIELDS <= set(message["mailbox"]))
-        self.assertEqual(set(message["mailbox"]["account"]), ACCOUNT_FIELDS)
-        self.assertIsInstance(message["mailbox"]["account"]["uuid"], str)
-        self.assertIsInstance(message["mailbox"]["account"]["label"], str)
+        self.assertIsInstance(message["mailbox"], str)
         for field in ("is_read", "is_flagged", "has_attachments"):
             self.assertIsInstance(message[field], bool)
         self.assertIsInstance(message["size_bytes"], int)
@@ -531,12 +527,7 @@ class SearchTest(IntegrationBase):
         self.assertEqual(invoice["from"], {"name": "Billing Team", "address": "billing@fixture.example"})
         self.assertEqual(invoice["to"], [{"name": "Fixture User", "address": "me@fixture.example"}])
         self.assertEqual(invoice["cc"], [{"name": "Finance", "address": "finance@fixture.example"}])
-        self.assertEqual(invoice["mailbox"]["account"]["uuid"], ACCOUNT_ICLOUD)
-        self.assertEqual(invoice["mailbox"]["account"]["label"], ICLOUD_LABEL)
-        self.assertEqual(invoice["mailbox"]["account"]["email"], "fixture@icloud.com")
-        self.assertEqual(invoice["mailbox"]["name"], "INBOX")
-        self.assertEqual(invoice["mailbox"]["path"], "INBOX")
-        self.assertEqual(invoice["mailbox"]["url"], f"imap://{ACCOUNT_ICLOUD}/INBOX")
+        self.assertEqual(invoice["mailbox"], f"{ICLOUD_LABEL}/INBOX")
         self.assertIs(invoice["is_read"], False)
         self.assertIs(invoice["is_flagged"], False)
         self.assertIs(invoice["has_attachments"], True)
@@ -551,7 +542,7 @@ class SearchTest(IntegrationBase):
 
         partial = self.message_by_uid(full, 79658)
         self.assertIs(partial["body"]["partial"], True)
-        self.assertEqual(partial["mailbox"]["path"], "Facturas")
+        self.assertEqual(partial["mailbox"], f"{ICLOUD_LABEL}/Facturas")
         self.assertEqual(partial["snippet"], "Adjuntamos la factura de septiembre.")
         self.assertIs(partial["has_attachments"], True)
 
@@ -563,8 +554,7 @@ class SearchTest(IntegrationBase):
         gmail = self.message_by_uid(full, 83210)
         self.assertIs(gmail["is_read"], False)
         self.assertIs(gmail["has_attachments"], True)
-        self.assertEqual(gmail["mailbox"]["account"]["uuid"], ACCOUNT_GMAIL)
-        self.assertEqual(gmail["mailbox"]["path"], "INBOX")
+        self.assertEqual(gmail["mailbox"], f"{GMAIL_LABEL}/INBOX")
         self.assertEqual(gmail["snippet"], "Photo attached.")
 
         missing = self.message_by_uid(full, 83170)
@@ -606,7 +596,7 @@ class SearchTest(IntegrationBase):
         self.assertEqual(duplicate["duplicate_count"], 2)
         self.assertEqual(duplicate["subject"], "Shared duplicate")
         self.assertEqual(duplicate["message_id"], "<duplicate-4@fixture.example>")
-        self.assertEqual(duplicate["mailbox"]["path"], "INBOX")
+        self.assertEqual(duplicate["mailbox"], f"{ICLOUD_LABEL}/INBOX")
         self.assertEqual(duplicate["snippet"], "Duplicate body from the inbox.")
         for message in full["messages"]:
             if message["uid"] != prefixed_uid(83143):
@@ -794,7 +784,7 @@ class ShowTest(IntegrationBase):
         self.assertEqual(message["cc"], [{"name": "Finance", "address": "finance@fixture.example"}])
         self.assertRegex(message["date_sent"], ISO_EXACT_RE)
         self.assertRegex(message["date_received"], ISO_EXACT_RE)
-        self.assertEqual(message["mailbox"]["path"], "INBOX")
+        self.assertEqual(message["mailbox"], f"{ICLOUD_LABEL}/INBOX")
         self.assertIs(message["is_read"], False)
         self.assertIs(message["is_flagged"], False)
         self.assertIs(message["has_attachments"], True)

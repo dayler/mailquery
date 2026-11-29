@@ -1296,3 +1296,86 @@ class ShowDefaultRowTests(_AppleCase):
         message = shown_message(payload)
         self.assertEqual(list(message), ["uid", "subject"])
         self.assertNotIn("body_truncated", message)
+
+
+# --------------------------------------------------------------------------- #
+# UT-FLD-10 -- the mailbox field as a string (RF-91, AC-93)
+# --------------------------------------------------------------------------- #
+
+
+class MailboxStringTests(_AppleCase):
+    """UT-FLD-10: ``mailbox`` is always ``"<account label>/<path>"``, never an object."""
+
+    body_samples = True
+
+    def test_ut_fld_10_01_search_new_and_show_emit_the_string(self) -> None:
+        """UT-FLD-10.01: ``--fields mailbox`` and ``--fields all`` give the string."""
+        expected = "iCloud (fixture@icloud.com)/INBOX"
+        search_payload = self.run_ok("search", "--fields", "mailbox")
+        self.assertTrue(search_payload["messages"])
+        for message in search_payload["messages"]:
+            self.assertEqual(
+                list(message),
+                ["uid", "subject", "from", "date_received", "mailbox", "is_read", "has_attachments"],
+            )
+        invoice = next(
+            message for message in search_payload["messages"] if message["uid"] == prefixed_uid(2714)
+        )
+        self.assertEqual(invoice["mailbox"], expected)
+
+        full = self.run_ok("search", "--fields", "all")
+        for message in full["messages"]:
+            self.assertIsInstance(message["mailbox"], str)
+        self.assertEqual(
+            next(
+                message for message in full["messages"] if message["uid"] == prefixed_uid(2714)
+            )["mailbox"],
+            expected,
+        )
+        facturas = next(
+            message for message in full["messages"] if message["uid"] == prefixed_uid(79658)
+        )
+        self.assertEqual(facturas["mailbox"], "iCloud (fixture@icloud.com)/Facturas")
+
+        new_payload = self.run_ok("new", "--peek", "--limit", "2", "--fields", "mailbox")
+        self.assertTrue(new_payload["messages"])
+        for message in new_payload["messages"]:
+            self.assertIsInstance(message["mailbox"], str)
+            self.assertIn("/", message["mailbox"])
+
+        new_all = self.run_ok("new", "--peek", "--limit", "2", "--fields", "all")
+        for message in new_all["messages"]:
+            self.assertIsInstance(message["mailbox"], str)
+
+        shown = self.run_ok("show", prefixed_uid(2714), "--fields", "mailbox")
+        self.assertEqual(shown_message(shown)["mailbox"], expected)
+        shown_all = self.run_ok("show", prefixed_uid(2714), "--fields", "all")
+        self.assertEqual(shown_message(shown_all)["mailbox"], expected)
+
+    def test_ut_fld_10_02_border_cases_of_the_joined_string(self) -> None:
+        """UT-FLD-10.02: uuid fallback and the four combinations of the two parts."""
+        accounts = {"A": {"uuid": "A", "label": "iCloud", "email": None}}
+        bank = search._mailbox_label_path
+        self.assertEqual(bank(accounts, {"account_uuid": "A", "path": "INBOX"}), "iCloud/INBOX")
+        self.assertEqual(bank(accounts, {"account_uuid": "A", "path": ""}), "iCloud")
+        self.assertEqual(bank(accounts, {"account_uuid": "", "path": "INBOX"}), "INBOX")
+        self.assertEqual(bank(accounts, {"account_uuid": "", "path": ""}), "")
+        self.assertEqual(
+            bank({}, {"account_uuid": "0F1E-UUID", "path": "INBOX"}), "0F1E-UUID/INBOX"
+        )
+        self.assertEqual(bank(accounts, None), "")
+
+    def test_ut_fld_10_03_no_sanitizing_and_no_compatibility_flag(self) -> None:
+        """UT-FLD-10.03: the identifier is copied verbatim and ``--compact-mailbox`` is gone."""
+        text = "\x1b[31mhttp://example.test/\u200bINBOX"
+        self.assertEqual(
+            search._mailbox_label_path(
+                {"A": {"uuid": "A", "label": text, "email": None}},
+                {"account_uuid": "A", "path": text},
+            ),
+            f"{text}/{text}",
+        )
+        code, payload, stderr = self.run_cli("search", "--compact-mailbox")
+        self.assertEqual(code, 2)
+        self.assertEqual(payload["error"]["code"], "E_USAGE")
+        self.assertIn("--compact-mailbox", stderr)

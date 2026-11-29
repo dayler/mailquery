@@ -21,16 +21,7 @@
       "cc": [],
       "date_sent": "<ISO>",
       "date_received": "<ISO>",
-      "mailbox": {
-        "account": {
-          "uuid": "AAAAAAAA-0000-4000-8000-000000000001",
-          "label": "iCloud (fixture@icloud.com)",
-          "email": "fixture@icloud.com"
-        },
-        "name": "INBOX",
-        "path": "INBOX",
-        "url": "imap://AAAAAAAA-0000-4000-8000-000000000001/INBOX"
-      },
+      "mailbox": "iCloud (fixture@icloud.com)/INBOX",
       "is_read": true,
       "is_flagged": false,
       "has_attachments": true,

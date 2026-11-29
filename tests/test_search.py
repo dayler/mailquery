@@ -462,18 +462,13 @@ class SearchMetadataTest(SearchFixtureTest):
         result = self.run_search(subject=("Gmail labelled",))
         self.assertEqual(self.uids(result), [prefixed_uid(83160)])
         message = result["messages"][0]
-        self.assertEqual(message["mailbox"]["name"], "INBOX")
-        self.assertEqual(message["mailbox"]["path"], "INBOX")
-        self.assertEqual(message["mailbox"]["account"]["uuid"], ACCOUNT_GMAIL)
-        self.assertEqual(
-            message["mailbox"]["account"]["label"], GMAIL_LABEL
-        )
+        self.assertEqual(message["mailbox"], f"{GMAIL_LABEL}/INBOX")
         self.assertTrue(message["body"]["available"])
         self.assertIn("labels table", message["snippet"])
 
         result = self.run_search(subject=("Gmail unread",))
         self.assertEqual(self.uids(result), [prefixed_uid(83210)])
-        self.assertEqual(result["messages"][0]["mailbox"]["name"], "INBOX")
+        self.assertEqual(result["messages"][0]["mailbox"], f"{GMAIL_LABEL}/INBOX")
 
     def test_subject_substring_and_wildcards(self) -> None:
         cases = {
@@ -643,7 +638,7 @@ class SearchMetadataTest(SearchFixtureTest):
         )
         self.assertEqual(self.uids(result), [prefixed_uid(83143)])
         self.assertEqual(result["messages"][0]["duplicate_count"], 2)
-        self.assertEqual(result["messages"][0]["mailbox"]["name"], "INBOX")
+        self.assertEqual(result["messages"][0]["mailbox"], f"{ICLOUD_LABEL}/INBOX")
 
         # With the extra folder in scope only one canonical copy is returned.
         everything = self.run_search(include_mailboxes=("[Gmail]/All Mail",))
@@ -748,8 +743,7 @@ class SearchMetadataTest(SearchFixtureTest):
         self.assertEqual(self.uids(result), [prefixed_uid(83143)])
         message = result["messages"][0]
         self.assertEqual(message["duplicate_count"], 2)
-        self.assertEqual(message["mailbox"]["account"]["uuid"], ACCOUNT_ICLOUD)
-        self.assertEqual(message["mailbox"]["name"], "INBOX")
+        self.assertEqual(message["mailbox"], f"{ICLOUD_LABEL}/INBOX")
 
     def test_no_accounts_returns_empty_with_warning(self) -> None:
         self.use_config("")
@@ -1427,10 +1421,7 @@ class ShowTest(SearchFixtureTest):
             message["to"], [{"name": "Fixture User", "address": "me@fixture.example"}]
         )
         self.assertEqual(message["cc"], [])
-        self.assertEqual(message["mailbox"]["name"], "INBOX")
-        self.assertEqual(
-            message["mailbox"]["account"]["uuid"], ACCOUNT_ICLOUD
-        )
+        self.assertEqual(message["mailbox"], f"{ICLOUD_LABEL}/INBOX")
         self.assertFalse(message["is_read"])
         self.assertFalse(message["is_flagged"])
         self.assertFalse(message["has_attachments"])
@@ -1492,8 +1483,7 @@ class ShowTest(SearchFixtureTest):
     def test_ut_sr_11_02_declared_account_folder_outside_mailbox_list_succeeds(self) -> None:
         """UT-SR-11.02: a uid of a declared account outside ``mailbox_list`` succeeds."""
         message = run_show_message(self.show(83160, ("all",)))
-        self.assertEqual(message["mailbox"]["account"]["uuid"], ACCOUNT_GMAIL)
-        self.assertEqual(message["mailbox"]["path"], "[Gmail]/All Mail")
+        self.assertEqual(message["mailbox"], f"{GMAIL_LABEL}/[Gmail]/All Mail")
         self.assertTrue(message["readable"])
 
     def test_ut_sr_11_03_without_declared_accounts_is_not_in_scope(self) -> None:
@@ -2046,8 +2036,7 @@ class DuplicatesExtendedTest(ExtendedSearchFixtureTest):
         self.assertEqual(self.uids(result), [prefixed_uid(make_fixtures.UID_DUP_FOLDER)])
         message = result["messages"][0]
         self.assertEqual(message["duplicate_count"], 2)
-        self.assertEqual(message["mailbox"]["name"], "Facturas")
-        self.assertEqual(message["mailbox"]["account"]["uuid"], ACCOUNT_ICLOUD)
+        self.assertEqual(message["mailbox"], f"{ICLOUD_LABEL}/Facturas")
 
     def test_ut_sr_15_02_global_message_id_zero_is_unique(self) -> None:
         """UT-SR-15.02: global_message_id 0 => unique message, duplicate_count 1."""
