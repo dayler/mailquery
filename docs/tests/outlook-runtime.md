@@ -60,12 +60,15 @@ Requisitos: RNF-01 · Archivo: `tests/test_outlook.py`
 
 Cada caso negativo produce `E_INTERNAL` con hint no vacío, sin tocar el fake.
 
+**Tabla: Casos de OL-01**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | N | Invocar `Delete`, `Move`, `Copy`, `Save`, `SaveAs`, `Send`, `Display`, `Close`, `Items.Remove`, `Folders.Add`, `AddressEntry`, `GetExchangeUser` o cualquier miembro fuera de la lista blanca, cada uno. |
 | .02 | N | Asignar `UnRead` o cualquier otra propiedad. |
 | .03 | N | Nombres dunder y privados. |
 | .04 | P | Todo objeto devuelto está envuelto, también en colecciones. |
+| .05 | P/N | El proxy acepta `Account.CurrentUser`, `Recipient.EntryID` y `NameSpace.CompareEntryIDs` y sigue rechazando con `E_INTERNAL` `AddressEntry`, `GetExchangeUser`, `GetExchangeDistributionList` y `Address` sobre el `Recipient` de `CurrentUser`. |
 
 #### OL-02 — Detección del cliente
 
@@ -153,7 +156,7 @@ Barrido de los comandos con todos sus flags —incluido `--strip-links` en cada 
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Miembros invocados ⊆ lista blanca; el barrido incluye `show --show-native-id` y la expectativa no cambia. |
+| .01 | P | Miembros invocados ⊆ lista blanca; el barrido incluye `show --show-native-id` y un escenario con un item de Enviados del usuario y destinatarios con `EntryID`, que alcanza `Account.CurrentUser`, `Recipient.EntryID` y `NameSpace.CompareEntryIDs`. |
 | .02 | N | 0 asignaciones. |
 | .03 | N | 0 mutaciones. |
 | .04 | N | Nunca aparecen errores ni warnings que no aplican al backend de Outlook, ni `E_INTERNAL`. |

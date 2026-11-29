@@ -8,7 +8,7 @@
 
 - **Veredicto del plan:** listo (fecha 2026-11-28, revisiones 2)
 - **Aprobación:** aprobado (Ariel Salazar Hinojosa, 2026-11-29)
-- **Veredicto de la implementación:** sin verificar (fecha —, revisiones —)
+- **Veredicto de la implementación:** verificado (fecha 2026-11-29, 1 revisión independiente, 0 bloqueantes, 8 no bloqueantes y 1 pregunta, todo corregido o resuelto en `b5589ea`, `62ca318` y `563c4e0`; suite final `1761 tests, OK (skipped=8)` — dos pruebas SMOKE fallaron por la escritura concurrente de otra sesión en `~/.mailquery` y pasan al repetirlas solas; matriz del PR 15/15 en la corrida `46249576061`)
 
 ## Preguntas sin resolver
 
@@ -24,9 +24,9 @@ Ninguna.
 
 | Milestone | Estado | Depende de | ACs | Oleada | Lote | Unidad |
 |---|---|---|---|---|---|---|
-| [M01 — Lista blanca COM y doble de Outlook](M01-whitelist-y-doble.md) | ⚪ | — | CR-09 | 1 | 1 | contribuye |
-| [M02 — Resolución de identidad Exchange en el driver](M02-resolucion-identidad-outlook.md) | ⚪ | M01 | CR-01 (driver), CR-02, CR-03, CR-04, CR-05, CR-07 (driver), CR-08 | 2 | 1 | contribuye |
-| [M03 — Comandos CLI, gate de solo lectura y regresión](M03-comandos-gate-y-regresion.md) | ⚪ | M02 | CR-01 (CLI), CR-06, CR-07 (CLI), CR-10, CR-11 | 3 | 1 | la completa |
+| [M01 — Lista blanca COM y doble de Outlook](M01-whitelist-y-doble.md) | 🟢 | — | CR-09 | 1 | 1 | contribuye |
+| [M02 — Resolución de identidad Exchange en el driver](M02-resolucion-identidad-outlook.md) | 🟢 | M01 | CR-01 (driver), CR-02, CR-03, CR-04, CR-05, CR-07 (driver), CR-08 | 2 | 1 | contribuye |
+| [M03 — Comandos CLI, gate de solo lectura y regresión](M03-comandos-gate-y-regresion.md) | 🟢 | M02 | CR-01 (CLI), CR-06, CR-07 (CLI), CR-10, CR-11 | 3 | 1 | la completa |
 
 ## Dependencias y oleadas
 

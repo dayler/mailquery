@@ -13,7 +13,7 @@ tags: [cambio]
 
 ## Estado
 
-aprobado
+conciliado (2026-11-29)
 
 ## Contexto
 
@@ -155,9 +155,9 @@ Sin cambios
 
 | ID | Contrato | Archivo | Ancla | Qué cambia | Estado |
 |---|---|---|---|---|---|
-| RC-01 | Dirección de `from`, `to` y `cc` en Outlook | `11-modelo-de-datos.md` | `` `from` / `to` / `cc` `` | La celda de Outlook dice: la dirección SMTP que trae el item; si no la trae y su EntryID es el del usuario de una cuenta Exchange del perfil, la dirección de esa cuenta; si no, `""` conservando `name`; nunca una dirección interna de Exchange ni una búsqueda en la libreta de direcciones. | pendiente |
-| RC-02 | Cambios visibles en Windows | `22-versiones.md` | `**Tabla: Cambios visibles de 3.0.0 solo en Windows**` | Fila nueva al final: `from`, `to` y `cc` del usuario de una cuenta Exchange cuyo item no trae su dirección SMTP; antes `address: ""`, después la dirección de la cuenta. | pendiente |
-| RC-03 | Riesgo de direcciones vacías | `23-riesgos.md` | después de `**Object Model Guard muestra un aviso y bloquea al harness**` | Fila nueva: un remitente o destinatario interno que no es el usuario y cuyo item no trae su dirección SMTP sale con `address: ""`; probabilidad baja, impacto bajo; mitigación: `name` se conserva, `--from` lo encuentra por el nombre y las direcciones del usuario se completan con la identidad de su cuenta (§11.3). | pendiente |
+| RC-01 | Dirección de `from`, `to` y `cc` en Outlook | `11-modelo-de-datos.md` | `` `from` / `to` / `cc` `` | La celda de Outlook dice: la dirección SMTP que trae el item; si no la trae y su EntryID es el del usuario de una cuenta Exchange del perfil, la dirección de esa cuenta; si no, `""` conservando `name`; nunca una dirección interna de Exchange ni una búsqueda en la libreta de direcciones. | conciliado |
+| RC-02 | Cambios visibles en Windows | `22-versiones.md` | `**Tabla: Cambios visibles de 3.0.0 solo en Windows**` | Fila nueva al final: `from`, `to` y `cc` del usuario de una cuenta Exchange cuyo item no trae su dirección SMTP; antes `address: ""`, después la dirección de la cuenta. | conciliado |
+| RC-03 | Riesgo de direcciones vacías | `23-riesgos.md` | después de `**Object Model Guard muestra un aviso y bloquea al harness**` | Fila nueva: un remitente o destinatario interno que no es el usuario y cuyo item no trae su dirección SMTP sale con `address: ""`; probabilidad baja, impacto bajo; mitigación: `name` se conserva, `--from` lo encuentra por el nombre y las direcciones del usuario se completan con la identidad de su cuenta (§11.3). | conciliado |
 
 ## Documentos consumidores
 
@@ -165,8 +165,8 @@ Sin cambios
 - README.es.md: sin cambio
 - skills/mailquery/SKILL.md: sin cambio
 - docs/INTERFACES.md: sin cambio
-- docs/tests/outlook-data.md: pendiente
-- docs/tests/outlook-runtime.md: pendiente
+- docs/tests/outlook-data.md: actualizado
+- docs/tests/outlook-runtime.md: actualizado
 
 ## Checklist de conciliación
 
@@ -174,15 +174,15 @@ Sin cambios
 
 | ID | Ítem | Cómo se verifica | Estado |
 |---|---|---|---|
-| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | pendiente |
-| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | pendiente |
+| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | cumplido |
+| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | cumplido |
 | CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | no aplica |
-| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | pendiente |
-| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | pendiente |
-| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: `Nunca se consulta la libreta de direcciones`; en `docs/tests/outlook-data.md`, `Sin dirección SMTP ⇒ ` sin la condición de que no sea el usuario de una cuenta | Búsqueda de cada texto | pendiente |
+| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | cumplido |
+| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | cumplido |
+| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: `Nunca se consulta la libreta de direcciones`; en `docs/tests/outlook-data.md`, `Sin dirección SMTP ⇒ ` sin la condición de que no sea el usuario de una cuenta | Búsqueda de cada texto | cumplido |
 | CL-07 | El defecto registrado está cerrado | Su entrada de `docs/KNOWN-DEFECTS.md` | no aplica |
-| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | pendiente |
-| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | pendiente |
+| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | cumplido |
+| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | cumplido |
 
 ## Desviaciones aprobadas
 
