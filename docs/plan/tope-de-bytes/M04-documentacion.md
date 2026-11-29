@@ -76,7 +76,7 @@ Ninguno.
 
 ## Tests
 
-Confirmar en la fase 0 que `DOC-24` sigue libre; si cambió, usar el ID asignado en el brief.
+IDs confirmados en la fase 0 (D-11): `DOC-24` sigue libre; su definición `[pendiente]` está en `docs/tests/docs-packaging.md`.
 
 - **`DOC-24` (`tests/test_integration.py`, requisitos RF-73, RF-94; comando `-k doc_24`):**
   - `.01` (P): `README.md` y `README.es.md` documentan `--max-bytes` (`max_bytes` en MCP), la continuación con `--until` en `search`, el avance parcial del cursor en `new` y `not_delivered[]` en `show`; la cláusula de exclusión de `--count` incluye `--max-bytes` y no contiene `` `--fields`, `--group-by` or `--limit` `` en `README.md` ni `` `--fields`, `--group-by` ni `--limit` `` en `README.es.md`.

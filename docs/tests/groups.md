@@ -69,7 +69,7 @@ Requisitos: AC-52, AC-58 · Archivo: `tests/test_group_count.py`
 | .01 | P | Respuesta con exactamente `ok`, `command`, `generated_at`, `content_notice`, `count`, `hint`, `warnings`, `scan`, en ese orden; `hint: null` con resultados. |
 | .02 | P | Con 250 mensajes (plugin falso) el `count` es 250, sin el límite de 200 ni de `--limit`, y después de deduplicar. |
 | .03 | P | Cero resultados → `count: 0`, hint de RF-76, exit 0. |
-| .04 | N | [por actualizar] `--count` con `--fields`, con `--group-by`, con `--limit` y con `--max-bytes` ⇒ `E_USAGE` con el mensaje `--count cannot be combined with --fields, --group-by, --limit or --max-bytes` y el hint literales. |
+| .04 | N | `--count` con `--fields`, con `--group-by`, con `--limit` y con `--max-bytes` ⇒ `E_USAGE` con el mensaje `--count cannot be combined with --fields, --group-by, --limit or --max-bytes` y el hint literales. |
 | .05 | N | `--count --text x` sin filtro de acotamiento ⇒ `E_UNBOUNDED_SCAN`; con más candidatos que `[search].max_scan` ⇒ `E_SCAN_TOO_LARGE`. |
 
 #### UT-GRP-06 — `new` sin agrupación ni recuento
@@ -167,7 +167,7 @@ Requisitos: RF-94, RF-70, AC-112, AC-115 · Archivo: `tests/test_group_count.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] `search --group-by from --max-bytes N` corta por grupo completo dentro de `≤ N` bytes UTF-8 con el LF final, mantiene `count` igual al total de mensajes coincidentes, devuelve `truncated: true`, `W_RESULTS_TRUNCATED: <n> more group(s) omitted by --max-bytes` y el `hint` literal sin `--until`, y omite los warnings y `printed_messages` de los grupos descartados. |
-| .02 | B | [pendiente] Con más de 50 grupos y `--max-bytes N` que recorta a menos de 50, `<n>` cuenta todos los grupos no entregados, incluidos los que superaban 50. |
-| .03 | B | [pendiente] `search --group-by from --max-bytes N` sin omitir ningún grupo de los ya armados mantiene `truncated`, `warnings[]` y `hint` de RF-70. |
-| .04 | B | [pendiente] Primer grupo mayor que `N`: se entrega completo y los restantes quedan omitidos. |
+| .01 | P | `search --group-by from --max-bytes N` corta por grupo completo dentro de `≤ N` bytes UTF-8 con el LF final, mantiene `count` igual al total de mensajes coincidentes, devuelve `truncated: true`, `W_RESULTS_TRUNCATED: <n> more group(s) omitted by --max-bytes` y el `hint` literal sin `--until`, y omite los warnings y `printed_messages` de los grupos descartados. |
+| .02 | B | Con más de 50 grupos y `--max-bytes N` que recorta a menos de 50, `<n>` cuenta todos los grupos no entregados, incluidos los que superaban 50. |
+| .03 | B | `search --group-by from --max-bytes N` sin omitir ningún grupo de los ya armados mantiene `truncated`, `warnings[]` y `hint` de RF-70. |
+| .04 | B | Primer grupo mayor que `N`: se entrega completo y los restantes quedan omitidos. |

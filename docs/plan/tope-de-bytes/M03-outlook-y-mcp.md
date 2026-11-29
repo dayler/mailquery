@@ -71,7 +71,7 @@ Ninguno.
 
 ## Tests
 
-Confirmar en la fase 0 que `OL-43` y `UT-MCP-18` siguen libres; si cambiaron, usar los IDs asignados en el brief.
+IDs confirmados en la fase 0 (D-11): `OL-43` y `UT-MCP-18` siguen libres; sus definiciones `[pendiente]` están en `docs/tests/outlook-data.md` y `docs/tests/mcp-server.md`.
 
 - **`OL-43` (`tests/test_outlook.py`, requisitos RF-94; comando `-k ol_43`):**
   - `.01` (P, AC-110): `search --max-bytes N` en Outlook (con contenido UTF-8 multibyte: acentos y emojis), sin `--compact` y con `--compact`: JSON válido, bytes UTF-8 en `stdout` con LF `≤ N`, `truncated: true`, `W_RESULTS_TRUNCATED`, `hint` con `--until`, y `--compact` entrega al menos tantas filas como indentado.

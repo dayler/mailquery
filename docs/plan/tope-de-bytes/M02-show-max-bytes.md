@@ -73,7 +73,7 @@ Ninguno.
 
 ## Tests
 
-Confirmar en la fase 0 que `UT-SR-22` sigue libre; si cambió, usar el ID asignado en el brief.
+IDs confirmados en la fase 0 (D-11): `UT-SR-22` sigue libre; su definición `[pendiente]` está en `docs/tests/search.md`.
 
 - **`UT-SR-22` (`tests/test_search.py`, requisitos RF-94, RF-90, RF-72; comando `-k ut_sr_22`):**
   - `.01` (P, AC-114): `show` con varios uids y `--max-bytes N` (con y sin `--compact`): entrega los mensajes iniciales con tamaño UTF-8 en `stdout` (con LF) `≤ N`, pone el uid que desborda y todos los posteriores en `not_delivered[]`, no emite ningún warning nuevo por el corte y no emite warnings de mensaje del uid que desbordó.

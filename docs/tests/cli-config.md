@@ -264,7 +264,7 @@ Requisitos: RF-94, RF-71, RF-73, AC-116, AC-52 · Archivo: `tests/test_cli.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | N | [pendiente] `--max-bytes` con `4095`, `10000001`, `0`, `-1` y `abc` en `search`, `new` y `show`, y `search --count --max-bytes 4096`, devuelven `E_USAGE` (exit 2) sin crear `~/.mailquery` ni abrir el cliente, con los mensajes y hints literales de RF-94 (`abc` lo rechaza el parser); `4096` y `10000000` pasan la validación previa sin error. |
-| .02 | N | [pendiente] Orden de validación previa: `search --count --max-bytes 100` da el error de `--count`; `show --fields bogus --max-bytes 100 A` da el de `--fields`; `show --max-bytes 100 bad_uid` da el de `--max-bytes`; `search --group-by from --limit 99 --max-bytes 100` da el de `--limit`. |
-| .03 | N | [pendiente] `mailboxes --max-bytes 4096`, `attachment <uid> --all --max-bytes 4096` y `doctor --max-bytes 4096` devuelven `E_USAGE` (exit 2). |
-| .04 | P | [pendiente] `search --help`, `new --help` y `show --help` contienen literalmente el texto de `--max-bytes` de la sección "Ayuda" y `search --help` ya no contiene la frase obsoleta `it cannot be combined with --fields, --group-by or --limit`. |
+| .01 | N | `--max-bytes` con `4095`, `10000001`, `0`, `-1` y `abc` en `search`, `new` y `show`, y `search --count --max-bytes 4096`, devuelven `E_USAGE` (exit 2) sin crear `~/.mailquery` ni abrir el cliente, con los mensajes y hints literales de RF-94 (`abc` lo rechaza el parser); `4096` y `10000000` pasan la validación previa sin error. |
+| .02 | N | Orden de validación previa: `search --count --max-bytes 100` da el error de `--count`; `show --fields bogus --max-bytes 100 A` da el de `--fields`; `show --max-bytes 100 bad_uid` da el de `--max-bytes`; `search --group-by from --limit 99 --max-bytes 100` da el de `--limit`. |
+| .03 | N | `mailboxes --max-bytes 4096`, `attachment <uid> --all --max-bytes 4096` y `doctor --max-bytes 4096` devuelven `E_USAGE` (exit 2). |
+| .04 | P | `search --help`, `new --help` y `show --help` contienen literalmente el texto de `--max-bytes` de la sección "Ayuda" y `search --help` ya no contiene la frase obsoleta `it cannot be combined with --fields, --group-by or --limit`. |
