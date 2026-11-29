@@ -1443,3 +1443,150 @@ class PluginMailboxStringTests(MultiDriverCase):
         for group in grouped["groups"]:
             for message in group["messages"]:
                 self.assertNotIn("mailbox", message)
+
+
+# --------------------------------------------------------------------------- #
+# UT-MD-13 — search exclusions with plugins (RF-95, AC-117)
+# --------------------------------------------------------------------------- #
+
+
+class PluginExclusionTests(MultiDriverCase):
+    """UT-MD-13: the core applies ``--not-from``/``--not-subject`` to plugin rows."""
+
+    _EXCLUSIONS = {
+        "since": 0.0,
+        "not_from": ("billing@fixture.example", "jira@plugin.example"),
+        "not_subject": ("weekly report",),
+    }
+
+    def run_excluded(self, plugin: FakePluginBackend, **options) -> dict:
+        """``run_search`` over the plugin rows with the two exclusions."""
+        filters = search.Filters(**self._EXCLUSIONS, limit=options.pop("limit", None))
+        return search.run_search(
+            self.backend,
+            self.config,
+            filters,
+            drivers={PLUGIN_DRIVER: plugin},
+            fields=("all",),
+            **options,
+        )
+
+    def plugin_rows(self) -> list[dict]:
+        """Four plugin rows: one dropped by sender, one by subject, two kept."""
+        return [
+            self.plugin_row(
+                "J1", minutes_ago=1, sender_name="Jira Bot",
+                sender_address="jira@plugin.example", subject="Alert",
+            ),
+            self.plugin_row(
+                "S1", minutes_ago=2, sender_name="Soporte Técnico",
+                sender_address="soporte@plugin.example", subject="Weekly report",
+            ),
+            self.plugin_row(
+                "S2", minutes_ago=3, sender_name="Soporte Técnico",
+                sender_address="soporte@plugin.example", subject="Weekly summary",
+            ),
+            self.plugin_row(
+                "K1", minutes_ago=4, sender_name="Example Team",
+                sender_address="team@example.com", subject="Invoice ready",
+            ),
+        ]
+
+    def test_ut_md_13_01_plugin_rows_are_filtered_by_the_core(self) -> None:
+        """UT-MD-13.01 (AC-117): plugin rows drop with no new capability on the driver."""
+        self.use_config(PLUGIN_ONLY_CONFIG)
+        factory, created = capturing_factory(rows=self.plugin_rows())
+        registry = registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=factory))
+        payload = self.run_cli_ok(
+            "search",
+            "--not-from",
+            "jira@plugin.example",
+            "--not-subject",
+            "weekly report",
+            registry=registry,
+        )
+        self.assertEqual(
+            [message["uid"] for message in payload["messages"]],
+            [prefixed_uid("S2", PLUGIN_DRIVER), prefixed_uid("K1", PLUGIN_DRIVER)],
+        )
+        self.assertEqual(payload["count"], 2)
+        self.assertEqual(payload["scan"]["mode"], "metadata")
+        self.assertEqual(payload["scan"]["candidates"], 2)
+        self.assertEqual(payload["scan"]["messages_read"], 0)
+        plugin = created[0]
+        self.assertEqual(plugin.plugin_api, 1)
+        self.assertNotIn("not_from", plugin.capabilities)
+        self.assertNotIn("not_subject", plugin.capabilities)
+        self.assertEqual(
+            plugin.queries[0]["kwargs"],
+            {
+                "since": None,
+                "until": None,
+                "unread": False,
+                "flagged": False,
+                "has_attachments": False,
+                "order": "desc",
+            },
+        )
+
+    def test_ut_md_13_02_exclusions_apply_to_both_drivers_before_merge(self) -> None:
+        """UT-MD-13.02 (AC-117): count, --group-by and --limit see only kept rows."""
+        plugin = FakePluginBackend(
+            rows=[
+                self.plugin_row("P1", minutes_ago=10, subject="Weekly report"),
+                self.plugin_row(
+                    "P2", minutes_ago=40, sender_address="jira@plugin.example",
+                    subject="Release notes",
+                ),
+                self.plugin_row(
+                    "P3", minutes_ago=25, sender_address="team@plugin.example",
+                    subject="Invoice",
+                ),
+            ]
+        )
+        expected = [
+            prefixed_uid(83170),
+            prefixed_uid(83160),
+            prefixed_uid("P3", PLUGIN_DRIVER),
+            prefixed_uid(83150),
+            prefixed_uid(83143),
+            prefixed_uid(83210),
+            prefixed_uid(83220),
+            prefixed_uid(83200),
+            prefixed_uid(79658),
+            prefixed_uid(83180),
+            prefixed_uid(830),
+            prefixed_uid(83190),
+        ]
+        payload = self.run_excluded(plugin, limit=200)
+        self.assertEqual(self.uids(payload), expected)
+        self.assertEqual(payload["count"], 12)
+        self.assertEqual(payload["scan"]["candidates"], 12)
+        counted = self.run_excluded(plugin, count=True)
+        self.assertEqual(counted["count"], 12)
+        self.assertNotIn("messages", counted)
+        grouped = self.run_excluded(plugin, limit=200, group_by=("from",))
+        counts = {group["from"]: group["count"] for group in grouped["groups"]}
+        self.assertEqual(grouped["count"], 12)
+        self.assertEqual(sum(counts.values()), 12)
+        self.assertNotIn("billing@fixture.example", counts)
+        self.assertNotIn("jira@plugin.example", counts)
+        self.assertEqual(counts["team@plugin.example"], 1)
+        limited = self.run_excluded(plugin, limit=3)
+        self.assertEqual(
+            self.uids(limited),
+            [
+                prefixed_uid(83170),
+                prefixed_uid(83160),
+                prefixed_uid("P3", PLUGIN_DRIVER),
+            ],
+        )
+        self.assertIs(limited["truncated"], True)
+        self.assertEqual(
+            [warning for warning in limited["warnings"]
+             if warning.startswith("W_RESULTS_TRUNCATED:")],
+            [
+                "W_RESULTS_TRUNCATED: 9 more messages match; refine the filters or "
+                "raise --limit"
+            ],
+        )
