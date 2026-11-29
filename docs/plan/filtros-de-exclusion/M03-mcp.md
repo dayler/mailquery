@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/filtros-de-exclusion.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 2 / 1. **Rama del lote:** `feature/filtros-de-exclusion-lote-1`. **Rama del milestone:** `feature/filtros-de-exclusion-m03`, creada desde el tip del lote.
-- **Commit base:** (lo entrega el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la entrega el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `c4e8ff9` (tip de `feature/filtros-de-exclusion-lote-1`, con M01 integrado). **Línea base de la suite:** 1976 tests, `OK (skipped=8)`, 0 fallos, en `c4e8ff9`.
 - **Depende de:** M01 (opciones `--not-from` y `--not-subject` en el parser de `search`). **Lo usan:** —.
 - **ACs:** AC-122 (MCP).
 
@@ -63,9 +63,9 @@ Ninguna específica más allá de la generación automática desde el parser (RF
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Verificar esquema y traducción de `not_from`/`not_subject` en `mcp_server.py` (ajustar solo si hace falta) | ⚪ |
-| 2 | Escribir `UT-MCP-19` en `tests/test_mcp_server.py` | ⚪ |
-| 3 | Gates locales, cobertura (si se tocó `src/`), `work/M03-evidencia.md` y `work/M03-propuestas.md` | ⚪ |
+| 1 | Verificar esquema y traducción de `not_from`/`not_subject` en `mcp_server.py` (ajustar solo si hace falta) | 🟢 sin cambios en `src/` |
+| 2 | Escribir `UT-MCP-19` en `tests/test_mcp_server.py` | 🟢 |
+| 3 | Gates locales, cobertura (si se tocó `src/`), `work/M03-evidencia.md` y `work/M03-propuestas.md` | 🟢 |
 
 ## Tests
 
@@ -111,3 +111,6 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`.
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1 | `tool_definitions` y `build_argv` ya generan `not_from`/`not_subject` desde el parser: `action="append"` ⇒ `array` de `string`, `help` ⇒ descripción literal de "Ayuda". No hizo falta tocar `src/mailquery/mcp_server.py`. |
+| 2026-11-29 | 2 | `UT-MCP-19.01`–`.03` escritos y verdes por separado. |
+| 2026-11-29 | 3 | `-k ut_mcp_19` y `-k test_tc_03` verdes; suite 1979 tests `OK (skipped=9)`; `git diff --check` limpio. Evidencia y propuestas confirmadas. |

@@ -1784,3 +1784,82 @@ class MaxBytesParameterTests(_ProcessCase):
             ],
         )
         self.assertEqual(self.stop(proc)[0], 0)
+
+
+_NOT_FROM_HELP = (
+    "exclude messages whose sender name or address matches: substring or "
+    "wildcards; the whole value is one pattern; repeatable (a message matching "
+    "any value is excluded)"
+)
+_NOT_SUBJECT_HELP = (
+    "exclude messages whose subject matches: substring or wildcards * and ?; "
+    "words separated by spaces are AND; repeatable (a message matching any value "
+    "is excluded)"
+)
+_EXCLUSION_ARGUMENTS = {"since": "2w", "not_from": ["jira"], "not_subject": ["weekly report"]}
+_EXCLUSION_ARGV = ["search", "--not-subject=weekly report", "--not-from=jira", "--since=2w"]
+
+
+class ExclusionParameterTests(_ServerCase):
+    """UT-MCP-19 — ``not_from`` and ``not_subject`` in the MCP server."""
+
+    def setUp(self) -> None:
+        self.definitions = {
+            tool["name"]: tool for tool in tool_definitions(cli_mod.build_parser())
+        }
+
+    def test_ut_mcp_19_01_search_exposes_the_exclusion_parameters(self) -> None:
+        """UT-MCP-19.01: search has optional ``array`` of ``string`` exclusions with the CLI help."""
+        schema = self.definitions["search"]["inputSchema"]
+        self.assertEqual(
+            schema["properties"]["not_from"],
+            {"type": "array", "items": {"type": "string"}, "description": _NOT_FROM_HELP},
+        )
+        self.assertEqual(
+            schema["properties"]["not_subject"],
+            {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": _NOT_SUBJECT_HELP,
+            },
+        )
+        self.assertNotIn("not_from", schema["required"])
+        self.assertNotIn("not_subject", schema["required"])
+
+    def test_ut_mcp_19_02_only_search_has_the_exclusion_parameters(self) -> None:
+        """UT-MCP-19.02: ``new`` and the other tools reject the exclusions with E_USAGE."""
+        for tool in ("new", "show", "attachment", "mailboxes", "doctor"):
+            for name in ("not_from", "not_subject"):
+                with self.subTest(tool=tool, parameter=name):
+                    properties = self.definitions[tool]["inputSchema"]["properties"]
+                    self.assertNotIn(name, properties)
+        for name in ("not_from", "not_subject"):
+            with self.subTest(parameter=name):
+                runner = RecordingRunner()
+                _, replies, _ = _session([_call("new", {name: ["jira"]})], runner)
+                self.assertEqual(runner.calls, [])
+                self.assertIs(replies[0]["result"]["isError"], True)
+                payload = json.loads(_tool_text(replies[0]))
+                self.assertEqual(payload["error"]["code"], "E_USAGE")
+                self.assertEqual(payload["error"]["message"], f"unknown parameter {name!r}")
+
+    def test_ut_mcp_19_03_calls_become_the_equivalent_cli_options(self) -> None:
+        """UT-MCP-19.03: search calls with exclusions become the CLI options; a wrong type is E_USAGE."""
+        self.assertEqual(build_argv("search", dict(_EXCLUSION_ARGUMENTS)), _EXCLUSION_ARGV)
+        self.assertEqual(
+            build_argv("search", {"not_from": ["jira", "*hubspot*"]}),
+            ["search", "--not-from=jira", "--not-from=*hubspot*"],
+        )
+        runner = RecordingRunner()
+        _, replies, _ = _session([_call("search", dict(_EXCLUSION_ARGUMENTS))], runner)
+        self.assertEqual(len(runner.calls), 1)
+        self.assertEqual(runner.calls[0][4:], ["--compact", *_EXCLUSION_ARGV])
+        self.assertIs(replies[0]["result"]["isError"], False)
+        for value in ("jira", 1, ["jira", 1]):
+            with self.subTest(value=value):
+                runner = RecordingRunner()
+                _, replies, _ = _session([_call("search", {"not_from": value})], runner)
+                self.assertEqual(runner.calls, [])
+                self.assertIs(replies[0]["result"]["isError"], True)
+                payload = json.loads(_tool_text(replies[0]))
+                self.assertEqual(payload["error"]["code"], "E_USAGE")
