@@ -2110,8 +2110,10 @@ def _group_value(key: str, row: dict, run: "_DriverRun") -> Any:
     ``from`` is the sender address in lowercase (``null`` without an address),
     ``domain`` its part after the last ``@`` (``null`` without an address or an
     ``@``), ``day``/``week``/``month`` come from ``date_received`` in the local
-    zone (``null`` without a valid date) and ``mailbox``/``account`` use the
-    label of the account of the reported mailbox (or its uuid).
+    zone (``null`` without a valid date), ``mailbox``/``account`` use the label
+    of the account of the reported mailbox (or its uuid) and ``thread`` is the
+    conversation of the row as ``"<driver>:<native_id>"`` (``null`` without a
+    valid native id).
     """
     if key in ("from", "domain"):
         address = str(row.get("sender_address") or "")

@@ -2397,7 +2397,7 @@ Sin `--fields`, cada elemento de `messages[]` tiene exactamente estas claves, en
  "date_received": "<ISO>|null", "is_read": false, "has_attachments": false}
 ```
 
-`--fields` añade campos a esa fila y `--fields all` devuelve la fila completa de 2.0.x:
+`--fields` añade campos a esa fila y `--fields all` devuelve la fila completa de 2.0.x más `conversation_id`:
 
 ```json
 {"uid": "apple_mail:83143", "message_id": "<...>", "conversation_id": "apple_mail:918273645", "duplicate_count": 1, "subject": "...",

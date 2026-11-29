@@ -79,7 +79,7 @@ Requisitos: AC-35 · Archivo: `tests/test_fields.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Con `--fields all` en `search`/`new` y sin `--fields` en `show`, están todos los campos existentes y la única clave nueva respecto de 2.0.x es `content_notice`. |
+| .01 | P | Con `--fields all` en `search`/`new` y sin `--fields` en `show`, las filas son las de 2.0.x más `conversation_id` y la única clave nueva de la respuesta es `content_notice`. |
 
 #### UT-FLD-08 — Campo `conversation_id` en `search`, `new` y `show`
 

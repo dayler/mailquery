@@ -36,4 +36,4 @@ Ninguna.
 
 ## Respuestas del dueño
 
-Ninguna todavía.
+- **Q-01 (2026-11-29, lead).** AC-82 decía que `conversation_id` sale «justo después de `message_id`» también con `--fields conversation_id`, donde `message_id` no se entrega. El comportamiento implementado es el correcto (RF-68 y `UT-FLD-08.02`): el campo va tras `message_id` cuando se entrega y, en caso contrario, tras `uid`. Se corrige solo la redacción de AC-82 en la unidad y en el PRD; el código y los tests no cambian.
