@@ -771,7 +771,10 @@ class WarningsAndErrorsTests(_CliCase):
             ]
         )
         new = self.run_ok(["new", "--peek"], plugin=new_plugin)
-        self.assertIn("W_BODY_UNREADABLE: body", new["warnings"])
+        self.assertTrue(
+            any(w.startswith("W_BODY_UNREADABLE: body") for w in new["warnings"]),
+            new["warnings"],
+        )
         for warning in new["warnings"]:
             self.assertEqual(warning, sanitize_text(warning))
 
@@ -1501,7 +1504,7 @@ class LinkSignalWarningsTests(_CliCase):
         self.assertEqual(
             shown["warnings"],
             [
-                "W_BODY_UNREADABLE: the body is not readable",
+                "W_BODY_UNREADABLE: the body is not readable in graph:row-1",
                 "W_EXTERNAL_LINKS: 1 external link(s) in graph:row-1",
             ],
         )

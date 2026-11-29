@@ -25,6 +25,7 @@ from mailquery.native_ids import cache_path
 
 from tests.fakes.plugin import (
     ACCOUNT_LABEL as PLUGIN_ACCOUNT_LABEL,
+    DEFAULT_ROWS,
     DRIVER,
     FakeEntryPoint,
     FakePluginBackend,
@@ -251,3 +252,55 @@ class PluginShowNativeIdTests(_ShowCase):
         )
         self.assertEqual(list(shown_message(payload)), ["uid", "subject"])
         self.assertEqual(shown_message(payload)["uid"], f"{DRIVER}:{NATIVE_FORM}")
+
+
+class PluginNativeWarningUidTests(_ShowCase):
+    """UT-SNI-02: the uid named by the warnings follows ``--show-native-id``."""
+
+    def body_warning_row(self) -> list[dict]:
+        row = dict(DEFAULT_ROWS[0])
+        row["body_text"] = "Revisa https://evil.example/pay"
+        row["warnings"] = ["W_BODY_UNREADABLE: the plugin body is not readable"]
+        return [row]
+
+    def show_warnings(self, *extra: str, registry=None) -> list[str]:
+        payload = self.assert_success(
+            "show", f"{DRIVER}:B", "--fields", "body_text", *extra, registry=registry
+        )
+        return payload["warnings"]
+
+    def test_ut_sni_02_01_the_warnings_name_the_value_of_the_uid_field(self) -> None:
+        """UT-SNI-02.01: with the hook the warnings name the native form; without it, the short uid."""
+        self.use_plugin_config()
+        registry = self.registry(
+            self.plugin_entry(rows=self.body_warning_row(), results={"display_native_id": NATIVE_FORM})
+        )
+        plain = self.show_warnings(registry=registry)
+        native = self.show_warnings("--show-native-id", registry=registry)
+        self.assertIn(
+            "W_BODY_UNREADABLE: the plugin body is not readable in "
+            f"{DRIVER}:B",
+            plain,
+        )
+        self.assertIn(
+            "W_BODY_UNREADABLE: the plugin body is not readable in "
+            f"{DRIVER}:{NATIVE_FORM}",
+            native,
+        )
+        self.assertTrue(any("W_EXTERNAL_LINKS" in w for w in plain), plain)
+        for warning in native:
+            self.assertNotIn(f"{DRIVER}:B in", warning)
+            if warning.startswith("W_EXTERNAL_LINKS"):
+                self.assertIn(f"{DRIVER}:{NATIVE_FORM}", warning)
+
+    def test_ut_sni_02_02_apple_mail_names_the_same_uid_with_and_without_the_option(self) -> None:
+        """UT-SNI-02.02: a driver without the hook names the same uid either way."""
+        write_config(self.fx.home)
+        without = self.assert_success("show", "83170", "--fields", "body_text")
+        with_option = self.assert_success(
+            "show", "83170", "--fields", "body_text", "--show-native-id"
+        )
+        self.assertEqual(without["warnings"], with_option["warnings"])
+        self.assertTrue(without["warnings"], without)
+        for warning in without["warnings"]:
+            self.assertIn("apple_mail:83170", warning)

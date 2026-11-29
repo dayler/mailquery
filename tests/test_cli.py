@@ -2531,7 +2531,10 @@ class AttachmentShowTests(AttachmentTestBase):
         self.assertEqual(shown_message(result)["attachments"], [])
         self.assertEqual(
             result["warnings"],
-            ["W_BODY_UNREADABLE: S/MIME encrypted content is not supported"],
+            [
+                "W_BODY_UNREADABLE: S/MIME encrypted content is not supported"
+                " in apple_mail:83143"
+            ],
         )
 
     def test_ut_atc_01_07_show_and_attachment_share_indexes(self) -> None:

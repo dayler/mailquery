@@ -53,6 +53,6 @@
     }
   },
   "warnings": [
-    "W_EMLX_MISSING: no .emlx file for uid 83170"
+    "W_EMLX_MISSING: no .emlx file for uid apple_mail:83170"
   ]
 }

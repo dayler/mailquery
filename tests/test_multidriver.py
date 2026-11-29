@@ -1171,3 +1171,46 @@ class ConversationThreadPluginTest(MultiDriverCase):
 
 if __name__ == "__main__":  # pragma: no cover - manual runs
     unittest.main()
+
+
+# --------------------------------------------------------------------------- #
+# UT-MD-09 — full uid in the warnings of a plugin message (AC-91)
+# --------------------------------------------------------------------------- #
+
+
+class PluginWarningUidTest(ShowPluginTest):
+    def body_warning_show(self, warning: str) -> list[str]:
+        rows = [self.plugin_row("P1", minutes_ago=12, warnings=[warning])]
+        _entry, registry = self.show_plugin(rows=rows)
+        payload = self.run_cli_ok(
+            "show", f"{PLUGIN_DRIVER}:P1", "--fields", "all", registry=registry
+        )
+        return payload["warnings"]
+
+    def body_warning_search(self, warning: str) -> list[str]:
+        rows = [self.plugin_row("P1", minutes_ago=12, warnings=[warning])]
+        _entry, registry = self.show_plugin(rows=rows)
+        payload = self.run_cli_ok(
+            "search", "--fields", "snippet", registry=registry
+        )
+        return payload["warnings"]
+
+    def test_ut_md_09_01_a_warning_without_uid_ends_in_the_full_uid(self) -> None:
+        """UT-MD-09.01: a plugin body warning without uid ends in `` in <driver>:<native>``."""
+        warning = "W_BODY_UNREADABLE: the plugin body is not readable"
+        expected = f"{warning} in {PLUGIN_DRIVER}:P1"
+        self.assertIn(expected, self.body_warning_show(warning))
+        self.assertIn(expected, self.body_warning_search(warning))
+
+    def test_ut_md_09_02_a_warning_with_the_native_id_names_the_prefixed_uid(self) -> None:
+        """UT-MD-09.02: ``for uid <native>`` becomes ``for uid <driver>:<native>``."""
+        warning = "W_EMLX_MISSING: no .emlx file for uid P1"
+        expected = f"W_EMLX_MISSING: no .emlx file for uid {PLUGIN_DRIVER}:P1"
+        self.assertIn(expected, self.body_warning_show(warning))
+        self.assertIn(expected, self.body_warning_search(warning))
+
+    def test_ut_md_09_03_a_warning_that_already_names_the_full_uid_does_not_change(self) -> None:
+        """UT-MD-09.03: a plugin warning naming ``<driver>:<native>`` is delivered unchanged."""
+        warning = f"W_BODY_UNREADABLE: the body of {PLUGIN_DRIVER}:P1 is not readable"
+        self.assertIn(warning, self.body_warning_show(warning))
+        self.assertIn(warning, self.body_warning_search(warning))

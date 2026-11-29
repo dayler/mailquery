@@ -53,6 +53,6 @@
     }
   },
   "warnings": [
-    "W_EMLX_CORRUPT: malformed .emlx length line; recovered the MIME block best effort"
+    "W_EMLX_CORRUPT: malformed .emlx length line; recovered the MIME block best effort in apple_mail:83180"
   ]
 }

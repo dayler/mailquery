@@ -159,9 +159,9 @@ Requisitos: AC-91 · Archivo: `tests/test_multidriver.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] Un warning de cuerpo del plugin sin uid, en `show` y en `search --fields snippet`: termina en ` in <driver>:<native>`. |
-| .02 | P | [pendiente] Un warning del plugin que dice `for uid <native>`: pasa a `for uid <driver>:<native>`. |
-| .03 | B | [pendiente] Un warning del plugin que ya nombra `<driver>:<native>` no cambia. |
+| .01 | P | Un warning de cuerpo del plugin sin uid, en `show` y en `search --fields snippet`: termina en ` in <driver>:<native>`. |
+| .02 | P | Un warning del plugin que dice `for uid <native>`: pasa a `for uid <driver>:<native>`. |
+| .03 | B | Un warning del plugin que ya nombra `<driver>:<native>` no cambia. |
 
 
 #### UT-MD-10 — `show` con uids de varios drivers

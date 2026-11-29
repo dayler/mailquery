@@ -1472,7 +1472,9 @@ class OutlookGoldenTest(unittest.TestCase):
         message = shown_message(payload)
         self.assertEqual((message["readable"], message["attachments"]), (False, []))
         self.assertIn(
-            "W_BODY_UNREADABLE: S/MIME encrypted content is not supported", payload["warnings"]
+            "W_BODY_UNREADABLE: S/MIME encrypted content is not supported"
+            f" in outlook:{self.uid_of('smime_encrypted')}",
+            payload["warnings"],
         )
         _assert_golden(self, "outlook/show_smime.json", payload, self.root)
 
