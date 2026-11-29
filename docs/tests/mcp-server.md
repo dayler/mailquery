@@ -58,14 +58,14 @@ Requisitos: RF-85, RF-86, AC-72, AC-73 · Archivo: `tests/test_mcp_server.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `[por actualizar]` El ejecutor recibe `[<intérprete>, "-P", "-m", "mailquery", …]` con el intérprete del servidor. |
-| .02 | P | `[por actualizar]` `log_level` va antes del comando (`--log-level=debug search …`). |
-| .03 | P | `[por actualizar]` Cada valor va como `--opción=valor`; un `array` da una opción por elemento; `true` da el indicador y `false` lo omite. |
-| .04 | P | `[por actualizar]` `uid` va al final, detrás de `--`, con un argumento por elemento del array. |
-| .05 | P | `[por actualizar]` `doctor` lleva siempre `--json`; con `failures: true`, también `--failures`. |
-| .06 | P | `[por actualizar]` `search` con `{"since": "1w", "unread": true, "fields": ["snippet"]}` ⇒ `search --since=1w --unread --fields=snippet`. |
-| .07 | B | `[por actualizar]` `subject` con un valor que empieza por `-` llega como `--subject=<valor>`. |
-| .08 | P | `[por actualizar]` `attachment` con `index: 2` ⇒ `--index=2` y el `uid` detrás de `--`. |
+| .01 | P | El ejecutor recibe `[<intérprete>, "-P", "-m", "mailquery", …]` con el intérprete del servidor. |
+| .02 | P | `log_level` va antes del comando (`--log-level=debug search …`). |
+| .03 | P | Cada valor va como `--opción=valor`; un `array` da una opción por elemento; `true` da el indicador y `false` lo omite. |
+| .04 | P | `uid` va al final, detrás de `--`, con un argumento por elemento del array. |
+| .05 | P | `doctor` lleva siempre `--json`; con `failures: true`, también `--failures`. |
+| .06 | P | `search` con `{"since": "1w", "unread": true, "fields": ["snippet"]}` ⇒ `search --since=1w --unread --fields=snippet`. |
+| .07 | B | `subject` con un valor que empieza por `-` llega como `--subject=<valor>`. |
+| .08 | P | `attachment` con `index: 2` ⇒ `--index=2` y el `uid` detrás de `--`. |
 
 #### UT-MCP-05 — Resultado de una llamada
 
@@ -77,10 +77,10 @@ Requisitos: RF-86, AC-72, AC-74 · Archivo: `tests/test_mcp_server.py`
 |---|---|---|
 | .01 | P | Exit 0 ⇒ un único bloque `text` con la salida estándar sin el salto final e `isError: false`. |
 | .02 | P | Exit distinto de 0 ⇒ el mismo texto e `isError: true`. |
-| .03 | N | `[por actualizar]` Salida vacía, que no es JSON, con dos objetos o con un array ⇒ `E_INTERNAL` con `message` `the command did not write a JSON object`, `hint` ``run `mailquery doctor` and check the mailquery log``, `command` igual a la herramienta e `isError: true`. |
-| .04 | N | `[por actualizar]` Un proceso hijo que no se puede lanzar ⇒ el mismo `E_INTERNAL`. |
+| .03 | N | Salida vacía, que no es JSON, con dos objetos o con un array ⇒ `E_INTERNAL` con `message` `the command did not write a JSON object`, `hint` ``run `mailquery doctor` and check the mailquery log``, `command` igual a la herramienta e `isError: true`. |
+| .04 | N | Un proceso hijo que no se puede lanzar ⇒ el mismo `E_INTERNAL`. |
 | .05 | P | Tras un `E_INTERNAL`, la llamada siguiente se atiende con normalidad. |
-| .06 | P | `[por actualizar]` El JSON de `E_INTERNAL` tiene las claves, el orden y el formato del JSON de error de la CLI. |
+| .06 | P | El JSON de `E_INTERNAL` tiene las claves, el orden y el formato del JSON de error de la CLI. |
 | .07 | P | El ejecutor real lanza el argv sin shell, con stdin vacío, stderr descartado, el entorno y el directorio de trabajo del servidor y, en Windows, sin ventana de consola (con el lanzamiento de procesos sustituido). |
 
 #### UT-MCP-06 — Validación previa
@@ -91,10 +91,10 @@ Requisitos: RF-86, AC-73 · Archivo: `tests/test_mcp_server.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | N | `[por actualizar]` Un parámetro desconocido ⇒ `E_USAGE` con `command` igual a la herramienta, un `hint` que nombra el parámetro e `isError: true`, sin llamar al ejecutor. |
-| .02 | N | `[por actualizar]` Un `integer` con texto, un `boolean` con texto o un `array` con un elemento que no es texto ⇒ el mismo resultado. |
-| .03 | N | `[por actualizar]` `show` o `attachment` sin `uid` ⇒ el mismo resultado; `show` con `uid: []` también. |
-| .04 | N | `[por actualizar]` `show` con `show_native_id` ⇒ el mismo resultado. |
+| .01 | N | Un parámetro desconocido ⇒ `E_USAGE` con `command` igual a la herramienta, un `hint` que nombra el parámetro e `isError: true`, sin llamar al ejecutor. |
+| .02 | N | Un `integer` con texto, un `boolean` con texto o un `array` con un elemento que no es texto ⇒ el mismo resultado. |
+| .03 | N | `show` o `attachment` sin `uid` ⇒ el mismo resultado; `show` con `uid: []` también. |
+| .04 | N | `show` con `show_native_id` ⇒ el mismo resultado. |
 | .05 | N | `[por actualizar]` Un valor con el carácter NUL ⇒ el mismo resultado. |
 | .06 | B | `[por actualizar]` Un argv que supera el límite de longitud de la plataforma ⇒ el mismo resultado, con el `hint` del parámetro más largo (también `uid`). |
 | .07 | N | `tools/call` con una herramienta que no está en `tools/list` ⇒ error JSON-RPC `-32602`. |
@@ -223,7 +223,7 @@ Requisitos: RF-85, RF-86, RF-92, AC-96, AC-71, AC-72, AC-73 · Archivo: `tests/t
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `[pendiente]` `tools/list` no incluye `compact` en ninguna de las 6 herramientas; `tools/call` con `{"compact": true}` devuelve `E_USAGE` en JSON compacto de una línea con `isError: true`, sin lanzar proceso hijo. |
-| .02 | P | `[pendiente]` Cada `tools/call` pasa `--compact` al proceso hijo antes del comando (y antes de `--log-level` cuando lo hay) y entrega en `content[0].text` la salida del ejecutor sustituido sin el `\n` final, sin re-serializarla. |
-| .03 | P | `[pendiente]` Con el ejecutor real, las 6 herramientas devuelven `content[0].text` en JSON compacto de una sola línea, idéntico literalmente a `mailquery --compact <cmd> …` sin el `\n` final (incluido `search` con `{"since": "bogus"}` con `isError: true`). |
-| .04 | P | `[pendiente]` Los errores propios del servidor (`E_USAGE` de validación previa y `E_INTERNAL` cuando el hijo no emite un objeto JSON) salen en JSON compacto de una sola línea con `isError: true`. |
+| .01 | P | `tools/list` no incluye `compact` en ninguna de las 6 herramientas; `tools/call` con `{"compact": true}` devuelve `E_USAGE` en JSON compacto de una línea con `isError: true`, sin lanzar proceso hijo. |
+| .02 | P | Cada `tools/call` pasa `--compact` al proceso hijo antes del comando (y antes de `--log-level` cuando lo hay) y entrega en `content[0].text` la salida del ejecutor sustituido sin el `\n` final, sin re-serializarla. |
+| .03 | P | Con el ejecutor real, las 6 herramientas devuelven `content[0].text` en JSON compacto de una sola línea, idéntico literalmente a `mailquery --compact <cmd> …` sin el `\n` final (incluido `search` con `{"since": "bogus"}` con `isError: true`). |
+| .04 | P | Los errores propios del servidor (`E_USAGE` de validación previa y `E_INTERNAL` cuando el hijo no emite un objeto JSON) salen en JSON compacto de una sola línea con `isError: true`. |

@@ -272,8 +272,8 @@ Sin cambios
 | RC-08 | Clave `mailbox` de `--group-by` | `06-requisitos-funcionales.md` | RF-70 | La clave `mailbox` pasa de `{"account": <cuenta>, "path": <ruta>}` a la cadena `"<etiqueta>/<path>"` (RF-91), ordenada ascendentemente como las demás claves escalares. | implementado |
 | RC-09 | Documentación en ayuda, skill y README | `06-requisitos-funcionales.md` | RF-73 | Incluye `--compact`, el formato `"<etiqueta>/<path>"` de `mailbox` (también en `--group-by mailbox`) y la salida compacta automática del servidor MCP en la ayuda, la skill y los README (RF-91, RF-92). | pendiente |
 | RC-10 | `--compact` antes de `mcp` | `06-requisitos-funcionales.md` | RF-84 | El punto 1 precisa que `--compact` se acepta antes de `mcp`: no tiene efecto en `mcp serve` y compacta el `E_USAGE` en `mailquery --compact mcp` o `mailquery --compact mcp serve extra` (RF-92). | implementado |
-| RC-11 | Parámetros ocultos y ejemplo en MCP | `06-requisitos-funcionales.md` | RF-85 | El punto 5 (opciones del parser raíz) excluye `--compact` de `tools/list` porque el servidor MCP lo activa siempre; el ejemplo del punto 9 incluye `--compact` (`mailquery --compact search --since=1w --unread --fields=snippet`, RF-92). | pendiente |
-| RC-12 | Ejecución y serialización de respuestas MCP | `06-requisitos-funcionales.md` | RF-86 | El punto 1 añade `--compact` antes del comando en el argv del proceso hijo; los puntos 3 y 5 establecen que los errores propios del servidor (`E_USAGE` y `E_INTERNAL`) se serializan en JSON compacto; el punto 4 precisa que `content[0].text` entrega `stdout` del hijo sin `\n` final (sin re-serializarla), compacta en ejecuciones reales gracias a `--compact` (RF-92). | pendiente |
+| RC-11 | Parámetros ocultos y ejemplo en MCP | `06-requisitos-funcionales.md` | RF-85 | El punto 5 (opciones del parser raíz) excluye `--compact` de `tools/list` porque el servidor MCP lo activa siempre; el ejemplo del punto 9 incluye `--compact` (`mailquery --compact search --since=1w --unread --fields=snippet`, RF-92). | implementado |
+| RC-12 | Ejecución y serialización de respuestas MCP | `06-requisitos-funcionales.md` | RF-86 | El punto 1 añade `--compact` antes del comando en el argv del proceso hijo; los puntos 3 y 5 establecen que los errores propios del servidor (`E_USAGE` y `E_INTERNAL`) se serializan en JSON compacto; el punto 4 precisa que `content[0].text` entrega `stdout` del hijo sin `\n` final (sin re-serializarla), compacta en ejecuciones reales gracias a `--compact` (RF-92). | implementado |
 | RC-13 | Documentación del servidor MCP | `06-requisitos-funcionales.md` | RF-87 | La ayuda de `mcp`/`mcp serve`, los README y la skill documentan la salida JSON compacta automática del servidor MCP y que `compact` no se expone como parámetro (RF-92). | pendiente |
 | RC-14 | Requisitos nuevos | `06-requisitos-funcionales.md` | después de RF-89 | Añade RF-91 y RF-92, después del requisito que añade `show-varios-uid`. | pendiente |
 | RC-15 | ADR de fila mínima y formato | `08-adr.md` | ADR-41 | Matiza la alternativa "JSON compacto": sigue descartado por defecto en la CLI, pero se adopta con `--compact` y de forma automática en el servidor MCP (RF-92). | pendiente |
@@ -310,7 +310,7 @@ Sin cambios
 - docs/tests/end-to-end.md: actualizado
 - docs/tests/groups.md: actualizado
 - docs/tests/log-output.md: actualizado
-- docs/tests/mcp-server.md: pendiente
+- docs/tests/mcp-server.md: actualizado
 - docs/tests/outlook-attachments.md: pendiente
 - docs/tests/outlook-data.md: sin cambio
 - docs/tests/outlook-runtime.md: actualizado
