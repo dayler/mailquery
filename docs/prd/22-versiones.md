@@ -114,6 +114,7 @@ Todo lo demás de macOS debe quedar idéntico.
 | Ayuda raíz | Cinco comandos | Siete comandos (`attachment` y `mcp`) |
 | Logs | `backend=` | `backend=` (nativo) y `drivers=` (lista declarada) |
 | Errores nuevos | — | §12.6 (incluye `E_ATTACHMENT_UNAVAILABLE` y `E_IO`) |
+| `from`, `to` y `cc` del usuario de una cuenta Exchange | `address: ""` cuando el item no trae la dirección SMTP del remitente o del destinatario | La dirección de esa cuenta; el resto sigue con la dirección del item o `""` (§11.3) |
 
 ---
 

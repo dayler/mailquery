@@ -14,3 +14,7 @@ Se rellena al cerrar cada milestone y cada lote, y en cada relanzamiento.
 | 2026-11-29 | M03 — Comandos CLI, gate de solo lectura y regresión | 🟡 → 🟢 | 1760 tests, `OK (skipped=9)` en `a97facb`; 0 fallos nuevos | `evidence/M03.md` | Sin HITL; `OL-16.10`, `OL-16.11` y `OL-30` verdes; integrado con `--no-ff` (`4024ff8`) |
 | 2026-11-29 | Lote 1 (M01, M02, M03) | 🟡 → 🟢 | suite local del lote: 1760 tests, `OK (skipped=9)` en `a97facb`; integración `--no-ff` en `4f169f9` | `evidence/M01.md` a `evidence/M03.md` | Sin HITL; CI del PR pendiente |
 | 2026-11-29 | SMOKE con Outlook real | no ejecutado | — | — | Se saltan: la máquina es macOS y no hay Outlook clásico ni COM; los grupos `SMOKE` de Outlook del catálogo solo corren en Windows con Outlook. El plan no añade casos `SMOKE` nuevos. |
+| 2026-11-29 | Lote 1 — matriz del PR | 🟡 → 🟢 | 15 de 15 jobs verdes en la corrida https://github.com/dayler/mailquery/actions/runs/46246492358 (12 de suite y 3 de instaladores) | — | PR abierto: https://github.com/dayler/mailquery/pull/22 |
+| 2026-11-29 | Lote 1 — matriz del PR tras el commit de conciliación | 🟢 → 🟢 | 15 de 15 jobs verdes en la corrida https://github.com/dayler/mailquery/actions/runs/46247146450 | — | Corrida de margen del presupuesto (3 previstas: apertura, conciliación y una de margen) |
+
+| 2026-11-29 | Fase 3 — Conciliación | 🟡 → 🟢 | 1760 tests, `OK (skipped=9)`; `doc_14` y `doc_15` verdes | PRD versión 2.11 | Unidad `conciliado (2026-11-29)`; SMOKE de Outlook saltados por no haber Outlook en macOS |
