@@ -21,6 +21,8 @@ Ninguna.
 
 - **D-13. Goldens de `show` regenerados en M03.** Además de los ocho nombres que fija el brief, el almacén sintético produce `show_2714_with_cache.json`, que también lleva objeto `message` y por tanto cambia con `conversation_id`; `show_not_in_scope_error.json` es un error sin `message` y no cambia. Se regeneraron los ocho goldens con objeto `message` y se revisó que cada diff solo añade `"conversation_id": null` tras `"message_id"`.
 
+- **D-15. Colisión de IDs con `filtros-de-exclusion`.** Ese plan (ola 4) asigna `OL-37.01`, `OL-37.02`, `OL-37.03`, `UT-MD-08.01` y `UT-MD-08.02` a su AC-117. Como esta unidad concilia primero, ocupa esos IDs; `filtros-de-exclusion` renumera en su fase 0 y sus archivos no se tocan desde aquí. Queda como deuda conocida en `REGISTRO.md`.
+
 - **D-14. Carpeta `Sent` en el test de hilos de Apple Mail.** El `Envelope Index` sintético no trae carpeta de enviados; `UT-GRP-11.07` inserta una carpeta `Sent` y dos mensajes en la base del fixture antes de abrir el backend, para probar que un recibido y un enviado del mismo hilo caen en el mismo grupo cuando la carpeta se incluye con `--include-mailbox`.
 
 ## Riesgos
@@ -29,6 +31,8 @@ Ninguna.
 - **R-02. Unidades en paralelo en la oleada 1 del proyecto.** `show-varios-uid`, `filtros-de-exclusion` y `remitente-exchange` pueden avanzar a la vez en `develop` y tocar `search.py`, `cli.py`, `test_outlook.py`, los goldens de `show` y los próximos IDs libres de `docs/tests/`. Mitigación: el orquestador comprueba en Fase 0 y antes de cada lote si `develop` avanzó, integra `develop` en `feature/agrupar-por-conversacion` y reasigna IDs libres si otro plan los tomó.
 - **R-03. Tope de 300 líneas en `docs/tests/`.** `output-shape.md` (252 L), `plugins.md` (276 L), `docs-packaging.md` (277 L), `outlook-data.md` (247 L) y `outlook-runtime.md` (255 L) están cerca del tope de 300 líneas. Mitigación: tarea 4 de la Fase 0 parte por prefijo los que pasen de 300 líneas antes de lanzar subagentes.
 - **R-04. Fixture de `make_fixtures.py` y goldens de `show`.** Añadir `conversation_id` al fixture de Apple Mail y a `FakeOutlook` cambia el valor de `"conversation_id"` en los goldens de `show`. Mitigación: los fixtures dejan `conversation_id=None` por defecto para mensajes que no lo declaren (o valores deterministas fijos y explícitos), de modo que el diff de los goldens sea mínimo y predecible.
+
+- **R-05. IDs compartidos con `filtros-de-exclusion`.** El plan de la ola 4 usa IDs de caso que esta unidad ocupa (`OL-37.*`, `UT-MD-08.01/.02`). Mitigación: D-15; renumeración en la fase 0 de ese plan antes de implementarse.
 
 ## Respuestas del dueño
 
