@@ -20,6 +20,7 @@ Ninguna.
 - **D-12. Línea base.** La suite en `develop` (`2c68a4c`) da 1960 tests, `OK (skipped=8)`, sin fallos. El primer intento mostró 3 fallos de `test_packaging` causados por un `src/mailquery.egg-info` obsoleto (regenerado por la propia suite); la corrida limpia es la segunda.
 - **D-13. Vehículo de `UT-SR-23`.** Los casos de exclusión de `search` se ejecutan sobre el doble de plugin con filas a medida, no sobre el fixture nativo de Apple Mail: el fixture no tiene remitentes `jira`/`hubspot`/`statuspage` ni U+200B, y el mismo patrón se usó en `UT-SR-21` del plan anterior. El núcleo que se prueba es agnóstico del driver y recibe las mismas filas de contrato; el catálogo describe el grupo como "en el núcleo de `search`". Queda como desviación aceptada y se anota en la unidad al conciliar.
 - **D-14. Límites de configuración en los casos borde.** `[search].max_scan` exige un mínimo de 100 y `--max-bytes` un mínimo de 4096, así que `UT-SR-23.13` usa `max_scan = 100` con 120 filas (40 excluidas ⇒ 80 candidatas, cumple la condición del brief) y `UT-SR-23.09` alarga los asuntos para que el corte caiga dentro de las filas no excluidas.
+- **D-15. Orden del argv MCP.** `build_argv` emite `--not-subject`, `--not-from` y `--since` en el orden en que el parser declara las opciones, no en el del ejemplo del AC-122. Las opciones de `argparse` no dependen del orden, así que la equivalencia con el CLI se cumple y no se toca `cli.py`; `UT-MCP-19.03` fija el orden real.
 
 ## Riesgos
 

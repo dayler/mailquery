@@ -15,5 +15,5 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 | AC-120 | En Windows, `--since 2w --to ana --not-from jira` no abre mensajes de `jira`; `scan.candidates` y `scan.messages_read` no los cuentan | M02 | OL-44.03 | ⚪ |
 | AC-121 | Valores vacíos (`""`, `"   "`, solo U+200B) no excluyen nada y devuelven exit 0 | M01 | UT-SR-23.14 | 🟢 |
 | AC-122 | Rechazo (`E_USAGE`, exit 2) en `new`, `show`, `attachment`, `mailboxes` y `doctor`; textos literales de `search --help` | M01 | UT-CLI-21.01, UT-CLI-21.02 | 🟢 |
-| AC-122 | En MCP `tools/list`, `search` expone `not_from` y `not_subject` (`array` de `string`) con los textos de "Ayuda" y `new` no los tiene; `tools/call` equivale al CLI | M03 | UT-MCP-19.01, UT-MCP-19.02, UT-MCP-19.03 | ⚪ |
+| AC-122 | En MCP `tools/list`, `search` expone `not_from` y `not_subject` (`array` de `string`) con los textos de "Ayuda" y `new` no los tiene; `tools/call` equivale al CLI | M03 | UT-MCP-19.01, UT-MCP-19.02, UT-MCP-19.03 | 🟢 |
 | RF-73 / RF-95 | `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y `docs/INTERFACES.md` actualizados y sin textos obsoletos de CL-06 | M04 | DOC-25.01, DOC-25.02, DOC-25.03 | ⚪ |
