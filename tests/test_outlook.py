@@ -6298,5 +6298,64 @@ class LogPathHintTests(unittest.TestCase):
             self.assertNotIn("mailquery.log", error.hint)
 
 
+# --------------------------------------------------------------------------- #
+# OL-37 -- PR_CONVERSATION_ID in Outlook
+# --------------------------------------------------------------------------- #
+
+
+class OutlookConversationIdTests(_ItemCase):
+    """OL-37: ``PR_CONVERSATION_ID`` comes from the folder table and the opened item."""
+
+    HEX = "4F9A1C2E881B4D09A12C334455667788"
+
+    def make_conversations(self):
+        fake, backend = self.make_items()
+        fake.item("normal").conversation_id = bytes.fromhex(self.HEX)
+        fake.item("flagged").conversation_id = memoryview(bytes.fromhex(self.HEX))
+        fake.item("visible_attachment").conversation_id = b""
+        return fake, backend
+
+    def test_ol_37_01_query_reads_the_table_without_opening_items(self) -> None:
+        """OL-37.01: query reads the 16-byte value from GetTable as upper-case hex."""
+        fake, backend = self.make_conversations()
+        for key in ("normal", "flagged"):
+            with self.subTest(item=key):
+                row = self.row_of(fake, backend, key)
+                self.assertEqual(row["conversation_id"], self.HEX)
+        self.assertEqual(fake.call_log.count(kind="NameSpace", member="GetItemFromID"), 0)
+        self.assertEqual(fake.call_log.count(kind="Item"), 0)
+        self.assert_read_only(fake)
+
+    def test_ol_37_02_find_message_reads_the_same_value(self) -> None:
+        """OL-37.02: find_message reads PR_CONVERSATION_ID with PropertyAccessor.GetProperty."""
+        fake, backend = self.make_conversations()
+        row = self.row_of(fake, backend, "normal")
+        found, _mailbox = backend.find_message(backend.parse_uid(row["uid"]))
+        self.assertEqual(found["conversation_id"], self.HEX)
+        self.assertEqual(found, row)
+
+    def test_ol_37_03_missing_or_empty_value_is_null(self) -> None:
+        """OL-37.03: a missing property or an empty binary is null in query and find_message."""
+        fake, backend = self.make_conversations()
+        for key in ("html_only", "visible_attachment"):
+            with self.subTest(item=key):
+                row = self.row_of(fake, backend, key)
+                self.assertIsNone(row["conversation_id"])
+                found, _mailbox = backend.find_message(backend.parse_uid(row["uid"]))
+                self.assertIsNone(found["conversation_id"])
+
+    def test_ol_37_04_no_new_com_member_and_no_forbidden_calls(self) -> None:
+        """OL-37.04: the COM whitelist is untouched and the reads stay safe."""
+        fake, backend = self.make_conversations()
+        source = (_SRC_ROOT / "mailquery" / "backends" / "outlook_com.py").read_text("utf-8")
+        self.assertNotIn("conversation", source.lower())
+        row = self.row_of(fake, backend, "normal")
+        backend.find_message(backend.parse_uid(row["uid"]))
+        self.assertEqual(fake.mutations.total, 0)
+        members = {entry.member for entry in fake.call_log}
+        self.assertFalse(members & _ADDRESS_BOOK_MEMBERS)
+        self.assertFalse(members & _DISPATCH_NAMES)
+
+
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()
