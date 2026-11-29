@@ -1541,12 +1541,30 @@ comas, recorta los espacios y compara las claves distinguiendo mayúsculas; una 
 desconocida o vacía ⇒ `unknown key '<clave>' in --group-by`, una repetida ⇒ `duplicate key
 '<clave>' in --group-by` y más de dos ⇒ `--group-by accepts at most two keys`, todas con el
 hint `valid keys: from, domain, mailbox, account, day, week, month, thread; at most two`.
-`--count` combinado con `--fields`, `--group-by` o `--limit` ⇒ `--count cannot be combined
-with --fields, --group-by or --limit` con el hint `use --count alone, or drop it to list the
-messages`. Con `--group-by`, `--limit` se valida en 0–50 ⇒ `invalid --limit <v> with
+`--count` combinado con `--fields`, `--group-by`, `--limit` o `--max-bytes` ⇒ `--count cannot
+be combined with --fields, --group-by, --limit or --max-bytes` con el hint `use --count alone,
+or drop it to list the messages`. Con `--group-by`, `--limit` se valida en 0–50 ⇒ `invalid --limit <v> with
 --group-by: expected 0 to 50` y hint `use --limit between 0 and 50 messages per group`
 (por eso `_build_filters(args, group_by=...)` no aplica el rango plano 1–200). `_execute`
 pasa las claves como `group_by=` y `--count` como `count=` a `run_search`.
+
+`--max-bytes` (`type=int`, `metavar="N"`) es una opción de `search`, `new` y `show`; ningún
+otro comando la acepta (argparse ⇒ `E_USAGE`, exit 2). Rango `4096`–`10000000` inclusive:
+fuera de rango ⇒ `E_USAGE` con `invalid --max-bytes <v>: expected 4096 to 10000000` y hint
+`use --max-bytes between 4096 and 10000000 bytes`. `_main` la valida antes de crear
+`~/.mailquery`, de leer la config y de abrir el store, en el orden `--fields` → claves de
+`--group-by` → exclusiones de `--count` → rango de `--limit` con `--group-by` → rango de
+`--max-bytes` en `search`; `--fields` → rango de `--max-bytes` en `new`; `--fields` → rango
+de `--max-bytes` → número y formato de los uids en `show`. `_execute` la pasa como
+`max_bytes=` a `run_search` y `run_new`, junto con `compact=` y un `generated_at=` fijado una
+sola vez; en `show`, `max_bytes`, `compact` y `generated_at` llegan a `_show_call`, que mide cada
+respuesta candidata con `output.json_utf8_size` (`run_show` no los recibe). El tope se aplica sobre el JSON definitivo que se escribe en `stdout`
+(`output.build_success_envelope`, `output.serialize_json_line` y `output.json_utf8_size`,
+con el LF final y el formato indentado o compacto) y corta en un elemento completo. En
+`search` y `new` el corte vive en `search.py` (`W_RESULTS_TRUNCATED` con el detalle y el
+`hint` de continuación); en `show` vive en `cli._show_call`, junto al tope de 60.000
+caracteres: un mensaje o un fallo que ya no cabe pasa a `not_delivered[]` y los uids
+posteriores no se leen.
 
 **Ciclo de vida
 multi-driver:** el comando crea **un** `BackendRegistry` y
@@ -2287,7 +2305,7 @@ Con `--count` (RF-71), la respuesta es exactamente:
 ```
 `count` es el total tras deduplicar y sin el límite de 200 ni `--limit`; no hay `messages`
 ni `truncated`; `hint` es el de RF-76 solo cuando `count: 0`; los warnings son solo de
-alcance. `--count` no se admite con `--fields`, `--group-by` ni `--limit`.
+alcance. `--count` no se admite con `--fields`, `--group-by`, `--limit` ni `--max-bytes`.
 
 ### `new`
 Igual que `search` más:

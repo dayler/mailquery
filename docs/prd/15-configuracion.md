@@ -273,6 +273,7 @@ Los valores configurables están en §15.1. Estos son los que se mantienen fijos
 | Timeouts | 30 s metadatos | Sin configuración; el tope por adjunto extraído es `[attachments].timeout_seconds` (RF-49). |
 | Mensajes por grupo de `--group-by` | 5 por defecto (de 0 a 50 con `--limit`) | RF-70. |
 | Grupos de `--group-by` | 50 como máximo | Si hay más, `truncated: true` y `W_RESULTS_TRUNCATED` (RF-70). |
+| Tope de bytes por respuesta | `4096` a `10000000` bytes | Rango válido de `--max-bytes` (`max_bytes` en el servidor MCP); fuera de rango ⇒ `E_USAGE` (exit 2) en la validación previa. Sin valor por defecto ni clave en `config.toml` (RF-94). |
 
 ---
 

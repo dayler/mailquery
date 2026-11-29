@@ -71,7 +71,8 @@ F3 hace que lo barato sea lo que sale por defecto y añade formas de pedir solo 
 6. **Sin *preflight*:** la skill no ejecuta `doctor` ni `mailboxes` antes de usar `mailquery` y diagnostica a partir de los errores; un `search` sin resultados dice en `hint` cuántas carpetas y cuentas buscó y cómo ampliar el alcance.
 7. **`mailboxes` agrupado:** cada cuenta lista sus carpetas una vez, solo con `path` e `included`; el nombre, la URL y los contadores se piden con `--fields`, y sin contadores no se cuenta ningún mensaje.
 8. **Plugins en `doctor`:** `doctor` muestra en una sección propia los chequeos de cada plugin declarado y si sus cuentas y carpetas resuelven, también con `--failures`.
-9. **Cuerpo sin texto citado:** `show`, `search` y `new` entregan el cuerpo sin la conversación anterior que cada respuesta cita; cada cita quitada deja el marcador `[quoted text omitted: N chars]`, el campo `quoted_chars` dice cuántos caracteres se quitaron y `--keep-quoted` entrega el cuerpo completo (RF-91).
+9. **Tope de bytes por respuesta:** `search`, `new` y `show` aceptan `--max-bytes N` y cortan la respuesta JSON en un elemento completo para no superar ese tamaño en bytes UTF-8, con `W_RESULTS_TRUNCATED` en `search` y `new` y el `hint` que dice cómo continuar; el servidor MCP expone el mismo parámetro como `max_bytes` (RF-94).
+10. **Cuerpo sin texto citado:** `show`, `search` y `new` entregan el cuerpo sin la conversación anterior que cada respuesta cita; cada cita quitada deja el marcador `[quoted text omitted: N chars]`, el campo `quoted_chars` dice cuántos caracteres se quitaron y `--keep-quoted` entrega el cuerpo completo (RF-91).
 
 `new` y `search --unread` se mantienen (ADR-45).
 

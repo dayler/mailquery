@@ -13,7 +13,7 @@ tags: [cambio]
 
 ## Estado
 
-aprobado
+conciliado (2026-11-29)
 
 ## Contexto
 
@@ -142,7 +142,7 @@ complete item and indicates how to continue
 - **RF-71.** `--count` rechaza también `--max-bytes` con el mensaje actualizado `--count cannot be combined with --fields, --group-by, --limit or --max-bytes`.
 - **RF-73.** La ayuda de `search`, `new` y `show`, la skill y `README.md`/`README.es.md` documentan `--max-bytes`, la continuación con `--until` en `search` y `not_delivered[]` en `show`.
 - **§12.2, §12.3 y §12.4.** Añaden `--max-bytes N` a las tablas/listas de opciones de `search`, `new` y `show`, el orden de validación previa y su convivencia con el tope de 60.000 caracteres y `not_delivered[]` en `show` (RF-94).
-- **§12.5.** Aclara que `hint` también lleva la indicación de continuación cuando `--max-bytes` trunca la respuesta, y añade el ejemplo de `search --max-bytes` en `12.05-3-ejemplos-contenido-salida.md`.
+- **§12.5.** Aclara que `hint` también lleva la indicación de continuación cuando `--max-bytes` trunca la respuesta, y añade el ejemplo de `search --max-bytes` en `12.05-5-ejemplos-tope-bytes.md` (nuevo archivo con el mismo prefijo `12.05-`, porque añadirlo a `12.05-3-ejemplos-contenido-salida.md` habría pasado de 300 líneas; su enlace se añade en la fila de §12.5 de la portada).
 - **§12.10.** La fila de `W_RESULTS_TRUNCATED` incluye el corte por `--max-bytes` en `search` y `new`.
 - **§15.6.** Nueva fila de valores fijos con el rango de `--max-bytes` (`4096` a `10000000` bytes).
 - **§20, §22.4, §23 y Anexo E,** según la tabla de conciliación.
@@ -213,42 +213,44 @@ Sin cambios
 
 | ID | Contrato | Archivo | Ancla | Qué cambia | Estado |
 |---|---|---|---|---|---|
-| RC-01 | Índice de ejemplos de §12.5 (si se parte `12.05-3`) | `00-indice.md` | `12.5 Contrato de salida` | Si añadir el ejemplo en `12.05-3-ejemplos-contenido-salida.md` supera 300 líneas, añade el enlace del archivo partido en la fila de §12.5. | pendiente |
-| RC-02 | Resumen del modelo de salida | `01-resumen.md` | después de `` 8. **Plugins en `doctor`:** `` | Añade el tope de bytes por respuesta (`--max-bytes`, RF-94). | pendiente |
-| RC-03 | Problemas que resuelve el producto | `02-problema.md` | después de `8. **Herramientas tipadas para el harness:**` | Añade limitar respuestas por bytes reales para evitar truncados del harness (RF-94). | pendiente |
-| RC-04 | Paginación en `search` y `new` | `06-requisitos-funcionales.md` | RF-14 | Menciona `--max-bytes` (RF-94) con su `W_RESULTS_TRUNCATED` y su `hint` de continuación. | pendiente |
-| RC-05 | `--group-by` en `search` | `06-requisitos-funcionales.md` | RF-70 | Menciona el corte por grupo completo con `--max-bytes` (RF-94). | pendiente |
-| RC-06 | Exclusión con `--count` | `06-requisitos-funcionales.md` | RF-71 | `--count` rechaza también `--max-bytes` con el mensaje actualizado (RF-94). | pendiente |
-| RC-07 | Ayuda, skill y README | `06-requisitos-funcionales.md` | RF-73 | La ayuda de `search`, `new` y `show`, la skill y los README documentan `--max-bytes` y cómo continuar (RF-94). | pendiente |
-| RC-08 | Tope de bytes por respuesta | `06-requisitos-funcionales.md` | después de RF-89 | RF-94, después de los requisitos que añaden unidades anteriores. | pendiente |
-| RC-09 | Opciones de `search` | `12.02-search.md` | después de `` `--strip-links` `` | Añade `--max-bytes N` a la tabla de opciones de `search` (RF-94). | pendiente |
-| RC-10 | Opciones de `new` | `12.03-new.md` | después de `` `--strip-links` `` | Añade `--max-bytes N` a la tabla de opciones de `new` (RF-94). | pendiente |
-| RC-11 | Opciones, validación y corte en `show` | `12.04-show.md` | `Opciones:`; `**Validación previa (RF-90).**`; después de `` `show` no exige `` | Añade `--max-bytes N`, su posición en la validación previa (tras `--fields` y antes del número/formato de uids) y su convivencia con el tope de 60.000 caracteres de cuerpo, `failed[]` y `not_delivered[]` (RF-94). | pendiente |
-| RC-12 | `hint` en el contrato JSON | `12.05-1-contrato-json.md` | `` Sin `--group-by` ni `--count` `` | Menciona el `hint` de continuación cuando `--max-bytes` trunca la respuesta (RF-94). | pendiente |
-| RC-13 | Ejemplo de corte por `--max-bytes` | `12.05-3-ejemplos-contenido-salida.md` | `` **Ejemplo — fila por defecto.** `` | Añade el ejemplo de `search --max-bytes` cortado con `W_RESULTS_TRUNCATED` y `hint` con `--until` (RF-94); si el archivo supera 300 líneas al conciliar, se parte manteniendo el prefijo `12.05-` y actualizando `00-indice.md` (RC-01). | pendiente |
-| RC-14 | Warning de resultados truncados | `12.10-warnings.md` | `` `W_RESULTS_TRUNCATED` `` | Incluye el corte por `--max-bytes` en `search` y `new` (RF-94). | pendiente |
-| RC-15 | Rango fijo de `--max-bytes` | `15-configuracion.md` | después de `` Grupos de `--group-by` `` | Fila nueva en la tabla de valores fijos: rango de `--max-bytes` de 4096 a 10.000.000 bytes (RF-94). | pendiente |
-| RC-16 | Criterios de aceptación | `20-criterios-aceptacion.md` | `3. **Plugins, adjuntos`; AC-52; después de AC-81 | El punto 3 incluye el tope de bytes por respuesta, AC-52 añade `--max-bytes` a las exclusiones de `--count`, y se añaden AC-110…AC-116 después de los criterios de unidades anteriores. | pendiente |
-| RC-17 | Cambios visibles de `3.0.0` | `22-versiones.md` | `` Opciones de `search`, `new` y `show` `` | Añade `--max-bytes` a la fila de opciones de `search`, `new` y `show` (RF-94). | pendiente |
-| RC-18 | Riesgo de resultados MCP grandes | `23-riesgos.md` | `El harness trunca resultados MCP grandes` | La mitigación añade `--max-bytes` (`max_bytes` en MCP, RF-94), y nuevas filas para los riesgos aceptados de primer elemento mayor que el tope y empates en el primer segundo. | pendiente |
-| RC-19 | Ejemplos de invocación | `anexos/E-ejemplos-invocacion.md` | `# Búsquedas por fecha relativa` | Añade un ejemplo con `--max-bytes` (RF-94). | pendiente |
+| RC-01 | Índice de ejemplos de §12.5 (si se parte `12.05-3`) | `00-indice.md` | `12.5 Contrato de salida` | Si añadir el ejemplo en `12.05-3-ejemplos-contenido-salida.md` supera 300 líneas, añade el enlace del archivo partido en la fila de §12.5. | conciliado |
+| RC-02 | Resumen del modelo de salida | `01-resumen.md` | después de `` 8. **Plugins en `doctor`:** `` | Añade el tope de bytes por respuesta (`--max-bytes`, RF-94). | conciliado |
+| RC-03 | Problemas que resuelve el producto | `02-problema.md` | después de `8. **Herramientas tipadas para el harness:**` | Añade limitar respuestas por bytes reales para evitar truncados del harness (RF-94). | conciliado |
+| RC-04 | Paginación en `search` y `new` | `06-requisitos-funcionales.md` | RF-14 | Menciona `--max-bytes` (RF-94) con su `W_RESULTS_TRUNCATED` y su `hint` de continuación. | conciliado |
+| RC-05 | `--group-by` en `search` | `06-requisitos-funcionales.md` | RF-70 | Menciona el corte por grupo completo con `--max-bytes` (RF-94). | conciliado |
+| RC-06 | Exclusión con `--count` | `06-requisitos-funcionales.md` | RF-71 | `--count` rechaza también `--max-bytes` con el mensaje actualizado (RF-94). | conciliado |
+| RC-07 | Ayuda, skill y README | `06-requisitos-funcionales.md` | RF-73 | La ayuda de `search`, `new` y `show`, la skill y los README documentan `--max-bytes` y cómo continuar (RF-94). | conciliado |
+| RC-08 | Tope de bytes por respuesta | `06-requisitos-funcionales.md` | después de RF-89 | RF-94, después de los requisitos que añaden unidades anteriores. | conciliado |
+| RC-09 | Opciones de `search` | `12.02-search.md` | después de `` `--strip-links` `` | Añade `--max-bytes N` a la tabla de opciones de `search` (RF-94). | conciliado |
+| RC-10 | Opciones de `new` | `12.03-new.md` | después de `` `--strip-links` `` | Añade `--max-bytes N` a la tabla de opciones de `new` (RF-94). | conciliado |
+| RC-11 | Opciones, validación y corte en `show` | `12.04-show.md` | `Opciones:`; `**Validación previa (RF-90).**`; después de `` `show` no exige `` | Añade `--max-bytes N`, su posición en la validación previa (tras `--fields` y antes del número/formato de uids) y su convivencia con el tope de 60.000 caracteres de cuerpo, `failed[]` y `not_delivered[]` (RF-94). | conciliado |
+| RC-12 | `hint` en el contrato JSON | `12.05-1-contrato-json.md` | `` Sin `--group-by` ni `--count` `` | Menciona el `hint` de continuación cuando `--max-bytes` trunca la respuesta (RF-94). | conciliado |
+| RC-13 | Ejemplo de corte por `--max-bytes` | `12.05-3-ejemplos-contenido-salida.md` | `` **Ejemplo — fila por defecto.** `` | Añade el ejemplo de `search --max-bytes` cortado con `W_RESULTS_TRUNCATED` y `hint` con `--until` (RF-94); si el archivo supera 300 líneas al conciliar, se parte manteniendo el prefijo `12.05-` y actualizando `00-indice.md` (RC-01). | conciliado |
+| RC-14 | Warning de resultados truncados | `12.10-warnings.md` | `` `W_RESULTS_TRUNCATED` `` | Incluye el corte por `--max-bytes` en `search` y `new` (RF-94). | conciliado |
+| RC-15 | Rango fijo de `--max-bytes` | `15-configuracion.md` | después de `` Grupos de `--group-by` `` | Fila nueva en la tabla de valores fijos: rango de `--max-bytes` de 4096 a 10.000.000 bytes (RF-94). | conciliado |
+| RC-16 | Criterios de aceptación | `20-criterios-aceptacion.md` | `3. **Plugins, adjuntos`; AC-52; después de AC-81 | El punto 3 incluye el tope de bytes por respuesta, AC-52 añade `--max-bytes` a las exclusiones de `--count`, y se añaden AC-110…AC-116 después de los criterios de unidades anteriores. | conciliado |
+| RC-17 | Cambios visibles de `3.0.0` | `22-versiones.md` | `` Opciones de `search`, `new` y `show` `` | Añade `--max-bytes` a la fila de opciones de `search`, `new` y `show` (RF-94). | conciliado |
+| RC-18 | Riesgo de resultados MCP grandes | `23-riesgos.md` | `El harness trunca resultados MCP grandes` | La mitigación añade `--max-bytes` (`max_bytes` en MCP, RF-94), y nuevas filas para los riesgos aceptados de primer elemento mayor que el tope y empates en el primer segundo. | conciliado |
+| RC-19 | Ejemplos de invocación | `anexos/E-ejemplos-invocacion.md` | `# Búsquedas por fecha relativa` | Añade un ejemplo con `--max-bytes` (RF-94). | conciliado |
 
 ## Documentos consumidores
 
-- README.md: pendiente
-- README.es.md: pendiente
-- skills/mailquery/SKILL.md: pendiente
-- docs/INTERFACES.md: sin cambio
+- README.md: actualizado
+- README.es.md: actualizado
+- skills/mailquery/SKILL.md: actualizado
+- docs/INTERFACES.md: actualizado
 - docs/config.example.toml: sin cambio
 - docs/recipes/: sin cambio
 - docs/security/threat-model.md: sin cambio
-- docs/tests/TEST-CATALOG.md: pendiente
-- docs/tests/acceptance-matrix.md: pendiente
-- docs/tests/cli-config.md: pendiente
-- docs/tests/docs-packaging.md: pendiente
-- docs/tests/mcp-server.md: pendiente
-- docs/tests/output-shape.md: pendiente
-- docs/tests/search.md: pendiente
+- docs/tests/TEST-CATALOG.md: sin cambio
+- docs/tests/acceptance-matrix.md: actualizado
+- docs/tests/cli-config.md: actualizado
+- docs/tests/docs-packaging.md: actualizado
+- docs/tests/groups.md: actualizado
+- docs/tests/mcp-server.md: actualizado
+- docs/tests/outlook-data.md: actualizado
+- docs/tests/output-shape.md: sin cambio
+- docs/tests/search.md: actualizado
 
 ## Checklist de conciliación
 
@@ -256,16 +258,16 @@ Sin cambios
 
 | ID | Ítem | Cómo se verifica | Estado |
 |---|---|---|---|
-| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | pendiente |
-| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | pendiente |
-| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | pendiente |
-| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | pendiente |
-| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | pendiente |
-| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: `--count cannot be combined with --fields, --group-by or --limit`; `it cannot be combined with --fields, --group-by or --limit`; `` con `--fields`, `--group-by` o `--limit` `` en AC-52 | Búsqueda de cada texto | pendiente |
+| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | cumplido |
+| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | cumplido |
+| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | cumplido |
+| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | cumplido |
+| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | cumplido |
+| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: `--count cannot be combined with --fields, --group-by or --limit`; `it cannot be combined with --fields, --group-by or --limit`; `` con `--fields`, `--group-by` o `--limit` `` en AC-52 | Búsqueda de cada texto | cumplido |
 | CL-07 | El defecto registrado está cerrado | Su entrada de `docs/KNOWN-DEFECTS.md` | no aplica |
-| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | pendiente |
-| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | pendiente |
+| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | cumplido |
+| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | cumplido |
 
 ## Desviaciones aprobadas
 
-Ninguna
+- **DV-01. `docs/INTERFACES.md` pasa de `sin cambio` a `actualizado`** (aprobada por el lead el 2026-11-29). La unidad lo declaraba `sin cambio`, pero CL-06 lo desmiente: el documento conservaba la redacción vieja de AC-52 (`--count` no combinable con `--fields`, `--group-by` o `--limit`) y no describía `--max-bytes`. Un documento consumidor con texto que contradice el comportamiento implementado es un defecto, no una omisión opcional. Se actualizan las dos cláusulas de `--count` en el contrato de `cli.py` y se añade una entrada breve de `--max-bytes` (opción, orden en la validación previa, interacción con `--count` y el corte en `show`) en la misma sección. Sin efecto en alcance, IDs ni en el resto de la conciliación.

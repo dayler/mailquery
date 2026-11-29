@@ -7507,3 +7507,128 @@ class OutlookMailboxStringTests(_OutlookCommandCase):
         for group in grouped["groups"]:
             for message in group["messages"]:
                 self.assertNotIn("mailbox", message)
+
+
+# --------------------------------------------------------------------------- #
+# OL-43 — top of bytes in ``search`` over Outlook
+# --------------------------------------------------------------------------- #
+
+_OUTLOOK_BYTES_SCOPE = '[scope."ana@example.com"]\nmailbox_list = ["INBOX"]\n'
+_OUTLOOK_BYTES_CLOCK = datetime(2026, 11, 10, 12, 0, tzinfo=timezone.utc)
+
+
+def _outlook_bytes_subject(index: int) -> str:
+    return f"Facturación 📧 contrato número {index} " + "ñ" * 40
+
+
+class OutlookMaxBytesTests(_OutlookCommandCase):
+    """OL-43: ``search --max-bytes`` cuts complete multibyte rows on the double."""
+
+    _N = 4096
+    _TOTAL = 8
+
+    def profile(self) -> fk.FakeOutlook:
+        fake = fk.FakeOutlook()
+        store = fake.add_exchange_account("exchange", "ana@example.com")
+        inbox = store.inbox
+        for index in range(self._TOTAL):
+            inbox.add_message(
+                f"m{index:02d}",
+                subject=_outlook_bytes_subject(index),
+                sender=("Remitente", "remitente@example.com"),
+                to=[("Ana", "ana@example.com")],
+                received=_OUTLOOK_BYTES_CLOCK + timedelta(minutes=index),
+                body="Cuerpo de prueba " + "á" * 600 + "\r\n",
+                html="<p>Cuerpo de prueba.</p>",
+            )
+        return self.use(fake, _OUTLOOK_BYTES_SCOPE)
+
+    def run_raw(self, *argv: str) -> str:
+        backend = _backend(self.fake, tmp_root=self.home / "tmp")
+        self.addCleanup(backend.close)
+        code, stdout, stderr = self.run_main(list(argv), backend)
+        self.assertEqual(code, 0, stdout + stderr)
+        return stdout
+
+    @staticmethod
+    def size(raw: str) -> int:
+        return len(raw.encode("utf-8"))
+
+    def page_argv(self, *extra: str) -> list[str]:
+        return [
+            "search",
+            *extra,
+            "--since",
+            "2026-01-01",
+            "--limit",
+            "200",
+            "--fields",
+            "all",
+            "--max-bytes",
+            str(self._N),
+        ]
+
+    def test_ol_43_01_search_cuts_multibyte_rows_and_offers_until(self) -> None:
+        """OL-43.01: UTF-8 cut at N bytes, truncation warning and --until hint."""
+        self.profile()
+        raw = self.run_raw(*self.page_argv())
+        self.assertLessEqual(self.size(raw), self._N)
+        self.assertTrue(raw.endswith("\n"))
+        payload = json.loads(raw)
+        self.assertIs(payload["ok"], True)
+        self.assertIs(payload["truncated"], True)
+        self.assertEqual(payload["count"], len(payload["messages"]))
+        self.assertGreaterEqual(payload["count"], 1)
+        self.assertLess(payload["count"], self._TOTAL)
+        self.assertEqual(
+            payload["warnings"],
+            [
+                "W_RESULTS_TRUNCATED: "
+                f"{self._TOTAL - payload['count']} more message(s) omitted by --max-bytes"
+            ],
+        )
+        last = payload["messages"][-1]
+        self.assertEqual(
+            payload["hint"],
+            f"pass --until {last['date_received']} to continue, "
+            "or raise --max-bytes / narrow the filters",
+        )
+        self.assertIn("Facturación 📧", last["subject"])
+        self.assertIn("ñ", last["subject"])
+
+        compact_raw = self.run_raw("--compact", *self.page_argv())
+        self.assertLessEqual(self.size(compact_raw), self._N)
+        self.assertEqual(compact_raw.count("\n"), 1)
+        compact = json.loads(compact_raw)
+        self.assertIs(compact["ok"], True)
+        self.assertIs(compact["truncated"], True)
+        self.assertGreaterEqual(compact["count"], payload["count"])
+
+    def test_ol_43_02_until_pages_cover_every_message_once(self) -> None:
+        """OL-43.02: repeating with the hint ``--until`` reaches every message once."""
+        self.profile()
+        subjects: list[str] = []
+        argv = self.page_argv()
+        last_page: dict | None = None
+        for _page in range(self._TOTAL + 5):
+            raw = self.run_raw(*argv)
+            self.assertLessEqual(self.size(raw), self._N)
+            payload = json.loads(raw)
+            last_page = payload
+            subjects.extend(str(message["subject"]) for message in payload["messages"])
+            if not payload["truncated"]:
+                break
+            match = re.fullmatch(
+                r"pass --until (\S+) to continue, "
+                r"or raise --max-bytes / narrow the filters",
+                str(payload["hint"]),
+            )
+            self.assertIsNotNone(match, payload["hint"])
+            argv = self.page_argv("--until", match.group(1))
+        assert last_page is not None
+        self.assertIs(last_page["truncated"], False)
+        self.assertEqual(len(subjects), len(set(subjects)))
+        self.assertEqual(
+            sorted(subjects),
+            sorted(_outlook_bytes_subject(index) for index in range(self._TOTAL)),
+        )

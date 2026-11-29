@@ -1,6 +1,6 @@
 # Defectos conocidos
 
-Estado: **33 defectos abiertos** (BUG-03 a BUG-36 menos BUG-04, cerrado el 2026-11-29: documentación, payload y desviaciones del código respecto del PRD), **1 defecto observado** (BUG-37, pendiente de evaluar si se aplica) y **3 observaciones registradas** (OBS-01 salida de errores, OBS-02 payload verboso, OBS-03 dónde se aplica `--limit`). Seguimiento de defectos que el dueño reconoce en el producto actual. Este documento no cambia el PRD: [PRD](prd/00-indice.md) describe el comportamiento actual y enlaza cada defecto como "Pendiente conocido".
+Estado: **33 defectos abiertos** (BUG-03 a BUG-36 menos BUG-04, cerrado el 2026-11-29: documentación, payload y desviaciones del código respecto del PRD), **1 defecto observado** (BUG-37, pendiente de evaluar si se aplica) y **4 observaciones registradas** (OBS-01 salida de errores, OBS-02 payload verboso, OBS-03 dónde se aplica `--limit`, OBS-04 test frágil con el id de corrida). Seguimiento de defectos que el dueño reconoce en el producto actual. Este documento no cambia el PRD: [PRD](prd/00-indice.md) describe el comportamiento actual y enlaza cada defecto como "Pendiente conocido".
 
 **Tabla: Índice de defectos**
 
@@ -963,6 +963,7 @@ un contrato— pero que costaron contexto medible y esperan una decisión del du
 | OBS-01 | `stderr` repite el error que ya va en el JSON de `stdout` | Registrada, pendiente de decisión | 2026-11-16 |
 | OBS-02 | JSON verboso por defecto: en mensajes cortos el sobre supera al contenido | Registrada, pendiente de decisión | 2026-11-16 |
 | OBS-03 | `--limit` se aplica en el núcleo después de recibir todas las filas de cada driver; un plugin remoto no recibe el límite | Registrada, pendiente de verificación (prioridad baja) | 2026-11-18 |
+| OBS-04 | `UT-ATC-08.02` falla cuando el id de corrida del log contiene el literal que prohíbe | Registrada, pendiente de corrección | 2026-11-29 |
 
 ### OBS-01 — `stderr` repite el error que ya va en el JSON de `stdout`
 
@@ -1092,6 +1093,29 @@ del store. El argumento de privacidad es independiente del de tamaño.
 | AC-OBS-02.5 | `content_notice` ≤80 chars, sigue apareciendo en `search`/`new`/`show`/`attachment` y sigue ausente en `errors`, `doctor` y `mailboxes` | `DOC-12.01`, `UT-JSON-06` |
 | AC-OBS-02.6 | `scan` solo aparece con `--stats` (si se aprueba el punto 7) | `UT-JSON-07` |
 | AC-OBS-02.7 | El cambio de contrato queda en `INTERFACES.md` y el PRD con nota de versión, y `pytest -k "FLD or DOC or JSON"` en verde | suite |
+
+### OBS-04 — `UT-ATC-08.02` falla cuando el id de corrida del log contiene el literal que prohíbe
+
+**Registrado:** 2026-11-29, durante la implementación de `tope-de-bytes` (ajeno a esa unidad).
+
+**Síntoma:** `UT-ATC-08.02` comprueba que el log de `attachment` no contiene datos del usuario y
+prohíbe literales como `83143`. El formato del log incluye `run=%(run_id)s`, y `logging_setup`
+genera ese id con `uuid.uuid4().hex[:12]`, así que una corrida cuyo id contenga el literal
+prohibido falla sin ningún defecto en el código. Ocurrió una vez en la matriz de Windows
+(Python 3.11) del PR #26 con el id `7e83143e5d04`; la re-ejecución del job pasó.
+
+**Por qué no se corrige en esa unidad:** el test y el formato del log no son de su alcance; el
+fallo es probabilístico (del orden de 10⁻⁴ por corrida) y no afecta al producto.
+
+**Opciones de remediación (el dueño decide):**
+
+1. **Filtrar el id de corrida antes de comprobar:** quitar del texto la línea o el campo `run=`
+   (o `run=\S+`) y después buscar los literales prohibidos. Cambio de tres líneas en el test.
+2. **Buscar con un patrón que no cruce el campo:** comprobar los literales solo fuera del valor
+   de `run=`.
+3. **Fijar el id de corrida en el test** por inyección, para que sea determinista.
+
+Recomendación: opción 1.
 
 ### OBS-03 — `--limit` se aplica en el núcleo después de recibir todas las filas de cada driver; un plugin remoto no recibe el límite
 

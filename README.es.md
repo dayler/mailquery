@@ -583,7 +583,8 @@ nombre.
 
 Filtros: `--subject`, `--text`, `--from`, `--to`, `--cc`, `--since`, `--until`,
 `--unread`, `--flagged`, `--has-attachments`, `--include-mailbox` y `--limit`
-(default 20, máx. 200). `--fields` añade campos a la fila por defecto (ver
+(default 20, máx. 200) y `--max-bytes N` (el tope de la respuesta, ver abajo).
+`--fields` añade campos a la fila por defecto (ver
 abajo). `--group-by` agrupa los resultados y `--count` devuelve solo cuántos
 mensajes cumplen los filtros (ver abajo). `--strip-links` sustituye cada URL
 del asunto, los nombres, el extracto y el cuerpo devueltos por
@@ -661,8 +662,31 @@ devuelven 50 grupos: si hay más, `truncated` es `true`, se emite
 `W_RESULTS_TRUNCATED` y `hint` dice cuántos grupos quedaron fuera. `--count`
 devuelve solo `ok`, `command`, `generated_at`, `content_notice`, `count`, `hint`,
 `warnings` y `scan`: el total tras deduplicar y sin el límite de 200, con solo
-los warnings de alcance. No se admite con `--fields`, `--group-by` ni `--limit`,
-y `new` tampoco lo acepta.
+los warnings de alcance. No se admite con `--fields`, `--group-by`, `--limit` ni
+`--max-bytes`, y `new` tampoco lo acepta.
+
+**Tope de bytes.** `--max-bytes N` acota el tamaño UTF-8 de la respuesta JSON,
+medido sobre el texto exacto que se escribe en stdout (incluido el LF final,
+indentado por defecto o compacto con `--compact`). `N` es un entero de `4096` a
+`10000000`; no hay clave en `config.toml` ni tope por defecto implícito, así que
+sin la opción no se aplica ningún tope de bytes. La respuesta entrega siempre al
+menos un elemento y el corte nunca parte uno: sin `--group-by` conserva las
+filas iniciales que caben y, si la fila siguiente comparte el segundo de
+`date_received` con la última fila entregada, se detiene antes de ese segundo;
+con `--group-by` entrega grupos completos en orden mientras quepan. Cuando
+quedan fuera filas o grupos, `truncated` es `true`, `count` es el número de
+filas entregadas (con `--group-by`, el número de mensajes que cumplen los
+filtros), `warnings[]` lleva `W_RESULTS_TRUNCATED: <n> more message(s) omitted
+by --max-bytes` o `... more group(s) omitted by --max-bytes` (el total no
+entregado) y `hint` dice cómo continuar: `pass --until <date_received> to
+continue, or raise --max-bytes / narrow the filters` con el `date_received` de
+la última fila entregada, `raise --max-bytes, reduce --fields or narrow the
+filters` si esa fila tiene `date_received: null`, o `<n> more group(s) omitted by
+--max-bytes; lower --limit, reduce --fields, raise --max-bytes or refine the
+filters` con `--group-by`. Una segunda llamada con ese `--until` (exclusivo) y
+los mismos filtros devuelve la página siguiente; las filas de un segundo nunca
+se parten entre páginas. Si no queda nada fuera de la página, `truncated`,
+`warnings[]` y `hint` se mantienen como sin `--max-bytes`.
 
 ```bash
 mailquery search --subject factura --since 6mo --group-by domain,month --limit 1
@@ -720,6 +744,19 @@ alcance, al menos ese, y añade `W_FIRST_RUN`; las siguientes emiten lo que lleg
 después del cursor. Las cuentas o carpetas añadidas después no emiten su
 histórico (usa `search`). Los mensajes con fecha nula o futura se ignoran hasta
 que su fecha sea válida.
+
+**Tope de bytes.** `--max-bytes N` también acota la respuesta de `new` (mismo
+rango, sin clave en `config.toml`). Con cursor guardado entrega los mensajes más
+antiguos de la página que caben (siempre al menos uno); la primera corrida
+entrega los más recientes de la ventana, en orden ascendente (siempre el más
+reciente). Sin `--peek`, una corrida truncada **avanza el cursor y el anillo de
+uids solo con los mensajes entregados**, así que la corrida siguiente emite los
+omitidos; `--peek` nunca escribe estado. Cuando quedan mensajes fuera,
+`truncated` es `true`, `warnings[]` lleva `W_RESULTS_TRUNCATED: <n> more
+message(s) omitted by --max-bytes` (el total de mensajes nuevos no entregados) y
+`hint` es `raise --max-bytes, reduce --fields or process the mail across several
+runs`. Los mensajes omitidos por `--max-bytes` no añaden ningún warning a
+`warnings[]`.
 
 ```json
 {
@@ -786,6 +823,15 @@ Los cuerpos de una respuesta suman como mucho **60.000 caracteres**: el mensaje
 que haría pasar ese tope, y todos los uids que vienen después, se listan en
 `not_delivered[]` y no se leen. Sin `body_text` en la salida (por ejemplo con
 `--fields subject`) no hay tope de cuerpo.
+
+**Tope de bytes.** `--max-bytes N` también acota la respuesta de `show` (mismo
+rango, sin clave en `config.toml`) y se aplica con o sin `body_text`: los uids se
+procesan en el orden pedido y corta el primero de los dos topes que se alcance
+(60.000 caracteres de cuerpo o `--max-bytes`). El primer mensaje legible se
+entrega siempre aunque supere `--max-bytes`. El uid cuyo mensaje haría superar el
+tope, o cuya entrada de fallo lo haría, se lista en `not_delivered[]` sin sus
+warnings de mensaje, y todos los uids posteriores le siguen sin leerse. Este
+corte no añade ningún warning.
 
 El `uid` es un **string opaco** `"<driver>:<native_id>"`: pásalo tal cual, sin
 aritmética. En Outlook la parte nativa es el id corto; un `EntryID` no es un uid
@@ -970,6 +1016,12 @@ exactamente `mailquery search --since=1w --unread --fields=snippet`. La
 descripción de cada parámetro es la línea de ayuda de su opción, así que la de
 `fields` lista los campos válidos de su comando.
 
+`max_bytes` es la opción `--max-bytes N` de `search`, `new` y `show` como
+parámetro entero de esas tres herramientas (`integer` en el esquema de la
+herramienta); no tiene clave en `config.toml` ni tope por defecto implícito.
+Como el hijo se ejecuta siempre con `--compact` y el servidor devuelve su stdout
+sin el LF final, la respuesta medida ocupa un byte más que el bloque `text`.
+
 El servidor no lee correo, ni el estado, ni ningún driver: cada llamada ejecuta
 un proceso hijo `mailquery` con el mismo entorno y directorio de trabajo, stdin
 vacío y stderr descartado, y devuelve su stdout como un único bloque `text`. El
@@ -1012,7 +1064,11 @@ del cuerpo. Los avisos del remitente (`W_SENDER_AUTH_FAILED`,
 campos entregados.
 
 `body.available` indica si hay cuerpo local y `body.readable` si se pudo leer.
-Los warnings (`"W_CODIGO: motivo"`) no son errores. En ambas plataformas:
+Los warnings (`"W_CODIGO: motivo"`) no son errores. `W_RESULTS_TRUNCATED` aparece
+cuando `--limit`, el tope de 50 grupos o `--max-bytes` deja mensajes o grupos
+fuera de la respuesta; su motivo dice cuántos quedaron fuera (con el tope de
+bytes, `... omitted by --max-bytes`) y `hint` dice cómo continuar. En ambas
+plataformas:
 `W_NO_ACCOUNTS`, `W_FIRST_RUN`, `W_RESULTS_TRUNCATED`, `W_HTML_NO_TEXT`,
 `W_BODY_UNREADABLE` (incluye S/MIME) y `W_ATTACHMENTS_UNAVAILABLE` (solo para
 cuerpo ilegible **no S/MIME**; S/MIME devuelve una lista de adjuntos vacía y

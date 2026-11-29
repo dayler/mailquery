@@ -26,6 +26,12 @@ mailquery search --since 2w --unread
 mailquery search --since 1mo --has-attachments
 mailquery search --since 2mo --from "*@banco.com*"
 
+# Tope de bytes por respuesta: corta en un elemento completo y dice cómo continuar
+mailquery search --since 2w --fields snippet --max-bytes 4096
+mailquery search --since 2w --fields snippet --max-bytes 4096 --until 2026-11-25T14:22:10-04:00
+mailquery new --fields snippet --max-bytes 4096
+mailquery show apple_mail:83143 apple_mail:83150 --max-bytes 8192
+
 # Búsquedas por asunto/contenido con comodines
 mailquery search --subject "*factura*" --since 2w
 mailquery search --text "*reserva confirmada*" --since 1w
