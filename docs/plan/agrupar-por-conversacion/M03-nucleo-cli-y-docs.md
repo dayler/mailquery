@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/agrupar-por-conversacion.md` (contribuye).
 - **Oleada / lote:** 2 / 1. **Rama del lote:** `feature/agrupar-por-conversacion-lote-1`. **Rama del milestone:** `feature/agrupar-por-conversacion-m03`, creada desde el tip de la rama del lote (con M01 y M02 integrados).
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `65d28ba` (tip de `feature/agrupar-por-conversacion-lote-1`, con M01 y M02 integrados). **Línea base de la suite:** `develop` en `e549de4`: 1717 tests, OK (skipped=8); sin fallos conocidos.
 - **Directorio de logs:** `/tmp/mailquery-logs/agrupar-por-conversacion/M03/` (desviación de entorno: el sandbox deniega `../mailquery-logs`; ver `REGISTRO.md`).
 - **Depende de:** M01 (Apple Mail y `MessageRow`), M02 (Outlook `PR_CONVERSATION_ID`), ambos integrados en el lote 1. **Lo usan:** M04, M05.
 - **ACs:** AC-82 (núcleo/CLI), AC-83 (núcleo/Apple Mail), criterios sin ID de `hint`, ayuda CLI, `SKILL.md` y READMEs.
@@ -84,10 +84,10 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Implementar `conversation_id` y `--group-by thread` en `search.py` y actualizar `cli.py` | ⚪ |
-| 2 | Actualizar `SKILL.md`, `README.md`, `README.es.md`, `tests/test_search.py`, `_SHOW_FIELDS`, `_check_full_list_shape` y regenerar los 8 goldens de `show` | ⚪ |
-| 3 | Actualizar `UT-GRP-03.01` y `DOC-11.01`, y escribir `UT-FLD-08` y `UT-GRP-11` | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Implementar `conversation_id` y `--group-by thread` en `search.py` y actualizar `cli.py` | 🟢 |
+| 2 | Actualizar `SKILL.md`, `README.md`, `README.es.md`, `tests/test_search.py`, `_SHOW_FIELDS`, `_check_full_list_shape` y regenerar los 8 goldens de `show` | 🟢 |
+| 3 | Actualizar `UT-GRP-03.01` y `DOC-11.01`, y escribir `UT-FLD-08` y `UT-GRP-11` | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
@@ -146,3 +146,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: lista exacta de los 8
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1 | `GROUP_KEYS` con `thread`, `conversation_id` tras `message_id` en las filas canónicas, `_format_conversation_id`, `_group_value` y `_group_row_fields`; ayuda de `--group-by` y `Notes`. |
+| 2026-11-29 | 2 | `SKILL.md` y los dos README con el campo, la clave `thread`, la omisión y un ejemplo; listas de tests y los ocho goldens de `show` (solo añaden `"conversation_id": null`). |
+| 2026-11-29 | 3 | `UT-FLD-08.01` a `.05` y `UT-GRP-11.01` a `.07`; `UT-GRP-03.01` y `DOC-11.01` ya derivan el `hint` de `GROUP_KEYS`. |
+| 2026-11-29 | 4 | Suite 1736 tests, OK (skipped=8); grupos del milestone, `DOC-10`, `DOC-11` y `TC-01` a `TC-03` verdes; evidencia confirmada. |

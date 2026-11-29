@@ -5,6 +5,7 @@
   "message": {
     "uid": "outlook:dz9vh3c2f6",
     "message_id": "<contrato-7@example.com>",
+    "conversation_id": null,
     "subject": "Contrato confidencial",
     "from": {
       "name": "Legal",

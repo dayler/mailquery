@@ -5,6 +5,7 @@
   "message": {
     "uid": "outlook:efy1er5qen",
     "message_id": "<informe-44@example.com>",
+    "conversation_id": null,
     "subject": "Informe semanal",
     "from": {
       "name": "Equipo de datos",

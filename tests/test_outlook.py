@@ -2410,7 +2410,8 @@ class OutlookItemLookupTests(_ItemCase):
 
 #: Field order of ``show``'s ``message`` (PRD 12.4).
 _SHOW_FIELDS = [
-    "uid", "message_id", "subject", "from", "to", "cc", "date_sent", "date_received",
+    "uid", "message_id", "conversation_id", "subject", "from", "to", "cc",
+    "date_sent", "date_received",
     "mailbox", "is_read", "is_flagged", "has_attachments", "size_bytes", "headers",
     "body_text", "body_truncated", "attachments", "partial", "readable", "source",
 ]
