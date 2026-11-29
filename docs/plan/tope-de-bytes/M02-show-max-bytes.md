@@ -70,9 +70,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Implementar el corte por `--max-bytes` en `_show_call` (`src/mailquery/cli.py`) | ⚪ |
+| 1 | Implementar el corte por `--max-bytes` en `_show_call` (`src/mailquery/cli.py`) | 🟢 |
 | 2 | Escribir `UT-SR-22` en `tests/test_search.py` | 🟢 |
-| 3 | Gates locales, cobertura, `work/M02-evidencia.md` y `work/M02-propuestas.md` | 🟡 |
+| 3 | Gates locales, cobertura, `work/M02-evidencia.md` y `work/M02-propuestas.md` | 🟢 |
 
 ## Tests
 
@@ -127,3 +127,5 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`.
 | 2026-11-29 | 2 | `UT-SR-22.01`–`.06` en `tests/test_search.py`: verdes con la propuesta aplicada en memoria; rojos en el árbol hasta aplicarla. |
 | 2026-11-29 | 3 | Evidencia, propuestas y handoff en `work/`; `-k ut_sr_21` y `-k test_tc_03` verdes; cobertura pendiente de la implementación. |
 | 2026-11-29 | Relanzamiento 1 | El corte de `show` está en `cli.py::_show_call`, no en `run_show`. Alcance ampliado a `src/mailquery/cli.py`; tests `UT-SR-22` ya escritos y rojos a la espera del corte. Parche en `work/M02-propuestas.md` §1. |
+| 2026-11-29 | Relanzamiento 1 — fase 1 | Alcance ampliado a `src/mailquery/cli.py` (`f8b6265`); aplicadas §1.1–§1.3: import de `json_utf8_size`, corte por bytes en `_show_call` y `_SHOW_VALUE_OPTIONS` con `--max-bytes`. Fase 1 🟢. |
+| 2026-11-29 | Relanzamiento 1 — fases 2–3 | `-k ut_sr_22` (6), `-k ut_sr_21` (12) y `-k test_tc_03` (2) verdes; suite completa 1949 tests, `OK (skipped=8)`; cobertura y diffs en `work/M02-evidencia.md`. Fase 3 🟢. |

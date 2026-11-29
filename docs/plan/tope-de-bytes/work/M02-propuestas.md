@@ -1,6 +1,8 @@
 # M02 — Propuestas
 
-## 1. Cambio de código fuera del alcance de escritura (bloqueante)
+> **Estado:** §1 fue el plan aceptado por el orquestador y se aplicó íntegro en el relanzamiento 1 (`f8b6265` amplió el alcance a `src/mailquery/cli.py`). Se conserva como registro de la decisión y del parche.
+
+## 1. Cambio de código en `src/mailquery/cli.py`
 
 El corte por `--max-bytes` de `show` no se puede implementar en `src/mailquery/search.py`: `run_show` procesa **un** uid y devuelve `{message, warnings}`; el bucle que deduplica, lee los uids en orden, aplica el tope de 60.000 caracteres y arma `messages[]`, `failed[]` y `not_delivered[]` vive en `src/mailquery/cli.py`, función `_show_call` (ya existe en el commit base `8ecc68b`; `show-varios-uid` la dejó allí). Los parámetros `max_bytes`, `compact` y `generated_at` que M01 añadió a `run_show` llegan hasta `_show_call` pero el corte necesita medir la respuesta completa, así que corresponde a `_show_call`.
 
