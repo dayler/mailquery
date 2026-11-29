@@ -61,7 +61,7 @@ Requisitos: RF-85, RF-86, AC-72, AC-73 · Archivo: `tests/test_mcp_server.py`
 | .01 | P | El ejecutor recibe `[<intérprete>, "-P", "-m", "mailquery", …]` con el intérprete del servidor. |
 | .02 | P | `log_level` va antes del comando (`--log-level=debug search …`). |
 | .03 | P | Cada valor va como `--opción=valor`; un `array` da una opción por elemento; `true` da el indicador y `false` lo omite. |
-| .04 | P | [por actualizar] `uid` va al final, detrás de `--`. |
+| .04 | P | `uid` va al final, detrás de `--`, con un argumento por elemento del array. |
 | .05 | P | `doctor` lleva siempre `--json`; con `failures: true`, también `--failures`. |
 | .06 | P | `search` con `{"since": "1w", "unread": true, "fields": ["snippet"]}` ⇒ `search --since=1w --unread --fields=snippet`. |
 | .07 | B | `subject` con un valor que empieza por `-` llega como `--subject=<valor>`. |
@@ -93,7 +93,7 @@ Requisitos: RF-86, AC-73 · Archivo: `tests/test_mcp_server.py`
 |---|---|---|
 | .01 | N | Un parámetro desconocido ⇒ `E_USAGE` con `command` igual a la herramienta, un `hint` que nombra el parámetro e `isError: true`, sin llamar al ejecutor. |
 | .02 | N | Un `integer` con texto, un `boolean` con texto o un `array` con un elemento que no es texto ⇒ el mismo resultado. |
-| .03 | N | [por actualizar] `show` o `attachment` sin `uid` ⇒ el mismo resultado. |
+| .03 | N | `show` o `attachment` sin `uid` ⇒ el mismo resultado; `show` con `uid: []` también. |
 | .04 | N | `show` con `show_native_id` ⇒ el mismo resultado. |
 | .05 | N | Un valor con el carácter NUL ⇒ el mismo resultado. |
 | .06 | B | Un argv que supera el límite de longitud de la plataforma ⇒ el mismo resultado, con el `hint` del parámetro más largo (también `uid`). |
@@ -206,11 +206,11 @@ Requisitos: RF-85, RF-86, AC-90, AC-72, AC-73 · Archivo: `tests/test_mcp_server
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] `tools/list`: el `uid` de `show` es `{"type": "array", "items": {"type": "string"}, …}` y está en `required`; el de `attachment` es `{"type": "string", …}` y está en `required`; la descripción de `show` es `Show one or more messages by uid.`; ninguno lleva `minItems` ni `maxItems`. |
-| .02 | P | [pendiente] `show` con `{"uid": ["A", "B"], "fields": ["subject", "body_text"]}`: el argv termina en `show`, `--fields=subject`, `--fields=body_text`, `--`, `A`, `B`. |
-| .03 | N | [pendiente] `show` sin `uid` y con `"uid": []`: `E_USAGE` con `command` `show`, un `hint` que nombra `uid` e `isError: true`, sin proceso hijo. |
-| .04 | N | [pendiente] `show` con `"uid": "A"` y `attachment` con `"uid": ["A"]`: `E_USAGE` de tipo, sin proceso hijo. |
-| .05 | B | [pendiente] Un elemento que empieza por `-` (`-x`) llega al hijo detrás de `--`, sin cambios. |
-| .06 | N | [pendiente] Un elemento con NUL: `E_USAGE` sin proceso hijo. |
-| .07 | P | [pendiente] Con el ejecutor real, `show` con 51 uids devuelve el JSON de error de la CLI (`show accepts at most 50 uids, got 51`) con `isError: true`. |
+| .01 | P | `tools/list`: el `uid` de `show` es `{"type": "array", "items": {"type": "string"}, …}` y está en `required`; el de `attachment` es `{"type": "string", …}` y está en `required`; la descripción de `show` es `Show one or more messages by uid.`; ninguno lleva `minItems` ni `maxItems`. |
+| .02 | P | `show` con `{"uid": ["A", "B"], "fields": ["subject", "body_text"]}`: el argv termina en `show`, `--fields=subject`, `--fields=body_text`, `--`, `A`, `B`. |
+| .03 | N | `show` sin `uid` y con `"uid": []`: `E_USAGE` con `command` `show`, un `hint` que nombra `uid` e `isError: true`, sin proceso hijo. |
+| .04 | N | `show` con `"uid": "A"` y `attachment` con `"uid": ["A"]`: `E_USAGE` de tipo, sin proceso hijo. |
+| .05 | B | Un elemento que empieza por `-` (`-x`) llega al hijo detrás de `--`, sin cambios. |
+| .06 | N | Un elemento con NUL: `E_USAGE` sin proceso hijo. |
+| .07 | P | Con el ejecutor real, `show` con 51 uids devuelve el JSON de error de la CLI (`show accepts at most 50 uids, got 51`) con `isError: true`. |
 
