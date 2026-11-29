@@ -6198,6 +6198,8 @@ class OutlookShowNativeIdTests(_OutlookUidCase):
         )
         expected = copy.deepcopy(without)
         expected["message"]["uid"] = f"outlook:{fake.item(key).entry_id}"
+        # Two separate runs: only the run timestamp may differ between them.
+        expected["generated_at"] = with_option["generated_at"]
         self.assertEqual(with_option, expected)
         self.assertEqual(set(_cache_entries(self.home)), before_cache)
         cached = with_option["message"]["attachments"][0]["cached_path"]
