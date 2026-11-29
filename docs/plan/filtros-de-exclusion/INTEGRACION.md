@@ -10,7 +10,7 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 |---|---|---|
 | 0 Preparación | Tareas de "Fase 0": dependencias conciliadas en `develop` (D-01 resuelta), IDs de grupo reasignados (D-10), catálogo y matriz preparados, línea base tomada y ramas creadas | 🟢 |
 | 1 Implementación | Oleadas 1 y 2 (M01 a M04) | 🟢 |
-| 2 Integración | Cierre del lote 1, PR único y matriz verde | 🟡 |
+| 2 Integración | Cierre del lote 1, PR único y matriz verde | 🟢 |
 | 3 Cierre | Tareas de "Fase 3" | 🟡 |
 
 ### Fase 0
