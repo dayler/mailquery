@@ -62,9 +62,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Escribir `OL-44` en `tests/test_outlook.py` | ⚪ |
-| 2 | Escribir `UT-MD-13` en `tests/test_multidriver.py` | ⚪ |
-| 3 | Gates locales, `work/M02-evidencia.md` y `work/M02-propuestas.md` | ⚪ |
+| 1 | Escribir `OL-44` en `tests/test_outlook.py` | 🟢 |
+| 2 | Escribir `UT-MD-13` en `tests/test_multidriver.py` | 🟢 |
+| 3 | Gates locales, `work/M02-evidencia.md` y `work/M02-propuestas.md` | 🟢 |
 
 ## Tests
 
@@ -113,3 +113,6 @@ Los de la sección "Evidencia cruda" de `REGLAS.md` (cobertura: "no aplica" si n
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1 | `OL-44` escrito y verde con `-k ol_44` (3 tests); commit `6657204`. |
+| 2026-11-29 | 2 | `UT-MD-13` escrito y verde con `-k ut_md_13` (2 tests); commit `05ac091`. |
+| 2026-11-29 | 3 | Gates verdes; suite `Ran 1981 tests` / `OK (skipped=8)` en la repetición; sin cambios en `src/`. |
