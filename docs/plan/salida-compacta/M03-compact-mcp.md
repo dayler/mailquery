@@ -57,10 +57,10 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Tests `UT-MCP-16` en rojo | ⚪ |
-| 2 | Cambios en `src/mailquery/mcp_server.py` | ⚪ |
-| 3 | Actualización de tests existentes en `tests/test_mcp_server.py` | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Tests `UT-MCP-16` en rojo | 🟢 |
+| 2 | Cambios en `src/mailquery/mcp_server.py` | 🟢 |
+| 3 | Actualización de tests existentes en `tests/test_mcp_server.py` | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
@@ -103,3 +103,4 @@ Los de `REGLAS.md`, más ejemplo de `content[0].text` compacto en éxito y error
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1–4 | `compact` oculto, `--compact` al hijo y errores propios compactos; suite `1871`/`OK (skipped=9)`. |

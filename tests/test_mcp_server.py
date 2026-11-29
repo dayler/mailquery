@@ -38,7 +38,6 @@ from mailquery.mcp_server import (
     serve,
     tool_definitions,
 )
-from mailquery.output import dumps_json
 from mailquery.search import MAILBOX_FIELDS, SEARCH_ROW_FIELDS, SHOW_FIELDS
 from tests.show_helpers import shown_message
 
@@ -407,13 +406,19 @@ class ArgumentTests(_ServerCase):
         """UT-MCP-04.01: the executor receives the interpreter and -P -m mailquery."""
         runner = RecordingRunner()
         _session([_call("search", {"since": "1w"})], runner)
-        self.assertEqual(runner.calls[0][:6], [sys.executable, "-P", "-m", "mailquery", "search", "--since=1w"])
+        self.assertEqual(
+            runner.calls[0][:7],
+            [sys.executable, "-P", "-m", "mailquery", "--compact", "search", "--since=1w"],
+        )
 
     def test_ut_mcp_04_02_log_level_precedes_the_command(self) -> None:
         """UT-MCP-04.02: log_level goes before the command name."""
         runner = RecordingRunner()
         _session([_call("search", {"log_level": "debug", "since": "1w"})], runner)
-        self.assertEqual(runner.calls[0][4:], ["--log-level=debug", "search", "--since=1w"])
+        self.assertEqual(
+            runner.calls[0][4:],
+            ["--compact", "--log-level=debug", "search", "--since=1w"],
+        )
 
     def test_ut_mcp_04_03_values_arrays_and_booleans(self) -> None:
         """UT-MCP-04.03: --option=value, one option per array element and flags."""
@@ -447,7 +452,9 @@ class ArgumentTests(_ServerCase):
         )
         runner = RecordingRunner()
         _session([_call("search", {"subject": ["-invoice"]})], runner)
-        self.assertEqual(runner.calls[0][4:], ["search", "--subject=-invoice"])
+        self.assertEqual(
+            runner.calls[0][4:], ["--compact", "search", "--subject=-invoice"]
+        )
 
     def test_ut_mcp_04_08_attachment_index_and_uid(self) -> None:
         """UT-MCP-04.08: attachment index becomes --index and uid goes last."""
@@ -513,12 +520,14 @@ class ResultTests(_ServerCase):
         """UT-MCP-05.06: the E_INTERNAL JSON keeps the CLI keys, order and format."""
         _, replies, _ = _session([_call("attachment", {"uid": "apple_mail:1"})], RecordingRunner("", 0))
         text = _tool_text(replies[0])
-        expected = dumps_json(
+        expected = json.dumps(
             MailqueryError(
                 "E_INTERNAL",
                 "the command did not write a JSON object",
                 "run `mailquery doctor` and check the mailquery log",
-            ).to_payload("attachment")
+            ).to_payload("attachment"),
+            ensure_ascii=False,
+            separators=(",", ":"),
         )
         self.assertEqual(text, expected)
         self.assertEqual(list(json.loads(text)), ["ok", "command", "error"])
@@ -625,7 +634,9 @@ class ValidationTests(_ServerCase):
         parsed = json.loads(text)
         self.assertEqual(list(parsed), ["ok", "command", "error"])
         self.assertEqual(list(parsed["error"]), ["code", "message", "hint"])
-        self.assertEqual(text, dumps_json(parsed))
+        self.assertEqual(
+            text, json.dumps(parsed, ensure_ascii=False, separators=(",", ":"))
+        )
 
 
 class OrderingTests(_ServerCase):
@@ -1280,7 +1291,7 @@ class LockBusyCallTests(_ServerCase):
         observed = _tool_json(reply)
         self.assertEqual(_without_run_fields(observed), _without_run_fields(expected))
         self.assertEqual(len(runner.calls), 1)
-        self.assertEqual(runner.calls[0][4:], ["search"])
+        self.assertEqual(runner.calls[0][4:], ["--compact", "search"])
         self.assertGreaterEqual(elapsed, 1.5, "the call finished before the lock was released")
         self.assertLess(elapsed, 2 + 4.65 + 20, f"the call took {elapsed:.3f} s")
 
@@ -1392,3 +1403,124 @@ class ShowUidArrayTests(_ServerCase):
         )
         self.assertEqual(payload["error"]["hint"], "split the uids into several calls")
         self.assertFalse((home / "logs").exists())
+
+
+# --------------------------------------------------------------------------- #
+# UT-MCP-16 -- compact JSON output in the MCP server (RF-85, RF-86, RF-92)
+# --------------------------------------------------------------------------- #
+
+
+class CompactOutputTests(_ServerCase):
+    """UT-MCP-16: the server compacts its own errors and always passes ``--compact``."""
+
+    TOOLS = ("search", "new", "show", "attachment", "mailboxes", "doctor")
+
+    def setUp(self) -> None:
+        from tests.fixtures.make_fixtures import DEFAULT_CONFIG, build_store, write_config
+
+        self.fx = build_store()
+        self.addCleanup(self.fx.cleanup)
+        self.addCleanup(_close_mailquery_log_handlers)
+        write_config(self.fx.home, DEFAULT_CONFIG)
+
+    def compact_object(self, text: str) -> dict:
+        """Parse ``text`` and check that it is the compact serialization of the object."""
+        self.assertNotIn("\n", text, f"expected one line: {text!r}")
+        parsed = json.loads(text)
+        self.assertEqual(
+            text, json.dumps(parsed, ensure_ascii=False, separators=(",", ":"))
+        )
+        return parsed
+
+    def test_ut_mcp_16_01_compact_is_not_a_tool_parameter(self) -> None:
+        """UT-MCP-16.01: ``compact`` is hidden in ``tools/list`` and rejected in a call."""
+        _, replies, _ = _session([_request(1, "tools/list")])
+        tools = replies[0]["result"]["tools"]
+        self.assertEqual([tool["name"] for tool in tools], list(self.TOOLS))
+        for tool in tools:
+            with self.subTest(tool=tool["name"]):
+                self.assertNotIn("compact", tool["inputSchema"]["properties"])
+                self.assertNotIn("compact", tool["inputSchema"].get("required", []))
+
+        runner = RecordingRunner()
+        _, replies, _ = _session([_call("search", {"compact": True})], runner)
+        result = replies[0]["result"]
+        self.assertIs(result["isError"], True)
+        payload = self.compact_object(_tool_text(replies[0]))
+        self.assertEqual(payload["error"]["code"], "E_USAGE")
+        self.assertEqual(payload["command"], "search")
+        self.assertEqual(runner.calls, [])
+
+    def test_ut_mcp_16_02_every_call_passes_compact_and_keeps_the_output(self) -> None:
+        """UT-MCP-16.02: ``--compact`` goes first and the child output is delivered as is."""
+        payload = '{"ok":true,"command":"search"}\n'
+        runner = RecordingRunner(payload, 0)
+        _, replies, _ = _session(
+            [
+                _call("search", {"since": "1w"}),
+                _call("search", {"log_level": "debug", "since": "1w"}, 2),
+            ],
+            runner,
+        )
+        self.assertEqual(
+            runner.calls[0][4:], ["--compact", "search", "--since=1w"]
+        )
+        self.assertEqual(
+            runner.calls[1][4:],
+            ["--compact", "--log-level=debug", "search", "--since=1w"],
+        )
+        for reply in replies:
+            self.assertIs(reply["result"]["isError"], False)
+            self.assertEqual(_tool_text(reply), '{"ok":true,"command":"search"}')
+
+    def test_ut_mcp_16_03_the_real_executor_delivers_compact_json(self) -> None:
+        """UT-MCP-16.03: the six tools return one compact line, error included."""
+        calls = {
+            "search": {"since": "1w"},
+            "new": {"peek": True},
+            "show": {"uid": ["2714"]},
+            "attachment": {"uid": "2714", "index": 1},
+            "mailboxes": {},
+            "doctor": {},
+        }
+        for tool, arguments in calls.items():
+            with self.subTest(tool=tool):
+                runner = _FixtureCliRunner(self.fx)
+                _, replies, _ = _session([_call(tool, arguments)], runner)
+                text = _tool_text(replies[0])
+                self.compact_object(text)
+                self.assertEqual(len(runner.calls), 1)
+                self.assertEqual(runner.calls[0][4], "--compact")
+
+        runner = _FixtureCliRunner(self.fx)
+        _, replies, _ = _session([_call("search", {"since": "bogus"})], runner)
+        result = replies[0]["result"]
+        self.assertIs(result["isError"], True)
+        payload = self.compact_object(_tool_text(replies[0]))
+        self.assertEqual(payload["error"]["code"], "E_BAD_TIME")
+        expected = io.StringIO()
+        with mock.patch.object(sys, "stdout", expected), mock.patch.object(
+            sys, "stderr", io.StringIO()
+        ):
+            cli_mod.main(
+                ["--compact", "search", "--since=bogus"],
+                home=self.fx.home,
+                mail_root=self.fx.mail_root,
+                accounts_db=self.fx.accounts_db,
+            )
+        self.assertEqual(_tool_text(replies[0]), expected.getvalue()[:-1])
+
+    def test_ut_mcp_16_04_server_errors_are_compact(self) -> None:
+        """UT-MCP-16.04: the server's own ``E_USAGE`` and ``E_INTERNAL`` are one line."""
+        _, replies, _ = _session([_call("search", {"bogus": 1})])
+        usage = replies[0]["result"]
+        self.assertIs(usage["isError"], True)
+        usage_payload = self.compact_object(_tool_text(replies[0]))
+        self.assertEqual(usage_payload["error"]["code"], "E_USAGE")
+        self.assertEqual(list(usage_payload), ["ok", "command", "error"])
+
+        _, replies, _ = _session([_call("search", {})], RecordingRunner("not json", 0))
+        internal = replies[0]["result"]
+        self.assertIs(internal["isError"], True)
+        internal_payload = self.compact_object(_tool_text(replies[0]))
+        self.assertEqual(internal_payload["error"]["code"], "E_INTERNAL")
