@@ -2410,7 +2410,8 @@ class OutlookItemLookupTests(_ItemCase):
 
 #: Field order of ``show``'s ``message`` (PRD 12.4).
 _SHOW_FIELDS = [
-    "uid", "message_id", "subject", "from", "to", "cc", "date_sent", "date_received",
+    "uid", "message_id", "conversation_id", "subject", "from", "to", "cc",
+    "date_sent", "date_received",
     "mailbox", "is_read", "is_flagged", "has_attachments", "size_bytes", "headers",
     "body_text", "body_truncated", "attachments", "partial", "readable", "source",
 ]
@@ -6197,6 +6198,8 @@ class OutlookShowNativeIdTests(_OutlookUidCase):
         )
         expected = copy.deepcopy(without)
         expected["message"]["uid"] = f"outlook:{fake.item(key).entry_id}"
+        # Two separate runs: only the run timestamp may differ between them.
+        expected["generated_at"] = with_option["generated_at"]
         self.assertEqual(with_option, expected)
         self.assertEqual(set(_cache_entries(self.home)), before_cache)
         cached = with_option["message"]["attachments"][0]["cached_path"]
@@ -6296,6 +6299,185 @@ class LogPathHintTests(unittest.TestCase):
         for error in errors():
             self.assertIn("mailquery.jsonl", error.hint)
             self.assertNotIn("mailquery.log", error.hint)
+
+
+# --------------------------------------------------------------------------- #
+# OL-37 -- PR_CONVERSATION_ID in Outlook
+# --------------------------------------------------------------------------- #
+
+
+class OutlookConversationIdTests(_ItemCase):
+    """OL-37: ``PR_CONVERSATION_ID`` comes from the folder table and the opened item."""
+
+    HEX = "4F9A1C2E881B4D09A12C334455667788"
+
+    def make_conversations(self):
+        fake, backend = self.make_items()
+        fake.item("normal").conversation_id = bytes.fromhex(self.HEX)
+        fake.item("flagged").conversation_id = memoryview(bytes.fromhex(self.HEX))
+        fake.item("visible_attachment").conversation_id = b""
+        return fake, backend
+
+    def test_ol_37_01_query_reads_the_table_without_opening_items(self) -> None:
+        """OL-37.01: query reads the 16-byte value from GetTable as upper-case hex."""
+        fake, backend = self.make_conversations()
+        for key in ("normal", "flagged"):
+            with self.subTest(item=key):
+                row = self.row_of(fake, backend, key)
+                self.assertEqual(row["conversation_id"], self.HEX)
+        self.assertEqual(fake.call_log.count(kind="NameSpace", member="GetItemFromID"), 0)
+        self.assertEqual(fake.call_log.count(kind="Item"), 0)
+        self.assert_read_only(fake)
+
+    def test_ol_37_02_find_message_reads_the_same_value(self) -> None:
+        """OL-37.02: find_message reads PR_CONVERSATION_ID with PropertyAccessor.GetProperty."""
+        fake, backend = self.make_conversations()
+        row = self.row_of(fake, backend, "normal")
+        found, _mailbox = backend.find_message(backend.parse_uid(row["uid"]))
+        self.assertEqual(found["conversation_id"], self.HEX)
+        self.assertEqual(found, row)
+
+    def test_ol_37_03_missing_or_empty_value_is_null(self) -> None:
+        """OL-37.03: a missing property or an empty binary is null in query and find_message."""
+        fake, backend = self.make_conversations()
+        for key in ("html_only", "visible_attachment"):
+            with self.subTest(item=key):
+                row = self.row_of(fake, backend, key)
+                self.assertIsNone(row["conversation_id"])
+                found, _mailbox = backend.find_message(backend.parse_uid(row["uid"]))
+                self.assertIsNone(found["conversation_id"])
+
+    def test_ol_37_04_no_new_com_member_and_no_forbidden_calls(self) -> None:
+        """OL-37.04: the COM whitelist is untouched and the reads stay safe."""
+        fake, backend = self.make_conversations()
+        source = (_SRC_ROOT / "mailquery" / "backends" / "outlook_com.py").read_text("utf-8")
+        self.assertNotIn("conversation", source.lower())
+        row = self.row_of(fake, backend, "normal")
+        backend.find_message(backend.parse_uid(row["uid"]))
+        self.assertEqual(fake.mutations.total, 0)
+        members = {entry.member for entry in fake.call_log}
+        self.assertFalse(members & _ADDRESS_BOOK_MEMBERS)
+        self.assertFalse(members & _DISPATCH_NAMES)
+
+
+
+# --------------------------------------------------------------------------- #
+# OL-38 -- conversation_id and --group-by thread over the double
+# --------------------------------------------------------------------------- #
+
+
+class OutlookThreadGroupingTests(_OutlookCommandCase):
+    """OL-38: the conversation id and ``--group-by thread`` end to end."""
+
+    HEX_A = "4F9A1C2E881B4D09A12C334455667788"
+    HEX_B = "9B10E3A0112233445566778899AABBCC"
+
+    def with_threads(self) -> fk.FakeOutlook:
+        fake = self.items()
+        sent = fake.folder("exchange:sent")
+        fake.item("normal").conversation_id = bytes.fromhex(self.HEX_A)
+        fake.item("flagged").conversation_id = bytes.fromhex(self.HEX_A)
+        sent.add_message(
+            "sent_reply",
+            subject="RE: Normal",
+            conversation_id=bytes.fromhex(self.HEX_A),
+            received=_ITEMS_NOW - timedelta(minutes=5),
+        )
+        sent.add_message(
+            "sent_other",
+            subject="Other thread",
+            conversation_id=bytes.fromhex(self.HEX_B),
+            received=_ITEMS_NOW - timedelta(minutes=6),
+        )
+        return fake
+
+    def test_ol_38_01_group_by_thread_on_the_double(self) -> None:
+        """OL-38.01: one group per conversation, null last and the field omitted."""
+        self.with_threads()
+        payload = self.run_json(
+            "search", *_SINCE_ALL, "--include-mailbox", "Sent Items",
+            "--group-by", "thread", "--limit", "5", "--fields", "mailbox",
+        )
+        groups = {group["thread"]: group for group in payload["groups"]}
+        self.assertEqual(groups[f"outlook:{self.HEX_A}"]["count"], 3)
+        self.assertEqual(groups[f"outlook:{self.HEX_B}"]["count"], 1)
+        self.assertIs(payload["groups"][-1]["thread"], None)
+        for group in payload["groups"]:
+            for message in group["messages"]:
+                self.assertNotIn("conversation_id", message)
+        paths = {
+            group["thread"]: sorted(
+                {message["mailbox"]["path"] for message in group["messages"]}
+            )
+            for group in payload["groups"]
+            if group["thread"] is not None
+        }
+        self.assertEqual(paths[f"outlook:{self.HEX_A}"], ["INBOX", "Sent Items"])
+
+    def test_ol_38_02_limit_zero_reads_the_table_without_opening_items(self) -> None:
+        """OL-38.02: ``--limit 0`` reads the table (three thread groups) and opens nothing."""
+        fake = self.with_threads()
+        payload = self.run_json(
+            "search", *_SINCE_ALL, "--include-mailbox", "Sent Items",
+            "--group-by", "thread", "--limit", "0",
+        )
+        self.assertEqual(payload["scan"]["messages_read"], 0)
+        self.assertEqual(len(payload["groups"]), 3)
+        self.assertEqual(
+            {group["thread"] for group in payload["groups"]},
+            {f"outlook:{self.HEX_A}", f"outlook:{self.HEX_B}", None},
+        )
+        for group in payload["groups"]:
+            self.assertEqual(group["messages"], [])
+        self.assertEqual(fake.call_log.count(member="GetItemFromID"), 0)
+        self.assertEqual(fake.mutations.total, 0)
+        self.assert_read_only()
+
+    def test_ol_38_03_show_fields_conversation_id_reads_no_content(self) -> None:
+        """OL-38.03: ``show --fields conversation_id`` returns the id only."""
+        self.with_threads()
+        payload = self.show("normal", "--fields", "conversation_id")
+        self.assertEqual(list(payload["message"]), ["uid", "conversation_id"])
+        self.assertEqual(
+            payload["message"]["conversation_id"], f"outlook:{self.HEX_A}"
+        )
+        self.assertEqual(self.content_members(), set())
+
+    def test_ol_38_04_default_row_and_fields_in_search_and_new(self) -> None:
+        """OL-38.04: the default row keeps six fields; ``--fields`` adds the id."""
+        self.with_threads()
+        default = self.run_json("search", *_SINCE_ALL, "--include-mailbox", "Sent Items")
+        for message in default["messages"]:
+            self.assertEqual(
+                list(message),
+                ["uid", "subject", "from", "date_received", "is_read", "has_attachments"],
+            )
+        selected = self.run_json(
+            "search", *_SINCE_ALL, "--fields", "conversation_id"
+        )
+        message = self.message_of(selected, "normal")
+        self.assertEqual(list(message)[:2], ["uid", "conversation_id"])
+        self.assertEqual(message["conversation_id"], f"outlook:{self.HEX_A}")
+        complete = self.message_of(
+            self.run_json("search", *_SINCE_ALL, "--fields", "all"), "normal"
+        )
+        self.assertEqual(
+            list(complete).index("conversation_id"),
+            list(complete).index("message_id") + 1,
+        )
+        new_payload = self.run_json("new", "--peek", "--limit", "200")
+        for new_message in new_payload["messages"]:
+            self.assertNotIn("conversation_id", new_message)
+        self.assertNotIn(
+            "conversation_id", self.message_of(self.run_json("search", *_SINCE_ALL), "html_only")
+        )
+        self.assertIsNone(
+            self.message_of(
+                self.run_json("search", *_SINCE_ALL, "--fields", "conversation_id"),
+                "html_only",
+            )["conversation_id"]
+        )
+
 
 
 if __name__ == "__main__":  # pragma: no cover

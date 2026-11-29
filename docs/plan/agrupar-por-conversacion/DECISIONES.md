@@ -19,6 +19,12 @@ Ninguna.
 - **D-11. Evidencia cruda.** El subagente escribe y confirma su evidencia cruda en `work/M<NN>-evidencia.md`; el orquestador redacta `evidence/M<NN>.md` a partir de ella.
 - **D-12. Tests existentes y goldens.** Cada test existente cuyo esperado cambia se actualiza en el milestone que cambia ese comportamiento; los ocho goldens de `show` se regeneran una sola vez en M03, revisando que el diff solo añade `"conversation_id"` justo después de `"message_id"`.
 
+- **D-13. Goldens de `show` regenerados en M03.** Además de los ocho nombres que fija el brief, el almacén sintético produce `show_2714_with_cache.json`, que también lleva objeto `message` y por tanto cambia con `conversation_id`; `show_not_in_scope_error.json` es un error sin `message` y no cambia. Se regeneraron los ocho goldens con objeto `message` y se revisó que cada diff solo añade `"conversation_id": null` tras `"message_id"`.
+
+- **D-15. Colisión de IDs con `filtros-de-exclusion`.** Ese plan (ola 4) asigna `OL-37.01`, `OL-37.02`, `OL-37.03`, `UT-MD-08.01` y `UT-MD-08.02` a su AC-117. Como esta unidad concilia primero, ocupa esos IDs; `filtros-de-exclusion` renumera en su fase 0 y sus archivos no se tocan desde aquí. Queda como deuda conocida en `REGISTRO.md`.
+
+- **D-14. Carpeta `Sent` en el test de hilos de Apple Mail.** El `Envelope Index` sintético no trae carpeta de enviados; `UT-GRP-11.07` inserta una carpeta `Sent` y dos mensajes en la base del fixture antes de abrir el backend, para probar que un recibido y un enviado del mismo hilo caen en el mismo grupo cuando la carpeta se incluye con `--include-mailbox`.
+
 ## Riesgos
 
 - **R-01. Semántica real de `messages.conversation_id` en macOS.** No ha habido captura previa en un `Envelope Index` real. Mitigación: D-08 en Fase 3 antes de pasar la unidad a `implementado`.
@@ -26,6 +32,8 @@ Ninguna.
 - **R-03. Tope de 300 líneas en `docs/tests/`.** `output-shape.md` (252 L), `plugins.md` (276 L), `docs-packaging.md` (277 L), `outlook-data.md` (247 L) y `outlook-runtime.md` (255 L) están cerca del tope de 300 líneas. Mitigación: tarea 4 de la Fase 0 parte por prefijo los que pasen de 300 líneas antes de lanzar subagentes.
 - **R-04. Fixture de `make_fixtures.py` y goldens de `show`.** Añadir `conversation_id` al fixture de Apple Mail y a `FakeOutlook` cambia el valor de `"conversation_id"` en los goldens de `show`. Mitigación: los fixtures dejan `conversation_id=None` por defecto para mensajes que no lo declaren (o valores deterministas fijos y explícitos), de modo que el diff de los goldens sea mínimo y predecible.
 
+- **R-05. IDs compartidos con `filtros-de-exclusion`.** El plan de la ola 4 usa IDs de caso que esta unidad ocupa (`OL-37.*`, `UT-MD-08.01/.02`). Mitigación: D-15; renumeración en la fase 0 de ese plan antes de implementarse.
+
 ## Respuestas del dueño
 
-Ninguna todavía.
+- **Q-01 (2026-11-29, lead).** AC-82 decía que `conversation_id` sale «justo después de `message_id`» también con `--fields conversation_id`, donde `message_id` no se entrega. El comportamiento implementado es el correcto (RF-68 y `UT-FLD-08.02`): el campo va tras `message_id` cuando se entrega y, en caso contrario, tras `uid`. Se corrige solo la redacción de AC-82 en la unidad y en el PRD; el código y los tests no cambian.

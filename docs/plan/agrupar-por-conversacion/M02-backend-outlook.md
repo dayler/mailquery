@@ -2,7 +2,8 @@
 
 - **Unidad:** `docs/changes/agrupar-por-conversacion.md` (contribuye).
 - **Oleada / lote:** 1 / 1. **Rama del lote:** `feature/agrupar-por-conversacion-lote-1`. **Rama del milestone:** `feature/agrupar-por-conversacion-m02`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `7270890` (tip de `feature/agrupar-por-conversacion-lote-1`). **Línea base de la suite:** `develop` en `e549de4`: 1717 tests, OK (skipped=8); sin fallos conocidos.
+- **Directorio de logs:** `/tmp/mailquery-logs/agrupar-por-conversacion/M02/` (desviación de entorno: el sandbox deniega `../mailquery-logs`; ver `REGISTRO.md`).
 - **Depende de:** ninguno. **Lo usan:** M03, M04.
 - **ACs:** AC-82 (extracción en Outlook), AC-84 (lectura desde tabla sin abrir ítems ni ampliar lista blanca COM).
 
@@ -60,9 +61,9 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Añadir `PR_CONVERSATION_ID` a `MESSAGE_COLUMNS` y `_message_row` en `outlook.py` | ⚪ |
-| 2 | Añadir `PR_CONVERSATION_ID` y `ItemSpec.conversation_id` en `tests/fakes/outlook.py` y escribir `OL-37` en `tests/test_outlook.py` | ⚪ |
-| 3 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Añadir `PR_CONVERSATION_ID` a `MESSAGE_COLUMNS` y `_message_row` en `outlook.py` | 🟢 |
+| 2 | Añadir `PR_CONVERSATION_ID` y `ItemSpec.conversation_id` en `tests/fakes/outlook.py` y escribir `OL-37` en `tests/test_outlook.py` | 🟢 |
+| 3 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
@@ -109,3 +110,6 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: confirmación de que 
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1 | `PR_CONVERSATION_ID` en `MESSAGE_COLUMNS` y `_message_row` en hex mayúsculas; `outlook_com.py` intacto. |
+| 2026-11-29 | 2 | `PR_CONVERSATION_ID` e `ItemSpec.conversation_id` en el doble; `OL-37.01` a `.04` en `tests/test_outlook.py`. |
+| 2026-11-29 | 3 | Suite 1721 tests, OK (skipped=8); `-k test_ol_37`, `-k test_outlook` y `-k test_tc_03` verdes; evidencia y propuestas confirmadas. |

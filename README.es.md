@@ -586,9 +586,9 @@ cuerpo: `scan.messages_read` cuenta las cabeceras del remitente de los mensajes
 devueltos. `--fields` **añade** campos a esa fila por defecto, separados por
 comas o con la opción repetida, en el orden canónico de la fila completa:
 `--fields snippet` añade el extracto al final y `--fields all` devuelve todos
-los campos (`uid, message_id, duplicate_count, subject, from, to, cc, date_sent,
-date_received, mailbox, is_read, is_flagged, has_attachments, size_bytes,
-snippet, body`). El cuerpo solo se lee si se pide `snippet` o `body`, o si
+los campos (`uid, message_id, conversation_id, duplicate_count, subject, from,
+to, cc, date_sent, date_received, mailbox, is_read, is_flagged, has_attachments,
+size_bytes, snippet, body`). El cuerpo solo se lee si se pide `snippet` o `body`, o si
 `--text` lo necesita para filtrar.
 
 Salida de `mailquery search --since 1w` (fila por defecto):
@@ -627,13 +627,15 @@ filtros por una o dos claves, separadas por comas o con la opción repetida:
 último `@`), `mailbox` (`{"account": <cuenta>, "path": <ruta>}` de la carpeta
 del mensaje canónico), `account` (la etiqueta de la cuenta o, sin etiqueta, su
 `uuid`), `day` (`AAAA-MM-DD`), `week`
-(semana ISO 8601, `AAAA-Www`) y `month` (`AAAA-MM`); las tres últimas usan la
-zona horaria local de `date_received`. La respuesta sustituye `messages[]` por
+(semana ISO 8601, `AAAA-Www`), `month` (`AAAA-MM`) y `thread` (el
+`conversation_id` del mensaje como `"<driver>:<id>"`, o `null`); las tres claves
+de fecha usan la zona horaria local de `date_received`. La respuesta sustituye `messages[]` por
 `groups[]`: cada grupo lleva sus claves en el orden pedido, su `count` y sus
 mensajes más recientes, de más reciente a más antiguo. Con `--group-by`,
 `--limit` es el número de mensajes por grupo (0 a 50, 5 por defecto;
 `[search].default_limit` no aplica) y el `from`/`mailbox` de la agrupación no se
-repite en las filas. Los grupos con el mensaje más reciente van primero; un
+repite en las filas; con `--group-by thread` se omite `conversation_id` de
+ellas. Los grupos con el mensaje más reciente van primero; un
 grupo sin fechas y un grupo con alguna clave `null` van después. Como máximo se
 devuelven 50 grupos: si hay más, `truncated` es `true`, se emite
 `W_RESULTS_TRUNCATED` y `hint` dice cuántos grupos quedaron fuera. `--count`
@@ -645,6 +647,7 @@ y `new` tampoco lo acepta.
 ```bash
 mailquery search --subject factura --since 6mo --group-by domain,month --limit 1
 mailquery search --from proveedor --group-by from
+mailquery search --since 2w --include-mailbox Sent --group-by thread --limit 1 --fields mailbox
 mailquery search --unread --count
 ```
 
@@ -726,10 +729,10 @@ campos de `message` (`uid` siempre está incluido): sin la opción, o con
 `--fields all`, se devuelve el mensaje completo; `show <uid> --fields
 attachments` devuelve solo `uid` y `attachments`; lee el cuerpo solo para
 aplicar las reglas de S/MIME y de cuerpo ilegible, y no lo entrega. Los
-campos válidos de `show --fields` son `uid, message_id, subject, from, to, cc,
-date_sent, date_received, mailbox, is_read, is_flagged, has_attachments,
-size_bytes, headers, body_text, body_truncated, attachments, partial, readable,
-source, all`. En la fila de `search` y `new`, `body` es el estado del cuerpo
+campos válidos de `show --fields` son `uid, message_id, conversation_id,
+subject, from, to, cc, date_sent, date_received, mailbox, is_read, is_flagged,
+has_attachments, size_bytes, headers, body_text, body_truncated, attachments,
+partial, readable, source, all`. En la fila de `search` y `new`, `body` es el estado del cuerpo
 (`{available, readable, partial, truncated}`) y no lleva texto; el texto del
 cuerpo es `body_text`, solo en `show`: `show <uid> --fields body_text` devuelve
 solo `uid` y el cuerpo.

@@ -574,9 +574,9 @@ Without `--fields`, each message of `messages[]` has exactly `uid`, `subject`,
 `--fields` **adds** fields to that default row, comma-separated or with the
 option repeated, in the canonical order of the full row:
 `--fields snippet` appends the snippet and `--fields all` returns every field
-(`uid, message_id, duplicate_count, subject, from, to, cc, date_sent,
-date_received, mailbox, is_read, is_flagged, has_attachments, size_bytes,
-snippet, body`). The body is read only when `snippet` or `body` is requested, or
+(`uid, message_id, conversation_id, duplicate_count, subject, from, to, cc,
+date_sent, date_received, mailbox, is_read, is_flagged, has_attachments,
+size_bytes, snippet, body`). The body is read only when `snippet` or `body` is requested, or
 when `--text` needs it to filter.
 
 Output of `mailquery search --since 1w` (default row):
@@ -614,12 +614,14 @@ filters by one or two keys, comma-separated or with the option repeated:
 `from` (sender address in lowercase), `domain` (the part after the last `@`),
 `mailbox` (`{"account": <account>, "path": <path>}` of the canonical message's
 folder), `account` (the account label or, without a label, its `uuid`), `day` (`YYYY-MM-DD`), `week` (ISO 8601,
-`YYYY-Www`) and `month` (`YYYY-MM`); the last three use the local time zone of
-`date_received`. The response replaces `messages[]` with `groups[]`: each group
+`YYYY-Www`), `month` (`YYYY-MM`) and `thread` (the `conversation_id` of the
+message as `"<driver>:<id>"`, or `null`); the three date keys use the local time
+zone of `date_received`. The response replaces `messages[]` with `groups[]`: each group
 carries its keys in the requested order, its `count` and its newest messages, of
 newest to oldest. With `--group-by`, `--limit` is the messages per group (0 to
 50, 5 by default; `[search].default_limit` does not apply) and the grouping
-`from`/`mailbox` is not repeated in the rows. Groups with the newest message
+`from`/`mailbox` is not repeated in the rows, and `--group-by thread` omits
+`conversation_id` from them. Groups with the newest message
 come first; a group without dates and a group with a `null` key go after them.
 At most 50 groups are returned: beyond that `truncated` is `true`,
 `W_RESULTS_TRUNCATED` is emitted and `hint` says how many groups were left out.
@@ -631,6 +633,7 @@ without the 200 limit, with only scope warnings. It cannot be combined with
 ```bash
 mailquery search --subject factura --since 6mo --group-by domain,month --limit 1
 mailquery search --from proveedor --group-by from
+mailquery search --since 2w --include-mailbox Sent --group-by thread --limit 1 --fields mailbox
 mailquery search --unread --count
 ```
 
@@ -711,8 +714,8 @@ with `body_truncated` and `W_BODY_TRUNCATED`) and attachments. `--fields`
 with `--fields all`, the whole message is returned; `show <uid> --fields
 attachments` returns only `uid` and `attachments`; it reads the body only to
 apply the S/MIME and unreadable-body rules and does not deliver it. The valid
-fields of `show --fields` are `uid, message_id, subject, from, to, cc,
-date_sent, date_received, mailbox, is_read, is_flagged, has_attachments,
+fields of `show --fields` are `uid, message_id, conversation_id, subject, from,
+to, cc, date_sent, date_received, mailbox, is_read, is_flagged, has_attachments,
 size_bytes, headers, body_text, body_truncated, attachments, partial, readable,
 source, all`. In the row of `search` and `new`, `body` is the body state
 (`{available, readable, partial, truncated}`) and carries no text; the body

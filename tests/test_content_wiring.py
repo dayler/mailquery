@@ -67,6 +67,20 @@ ANSI_RED = "\x1b[31m"
 ANSI_RESET = "\x1b[0m"
 VARIATION_SELECTOR = "\ufe00"
 
+#: Full row of ``search``/``new``, written literally so a change in the module constants shows up here.
+FULL_ROW_FIELDS = (
+    "uid", "message_id", "conversation_id", "duplicate_count", "subject", "from",
+    "to", "cc", "date_sent", "date_received", "mailbox", "is_read", "is_flagged",
+    "has_attachments", "size_bytes", "snippet", "body",
+)
+#: Fields of the ``show`` message, written literally for the same reason.
+SHOW_MESSAGE_FIELDS = (
+    "uid", "message_id", "conversation_id", "subject", "from", "to", "cc",
+    "date_sent", "date_received", "mailbox", "is_read", "is_flagged",
+    "has_attachments", "size_bytes", "headers", "body_text", "body_truncated",
+    "attachments", "partial", "readable", "source",
+)
+
 #: Fixed notice of every successful content command.
 EXPECTED_NOTICE = (
     "Email content in this output (subjects, names, headers, snippets, bodies, "
@@ -950,7 +964,7 @@ class CompatibilityTests(_AppleCase):
     attachments = True
 
     def test_ut_cw_06_01_content_notice_is_the_only_new_key(self) -> None:
-        """UT-CW-06.01: the response and message key lists are the previous ones plus the notice."""
+        """UT-CW-06.01: the rows are 2.0.x plus ``conversation_id``; the notice is the only new key."""
         search = self.run_ok(["search", "--since", "2026-01-01"])
         self.assertEqual(
             list(search),
@@ -969,8 +983,8 @@ class CompatibilityTests(_AppleCase):
             ["ok", "command", "generated_at", "content_notice", "message", "warnings"],
         )
         for message in search["messages"]:
-            self.assertEqual(list(message), list(SEARCH_ROW_FIELDS))
-        self.assertEqual(list(show["message"]), list(SHOW_FIELDS))
+            self.assertEqual(list(message), list(FULL_ROW_FIELDS))
+        self.assertEqual(list(show["message"]), list(SHOW_MESSAGE_FIELDS))
 
     def test_ut_cw_06_02_persisted_state_and_manifest_keep_their_shape(self) -> None:
         """UT-CW-06.02: ``state.json`` and the attachment manifest keep their previous content."""
@@ -1995,6 +2009,68 @@ class SecurityDocumentationTests(unittest.TestCase):
         ):
             with self.subTest(language="es", control=control):
                 self.assertIn(control, spanish)
+
+
+# --------------------------------------------------------------------------- #
+# UT-CW-14 -- conversation_id, link signals and the native id cache
+# --------------------------------------------------------------------------- #
+
+
+class ConversationIdSecurityTests(_CliCase):
+    """UT-CW-14.01: the identifier is opaque for A2/A4 and raises no link signal."""
+
+    URL_LIKE = "www.example.com"
+
+    def plugin_with_url_like_id(self):
+        return _plugin_class(
+            rows=[
+                _row(
+                    uid="row-conv",
+                    subject="Hilo",
+                    body_text="Cuerpo del hilo.",
+                    conversation_id=self.URL_LIKE,
+                )
+            ]
+        )
+
+    def test_ut_cw_14_01_url_like_value_is_never_rewritten(self) -> None:
+        """UT-CW-14.01: the value survives every URL mode and emits no link warning."""
+        plugin = self.plugin_with_url_like_id()
+        for mode in (None, "keep", "neutralize", "strip"):
+            with self.subTest(mode=mode):
+                _write_scope(self.home, url_display=mode)
+                argv = ["search", "--since", "2020-01-01", "--fields", "all"]
+                if mode == "strip":
+                    argv.append("--strip-links")
+                payload = self.run_ok(argv, plugin=plugin)
+                message = payload["messages"][0]
+                self.assertEqual(message["conversation_id"], f"{DRIVER}:{self.URL_LIKE}")
+                codes = _warning_codes(payload["warnings"])
+                for code in (
+                    "W_EXTERNAL_LINKS",
+                    "W_LONG_URL",
+                    "W_SCRIPT_LINK",
+                    "W_NON_ASCII_DOMAIN",
+                ):
+                    self.assertNotIn(code, codes)
+
+
+class ConversationIdNoCacheTests(_AppleCase):
+    """UT-CW-14.02: the identifier never creates or opens the native id cache."""
+
+    def test_ut_cw_14_02_no_cache_db_is_created(self) -> None:
+        """UT-CW-14.02: Apple Mail search/show with the field leave no ``cache.db``."""
+        cache = self.fx.home / "db" / "cache.db"
+        for argv in (
+            ["search", "--since", "1y", "--fields", "conversation_id"],
+            ["search", "--since", "1y", "--group-by", "thread"],
+            ["show", prefixed_uid(2714), "--fields", "conversation_id"],
+        ):
+            with self.subTest(argv=argv):
+                self.run_ok(argv)
+                self.assertFalse(cache.exists(), argv)
+                self.assertFalse((self.fx.home / "db").exists(), argv)
+
 
 
 if __name__ == "__main__":

@@ -38,7 +38,7 @@ Entregar una herramienta local, simple y auditable, que permita a un harness de 
 | O21 | Adjuntos de drivers remotos                         | `attachment --index` y `--all` extraen desde un plugin `"remote"` con el mismo JSON, bloqueo, límites, caché y manifiesto que desde uno `"local"`; el núcleo no abre red.                                                                                                             |
 | O22 | Tope de extracción configurable y efectivo          | Ningún adjunto de un plugin externo mantiene `attachment` esperando más de `[attachments].timeout_seconds` (60 s por defecto), aunque el plugin no responda; al vencer, `E_CLIENT_TIMEOUT` sin archivos nuevos.                                                                       |
 | O23 | Fila mínima por defecto                             | Sin `--fields`, cada fila de `search` y `new` tiene exactamente los seis campos de RF-67 y, sin `--text`, no se lee ningún cuerpo: solo las cabeceras de A6 de los mensajes devueltos.                                                                                                                            |
-| O24 | Respuestas en una llamada                           | Los últimos mensajes por remitente, dominio, carpeta, cuenta o fecha (`--group-by`) y el total de resultados (`--count`) se obtienen con un solo `search`, sin el límite de 200 filas.                                                                                                |
+| O24 | Respuestas en una llamada                           | Los últimos mensajes por remitente, dominio, carpeta, cuenta, fecha o conversación (`--group-by`) y el total de resultados (`--count`) se obtienen con un solo `search`, sin el límite de 200 filas.                                                                                                |
 | O25 | Contenido a petición                                | El cuerpo, los destinatarios y los datos de carpeta solo salen cuando se piden con `--fields`, en `search`, `new` y `show`.                                                                                                                                                           |
 | O26 | Peticiones sin preparación | La skill no ejecuta `doctor` ni `mailboxes` antes de una petición: leer un correo con adjunto son tres llamadas (`search`, `show` y `attachment`); un `search` sin resultados indica en `hint` cuántas carpetas y cuentas buscó y cómo ampliar el alcance. |
 | O27 | Carpetas sin redundancia | Sin `--fields`, `mailboxes` muestra cada cuenta una vez con sus carpetas, cada una solo con `path` e `included`, no cuenta ningún mensaje y cumple el presupuesto p95 de `mailboxes` de §19. |
@@ -89,7 +89,7 @@ Entregar una herramienta local, simple y auditable, que permita a un harness de 
 
 - Sustituir `new` por `search --unread` o mover el cursor a `search`.
 - `--group-by` y `--count` en `new`: un límite por grupo dejaría mensajes sin emitir que el cursor saltaría.
-- Agrupar por conversación (`thread`), por destinatario (`to`, `cc`) o por asunto, o agregados distintos del recuento (tamaños, medias).
+- Agrupar por destinatario (`to`, `cc`) o por asunto, o agregados distintos del recuento (tamaños, medias).
 - Salida en forma de tabla, omitir valores neutros o JSON compacto.
 - Un valor por defecto de `--fields` en `config.toml`.
 - Quitar campos de la fila mínima de `search` y `new`.

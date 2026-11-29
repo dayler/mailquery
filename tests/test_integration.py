@@ -2440,5 +2440,47 @@ class UserDocumentationTest(_DocumentationCase):
             )
 
 
+class ConversationDocumentationTest(_DocumentationCase):
+    """DOC-20: the skill and both READMEs document the field and the thread key."""
+
+    EXAMPLE = "mailquery search --since 2w --include-mailbox Sent --group-by thread --limit 1 --fields mailbox"
+
+    def test_doc_20_01_skill_documents_conversation_grouping(self) -> None:
+        """DOC-20.01: the skill documents ``--group-by thread``, its example and the truncation."""
+        skill = _read(SKILL_FILE)
+        flat = " ".join(skill.replace("`", "").split())
+        for expected in (
+            "--group-by thread",
+            "conversation_id with --group-by thread",
+            "The field lists differ per command",
+            "uid, message_id, conversation_id, duplicate_count",
+            "uid, message_id, conversation_id, subject",
+            "--include-mailbox",
+            "truncated",
+            "50 threads",
+        ):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, flat)
+        self.assertIn(self.EXAMPLE.replace("`", ""), flat)
+
+    def test_doc_20_02_readmes_document_the_field_and_the_key(self) -> None:
+        """DOC-20.02: both READMEs list the field in canonical order and document the key."""
+        for path, omission in (
+            (README_EN, "omits conversation_id"),
+            (README_ES, "se omite conversation_id"),
+        ):
+            text = _read(path)
+            flat = " ".join(text.replace("`", "").split())
+            with self.subTest(document=path.name):
+                for expected in (
+                    "uid, message_id, conversation_id",
+                    "uid, message_id, conversation_id, subject",
+                    "--group-by thread",
+                    omission,
+                    self.EXAMPLE,
+                ):
+                    self.assertIn(expected, flat)
+
+
 if __name__ == "__main__":  # pragma: no cover - manual runs
     unittest.main()

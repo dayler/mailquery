@@ -2,7 +2,8 @@
 
 - **Unidad:** `docs/changes/agrupar-por-conversacion.md` (contribuye).
 - **Oleada / lote:** 1 / 1. **Rama del lote:** `feature/agrupar-por-conversacion-lote-1`. **Rama del milestone:** `feature/agrupar-por-conversacion-m01`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `7270890` (tip de `feature/agrupar-por-conversacion-lote-1`). **Línea base de la suite:** `develop` en `e549de4`: 1717 tests, OK (skipped=8); sin fallos conocidos.
+- **Directorio de logs:** `/tmp/mailquery-logs/agrupar-por-conversacion/M01/` (desviación de entorno: el sandbox deniega `../mailquery-logs`; ver `REGISTRO.md`).
 - **Depende de:** ninguno. **Lo usan:** M03.
 - **ACs:** AC-82 (extracción en Apple Mail), AC-84 (Apple Mail sin columna `messages.conversation_id`).
 
@@ -58,9 +59,9 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Añadir `conversation_id` a `MessageRow` y detección de columna + extracción en `apple_mail.py` | ⚪ |
-| 2 | Añadir `conversation_id` opcional en `make_fixtures.py` y escribir `UT-BE-05` en `tests/test_backends.py` | ⚪ |
-| 3 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Añadir `conversation_id` a `MessageRow` y detección de columna + extracción en `apple_mail.py` | 🟢 |
+| 2 | Añadir `conversation_id` opcional en `make_fixtures.py` y escribir `UT-BE-05` en `tests/test_backends.py` | 🟢 |
+| 3 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
@@ -106,3 +107,6 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: confirmación de que 
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1 | `MessageRow.conversation_id` y extracción con detección de columna en `apple_mail.py`; `store.py` intacto. |
+| 2026-11-29 | 2 | `FixtureMessage.conversation_id` y columna opcional en el `Envelope Index`; `UT-BE-05.01` a `.03` en `tests/test_backends.py`. |
+| 2026-11-29 | 3 | Suite 1720 tests, OK (skipped=8); `-k ut_be_05`, `-k test_backends` y `-k test_tc_03` verdes; evidencia y propuestas confirmadas. |

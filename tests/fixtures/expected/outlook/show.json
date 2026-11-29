@@ -5,6 +5,7 @@
   "message": {
     "uid": "outlook:2d3hk3gnc8",
     "message_id": "<factura-2026-10@proveedor.example>",
+    "conversation_id": null,
     "subject": "Factura octubre 2026",
     "from": {
       "name": "Proveedor SA",

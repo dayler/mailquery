@@ -14,10 +14,10 @@ Requisitos: RNF-11 · Archivo: `tests/test_integration.py`
 | .04 | P | `search` con All Mail deduplica al canónico de INBOX con la fila de seis campos ⇒ golden `search_all_mail`; `duplicate_count`, `snippet` y `mailbox` se comprueban con `--fields all`. |
 | .05 | P | Primera corrida de `new` emite la ventana `[D - lookback, D]` con la fila de seis campos ⇒ golden `new_first_run`. |
 | .06 | P | Corrida con estado sembrado emite los mensajes nuevos con la fila de seis campos y avanza el cursor ⇒ golden `new_seeded`. |
-| .07 | P | `show` de un mensaje de texto con adjunto ⇒ golden `show_2714`. |
-| .08 | N | `show` con el `.emlx` ausente ⇒ golden `show_83170`. |
-| .09 | N | `show` con el `.emlx` corrupto ⇒ golden `show_83180`. |
-| .10 | N | `show_smime_encrypted`: S/MIME cifrado con adjuntos en el `Envelope Index` (`extended=True`). |
+| .07 | P | `show` de un mensaje de texto con adjunto ⇒ golden `show_2714`, con `conversation_id` tras `message_id`. |
+| .08 | N | `show` con el `.emlx` ausente ⇒ golden `show_83170`, con `conversation_id` tras `message_id`. |
+| .09 | N | `show` con el `.emlx` corrupto ⇒ golden `show_83180`, con `conversation_id` tras `message_id`. |
+| .10 | N | `show_smime_encrypted`: S/MIME cifrado con adjuntos en el `Envelope Index` (`extended=True`), con `conversation_id` tras `message_id`. |
 | .11 | N | `show_not_in_scope_error` (`extended=True`). |
 
 #### TC-02 — Goldens de Outlook

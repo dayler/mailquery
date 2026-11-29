@@ -50,7 +50,7 @@ NEW_MAX_LIMIT = 500
 MAX_SCAN_HARD_LIMIT = 50_000
 
 #: Keys ``search --group-by`` accepts, in the order its help lists them.
-GROUP_KEYS = ("from", "domain", "mailbox", "account", "day", "week", "month")
+GROUP_KEYS = ("from", "domain", "mailbox", "account", "day", "week", "month", "thread")
 #: Grouping keys of one run, at most.
 GROUP_MAX_KEYS = 2
 #: Groups one response delivers, at most.
@@ -64,6 +64,7 @@ GROUP_MAX_LIMIT = 50
 SEARCH_ROW_FIELDS = (
     "uid",
     "message_id",
+    "conversation_id",
     "duplicate_count",
     "subject",
     "from",
@@ -94,6 +95,7 @@ DEFAULT_ROW_FIELDS = (
 SHOW_FIELDS = (
     "uid",
     "message_id",
+    "conversation_id",
     "subject",
     "from",
     "to",
@@ -2108,8 +2110,10 @@ def _group_value(key: str, row: dict, run: "_DriverRun") -> Any:
     ``from`` is the sender address in lowercase (``null`` without an address),
     ``domain`` its part after the last ``@`` (``null`` without an address or an
     ``@``), ``day``/``week``/``month`` come from ``date_received`` in the local
-    zone (``null`` without a valid date) and ``mailbox``/``account`` use the
-    label of the account of the reported mailbox (or its uuid).
+    zone (``null`` without a valid date), ``mailbox``/``account`` use the label
+    of the account of the reported mailbox (or its uuid) and ``thread`` is the
+    conversation of the row as ``"<driver>:<native_id>"`` (``null`` without a
+    valid native id).
     """
     if key in ("from", "domain"):
         address = str(row.get("sender_address") or "")
@@ -2121,6 +2125,8 @@ def _group_value(key: str, row: dict, run: "_DriverRun") -> Any:
     if key in ("day", "week", "month"):
         moment = _group_date(row.get("date_received"))
         return _group_date_value(key, moment)
+    if key == "thread":
+        return _format_conversation_id(run.driver, row.get("conversation_id"))
     mailbox = _display_mailbox(row, run.mailbox_map, run.allowed_ids, run.label_map)
     payload = _mailbox_payload(run.accounts, mailbox)
     if key == "account":
@@ -2190,8 +2196,14 @@ def _group_sort_value(key: str, value: Any) -> tuple[int, Any]:
 def _group_row_fields(
     delivered: Sequence[str], keys: Sequence[str]
 ) -> tuple[str, ...]:
-    """Row fields of the group messages: the grouping ``from``/``mailbox`` repeat the keys."""
+    """Row fields of the group messages: the grouping key is not repeated.
+
+    ``from`` and ``mailbox`` repeat the key value and ``thread`` repeats the
+    ``conversation_id``, so those fields are left out of the group rows.
+    """
     hidden = set(keys) & {"from", "mailbox"}
+    if "thread" in keys:
+        hidden.add("conversation_id")
     return tuple(name for name in delivered if name not in hidden)
 
 
@@ -2414,6 +2426,17 @@ def _message_payload(
     return _ordered_fields(message, delivered)
 
 
+def _format_conversation_id(driver: str, value: Any) -> str | None:
+    """Opaque ``"<driver>:<native_id>"`` of a conversation, or ``None``.
+
+    A value that is not a string with the native-id format means no
+    conversation: it is not an error and raises no warning.
+    """
+    if not uid_module.is_valid_native_id(value):
+        return None
+    return f"{driver}:{value}"
+
+
 def _message_metadata(
     accounts: "dict[str, AccountRow]",
     row: dict,
@@ -2432,6 +2455,9 @@ def _message_metadata(
     return {
         "uid": uid_module.format_uid(driver, str(row["uid"])),
         "message_id": row.get("message_id") or "",
+        "conversation_id": _format_conversation_id(
+            driver, row.get("conversation_id")
+        ),
         "subject": output.render_urls(fields.subject, url_mode),
         "from": {
             "name": output.render_urls(fields.sender_name, url_mode),

@@ -640,7 +640,10 @@ prefijación ocurre solo en `search.py`/`cli.py`.
 `MessageRow` incluye `native_order_key: str`
 en toda fila de listado: el núcleo lo compara como entero si la capacidad
 `native_order` es `numeric` (Apple Mail) o como texto si es `text` (Outlook y
-plugins por defecto), y nunca compara el texto del uid. `AttachmentRow(name)` se
+plugins por defecto), y nunca compara el texto del uid. La clave **opcional**
+`conversation_id: str | None` lleva el identificador nativo de la conversación,
+sin el prefijo del driver; un driver que no la aporta la omite o la deja en
+`None`, y el núcleo emite `null`. `AttachmentRow(name)` se
 mantiene para `BodyRow`; `AttachmentMetadataRow(index, name, size_bytes,
 native_order_key, unavailable_reason)` es la lista ordenada de adjuntos.
 No hay `StateUidError` (el estado valida sus uids en `state.py`);
@@ -1308,7 +1311,10 @@ antes de abrir el store, PRD §12.11); los mensajes de error de `run_show`
 `state_store` es un `StateStore` creado con `is_installed` del registro.
 
 **Orden canónico de campos.** `SEARCH_ROW_FIELDS`, `DEFAULT_ROW_FIELDS` y `SHOW_FIELDS` son tuplas
-públicas con el orden exacto de las claves de la fila de `messages[]` y de `message` de `show`. Sin
+públicas con el orden exacto de las claves de la fila de `messages[]` y de `message` de `show`;
+`conversation_id` va justo después de `message_id` en `SEARCH_ROW_FIELDS` y en `SHOW_FIELDS`, y
+nunca en `DEFAULT_ROW_FIELDS`. Su valor es `"<driver>:<id>"` cuando el id nativo cumple el formato
+de `<native_id>` de RF-38 y `null` en cualquier otro caso, sin error ni warning. Sin
 `--fields`, cada fila de `search`/`new` es `DEFAULT_ROW_FIELDS` (`uid`, `subject`, `from`,
 `date_received`, `is_read`, `has_attachments`); `search_row_fields(requested)` la amplía con los campos
 pedidos y `all` devuelve `SEARCH_ROW_FIELDS`. `show_message_fields(requested)` devuelve `uid` más los
@@ -1331,12 +1337,13 @@ estado del cuerpo y `W_HIDDEN_CONTENT` solo se emiten si se entrega cuerpo; `--t
 `--strip-links`, truncado, orden de los warnings) no cambia.
 
 **Agrupación y recuento (F3, RF-70/RF-71/RF-76).** `GROUP_KEYS` (`from`, `domain`,
-`mailbox`, `account`, `day`, `week`, `month`), `GROUP_MAX_KEYS` (2), `GROUP_MAX_GROUPS` (50),
+`mailbox`, `account`, `day`, `week`, `month`, `thread`), `GROUP_MAX_KEYS` (2), `GROUP_MAX_GROUPS` (50),
 `GROUP_DEFAULT_LIMIT` (5) y `GROUP_MAX_LIMIT` (50) son constantes públicas. Con `group_by`,
 `run_search` agrupa los mensajes **después** de los filtros y de la deduplicación y devuelve
 `{count, truncated, hint, groups, scan, warnings}`: cada grupo lleva sus claves en el orden
 pedido, su `count` total y sus mensajes más recientes (como mucho `filters.limit`, 5 sin
-`--limit`), con la fila por defecto (`DEFAULT_ROW_FIELDS`) menos `from`/`mailbox` si esa es la clave. `from` es la
+`--limit`), con la fila por defecto (`DEFAULT_ROW_FIELDS`) menos `from`/`mailbox` si esa es la clave y
+menos `conversation_id` cuando la clave es `thread`. `from` es la
 dirección en minúsculas (`null` sin dirección), `domain` la parte tras el último `@` (`null`
 sin dirección o sin `@`), `day`/`week`/`month` salen de `date_received` en
 `output.LOCAL_ZONE` (`null` sin fecha válida: nula, ≤ 0 o no representable) y
@@ -1480,7 +1487,7 @@ campos. `--group-by` (`action="append"`, `metavar="KEYS"`) y `--count` (`store_t
 comas, recorta los espacios y compara las claves distinguiendo mayúsculas; una clave
 desconocida o vacía ⇒ `unknown key '<clave>' in --group-by`, una repetida ⇒ `duplicate key
 '<clave>' in --group-by` y más de dos ⇒ `--group-by accepts at most two keys`, todas con el
-hint `valid keys: from, domain, mailbox, account, day, week, month; at most two`.
+hint `valid keys: from, domain, mailbox, account, day, week, month, thread; at most two`.
 `--count` combinado con `--fields`, `--group-by` o `--limit` ⇒ `--count cannot be combined
 with --fields, --group-by or --limit` con el hint `use --count alone, or drop it to list the
 messages`. Con `--group-by`, `--limit` se valida en 0–50 ⇒ `invalid --limit <v> with
@@ -2213,7 +2220,10 @@ Con `--group-by`, `messages[]` se sustituye por `groups[]` (RF-70):
 ```
 Cada grupo lleva sus claves en el orden pedido, su `count` y sus mensajes más recientes (como
 mucho `--limit`, 5 por defecto y 0–50); `count` de la respuesta es el total de mensajes que
-cumplen los filtros. Con más de 50 grupos, `truncated: true`, hint `<n> more group(s);
+cumplen los filtros. La clave `thread` vale el `conversation_id` del mensaje (`"<driver>:<id>"` o
+`null`); todos los mensajes sin conversación forman un único grupo `"thread": null` al final de
+`groups[]`, y las filas de los grupos omiten `conversation_id` aunque se pida con
+`--fields conversation_id` o `--fields all`. Con más de 50 grupos, `truncated: true`, hint `<n> more group(s);
 refine the filters` y `W_RESULTS_TRUNCATED: <n> more group(s); refine the filters`.
 
 Con `--count` (RF-71), la respuesta es exactamente:
@@ -2235,7 +2245,7 @@ Igual que `search` más:
 
 ### `show`
 ```json
-{"message": {"uid": "apple_mail:83143", "message_id": "...", "subject": "...",
+{"message": {"uid": "apple_mail:83143", "message_id": "...", "conversation_id": "apple_mail:918273645", "subject": "...",
   "from": {"name": "", "address": ""}, "to": [{"name": "", "address": ""}],
   "cc": [], "date_sent": "<ISO>", "date_received": "<ISO>",
   "mailbox": {"account": {"uuid": "", "label": "", "email": ""},
@@ -2387,10 +2397,10 @@ Sin `--fields`, cada elemento de `messages[]` tiene exactamente estas claves, en
  "date_received": "<ISO>|null", "is_read": false, "has_attachments": false}
 ```
 
-`--fields` añade campos a esa fila y `--fields all` devuelve la fila completa de 2.0.x:
+`--fields` añade campos a esa fila y `--fields all` devuelve la fila completa de 2.0.x más `conversation_id`:
 
 ```json
-{"uid": "apple_mail:83143", "message_id": "<...>", "duplicate_count": 1, "subject": "...",
+{"uid": "apple_mail:83143", "message_id": "<...>", "conversation_id": "apple_mail:918273645", "duplicate_count": 1, "subject": "...",
  "from": {"name": "", "address": ""}, "to": [{"name": "", "address": ""}], "cc": [],
  "date_sent": "<ISO>|null", "date_received": "<ISO>|null",
  "mailbox": {"account": {"uuid": "", "label": "", "email": ""}, "name": "INBOX", "path": "INBOX", "url": "imap://..."},

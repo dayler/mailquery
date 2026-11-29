@@ -18,6 +18,7 @@ import contextlib
 import io
 import json
 import re
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -62,6 +63,12 @@ from tests.fixtures.make_fixtures import (
     write_state,
 )
 
+#: Full row of ``search``/``new``, written literally so a change in the module constants shows up here.
+FULL_ROW_FIELDS = (
+    "uid", "message_id", "conversation_id", "duplicate_count", "subject", "from",
+    "to", "cc", "date_sent", "date_received", "mailbox", "is_read", "is_flagged",
+    "has_attachments", "size_bytes", "snippet", "body",
+)
 SEARCH_FIELDS_TEXT = ", ".join((*SEARCH_ROW_FIELDS, "all"))
 SHOW_FIELDS_TEXT = ", ".join((*SHOW_FIELDS, "all"))
 DEFAULT_ROW_TEXT = ", ".join(DEFAULT_ROW_FIELDS)
@@ -622,6 +629,138 @@ class ShowFieldsTests(_AppleCase):
                 self.assertIn("W_EMLX_CORRUPT", _warning_codes(payload["warnings"]))
 
 
+
+# --------------------------------------------------------------------------- #
+# UT-FLD-08 -- conversation_id in search, new and show
+# --------------------------------------------------------------------------- #
+
+
+def _set_conversation_ids(envelope_index: Path, values: dict[int, int | None]) -> None:
+    """Write ``messages.conversation_id`` of the fixture rows before opening the store."""
+    connection = sqlite3.connect(envelope_index)
+    try:
+        for uid, value in values.items():
+            connection.execute(
+                "UPDATE messages SET conversation_id = ? WHERE ROWID = ?", (value, uid)
+            )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+class ConversationIdFieldTests(_AppleCase):
+    """UT-FLD-08: the conversation identifier in the three commands."""
+
+    CONVERSATION = 918_273_645
+    NEGATIVE = -6_123_456_789_012_345_678
+
+    def setUp(self) -> None:
+        super().setUp()
+        _set_conversation_ids(
+            self.fx.envelope_index,
+            {2714: self.CONVERSATION, 79658: self.CONVERSATION, 830: self.NEGATIVE},
+        )
+
+    def test_ut_fld_08_01_default_row_keeps_six_fields(self) -> None:
+        """UT-FLD-08.01: search and new without ``--fields`` do not carry it."""
+        for argv in (("search", "--since", "1mo"), ("new", "--peek", "--limit", "5")):
+            with self.subTest(argv=argv):
+                payload = self.run_ok(*argv)
+                self.assertTrue(payload["messages"])
+                for message in payload["messages"]:
+                    self.assertEqual(list(message), list(DEFAULT_ROW_FIELDS))
+
+    def test_ut_fld_08_02_fields_selects_it_after_uid_and_all_after_message_id(self) -> None:
+        """UT-FLD-08.02: ``--fields conversation_id`` adds it after ``uid``; ``all`` puts it after ``message_id``."""
+        with mock.patch.object(
+            emlx, "_extract_body_text", wraps=emlx._extract_body_text
+        ) as spy:
+            selected = self.run_ok(
+                "search", "--subject", "Invoice 2026-10", "--fields", "conversation_id"
+            )
+            new_selected = self.run_ok(
+                "new", "--peek", "--limit", "1", "--fields", "conversation_id"
+            )
+        self.assertEqual(spy.call_count, 0)
+        full = self.run_ok("search", "--subject", "Invoice 2026-10", "--fields", "all")
+        message = selected["messages"][0]
+        self.assertEqual(
+            list(message),
+            ["uid", "conversation_id", *[name for name in DEFAULT_ROW_FIELDS if name != "uid"]],
+        )
+        self.assertEqual(message["conversation_id"], f"apple_mail:{self.CONVERSATION}")
+        complete = full["messages"][0]
+        self.assertEqual(
+            list(complete).index("conversation_id"),
+            list(complete).index("message_id") + 1,
+        )
+        self.assertEqual(complete["conversation_id"], f"apple_mail:{self.CONVERSATION}")
+        for new_message in new_selected["messages"]:
+            self.assertEqual(
+                list(new_message),
+                ["uid", "conversation_id", *[name for name in DEFAULT_ROW_FIELDS if name != "uid"]],
+            )
+            value = new_message["conversation_id"]
+            self.assertTrue(
+                value is None or re.fullmatch(r"apple_mail:-?[0-9]+", value), value
+            )
+
+    def test_ut_fld_08_03_show_includes_it_after_message_id(self) -> None:
+        """UT-FLD-08.03: ``show`` without ``--fields`` carries it after ``message_id``."""
+        payload = self.run_ok("show", prefixed_uid(2714))
+        keys = list(payload["message"])
+        self.assertEqual(keys, list(SHOW_FIELDS))
+        self.assertEqual(keys.index("conversation_id"), keys.index("message_id") + 1)
+        self.assertEqual(
+            payload["message"]["conversation_id"], f"apple_mail:{self.CONVERSATION}"
+        )
+
+    def test_ut_fld_08_04_show_fields_conversation_id_reads_no_body(self) -> None:
+        """UT-FLD-08.04: only ``uid`` and ``conversation_id``, without body or attachments."""
+        with (
+            mock.patch.object(
+                emlx, "_extract_body_text", wraps=emlx._extract_body_text
+            ) as body_spy,
+            mock.patch.object(
+                AppleMailBackend, "attachment_names", autospec=True
+            ) as names_spy,
+            mock.patch.object(
+                AppleMailBackend, "attachments", autospec=True
+            ) as attachments_spy,
+        ):
+            payload = self.run_ok(
+                "show", prefixed_uid(2714), "--fields", "conversation_id"
+            )
+        self.assertEqual(body_spy.call_count, 0)
+        self.assertEqual(names_spy.call_count, 0)
+        self.assertEqual(attachments_spy.call_count, 0)
+        self.assertEqual(list(payload["message"]), ["uid", "conversation_id"])
+        self.assertEqual(
+            payload["message"]["conversation_id"], f"apple_mail:{self.CONVERSATION}"
+        )
+
+    def test_ut_fld_08_05_invalid_values_are_null(self) -> None:
+        """UT-FLD-08.05: a value outside the native-id format is null, without error."""
+        for value in (
+            123,
+            ["x"],
+            "with space",
+            "line\nbreak",
+            "\x1b[31m",
+            ".abc",
+            "a..b",
+            "x" * 1025,
+        ):
+            with self.subTest(value=value):
+                self.assertIsNone(search._format_conversation_id("apple_mail", value))
+        self.assertIsNone(search._format_conversation_id("apple_mail", None))
+        self.assertIsNone(search._format_conversation_id("apple_mail", ""))
+        self.assertEqual(
+            search._format_conversation_id("apple_mail", str(self.NEGATIVE)),
+            f"apple_mail:{self.NEGATIVE}",
+        )
+
+
 # --------------------------------------------------------------------------- #
 # UT-FLD-05 — warnings follow the delivered fields
 # --------------------------------------------------------------------------- #
@@ -802,10 +941,10 @@ class CompatibilityTests(_AppleCase):
     """UT-FLD-07: only ``content_notice`` is new with the full row."""
 
     def test_ut_fld_07_01_only_content_notice_is_new(self) -> None:
-        """UT-FLD-07.01: full rows keep every field and the only new payload key is ``content_notice``."""
+        """UT-FLD-07.01: the full row is 2.0.x plus ``conversation_id`` and the notice is the only new key."""
         search_payload = self.run_ok("search", "--since", "1mo", "--fields", "all")
         for message in search_payload["messages"]:
-            self.assertEqual(list(message), list(SEARCH_ROW_FIELDS))
+            self.assertEqual(list(message), list(FULL_ROW_FIELDS))
         self.assertEqual(
             set(search_payload),
             {
@@ -823,7 +962,7 @@ class CompatibilityTests(_AppleCase):
         )
         new_payload = self.run_ok("new", "--peek", "--fields", "all")
         for message in new_payload["messages"]:
-            self.assertEqual(list(message), list(SEARCH_ROW_FIELDS))
+            self.assertEqual(list(message), list(FULL_ROW_FIELDS))
         self.assertEqual(
             set(new_payload),
             {
