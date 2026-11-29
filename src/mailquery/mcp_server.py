@@ -175,11 +175,22 @@ def build_argv(tool: str, arguments: Mapping[str, Any]) -> list[str]:
         if "uid" not in arguments:
             raise _usage(tool, "uid", "the uid parameter is required")
         _validate_parameter(tool, "uid", arguments["uid"], properties["uid"])
-        uid = str(arguments["uid"])
-        if len(uid) > longest_size:
-            longest_key, longest_size = "uid", len(uid)
-        argv.append("--")
-        argv.append(uid)
+        value = arguments["uid"]
+        if properties["uid"]["type"] == "array":
+            if not value:
+                raise _usage(tool, "uid", "the uid parameter is required")
+            uids = [str(element) for element in value]
+            size = max((len(uid) for uid in uids), default=0)
+            if size > longest_size:
+                longest_key, longest_size = "uid", size
+            argv.append("--")
+            argv.extend(uids)
+        else:
+            uid = str(value)
+            if len(uid) > longest_size:
+                longest_key, longest_size = "uid", len(uid)
+            argv.append("--")
+            argv.append(uid)
     if tool == "doctor":
         argv = _with_doctor_json(tool, arguments, argv)
     _check_argv_length(tool, argv, longest_key)
@@ -224,10 +235,20 @@ def _tool_definition(
         elif action.dest == "uid":
             uid_action = action
     if uid_action is not None:
-        properties["uid"] = {
-            "type": "string",
-            "description": uid_action.help or "",
-        }
+        # A positional that takes several values is an array of strings; a
+        # single-value positional stays a string.
+        nargs = uid_action.nargs
+        if nargs in ("+", "*") or (isinstance(nargs, int) and nargs > 1):
+            properties["uid"] = {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": uid_action.help or "",
+            }
+        else:
+            properties["uid"] = {
+                "type": "string",
+                "description": uid_action.help or "",
+            }
         required.append("uid")
     return {
         "name": tool,

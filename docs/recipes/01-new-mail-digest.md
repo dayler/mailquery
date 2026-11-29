@@ -64,10 +64,17 @@ lo devolvió `new` (ver "uid opaco" abajo):
 mailquery show <uid>
 ```
 
-`show` devuelve `message.attachments[]` como `{index, name, cached_path}`: úsalo
-para decir si el mensaje trae adjuntos y cuáles, sin abrirlos. `cached_path` es
-`null` si el adjunto no está en la caché; para recuperarlo, `mailquery
-attachment <uid> --index <index>` (ver la receta 02).
+Para varios mensajes elegidos, `show` acepta varios uids en la misma llamada
+(`show <uid1> <uid2>`): una ejecución en lugar de una por mensaje.
+
+Con un solo `show` se leen varios de los mensajes elegidos: `show <uid1> <uid2>`
+en lugar de una llamada por mensaje. La respuesta trae `messages[]` con la fila
+mínima de cada mensaje (incluido `body_text`) y `messages[].attachments[]` como
+`{index, name, cached_path}`: úsalo para decir si el mensaje trae adjuntos y
+cuáles, sin abrirlos. `cached_path` es `null` si el adjunto no está en la caché;
+para recuperarlo, `mailquery attachment <uid> --index <index>` (ver la receta
+02). Si la respuesta trae uids en `not_delivered[]` (tope de 60.000 caracteres de
+cuerpo), pídelos en otra llamada.
 
 Notas:
 

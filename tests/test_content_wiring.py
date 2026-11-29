@@ -984,7 +984,16 @@ class CompatibilityTests(_AppleCase):
         show = self.run_ok(["show", "apple_mail:2714", "--fields", "all"])
         self.assertEqual(
             list(show),
-            ["ok", "command", "generated_at", "content_notice", "message", "warnings"],
+            [
+                "ok",
+                "command",
+                "generated_at",
+                "content_notice",
+                "messages",
+                "failed",
+                "not_delivered",
+                "warnings",
+            ],
         )
         for message in search["messages"]:
             self.assertEqual(list(message), list(FULL_ROW_FIELDS))

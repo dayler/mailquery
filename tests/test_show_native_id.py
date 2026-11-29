@@ -161,8 +161,8 @@ class AppleMailShowNativeIdTests(_ShowCase):
         self.assertIn("--show-native-id", raw)
         flat = " ".join(raw.split())
         self.assertIn(
-            "debugging option: show the driver's native id in message.uid instead of "
-            "the short uid; the native id is not accepted as input",
+            "debugging option: show the driver's native id in messages[].uid instead "
+            "of the short uid; the native id is not accepted as input",
             flat,
         )
         self.assertFalse(unused_home.exists(), "--help must not touch the filesystem")

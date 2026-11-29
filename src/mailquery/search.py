@@ -167,6 +167,9 @@ def search_row_fields(requested: Sequence[str] | None) -> tuple[str, ...]:
     return tuple(name for name in SEARCH_ROW_FIELDS if name in wanted)
 
 
+#: Characters of ``body_text`` one ``show`` response may carry in total.
+SHOW_BODY_TOTAL_CHARS = 60_000
+
 #: Fields of a ``show`` message delivered without ``--fields``.
 SHOW_DEFAULT_FIELDS = (
     "uid",
@@ -1097,15 +1100,18 @@ def run_show(
             message["uid"] = f"{target}:{native_form}"
     delivered_uid = str(message["uid"])
     message_warnings.extend(_content_warnings(delivered_uid, fields))
-    warnings.extend(
-        _message_warnings(
-            message_warnings,
-            delivered_uid,
-            show_uid,
-            (*_native_parts(show_uid), *_native_parts(str(row["uid"]))),
-        )
+    named_warnings = _message_warnings(
+        message_warnings,
+        delivered_uid,
+        show_uid,
+        (*_native_parts(show_uid), *_native_parts(str(row["uid"]))),
     )
-    return {"message": _ordered_fields(message, delivered), "warnings": warnings}
+    return {
+        "message": _ordered_fields(message, delivered),
+        "warnings": [*warnings, *named_warnings],
+        "call_warnings": list(warnings),
+        "message_warnings": named_warnings,
+    }
 
 
 def run_mailboxes(

@@ -1406,10 +1406,12 @@ class ShowTest(SearchFixtureTest):
     def test_ut_sr_11_01_declared_account_folder_in_scope_returns_the_fields_in_order(self) -> None:
         """UT-SR-11.01: a uid of a declared account in an in-scope folder succeeds."""
         result = self.show(83143)
-        self.assertEqual(set(result), {"message", "warnings"})
-        message = shown_message(result)
+        self.assertEqual(
+            set(result), {"message", "warnings", "call_warnings", "message_warnings"}
+        )
+        message = run_show_message(result)
         self.assertEqual(list(message), list(search.SHOW_DEFAULT_FIELDS))
-        full = shown_message(self.show(83143, ("all",)))
+        full = run_show_message(self.show(83143, ("all",)))
         message = full
         self.assertEqual(list(message), self.SHOW_KEYS)
         self.assertEqual(message["uid"], prefixed_uid(83143))
@@ -1455,7 +1457,7 @@ class ShowTest(SearchFixtureTest):
         self.assertEqual(result["warnings"], [])
 
     def test_show_partial_with_attachment(self) -> None:
-        message = shown_message(self.show(79658, ("all",)))
+        message = run_show_message(self.show(79658, ("all",)))
         self.assertTrue(message["partial"])
         self.assertTrue(message["source"]["partial"])
         self.assertTrue(message["source"]["emlx_path"].endswith("79658.partial.emlx"))
@@ -1467,14 +1469,14 @@ class ShowTest(SearchFixtureTest):
         self.assertTrue(message["has_attachments"])
 
     def test_show_html_only_body(self) -> None:
-        message = shown_message(self.show(83200, ("all",)))
+        message = run_show_message(self.show(83200, ("all",)))
         self.assertTrue(message["readable"])
         self.assertIn("There is no plain text part", message["body_text"])
         self.assertNotIn("<html", message["body_text"])
 
     def test_show_missing_emlx(self) -> None:
         result = self.show(83170, ("all",))
-        message = shown_message(result)
+        message = run_show_message(result)
         self.assertFalse(message["readable"])
         self.assertEqual(message["body_text"], "")
         self.assertIsNone(message["source"]["emlx_path"])
@@ -1482,14 +1484,14 @@ class ShowTest(SearchFixtureTest):
 
     def test_show_corrupt_emlx(self) -> None:
         result = self.show(83180, ("all",))
-        message = shown_message(result)
+        message = run_show_message(result)
         self.assertFalse(message["readable"])
         self.assertEqual(message["body_text"], "")
         self.assertIn("W_EMLX_CORRUPT", warning_codes(result["warnings"]))
 
     def test_ut_sr_11_02_declared_account_folder_outside_mailbox_list_succeeds(self) -> None:
         """UT-SR-11.02: a uid of a declared account outside ``mailbox_list`` succeeds."""
-        message = shown_message(self.show(83160, ("all",)))
+        message = run_show_message(self.show(83160, ("all",)))
         self.assertEqual(message["mailbox"]["account"]["uuid"], ACCOUNT_GMAIL)
         self.assertEqual(message["mailbox"]["path"], "[Gmail]/All Mail")
         self.assertTrue(message["readable"])
@@ -1905,7 +1907,7 @@ class ShowAttachmentsUnreadableTest(ExtendedSearchFixtureTest):
         """UT-SR-12.01: absent .emlx with index attachments: ``{index, name, cached_path}`` + warning."""
         result = self.show(UID_MISSING_EMLX_ATTACH)
         self.assertEqual(
-            shown_message(result)["attachments"],
+            run_show_message(result)["attachments"],
             [{"index": 1, "name": "ghost.pdf", "cached_path": None}],
         )
         self.assertEqual(
@@ -1914,7 +1916,7 @@ class ShowAttachmentsUnreadableTest(ExtendedSearchFixtureTest):
         )
         # Encrypted S/MIME is the exception: [] and only the body warning.
         encrypted = self.show(UID_SMIME_ENCRYPTED)
-        self.assertEqual(shown_message(encrypted)["attachments"], [])
+        self.assertEqual(run_show_message(encrypted)["attachments"], [])
         self.assertEqual(
             encrypted["warnings"],
             [
@@ -1926,7 +1928,7 @@ class ShowAttachmentsUnreadableTest(ExtendedSearchFixtureTest):
     def test_ut_sr_12_02_signed_smime_without_index_row_has_no_attachments(self) -> None:
         """UT-SR-12.02: signed S/MIME without an attachments row: [] and no warning."""
         result = self.show(UID_SMIME_SIGNED)
-        self.assertEqual(shown_message(result)["attachments"], [])
+        self.assertEqual(run_show_message(result)["attachments"], [])
         self.assertEqual(
             result["warnings"],
             [
@@ -2145,7 +2147,7 @@ class CanonicalFieldOrderTest(SearchFixtureTest):
 
     def test_ut_sr_17_02_show_keys_follow_the_canonical_order(self) -> None:
         """UT-SR-17.02: the ``show`` message has ``SHOW_FIELDS`` keys in order."""
-        synthetic = shown_message(
+        synthetic = run_show_message(
             search.run_show(self.backend, self.config, 83143, fields=("all",))
         )
         self.assertEqual(list(synthetic), list(search.SHOW_FIELDS))

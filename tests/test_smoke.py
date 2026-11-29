@@ -462,7 +462,9 @@ class SmokeTest(unittest.TestCase):
         self.assertTrue(found["messages"], "no message in the last week to show")
         uid = found["messages"][0]["uid"]
         data = self._json(["show", str(uid)], "show", record="show")
-        self.assertIn("message", data)
+        self.assertIn("messages", data)
+        self.assertEqual(data["failed"], [])
+        self.assertEqual(data["not_delivered"], [])
         self.assertEqual(shown_message(data)["uid"], uid)
         self.assertIn("warnings", data)
 
@@ -1175,9 +1177,14 @@ class SmokeMcpTest(unittest.TestCase):
                 list(row),
                 ["uid", "subject", "from", "date_received", "is_read", "has_attachments"],
             )
-        show = self._payload("show", {"uid": search["messages"][0]["uid"]})
+        first_uid = search["messages"][0]["uid"]
+        show = self._payload("show", {"uid": [first_uid]})
         self.assertTrue(show["ok"], show)
-        self.assertFalse(self.client.call("show", {"uid": search["messages"][0]["uid"]})["result"]["isError"])
+        self.assertIn("messages", show)
+        self.assertEqual(len(show["messages"]), 1)
+        self.assertFalse(
+            self.client.call("show", {"uid": [first_uid]})["result"]["isError"]
+        )
 
     def test_smoke_mcp_03_new_advances_the_cursor_without_repeats(self) -> None:
         """SMOKE-MCP.03: two new calls advance the cursor and do not repeat messages."""

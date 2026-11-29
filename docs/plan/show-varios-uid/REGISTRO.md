@@ -6,6 +6,14 @@ Se completa al cerrar cada milestone y cada lote, y con cada relanzamiento.
 
 | Fecha | Milestone o lote | Estado anterior → nuevo | Resultado de la suite | Evidencia | HITL / notas |
 |---|---|---|---|---|---|
+| 2026-11-29 | M07 | 🟡 → 🟢 | 1832 tests, `OK (skipped=10)` | `evidence/M07.md` | READMEs, skill, `docs/INTERFACES.md` y recetas al día; DOC-21 con 4 casos; integrado en el lote 2 con `--no-ff` |
+| 2026-11-29 | M07 | 🔴 → 🟡 | no ejecutada | — | Lanzado sobre `63c5974` (tip del lote 2) |
+| 2026-11-29 | M06 | 🟡 → 🟢 | 1828 tests, `OK (skipped=10)` | `evidence/M06.md` | `uid` de `show` como `array` de strings en el esquema y en el argv; 7 casos nuevos; integrado en el lote 2 con `--no-ff` |
+| 2026-11-29 | M06 | 🔴 → 🟡 | no ejecutada | — | Lanzado sobre `f2ba2df` (tip del lote 2) |
+| 2026-11-29 | M05 | 🟡 → 🟢 | 1821 tests, `OK (skipped=10)` | `evidence/M05.md` | OL-40 y UT-MD-10 verdes sin tocar `src/`; integrado en el lote 2 con `--no-ff` |
+| 2026-11-29 | M05 | 🔴 → 🟡 | no ejecutada | — | Lanzado sobre `d220c8b` (tip del lote 2) |
+| 2026-11-29 | Lote 2 | ⚪ → 🟡 | no ejecutada | — | Abierto desde el tip de `feature/show-varios-uid` para M04 a M07 |
+| 2026-11-29 | M04 | 🟡 → 🟢 | 1805 tests, `OK (skipped=10)` | `evidence/M04.md` | Varios uids en `show`; 22 casos de UT-CLI-16, 8 goldens y los tests existentes a la forma nueva; integrado en `feature/show-varios-uid-lote-2` con `--no-ff` |
 | 2026-11-29 | M04 | 🔴 → 🟡 | no ejecutada | — | Retomado desde `work/M04-handoff.md` sobre `df3207b`, en `/tmp/mailquery-wt/show-varios-uid-m04` |
 | 2026-11-29 | Lote 1 | ⚪ → 🟢 | 1787 tests, `OK (skipped=9)` | `evidence/M01.md` a `evidence/M03.md` | M01, M02 y M03 integrados con `--no-ff` en `feature/show-varios-uid-lote-1` y el lote en `feature/show-varios-uid`; PR https://github.com/dayler/mailquery/pull/23 abierto contra `develop`, sin fusionar; matriz completa verde en la corrida https://github.com/dayler/mailquery/actions/runs/46248312348 (15 jobs: 12 de suite y 3 de instaladores) |
 | 2026-11-29 | M04 a M07 | ⚪ → 🔴 | no ejecutada | `work/M04-handoff.md` | La sesión de implementación termina al cerrar el lote 1; M04 no se inicia y M05, M06 y M07 quedan bloqueados por depender de él. El PR queda abierto y verde para el relevo |

@@ -130,7 +130,7 @@ Requisitos: AC-05, AC-07 · Archivo: `tests/test_multidriver.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `show <plugin>:<native_id>` carga el plugin declarado y devuelve uid prefijado, cuerpo (`body_local: true` o `false`) y `attachments[]` con `{index, name, cached_path}`; `cached_path` es `null` si no hay caché. |
-| .02 | P | [por actualizar] Un plugin con `body_local: false` obtiene el cuerpo del plugin; si no está disponible, aplica `W_BODY_NOT_LOCAL`/`W_BODY_UNREADABLE` (§12.10). |
+| .02 | P | Un plugin con `body_local: false` obtiene el cuerpo del plugin; si no está disponible, aplica `W_BODY_NOT_LOCAL`/`W_BODY_UNREADABLE` (§12.10). |
 | .03 | N | `show` de un plugin instalado pero no declarado ⇒ `E_ACCOUNT_NOT_IN_SCOPE` (exit 2) sin importar/cargar el plugin. |
 | .04 | N | `show` de un plugin con `attachments: "none"` ⇒ `attachments: []`; no se llama a la operación de adjuntos. |
 | .05 | N | `show` de un plugin con `attachments: "remote"` y `network: true` devuelve solo nombres (sin red en el núcleo); `show` no escribe ni descarga. |
@@ -172,8 +172,8 @@ Requisitos: RF-90 · Archivo: `tests/test_multidriver.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] Uids de `apple_mail` y de un plugin alternados: `messages[]` en el orden pedido; cada driver se abre una vez, el plugin también con dos uids suyos. |
-| .02 | N | [pendiente] El plugin rechaza un uid con `invalid_uid` y no encuentra otro (`not_found`): los dos en `failed[]` con el `code`, `message` y `hint` de su `show` aislado; los demás se entregan. |
-| .03 | N | [pendiente] El plugin no carga: la llamada falla con el error de hoy, sin `messages`. |
-| .04 | N | [pendiente] Un plugin instalado sin bloque `[scope]`: su uid en `failed[]` con `E_ACCOUNT_NOT_IN_SCOPE`, sin cargarlo; los uids de `apple_mail` se entregan. |
-| .05 | N | [pendiente] El plugin da `E_PLUGIN_FAILED` al buscar el segundo de sus uids: la llamada falla con ese error. |
+| .01 | P | Uids de `apple_mail` y de un plugin alternados: `messages[]` en el orden pedido; cada driver se abre una vez, el plugin también con dos uids suyos. |
+| .02 | N | El plugin rechaza un uid con `invalid_uid` y no encuentra otro (`not_found`): los dos en `failed[]` con el `code`, `message` y `hint` de su `show` aislado; los demás se entregan. |
+| .03 | N | El plugin no carga: la llamada falla con el error de hoy, sin `messages`. |
+| .04 | N | Un plugin instalado sin bloque `[scope]`: su uid en `failed[]` con `E_ACCOUNT_NOT_IN_SCOPE`, sin cargarlo; los uids de `apple_mail` se entregan. |
+| .05 | N | El plugin da `E_PLUGIN_FAILED` al buscar el segundo de sus uids: la llamada falla con ese error. |

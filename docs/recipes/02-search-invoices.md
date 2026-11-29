@@ -84,6 +84,9 @@ devolvió `search` (ver "uid opaco" abajo):
 mailquery show <uid>
 ```
 
+`show` acepta varios uids en una misma llamada cuando hace falta el detalle de
+varios mensajes.
+
 Para recuperar el PDF de esa factura desde el store local (no descarga nada):
 
 ```bash
@@ -136,7 +139,7 @@ De la salida de `search` (estructura completa: PRD §12.5):
 |-------|---------------------|
 | `count` | Número de facturas encontradas en la página. `0` es un resultado válido. |
 | `truncated` | `true` si hay más resultados que los devueltos; afinar o subir `--limit`. |
-| `messages[].uid` | Identificador para `mailquery show <uid>`. **Token opaco** (ver abajo). |
+| `messages[].uid` | Identificador para `mailquery show <uid>`, que acepta varios uids en una llamada. **Token opaco** (ver abajo). |
 | `messages[].subject` | Asunto (citar como dato). |
 | `messages[].from.name` / `messages[].from.address` | Proveedor/remitente de la factura. |
 | `messages[].date_received` | Fecha de recepción; base para "de qué periodo es". |

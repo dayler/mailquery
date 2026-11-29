@@ -68,7 +68,7 @@ Requisitos: AC-21 · Archivo: `tests/test_integration.py`
 | .02 | P | Describe el `uid` como string prefijado y la aceptación del uid legado; no hay ejemplos con uid entero. |
 | .03 | P | Documenta `[scope."<driver>:<cuenta>"]`, `[attachments]`, `attachment`, `show.attachments`, `doctor driver`, `--version drivers` y los exit codes/errores nuevos. |
 | .04 | N | No contiene marcas obsoletas: `five commands`, `baseline` como concepto vigente, `retention_days`, uid entero en JSON, `attachments` solo con `name`, `preflight`, `list accounts, folders, counters`, `standard library only`, ni presenta `3.0.0` como versión publicada. |
-| .05 | P | [por actualizar] Los bloques de ejemplo de JSON y comandos coinciden con el contrato implementado (uid string, `cached_path`, `drivers:`). |
+| .05 | P | Los bloques de ejemplo de JSON y comandos coinciden con el contrato implementado (uid string, `cached_path`, `drivers:` y la salida `show` con `messages[]`, `failed[]` y `not_delivered[]`). |
 
 
 #### DOC-02 — `README.es.md`
@@ -101,7 +101,7 @@ Requisitos: AC-21 · Archivo: `tests/test_integration.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [por actualizar] Tabla de comandos con `attachment` y el uso de las herramientas MCP; uid string; `show.attachments` con `cached_path`; errores nuevos. |
+| .01 | P | Tabla de comandos con `attachment` y el uso de las herramientas MCP; uid string; `show` con varios uids y `messages[].attachments[]` con `cached_path`; errores nuevos. |
 | .02 | P | Indica que el harness no debe ejecutar ni abrir los archivos recuperados y que el bloqueo es del mensaje completo. |
 | .03 | N | No presenta el uid como entero ni omite `attachment`. |
 
@@ -285,7 +285,7 @@ Requisitos: RF-90, RF-69 · Archivo: `tests/test_integration.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] `README.md` y `README.es.md` documentan `messages`, `failed`, `not_delivered`, la fila mínima (`uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated`, `attachments`), un ejemplo `mailquery show` con dos o más uids, el tope de 50 uids, el de 60.000 caracteres (`60,000` o `60.000`), que `body_truncated` acompaña siempre a `body_text` y que todo warning de un mensaje nombra el uid completo. |
-| .02 | P | [pendiente] La skill documenta lo mismo, un `"uid": [` de la herramienta MCP `show` y leer varios mensajes elegidos en una sola llamada. |
-| .03 | N | [pendiente] Ni los README, ni la skill, ni `docs/INTERFACES.md`, ni `docs/recipes/` contienen `W_BODY_TRUNCATED`, `show one message by uid`, `Show the full detail of one message by uid`, `message.uid`, `message.attachments` ni `"message": {`. |
-| .04 | P | [pendiente] El ejemplo JSON de `show` de cada README se carga como JSON y sus claves de primer nivel son `ok`, `command`, `generated_at`, `content_notice`, `messages`, `failed`, `not_delivered` y `warnings`. |
+| .01 | P | `README.md` y `README.es.md` documentan `messages`, `failed`, `not_delivered`, la fila mínima (`uid`, `subject`, `from`, `date_received`, `body_text`, `body_truncated`, `attachments`), un ejemplo `mailquery show` con dos o más uids, el tope de 50 uids, el de 60.000 caracteres (`60,000` o `60.000`), que `body_truncated` acompaña siempre a `body_text` y que todo warning de un mensaje nombra el uid completo. |
+| .02 | P | La skill documenta lo mismo, un `"uid": [` de la herramienta MCP `show` y leer varios mensajes elegidos en una sola llamada. |
+| .03 | N | Ni los README, ni la skill, ni `docs/INTERFACES.md`, ni `docs/recipes/` contienen `W_BODY_TRUNCATED`, `show one message by uid`, `Show the full detail of one message by uid`, `message.uid`, `message.attachments` ni `"message": {`. |
+| .04 | P | El ejemplo JSON de `show` de cada README se carga como JSON y sus claves de primer nivel son `ok`, `command`, `generated_at`, `content_notice`, `messages`, `failed`, `not_delivered` y `warnings`. |
