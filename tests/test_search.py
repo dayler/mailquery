@@ -780,6 +780,29 @@ class SearchMetadataTest(SearchFixtureTest):
         self.assertNotIn(prefixed_uid(83160), self.uids(result))
         self.assertNotIn(prefixed_uid(83210), self.uids(result))
 
+    def test_ut_sr_23_15_apple_mail_fixture_rows_are_excluded(self) -> None:
+        """UT-SR-23.15 (AC-117, AC-118): the native Apple Mail rows drop by sender and subject."""
+        self.assertEqual(self.uids(self.run_search()), DEFAULT_UIDS)
+        without_billing = [uid for uid in DEFAULT_UIDS if uid != prefixed_uid(2714)]
+        self.assertEqual(
+            self.uids(self.run_search(not_from=("billing@fixture.example",))),
+            without_billing,
+        )
+        self.assertEqual(
+            self.uids(self.run_search(not_from=("Billing Team",))), without_billing
+        )
+        self.assertEqual(
+            self.uids(self.run_search(not_subject=("invoice 2026",))), without_billing
+        )
+        self.assertEqual(
+            self.uids(
+                self.run_search(
+                    from_=("*@fixture.example",), not_subject=("invoice",)
+                )
+            ),
+            without_billing,
+        )
+
 
 # --------------------------------------------------------------------------- #
 # search --text
@@ -3281,12 +3304,11 @@ class ExclusionFiltersTest(unittest.TestCase):
             plugin=FakePluginBackend(rows=rows),
         )
         self.assertIs(payload["truncated"], True)
-        self.assertLess(payload["count"], 6)
+        self.assertEqual(payload["count"], 1)
         self.assertEqual(
             payload["warnings"],
             [
-                f"W_RESULTS_TRUNCATED: {6 - payload['count']} more message(s) "
-                "omitted by --max-bytes"
+                "W_RESULTS_TRUNCATED: 5 more message(s) omitted by --max-bytes"
             ],
         )
 

@@ -1833,6 +1833,10 @@ class ExclusionParameterTests(_ServerCase):
                 with self.subTest(tool=tool, parameter=name):
                     properties = self.definitions[tool]["inputSchema"]["properties"]
                     self.assertNotIn(name, properties)
+        # Positive control: ``search`` exposes both parameters.
+        search_properties = self.definitions["search"]["inputSchema"]["properties"]
+        self.assertIn("not_from", search_properties)
+        self.assertIn("not_subject", search_properties)
         for name in ("not_from", "not_subject"):
             with self.subTest(parameter=name):
                 runner = RecordingRunner()

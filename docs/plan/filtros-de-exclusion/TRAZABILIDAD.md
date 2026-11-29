@@ -6,10 +6,10 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 
 | AC | Parte | Milestone | Tests | Estado |
 |---|---|---|---|---|
-| AC-117 | `--not-from` en Apple Mail (subcadena, comodines, sin mayúsculas/acentos, repetición OR, coma como patrón único, combinación con `--from`) | M01 | UT-SR-23.01, UT-SR-23.02, UT-SR-23.03 | 🟢 |
+| AC-117 | `--not-from` en macOS: núcleo de `search` y fixture nativo de Apple Mail (subcadena, comodines, sin mayúsculas/acentos, repetición OR, coma como patrón único, combinación con `--from`) | M01 | UT-SR-23.01, UT-SR-23.02, UT-SR-23.03, UT-SR-23.15 | 🟢 |
 | AC-117 | `--not-from` en Windows (Outlook) | M02 | OL-44.01, OL-44.02 | 🟢 |
 | AC-117 | `--not-from` con un plugin sin capacidad nueva | M02 | UT-MD-13.01, UT-MD-13.02 | 🟢 |
-| AC-118 | `--not-subject` (términos separados por espacios en AND, repetición OR, A2 en caracteres invisibles) | M01 | UT-SR-23.04, UT-SR-23.05, UT-SR-23.06 | 🟢 |
+| AC-118 | `--not-subject` (términos separados por espacios en AND, repetición OR, A2 en caracteres invisibles) | M01 | UT-SR-23.04, UT-SR-23.05, UT-SR-23.06, UT-SR-23.15, OL-44.02 | 🟢 |
 | AC-119 | Orden de aplicación (`--limit`, `count`, `--count`, `--group-by`, `W_RESULTS_TRUNCATED`, `--max-bytes`, `count: 0` con `hint` de RF-76 y exit 0) | M01 | UT-SR-23.07, UT-SR-23.08, UT-SR-23.09, UT-SR-23.10 | 🟢 |
 | AC-120 | `--text` sin acotar con `--not-from` (`E_UNBOUNDED_SCAN`); acotado no lee cuerpos excluidos; `scan.candidates`, `scan.messages_read` y `max_scan` | M01 | UT-SR-23.11, UT-SR-23.12, UT-SR-23.13 | 🟢 |
 | AC-120 | En Windows, `--since 2w --to ana --not-from jira` no abre mensajes de `jira`; `scan.candidates` y `scan.messages_read` no los cuentan | M02 | OL-44.03 | 🟢 |

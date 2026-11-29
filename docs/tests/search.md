@@ -265,7 +265,7 @@ Requisitos: RF-94, RF-90, RF-72, AC-114, AC-115 · Archivo: `tests/test_search.p
 | .06 | B | Primer mensaje legible mayor que `N`, incluso tras un fallo previo en `failed[]`, se entrega completo en `messages[]` y los uids posteriores van a `not_delivered[]`. |
 | .07 | B | Un warning de llamada que solo aparece con un mensaje candidato (no estaba en los anteriores) cuenta en la medición: si hace superar `N`, ese uid y los posteriores pasan a `not_delivered[]` y la respuesta escrita no supera `N`. |
 
-#### UT-SR-23 — Filtros de exclusión en el núcleo de `search`
+#### UT-SR-23 — Filtros de exclusión en el núcleo de `search` y en el fixture nativo de Apple Mail
 
 Requisitos: RF-95, AC-117, AC-118, AC-119, AC-120, AC-121 · Archivo: `tests/test_search.py`
 
@@ -287,3 +287,4 @@ Requisitos: RF-95, AC-117, AC-118, AC-119, AC-120, AC-121 · Archivo: `tests/tes
 | .12 | P | `search --text factura --since 2w --not-from jira` no lee el cuerpo de los excluidos y `scan.candidates` y `scan.messages_read` no los cuentan. |
 | .13 | B | Con `[search].max_scan` menor que los candidatos sin la exclusión y no menor que los que quedan con ella, no da `E_SCAN_TOO_LARGE`. |
 | .14 | B | `--not-from ""`, `--not-subject "   "` y `--not-from "\u200b"` devuelven los mismos mensajes que sin esas opciones, con exit 0. |
+| .15 | P | Sobre el fixture nativo de Apple Mail: `--not-from` descarta por dirección y por nombre visible, `--not-subject` descarta por los términos en AND y la combinación con `--from` conserva el AND; las demás filas se mantienen. |

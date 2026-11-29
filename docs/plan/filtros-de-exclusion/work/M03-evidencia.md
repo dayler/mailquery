@@ -65,7 +65,7 @@ No aplica: no se tocó `src/`.
 ## Espacios y resumen del diff
 
 - `git diff --check c4e8ff9` ⇒ sin salida, exit 0.
-- `git diff --stat c4e8ff9` (antes de esta evidencia y de las propuestas): 2 archivos, `80 insertions(+), 1 deletion(-)` — `docs/plan/filtros-de-exclusion/M03-mcp.md` y `tests/test_mcp_server.py`.
+- `git diff --stat c4e8ff9` (antes de esta evidencia y de las propuestas): 2 archivos, `86 insertions(+), 4 deletions(-)` — `docs/plan/filtros-de-exclusion/M03-mcp.md` y `tests/test_mcp_server.py`.
 
 ## Hallazgos
 

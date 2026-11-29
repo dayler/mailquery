@@ -11,7 +11,7 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 | 0 Preparación | Tareas de "Fase 0": dependencias conciliadas en `develop` (D-01 resuelta), IDs de grupo reasignados (D-10), catálogo y matriz preparados, línea base tomada y ramas creadas | 🟢 |
 | 1 Implementación | Oleadas 1 y 2 (M01 a M04) | 🟢 |
 | 2 Integración | Cierre del lote 1, PR único y matriz verde | 🟡 |
-| 3 Cierre | Tareas de "Fase 3" | ⚪ |
+| 3 Cierre | Tareas de "Fase 3" | 🟡 |
 
 ### Fase 0
 
@@ -26,10 +26,10 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 
 ### Fase 3
 
-1. Aplicar a la unidad las transiciones propuestas: filas de conciliación a `implementado`; documentos consumidores a `actualizado` (`docs/config.example.toml`, `docs/recipes/` y `docs/security/threat-model.md` siguen `sin cambio`; comprobar si conviene listar también `docs/tests/cli-config.md`, `docs/tests/plugins.md` y `docs/tests/attachments-command.md` si se modificaron en la fase 0); desviaciones aprobadas, si las hay; unidad a `implementado`.
-2. Ejecutar los grupos SMOKE en cada equipo con un cliente de correo real disponible; donde no lo haya, anotar en `REGISTRO.md` que se saltan y por qué (D-07).
-3. Conciliación según `docs/changes/PROTOCOLO.md`, como último commit de la rama de la unidad, con la búsqueda normalizando espacios (p. ej. regex `Repetir\s+un\s+flag\s+también\s+es\s+AND` y `repeatable\s+flags\s+are\s+AND`, porque en `skills/mailquery/SKILL.md` el texto se parte en dos líneas) de los textos obsoletos de CL-06 en el PRD y en los documentos consumidores.
-4. Merge a `develop` por orden del dueño.
+1. Aplicar a la unidad las transiciones propuestas: filas de conciliación a `implementado`; documentos consumidores a `actualizado` (`docs/config.example.toml`, `docs/recipes/` y `docs/security/threat-model.md` siguen `sin cambio`; comprobar si conviene listar también `docs/tests/cli-config.md`, `docs/tests/plugins.md` y `docs/tests/attachments-command.md` si se modificaron en la fase 0); desviaciones aprobadas, si las hay; unidad a `implementado`. **Hecho el 2026-11-29:** filas a `conciliado`, consumidores a `actualizado` (se añaden `cli-config.md` y `plugin-runtime.md`, D-16), DV-01 y DV-02 aprobadas por el lead y unidad a `conciliado`.
+2. Ejecutar los grupos SMOKE en cada equipo con un cliente de correo real disponible; donde no lo haya, anotar en `REGISTRO.md` que se saltan y por qué (D-07). **Hecho:** los grupos SMOKE de Apple Mail se ejecutaron dentro de la suite completa de la rama (verde); los de Outlook y PowerShell se saltan en macOS por falta de cliente y shell, como en la línea base.
+3. Conciliación según `docs/changes/PROTOCOLO.md`, como último commit de la rama de la unidad, con la búsqueda normalizando espacios (p. ej. regex `Repetir\s+un\s+flag\s+también\s+es\s+AND` y `repeatable\s+flags\s+are\s+AND`, porque en `skills/mailquery/SKILL.md` el texto se parte en dos líneas) de los textos obsoletos de CL-06 en el PRD y en los documentos consumidores. **Hecho el 2026-11-29:** RC-01…RC-13 aplicadas, PRD 2.16, `doc_14` y `doc_15` verdes, CL-06 sin resultados en el PRD ni en los consumidores.
+4. Merge a `develop` por orden del dueño. **Pendiente:** `--merge off`; lo hace el lead tras su revisión.
 
 ## Lotes e integración
 

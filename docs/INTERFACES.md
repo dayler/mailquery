@@ -2534,13 +2534,14 @@ sustituido** por el PRD v1.x §12.3 y §22.2 (ver `search.py` en §3).
    orden `(date_received, uid)`, límite de la corrida, cursor avanza hasta el
    último emitido y los uids emitidos entran al anillo; `--peek` no avanza el
    cursor ni escribe estado.
-6. **Términos de filtro**: si el valor **no** tiene comodines, se parte por
-   espacios y cada término es AND; si tiene `*`/`?`, el valor entero es un
-   patrón único (permite frases). Repetir un filtro positivo es AND; repetir un
+6. **Términos de filtro**: en `--subject` y `--not-subject`, los términos
+   separados por espacios son AND, tengan o no comodines; en `--text`,
+   `--from`, `--to`, `--cc` y `--not-from`, el valor entero es un patrón único
+   (permite frases). Repetir un filtro positivo es AND; repetir un
    filtro de exclusión (`--not-from` y `--not-subject`, solo en `search`)
    descarta el mensaje que coincide con cualquiera de sus valores. En
    `--not-from` el valor entero es un patrón del nombre o la dirección del
-   remitente; en `--not-subject` los términos son AND, como en `--subject`.
+   remitente.
 7. **Acotamiento de `--text`**: solo acotan `--since/--until/--from/--to/--cc/
    --subject` o carpetas extra (`--include-mailbox` o `mailbox_list` que añada
    algo distinto de INBOX); las exclusiones no acotan. `--text` sobre solo INBOX

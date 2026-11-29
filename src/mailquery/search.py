@@ -3196,15 +3196,16 @@ def _effective_max_scan(config: "Config") -> int:
 
 
 def _filter_terms(values: Iterable[str], *, split: bool = False) -> tuple[str, ...]:
-    """Expand filter values into AND terms.
+    """Turn filter values into comparable terms.
 
-    With ``split`` (``--subject``) every value is split on whitespace and each
-    word is an AND term, with or without wildcards. Without it (``--text``,
-    ``--from``, ``--to``, ``--cc``) the whole value is one pattern. Repeated
-    CLI flags are ANDed too because every value contributes terms; an empty
-    value contributes none. Every value loses terminal escapes and invisible
-    characters before it is used as a pattern, so a value copied from the
-    output matches the message whose raw text carries those characters.
+    Every value loses terminal escapes and invisible characters before it is
+    used as a pattern, so a value copied from the output matches the message
+    whose raw text carries those characters, and an empty value contributes
+    no term. With ``split`` (``--subject`` and ``--not-subject``) each value
+    is split on whitespace into AND terms, with or without wildcards. Without
+    it (``--text``, ``--from``, ``--to``, ``--cc`` and ``--not-from``) the
+    whole value is one pattern. Whether repeated values are ANDed or ORed is
+    decided by the caller.
     """
     terms: list[str] = []
     for value in values or ():

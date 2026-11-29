@@ -4031,6 +4031,12 @@ class ExclusionOptionTests(_CliTestCase):
                 payload = self.json_object(stdout)
                 self.assertEqual(payload["error"]["code"], "E_USAGE")
                 self.assertIn("E_USAGE", stderr)
+        # Positive control: ``search`` accepts both options on the fixture store.
+        exit_code, stdout, stderr = self.run_cli(
+            ["search", "--not-from", "x", "--not-subject", "y", "--count"]
+        )
+        self.assertEqual((exit_code, stderr), (0, ""))
+        self.assertIs(self.json_object(stdout)["ok"], True)
 
     def test_ut_cli_21_02_search_help_has_the_exclusion_texts(self) -> None:
         """UT-CLI-21.02 (AC-122): ``search --help`` carries the literal help of both options."""
