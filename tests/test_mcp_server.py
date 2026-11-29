@@ -14,6 +14,7 @@ import ast
 import io
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -733,6 +734,81 @@ class ImportTests(_ServerCase):
             module = importlib.reload(mcp_server)
             definitions = module.tool_definitions(cli_mod.build_parser())
         self.assertEqual([tool["name"] for tool in definitions], list(_TOOL_NAMES))
+
+
+# --------------------------------------------------------------------------- #
+# UT-MCP-14 -- conversation_id and thread in the MCP server
+# --------------------------------------------------------------------------- #
+
+
+class ConversationToolsTests(_ServerCase):
+    """UT-MCP-14: ``tools/list`` describes the field and the key; ``tools/call`` returns them."""
+
+    HEX = 918_273_645
+
+    def setUp(self) -> None:
+        from tests.fixtures.make_fixtures import DEFAULT_CONFIG, build_store, write_config
+
+        self.fx = build_store()
+        self.addCleanup(self.fx.cleanup)
+        self.addCleanup(_close_mailquery_log_handlers)
+        write_config(self.fx.home, DEFAULT_CONFIG)
+        connection = sqlite3.connect(self.fx.envelope_index)
+        try:
+            for uid in (2714, 79658):
+                connection.execute(
+                    "UPDATE messages SET conversation_id = ? WHERE ROWID = ?",
+                    (self.HEX, uid),
+                )
+            connection.commit()
+        finally:
+            connection.close()
+        self.runner = _FixtureCliRunner(self.fx)
+
+    def call(self, name: str, arguments: dict) -> dict:
+        _, replies, _ = _session([_call(name, arguments)], self.runner)
+        return _tool_json(replies[0])
+
+    def test_ut_mcp_14_01_tools_list_describes_the_field_and_the_key(self) -> None:
+        """UT-MCP-14.01: ``fields`` lists conversation_id after message_id and ``group_by`` thread."""
+        defs = {
+            tool["name"]: tool for tool in tool_definitions(cli_mod.build_parser())
+        }
+        search_text = ", ".join((*SEARCH_ROW_FIELDS, "all"))
+        show_text = ", ".join((*SHOW_FIELDS, "all"))
+        for tool, expected in (("search", search_text), ("new", search_text), ("show", show_text)):
+            with self.subTest(tool=tool):
+                description = defs[tool]["inputSchema"]["properties"]["fields"]["description"]
+                self.assertIn(expected, description)
+                self.assertIn("message_id, conversation_id", description)
+        group_by = defs["search"]["inputSchema"]["properties"]["group_by"]["description"]
+        self.assertIn(
+            "from, domain, mailbox, account, day, week, month, thread", group_by
+        )
+
+    def test_ut_mcp_14_02_tools_call_returns_the_field_and_the_groups(self) -> None:
+        """UT-MCP-14.02: calls with the field and with the thread key return the value."""
+        searched = self.call("search", {"fields": ["conversation_id"], "since": "1y"})
+        self.assertTrue(searched["ok"], searched)
+        values = {
+            message["conversation_id"]
+            for message in searched["messages"]
+            if message.get("conversation_id") is not None
+        }
+        self.assertEqual(values, {f"apple_mail:{self.HEX}"})
+        grouped = self.call(
+            "search", {"group_by": ["thread"], "fields": ["conversation_id"], "since": "1y"}
+        )
+        self.assertTrue(grouped["ok"], grouped)
+        threads = {group["thread"] for group in grouped["groups"]}
+        self.assertIn(f"apple_mail:{self.HEX}", threads)
+        for group in grouped["groups"]:
+            for message in group["messages"]:
+                self.assertNotIn("conversation_id", message)
+        shown = self.call("show", {"uid": "apple_mail:2714", "fields": ["conversation_id"]})
+        self.assertTrue(shown["ok"], shown)
+        self.assertEqual(shown["message"]["conversation_id"], f"apple_mail:{self.HEX}")
+        self.assertEqual(list(shown["message"]), ["uid", "conversation_id"])
 
 
 if __name__ == "__main__":  # pragma: no cover - manual runs

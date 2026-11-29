@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/agrupar-por-conversacion.md` (la completa junto con M04).
 - **Oleada / lote:** 3 / 2. **Rama del lote:** `feature/agrupar-por-conversacion-lote-2`. **Rama del milestone:** `feature/agrupar-por-conversacion-m05`, creada desde el tip de la rama del lote (con el lote 1 integrado).
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `71cff07` (tip de `feature/agrupar-por-conversacion-lote-2`). **Línea base de la suite:** `develop` en `e549de4`: 1717 tests, OK (skipped=8); el tip del lote 1 da 1736.
 - **Directorio de logs:** `/tmp/mailquery-logs/agrupar-por-conversacion/M05/` (desviación de entorno: el sandbox deniega `../mailquery-logs`; ver `REGISTRO.md`).
 - **Depende de:** M03 (núcleo, CLI, `SKILL.md` y READMEs), integrado en el lote 1. **Lo usan:** nadie.
 - **ACs:** criterios sin ID de `tools/list` en el servidor MCP y documentos consumidores (`docs/INTERFACES.md`, verificación de `SKILL.md` y READMEs).
@@ -58,10 +58,10 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Escribir `UT-MCP-14` en `tests/test_mcp_server.py` | ⚪ |
-| 2 | Actualizar `docs/INTERFACES.md` | ⚪ |
-| 3 | Escribir `DOC-20` en `tests/test_integration.py` | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Escribir `UT-MCP-14` en `tests/test_mcp_server.py` | 🟢 |
+| 2 | Actualizar `docs/INTERFACES.md` | 🟢 |
+| 3 | Escribir `DOC-20` en `tests/test_integration.py` | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
@@ -111,3 +111,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: confirmación de que 
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1 | `UT-MCP-14.01` y `.02` en `tests/test_mcp_server.py`, con el runner sobre el store sintético. |
+| 2026-11-29 | 2 | `docs/INTERFACES.md`: `conversation_id` en `MessageRow`, en las filas canónicas y en `show`, y `thread` con su grupo `null` y la omisión en las filas. |
+| 2026-11-29 | 3 | `DOC-20.01` y `.02` en `tests/test_integration.py`, sobre la skill y los dos README. |
+| 2026-11-29 | 4 | Gates verdes: `test_tc_03`, `doc_14`, `doc_15` y la suite completa; evidencia y propuestas confirmadas. |
