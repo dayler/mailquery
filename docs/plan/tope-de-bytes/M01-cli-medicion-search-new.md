@@ -96,10 +96,10 @@ En el commit `e2b87e5` (si las líneas se movieron, localizar por nombre):
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Añadir helpers de envoltorio y medición UTF-8 en `src/mailquery/output.py` y opciones/validación previa en `src/mailquery/cli.py` | ⚪ |
-| 2 | Implementar `--max-bytes` en `run_search`, `_grouped_search` y `run_new` (y firma en `run_show`) en `src/mailquery/search.py` | ⚪ |
-| 3 | Escribir `UT-SR-21`, `UT-GRP-13`, `UT-CLI-20` y actualizar `UT-GRP-05.04` | ⚪ |
-| 4 | Gates locales, cobertura, `work/M01-evidencia.md` y `work/M01-propuestas.md` | ⚪ |
+| 1 | Añadir helpers de envoltorio y medición UTF-8 en `src/mailquery/output.py` y opciones/validación previa en `src/mailquery/cli.py` | 🟢 |
+| 2 | Implementar `--max-bytes` en `run_search`, `_grouped_search` y `run_new` (y firma en `run_show`) en `src/mailquery/search.py` | 🟢 |
+| 3 | Escribir `UT-SR-21`, `UT-GRP-13`, `UT-CLI-20` y actualizar `UT-GRP-05.04` | 🟢 |
+| 4 | Gates locales, cobertura, `work/M01-evidencia.md` y `work/M01-propuestas.md` | 🟢 |
 
 ## Tests
 
@@ -166,3 +166,8 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: salida de `search --h
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-30 | Base | Commit base `7cad7ed`; línea base de la suite: 1922 tests, `OK (skipped=8)`, sin fallos (medida en `develop` `e2b87e5`) |
+| 2026-11-30 | 1 | `build_success_envelope`, `serialize_json_line` y `json_utf8_size` en `output.py`; `MAX_BYTES_MIN/MAX`, `MAX_BYTES_HELP`, `_validate_max_bytes`, `--max-bytes` en los tres parsers, epilogs y orden de validación previa en `_main`; `generated_at` fijado una vez en `_run_command` y pasado por `_execute` y `_show_call` |
+| 2026-11-30 | 2 | Corte por bytes en `run_search`, `_grouped_search` y `run_new`, con `_retreat_to_second`, `_max_bytes_length` y los hints/warnings literales; `_build_messages` conserva los warnings por fila; firma extendida de `run_show` |
+| 2026-11-30 | 3 | `UT-SR-21` (12 casos), `UT-GRP-13` (4), `UT-CLI-20` (5 métodos) y `UT-GRP-05.04` actualizado; `test_new_dispatch_peek_and_limit` ajustado a los kwargs nuevos |
+| 2026-11-30 | 4 | Gates verdes: `ut_sr_21`, `ut_grp_13`, `ut_grp_05_04`, `ut_cli_20`, `test_tc_03`; suite completa 1943 tests `OK (skipped=8)`; cobertura `cli.py` 93.1%, `output.py` 96.0%, `search.py` 95.0%; evidencia y propuestas confirmadas |
