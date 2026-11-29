@@ -8,18 +8,18 @@ Solo lo escribe el orquestador. La leyenda de los semáforos es la de `MASTER-PL
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 0 Preparación | Bloqueada: la dependencia `show-varios-uid` sigue `aprobado` (D-01) | 🔴 |
+| 0 Preparación | Conciliación previa de `show-varios-uid` (D-01), IDs, catálogos y línea base | 🟢 |
 | 1 Implementación | Oleadas 1 y 2 (M01 a M04) | ⚪ |
 | 2 Integración | Cierre del lote 1, PR único y matriz verde | ⚪ |
 | 3 Cierre | Tareas de "Fase 3" | ⚪ |
 
 ### Fase 0
 
-1. Comprobar que `show-varios-uid` está `conciliado` en `develop` (D-01), que `docs/changes/salida-compacta.md` sigue `aprobado` sin cambios desde `cff21c8` y, si cambió o `develop` movió líneas, recolocar los rangos de línea que citan los briefs. Al cumplirse, pasar la fase 0 de 🔴 a 🟡.
+1. Comprobar que `show-varios-uid` está `conciliado` en `develop` (D-01), que `docs/changes/salida-compacta.md` sigue `aprobado` sin cambios desde `cff21c8` y, si cambió o `develop` movió líneas, recolocar los rangos de línea que citan los briefs. Al cumplirse, pasar la fase 0 de 🔴 a 🟡. **Cumplido (2026-11-29):** `show-varios-uid` está `conciliado` en `develop` `c96132a` y la unidad no cambió desde `cff21c8`; los puntos de entrada de código de los briefs se recolocaron a `c96132a`.
 2. Comprobar que los IDs de grupo de la sección "Tests" de cada brief siguen libres en `docs/tests/` y en `tests/` (incluida `docs/tests/retired.md`); si otro plan tomó alguno, asignar el siguiente libre en el brief y en `TRAZABILIDAD.md`.
-3. Escribir en `docs/tests/` las definiciones `[pendiente]` de los grupos nuevos: `UT-FLD-09` y `UT-GRP-12` en `output-shape.md`; `OL-39` en `outlook-runtime.md`; `UT-MD-10` en `plugins.md`; `UT-OUT-04` en `log-output.md`; `UT-CLI-17` en `cli-config.md`; `UT-MCP-15` en `mcp-server.md`; `DOC-21` en `docs-packaging.md`.
-4. Partir por prefijo cada archivo de `docs/tests/` que pase de 300 líneas con los grupos nuevos (previsiblemente `output-shape.md`, `outlook-runtime.md`, `plugins.md` y `docs-packaging.md`) y actualizar la tabla de prefijos de `TEST-CATALOG.md`.
-5. Añadir a "Documentos consumidores" de la unidad, como `pendiente`, cada archivo nuevo de la tarea 4 si se parte alguno.
+3. Escribir en `docs/tests/` las definiciones `[pendiente]` de los grupos nuevos: `UT-FLD-10` en `output-shape.md`; `UT-GRP-12` en el nuevo `groups.md`; `OL-41` en `outlook-runtime.md`; `UT-MD-11` en `plugin-runtime.md`; `UT-OUT-04` en `log-output.md`; `UT-CLI-17` en `cli-config.md`; `UT-MCP-16` en `mcp-server.md`; `DOC-22` en `docs-packaging.md` (D-08, D-10).
+4. Partir por prefijo cada archivo de `docs/tests/` que pase de 300 líneas con los grupos nuevos y actualizar la tabla de prefijos de `TEST-CATALOG.md`. **Cumplido (2026-11-29, D-09):** `UT-GRP` pasa a `groups.md`, `UT-OL-ATT` a `outlook-attachments.md` y `DOC-14`/`DOC-15` a `docs-structure.md`.
+5. Añadir a "Documentos consumidores" de la unidad, como `pendiente`, cada archivo nuevo de la tarea 4 si se parte alguno. **Cumplido:** `docs/tests/groups.md`, `docs/tests/outlook-attachments.md` y `docs/tests/docs-structure.md`.
 6. Añadir a `docs/tests/acceptance-matrix.md` las filas de `AC-93` a `AC-96` con sus grupos, y actualizar `AC-71`, `AC-72`, `AC-73` y `AC-75` según la unidad.
 7. Marcar `[por actualizar]` los casos existentes cuyo esperado cambia al pasar `mailbox` de objeto a cadena y al activar `--compact` en MCP (como mínimo los casos de `UT-FLD-*`, `UT-GRP-*`, `UT-SR-*`, `UT-CW-*`, `OL-*`, `UT-MD-*`, `UT-MCP-03`, `UT-MCP-04`, `UT-MCP-05`, `UT-MCP-06`, `TC-01`, `TC-02`, `DOC-01` y `DOC-04` que leen `mailbox["account"]` o asumen JSON indentado en MCP). Verificar también `docs/tests/doctor.md` y `docs/tests/outlook-data.md`: si ningún caso suyo cambia, anotarlos para pasar a `sin cambio` en la unidad.
 8. Tomar la línea base de la suite en `develop` con el intérprete del venv y anotar fallos y saltos conocidos en `REGISTRO.md` y en los briefs de la oleada 1 (M01 y M02).

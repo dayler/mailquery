@@ -305,14 +305,18 @@ Sin cambios
 - docs/tests/content-wiring.md: pendiente
 - docs/tests/content.md: sin cambio
 - docs/tests/docs-packaging.md: pendiente
-- docs/tests/doctor.md: pendiente
+- docs/tests/docs-structure.md: pendiente
+- docs/tests/doctor.md: sin cambio
 - docs/tests/end-to-end.md: pendiente
+- docs/tests/groups.md: pendiente
 - docs/tests/log-output.md: pendiente
 - docs/tests/mcp-server.md: pendiente
-- docs/tests/outlook-data.md: pendiente
+- docs/tests/outlook-attachments.md: pendiente
+- docs/tests/outlook-data.md: sin cambio
 - docs/tests/outlook-runtime.md: pendiente
 - docs/tests/output-shape.md: pendiente
-- docs/tests/plugins.md: pendiente
+- docs/tests/plugin-runtime.md: pendiente
+- docs/tests/plugins.md: sin cambio
 - docs/tests/search.md: pendiente
 - docs/tests/smoke.md: sin cambio
 

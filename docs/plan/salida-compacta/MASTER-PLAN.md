@@ -48,7 +48,7 @@ graph LR
 - **M01:** `src/mailquery/search.py`, `tests/test_fields.py`, `tests/test_group_count.py`, `tests/test_search.py`, `tests/test_outlook.py`, `tests/test_multidriver.py`, `tests/test_content_wiring.py`, `tests/test_integration.py` (solo goldens y aserciones de `mailbox`), `tests/fixtures/expected/`.
 - **M02:** `src/mailquery/output.py`, `src/mailquery/cli.py`, `tests/test_output.py`, `tests/test_cli.py`, `tests/test_doctor.py`.
 - **M03:** `src/mailquery/mcp_server.py`, `tests/test_mcp_server.py`.
-- **M04:** `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `docs/INTERFACES.md`, `tests/test_integration.py` (solo grupo `DOC-21` y actualizaciones de `DOC-01`/`DOC-04` si corresponde).
+- **M04:** `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `docs/INTERFACES.md`, `tests/test_integration.py` (solo grupo `DOC-22` y actualizaciones de `DOC-01`/`DOC-04`).
 - **Cada milestone:** su brief y sus archivos de `work/`.
 - **Orquestador (documentos compartidos):** los de la lista de `REGLAS.md`.
 

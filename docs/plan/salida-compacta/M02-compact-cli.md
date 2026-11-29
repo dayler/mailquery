@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/salida-compacta.md` (contribuye).
 - **Oleada / lote:** 1 / 1. **Rama del lote:** `feature/salida-compacta-lote-1`. **Rama del milestone:** `feature/salida-compacta-m02`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí). **Directorio de logs:** `../mailquery-logs/salida-compacta/M02/`.
+- **Commit base:** `c96132a` (2026-11-29). **Línea base de la suite:** 1849 tests, `OK (skipped=8)`, sin fallos. **Directorio de logs:** `/tmp/mailquery-logs/salida-compacta/M02/`. **Worktree:** `/tmp/mailquery-wt/salida-compacta-m02` (crear `.vscode/diff/vulsCount.txt` con `0/0` antes del primer commit).
 - **Depende de:** ninguno. **Lo usan:** M03, M04.
 - **ACs:** AC-95, AC-75 (ayuda raíz y ayuda de `mcp` / `mcp serve`).
 
@@ -44,10 +44,10 @@ Rangos de `docs/changes/salida-compacta.md` en el commit `cff21c8`:
 
 ## Puntos de entrada en el código
 
-Commit `cff21c8`:
+Commit `c96132a` (recolocados en la fase 0; `cli.py` mide 3100 líneas y `output.py` 973):
 
 - `src/mailquery/output.py`: `dumps_json` (956-958), `write_json` (969-973).
-- `src/mailquery/cli.py`: `_MCP_EPILOG` (187), `_MCP_SERVE_EPILOG` (202), `build_parser` (407-445), `_main` (736-818), `_run_command` (1083; `write_json` en 1222), `_run_doctor` (1807), `_emit_doctor_report` (1887; `write_json` en 1921), `_report_error` (2690), `_guess_command` (2802).
+- `src/mailquery/cli.py`: `_MCP_EPILOG` (187-198), `_MCP_SERVE_EPILOG` (202-216), `build_parser` (414-520), `_main` (750-868), `_run_mcp` (1344-1369), `_run_command` (1383-1540; `write_json` en 1531), `_run_doctor` (2101-2180), `_emit_doctor_report` (2181-2222; `write_json` en 2215), `_report_error` (2984-2995), `_guess_command` (3096). `_reorder_show_argv` se aplica antes de `parse_args`: `_wants_compact` escanea el argv crudo, no el reordenado.
 
 ## Refactorizaciones previas
 
