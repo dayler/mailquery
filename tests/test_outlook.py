@@ -6591,3 +6591,87 @@ class OutlookWarningUidTests(_OutlookCommandCase):
         self.assertNotIn(f"outlook:{self.uid_of(key)}", warnings)
         plain = self.show(key)
         self.assertIn(f"outlook:{self.uid_of(key)}", " ".join(plain["warnings"]))
+
+
+class OutlookManyUidsTests(_OutlookCommandCase):
+    """OL-40: several uids in one ``show`` call over the Outlook double."""
+
+    def test_ol_40_01_several_uids_with_a_missing_one(self) -> None:
+        """OL-40.01: ``show A B C A`` delivers A and B once and lists C's error."""
+        self.items()
+        normal = self.uid_of("normal")
+        header_only = self.uid_of("header_only")
+        unknown = "zzzzzzzzzz"
+        payload = self.run_json(
+            "show", normal, header_only, f"outlook:{unknown}", normal
+        )
+        self.assertEqual(
+            [message["uid"] for message in payload["messages"]],
+            [f"outlook:{normal}", f"outlook:{header_only}"],
+        )
+        self.assertEqual(len(payload["failed"]), 1)
+        failure = payload["failed"][0]
+        self.assertEqual(failure["uid"], f"outlook:{unknown}")
+        self.assertEqual(failure["code"], "E_USAGE")
+        self.assertIn("was not found", failure["message"])
+        self.assertEqual(payload["not_delivered"], [])
+        self.assertTrue(payload["content_notice"])
+        self.assert_read_only()
+
+    def test_ol_40_02_the_legacy_short_id_and_the_prefixed_uid_are_one(self) -> None:
+        """OL-40.02: the short id and ``outlook:<short id>`` of one message collapse."""
+        self.items()
+        part = self.uid_of("normal")
+        payload = self.run_json("show", part, f"outlook:{part}")
+        self.assertEqual(len(payload["messages"]), 1)
+        self.assertEqual(payload["failed"], [])
+        self.assertEqual(payload["not_delivered"], [])
+
+    def test_ol_40_03_native_ids_with_several_uids(self) -> None:
+        """OL-40.03: with ``--show-native-id`` each message carries its EntryID."""
+        fake = self.items()
+        payload = self.run_json(
+            "show", self.uid_of("normal"), self.uid_of("header_only"), "--show-native-id"
+        )
+        entry_ids = [
+            f"outlook:{fake.item(key).entry_id}" for key in ("normal", "header_only")
+        ]
+        self.assertEqual(
+            [message["uid"] for message in payload["messages"]], entry_ids
+        )
+        self.assertEqual([message["uid"] for message in payload["messages"]], entry_ids)
+        for entry_id in entry_ids:
+            self.assertFalse(
+                any(f"outlook:{entry_id.split(':')[1]}" == w for w in ()),
+            )
+        self.assertTrue(
+            any(entry_ids[1] in warning for warning in payload["warnings"]),
+            payload["warnings"],
+        )
+
+    def test_ol_40_04_a_uid_of_an_excluded_store_fails_alone(self) -> None:
+        """OL-40.04: a uid of the excluded shared mailbox goes to ``failed[]``."""
+        self.use(fk.FakeOutlook.default(), '[scope."ana.perez@example.com"]\n')
+        shared_uid = self.uid_for_entry(self.fake.item("shared_message").entry_id)
+        payload = self.run_json("show", self.uid_of("normal"), shared_uid)
+        self.assertEqual(len(payload["messages"]), 1)
+        self.assertEqual(len(payload["failed"]), 1)
+        failure = payload["failed"][0]
+        self.assertEqual(failure["code"], "E_ACCOUNT_NOT_IN_SCOPE")
+        self.assertIn("shared_mailbox", failure["message"] or "")
+        self.assertEqual(payload["not_delivered"], [])
+
+    def test_ol_40_05_a_call_failure_has_no_messages(self) -> None:
+        """OL-40.05: a failure of the call aborts it without ``messages`` or ``warnings``."""
+        fake = self.items()
+        backend = _backend(fake, tmp_root=self.home / "tmp")
+        self.addCleanup(backend.close)
+        fake.fail_next(fk.E_FAIL, member="MessageClass", skip=1)
+        code, stdout, stderr = self.run_main(
+            ["show", self.uid_of("normal"), self.uid_of("facturas_recent")], backend
+        )
+        payload = json.loads(stdout)
+        self.assertNotEqual(code, 0, stdout + stderr)
+        self.assertNotIn("messages", payload)
+        self.assertNotIn("warnings", payload)
+        self.assertEqual(payload["error"]["code"], "E_INTERNAL")

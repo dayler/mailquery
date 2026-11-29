@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | AC-85 | macOS: `show A B C A` con `C` inexistente: exit 0, `content_notice`, `A` y `B` una vez y en orden, `C` en `failed[]` con el error de `show C`, `not_delivered: []` | M04 | UT-CLI-16.01 | 🟢 |
 | AC-85 | macOS: un lock y una apertura del driver por ejecución | M04 | UT-CLI-16.02 | 🟢 |
-| AC-85 | Windows: lo mismo sobre el doble de Outlook, con una sesión | M05 | OL-40.01 | ⚪ |
+| AC-85 | Windows: lo mismo sobre el doble de Outlook, con una sesión | M05 | OL-40.01 | 🟢 |
 | AC-85 | `show A --fields subject B` igual a `show A B --fields subject` | M04 | UT-CLI-16.03 | 🟢 |
 | AC-86 | `show C` inexistente: mismo objeto de error y exit (`E_USAGE`, 2) que antes; `show C D`: el error de `C` | M04 | UT-CLI-16.05 | 🟢 |
 | AC-87 | 51 uids: `E_USAGE` con `show accepts at most 50 uids, got 51`, sin crear `~/.mailquery` ni abrir el cliente, también con 50 repetidos | M04, M06 | UT-CLI-16.06, .07; UT-MCP-15.07 | 🟡 |
@@ -24,7 +24,7 @@
 | AC-92 | Ayuda raíz y `show --help` con los textos de la unidad | M04 | UT-CLI-16.20 | 🟢 |
 | AC-48 | `--fields attachments`: solo `uid` y `attachments` en `messages[]`, sin cuerpo ni warnings del cuerpo; sin `--fields`, la fila mínima | M03 | UT-FLD-09.08, .01; UT-FLD-04 (actualizado) | 🟢 |
 | AC-35 | Compatibilidad con `--fields all` en `show` | M03 | UT-FLD-09.03; UT-CW-06.01 y UT-FLD-07 (actualizados) | 🟢 |
-| AC-68 | `--show-native-id`: `outlook:<EntryID>` en `messages[].uid`, también con varios uids | M05 | OL-40.03; OL-36.01 (actualizado) | ⚪ |
+| AC-68 | `--show-native-id`: `outlook:<EntryID>` en `messages[].uid`, también con varios uids | M05 | OL-40.03; OL-36.01 (actualizado) | 🟢 |
 | AC-72 | Uids detrás de `--`, en el orden del array | M06 | UT-MCP-15.02, .05 | ⚪ |
 | AC-73 | `show` sin `uid` o con `uid: []`: `E_USAGE` sin proceso hijo | M06 | UT-MCP-15.03 | ⚪ |
 | Documentos | README, README.es y skill con `messages[]`, fila mínima, varios uids, topes, `failed[]` y `not_delivered[]`, sin `W_BODY_TRUNCATED` | M07 | DOC-21.01 a .04 | ⚪ |

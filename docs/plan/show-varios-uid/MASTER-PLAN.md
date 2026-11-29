@@ -28,7 +28,7 @@ Ninguna.
 | [M02 — Uid completo en los warnings de un mensaje](M02-uid-en-warnings.md) | 🟢 | M01 | AC-91 (textos de los warnings) | 2 | 1 | contribuye |
 | [M03 — Fila mínima y `body_truncated`](M03-fila-minima.md) | 🟢 | M02 | AC-89, AC-48, AC-35 | 3 | 1 | contribuye |
 | [M04 — Varios uids en `show`](M04-varios-uids.md) | 🟢 | M03 | AC-85 (macOS), AC-86, AC-87, AC-88, AC-91 (orden), AC-92 | 4 | 2 | contribuye |
-| [M05 — Varios uids con Outlook y con plugins](M05-outlook-plugins.md) | 🟡 | M04 | AC-85 (Windows), AC-68 | 5 | 2 | contribuye |
+| [M05 — Varios uids con Outlook y con plugins](M05-outlook-plugins.md) | 🟢 | M04 | AC-85 (Windows), AC-68 | 5 | 2 | contribuye |
 | [M06 — `uid` de `show` en el servidor MCP](M06-mcp.md) | 🔴 | M04 | AC-90, AC-72, AC-73 | 5 | 2 | contribuye |
 | [M07 — Documentación](M07-documentacion.md) | 🔴 | M04 | — (documentos consumidores) | 5 | 2 | la completa con M05 y M06 |
 

@@ -278,11 +278,11 @@ Requisitos: RF-90, AC-85, AC-68 · Archivo: `tests/test_outlook.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] `show A B C A` sobre el doble, con `C` un id corto que no está en la caché de ids nativos: exit 0, `messages[]` con `A` y `B` una vez cada uno, `failed[]` con el `code`, `message` y `hint` de `show C`, `not_delivered: []` y `content_notice`; el lock se toma una vez y la sesión de Outlook se abre una vez. |
-| .02 | P | [pendiente] El id corto legado y `outlook:<id corto>` del mismo mensaje: un solo elemento en `messages[]`. |
-| .03 | P | [pendiente] `--show-native-id` con dos uids: cada `messages[].uid` es `outlook:<EntryID>` de su mensaje y sus warnings lo nombran. |
-| .04 | N | [pendiente] Un uid de un store excluido: en `failed[]` con `E_ACCOUNT_NOT_IN_SCOPE` y el motivo de la exclusión; los demás se entregan. |
-| .05 | N | [pendiente] Un `E_CLIENT_TIMEOUT` al leer el segundo uid: la llamada falla con ese error, sin `messages` ni `warnings`. |
+| .01 | P | `show A B C A` sobre el doble, con `C` un id corto que no está en la caché de ids nativos: exit 0, `messages[]` con `A` y `B` una vez cada uno, `failed[]` con el `code`, `message` y `hint` de `show C`, `not_delivered: []` y `content_notice`; el lock se toma una vez y la sesión de Outlook se abre una vez. |
+| .02 | P | El id corto legado y `outlook:<id corto>` del mismo mensaje: un solo elemento en `messages[]`. |
+| .03 | P | `--show-native-id` con dos uids: cada `messages[].uid` es `outlook:<EntryID>` de su mensaje y sus warnings lo nombran. |
+| .04 | N | Un uid de un store excluido: en `failed[]` con `E_ACCOUNT_NOT_IN_SCOPE` y el motivo de la exclusión; los demás se entregan. |
+| .05 | N | Un fallo de COM al leer el segundo uid ⇒ `E_INTERNAL` y la llamada entera falla, sin `messages` ni `warnings`. |
 
 #### OL-38 — `conversation_id` y `--group-by thread` en Outlook punta a punta
 

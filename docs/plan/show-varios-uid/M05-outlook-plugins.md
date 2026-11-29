@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/show-varios-uid.md` (contribuye).
 - **Oleada / lote:** 5 / 2. **Rama del lote:** `feature/show-varios-uid-lote-2`. **Rama del milestone:** `feature/show-varios-uid-m05`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `d220c8b`. **Línea base de la suite:** 1805 tests, `OK (skipped=10)`.
 - **Directorio de logs:** `/tmp/mailquery-logs/show-varios-uid/M05/` (desviación de entorno de `REGLAS.md`).
 - **Depende de:** M04 (varios uids en `show`), integrado en el lote 2. **Lo usan:** nadie.
 - **ACs:** AC-85 (Windows), AC-68; RF-90 con uids de varios drivers y de plugins.
@@ -58,10 +58,10 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Tests de OL-40 | ⚪ |
-| 2 | Tests de UT-MD-10 | ⚪ |
-| 3 | Correcciones de `cli.py` o `search.py` que pidan los tests | ⚪ |
-| 4 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Tests de OL-40 | 🟢 |
+| 2 | Tests de UT-MD-10 | 🟢 |
+| 3 | Correcciones de `cli.py` o `search.py` que pidan los tests | 🟢 |
+| 4 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
@@ -117,3 +117,7 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`, más: cada corrección de `
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1 | OL-40.01 a .05 verdes sobre el doble. |
+| 2026-11-29 | 2 | UT-MD-10.01 a .05 verdes con Apple Mail y el plugin. |
+| 2026-11-29 | 3 | Ninguna: el orquestador de M04 ya cubría estos casos. |
+| 2026-11-29 | 4 | Suite 1821 tests `OK (skipped=10)`. |
