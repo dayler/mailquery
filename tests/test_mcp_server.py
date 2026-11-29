@@ -1392,3 +1392,54 @@ class ShowUidArrayTests(_ServerCase):
         )
         self.assertEqual(payload["error"]["hint"], "split the uids into several calls")
         self.assertFalse((home / "logs").exists())
+
+
+class KeepQuotedParameterTests(_ServerCase):
+    """UT-MCP-16: the ``keep_quoted`` parameter of the three body tools."""
+
+    HELP = (
+        "deliver the body with the text quoted from earlier messages; by default "
+        "each quote is replaced by [quoted text omitted: N chars]"
+    )
+
+    def setUp(self) -> None:
+        self.parser = cli_mod.build_parser()
+        self.defs = {tool["name"]: tool for tool in tool_definitions(self.parser)}
+
+    def test_ut_mcp_16_01_definition_of_the_parameter(self) -> None:
+        """UT-MCP-16.01: the three tools declare a boolean ``keep_quoted`` with the CLI help."""
+        for tool in ("search", "new", "show"):
+            with self.subTest(tool=tool):
+                schema = self.defs[tool]["inputSchema"]["properties"]["keep_quoted"]
+                self.assertEqual(schema["type"], "boolean")
+                self.assertEqual(schema["description"], self.HELP)
+                self.assertNotIn("keep_quoted", self.defs[tool]["inputSchema"]["required"])
+        for tool in ("attachment", "mailboxes", "doctor"):
+            with self.subTest(tool=tool):
+                self.assertNotIn(
+                    "keep_quoted", self.defs[tool]["inputSchema"]["properties"]
+                )
+
+    def test_ut_mcp_16_02_true_passes_the_flag_and_absent_does_not(self) -> None:
+        """UT-MCP-16.02: only ``true`` reaches the child process as ``--keep-quoted``."""
+        self.assertEqual(
+            build_argv("show", {"uid": ["apple_mail:83143"], "keep_quoted": True}),
+            ["show", "--keep-quoted", "--", "apple_mail:83143"],
+        )
+        self.assertEqual(
+            build_argv("show", {"uid": ["apple_mail:83143"], "keep_quoted": False}),
+            ["show", "--", "apple_mail:83143"],
+        )
+        self.assertEqual(
+            build_argv("search", {"keep_quoted": True}), ["search", "--keep-quoted"]
+        )
+        self.assertEqual(build_argv("new", {}), ["new"])
+
+    def test_ut_mcp_16_03_a_string_is_a_usage_error(self) -> None:
+        """UT-MCP-16.03: ``keep_quoted`` as a string is rejected before any child process."""
+        runner = RecordingRunner()
+        _, replies, _ = _session([_call("search", {"keep_quoted": "yes"})], runner)
+        payload = _tool_json(replies[0])
+        self.assertEqual(payload["error"]["code"], "E_USAGE")
+        self.assertTrue(replies[0]["result"]["isError"])
+        self.assertEqual(runner.calls, [])

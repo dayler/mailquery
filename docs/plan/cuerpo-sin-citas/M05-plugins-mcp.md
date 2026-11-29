@@ -2,7 +2,7 @@
 
 - **Unidad:** `docs/changes/cuerpo-sin-citas.md` (contribuye).
 - **Oleada / lote:** 4 / 2. **Rama del lote:** `feature/cuerpo-sin-citas-lote-2`. **Rama del milestone:** `feature/cuerpo-sin-citas-m05`, creada desde el tip de la rama del lote.
-- **Commit base:** (lo da el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la da el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `4b5c9c1` (`feature/cuerpo-sin-citas-lote-2`). **Línea base de la suite:** 1849 tests, `OK (skipped=8)`.
 - **Depende de:** M04 (`--keep-quoted` en parser y corte para plugins en `search.py`), integrado en el lote 2. **Lo usan:** nadie.
 - **ACs:** AC-107 (parámetro `keep_quoted` en `tools/list`), AC-109 (plugin `plugin_api = 1`).
 
@@ -55,9 +55,9 @@ Ninguna.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Tests `UT-MCP-16` y `UT-MD-11` | ⚪ |
-| 2 | Ajuste mínimo en `mcp_server.py` si algún caso falla | ⚪ |
-| 3 | Gates, evidencia cruda y propuestas | ⚪ |
+| 1 | Tests `UT-MCP-16` y `UT-MD-11` | 🟢 |
+| 2 | Ajuste mínimo en `mcp_server.py` si algún caso falla | 🟢 |
+| 3 | Gates, evidencia cruda y propuestas | 🟢 |
 
 ## Tests
 
@@ -101,3 +101,4 @@ Los de `REGLAS.md`, más el fragmento del esquema `keep_quoted` de `tools/list`.
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 1–3 | `UT-MCP-16` y `UT-MD-11` verdes; `mcp_server.py` no necesitó cambios; evidencia en `work/M05-evidencia.md`. |
