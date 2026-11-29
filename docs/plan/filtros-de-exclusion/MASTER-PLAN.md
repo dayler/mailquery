@@ -1,0 +1,63 @@
+# Plan — Filtros de exclusión en search
+
+- **Unidad:** `docs/changes/filtros-de-exclusion.md` (el plan la completa).
+- **Rama de la unidad:** `feature/filtros-de-exclusion`, creada desde `develop`.
+- **Archivos del plan:** reglas para subagentes en [`REGLAS.md`](REGLAS.md); fases, lotes, presupuesto y gates en [`INTEGRACION.md`](INTEGRACION.md); trazabilidad en [`TRAZABILIDAD.md`](TRAZABILIDAD.md); decisiones, riesgos y respuestas del dueño en [`DECISIONES.md`](DECISIONES.md); registro de ejecución en [`REGISTRO.md`](REGISTRO.md); evidencia en `evidence/M<NN>.md`; notas de relevo, propuestas y evidencia cruda en `work/`.
+
+## Validación
+
+- **Veredicto del plan:** listo (fecha 2026-11-28, revisiones 1)
+- **Aprobación:** aprobado (Ariel Salazar Hinojosa, 2026-11-29)
+- **Veredicto de la implementación:** sin verificar (fecha —, revisiones —)
+
+## Preguntas sin resolver
+
+Ninguna.
+
+## Leyenda
+
+⚪ pendiente · 🟡 en progreso · 🟢 completado · 🔴 bloqueado
+
+## Milestones
+
+**Tabla: Milestones**
+
+| Milestone | Estado | Depende de | ACs | Oleada | Lote | Unidad |
+|---|---|---|---|---|---|---|
+| [M01 — Motor de exclusiones y CLI de `search`](M01-motor-cli.md) | ⚪ | — | AC-117 (macOS), AC-118, AC-119, AC-120 (macOS), AC-121, AC-122 (CLI y `--help`) | 1 | 1 | contribuye |
+| [M02 — Exclusiones en Outlook y con plugins](M02-outlook-plugins.md) | ⚪ | M01 | AC-117 (Windows y plugin), AC-120 (Windows) | 2 | 1 | contribuye |
+| [M03 — Parámetros `not_from` y `not_subject` en el servidor MCP](M03-mcp.md) | ⚪ | M01 | AC-122 (MCP) | 2 | 1 | contribuye |
+| [M04 — Documentación de filtros de exclusión](M04-documentacion.md) | ⚪ | M01 | — (documentos consumidores) | 2 | 1 | la completa con M02 y M03 |
+
+## Dependencias y oleadas
+
+**Figura: Grafo de dependencias**
+
+```mermaid
+graph LR
+  M01["M01 motor y CLI"] --> M02["M02 Outlook y plugins"]
+  M01 --> M03["M03 MCP"]
+  M01 --> M04["M04 documentación"]
+```
+
+- **Oleada 1:** M01 en solitario; introduce las opciones de `search` y la lógica de exclusión en el núcleo.
+- **Oleada 2:** M02, M03 y M04 en paralelo, cada uno en su worktree; sus alcances de escritura son disjuntos.
+
+## Propiedad de archivos
+
+- **M01:** `src/mailquery/search.py`, `src/mailquery/cli.py`, `tests/test_search.py`, `tests/test_cli.py`.
+- **M02:** `tests/test_outlook.py`, `tests/test_multidriver.py`.
+- **M03:** `tests/test_mcp_server.py` (`src/mailquery/mcp_server.py` solo si el generador necesitara ajuste).
+- **M04:** `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `docs/INTERFACES.md`, `tests/test_integration.py`.
+- **Cada milestone:** su brief y sus archivos de `work/`.
+- **Orquestador (documentos compartidos):** los de la lista de `REGLAS.md`.
+
+## Protocolo de lanzamiento
+
+1. **Antes de lanzar.** Ningún milestone se lanza si el veredicto del plan no es listo, si "Preguntas sin resolver" tiene entradas o si el plan no está aprobado. El orquestador comprueba que la fase 0 de `INTEGRACION.md` está 🟢 (dependencias conciliadas en `develop`, D-01), que las dependencias del milestone están 🟢 e integradas en la rama del lote y que la línea base está tomada; crea o resetea el worktree del milestone al tip del lote.
+2. **Contexto.** El subagente recibe su brief, `REGLAS.md`, el commit base y la línea base de la suite; copia esos dos datos en su brief en su primer commit. Lee `CLAUDE.md`, `REGLAS.md` y su brief enteros, y después los rangos que el brief cita. No lee este plan ni la unidad entera.
+3. **Entrega.** Commits en la rama del milestone, con `work/M<NN>-evidencia.md` (evidencia cruda), `work/M<NN>-propuestas.md` (cambios para documentos compartidos y transición de estado propuesta) y, si releva, `work/M<NN>-handoff.md`. El mensaje final es el índice que fija `CLAUDE.md`: cita las rutas y no pega esos archivos.
+4. **Semáforos.** El subagente cambia los de las fases de su brief al empezar (🟡) y al terminar (🟢) cada fase, o 🔴 con el motivo. El orquestador cambia el del milestone en la tabla de milestones (🟡 al lanzar, 🟢 al cerrar su gate, 🔴 al bloquearse) y el de cada fase de `INTEGRACION.md` al abrirla y cerrarla.
+5. **Cierre del milestone.** El orquestador verifica con los gates, `git diff --stat` y búsquedas dirigidas; escribe `evidence/M<NN>.md` a partir de la evidencia cruda; aplica las propuestas a los documentos compartidos; quita las marcas `[pendiente]` y `[por actualizar]` de `docs/tests/` que el milestone resuelve; integra en el lote con `--no-ff`; sincroniza la tabla de milestones, `TRAZABILIDAD.md` y `REGISTRO.md`.
+6. **Defectos y huecos.** Un defecto hallado tras el cierre devuelve el milestone a 🟡 y se anota en `REGISTRO.md`. Una contradicción o un hueco vuelve al orquestador antes de improvisar; la respuesta del dueño se anota en `DECISIONES.md` y en el brief.
+7. **Relanzamientos.** Según `CLAUDE.md`; cada uno se anota en `REGISTRO.md`.

@@ -1,0 +1,121 @@
+# M04 — Documentación de `--max-bytes`
+
+- **Unidad:** `docs/changes/tope-de-bytes.md` (la completa junto con M02 y M03).
+- **Oleada / lote:** 2 / 1. **Rama del lote:** `feature/tope-de-bytes-lote-1`. **Rama del milestone:** `feature/tope-de-bytes-m04`, creada desde el tip del lote.
+- **Directorio de logs:** `../mailquery-logs/tope-de-bytes/M04/`.
+- **Commit base:** (lo entrega el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (la entrega el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Depende de:** M01 (textos de ayuda en `src/mailquery/cli.py`). **Lo usan:** —.
+- **ACs:** — (documentos consumidores de RF-73 / RF-94 y textos obsoletos de CL-06).
+
+## Objetivo
+
+Documentar `--max-bytes` (`max_bytes` en MCP), la continuación con `--until` en `search`, el avance parcial del cursor en `new`, la convivencia con `not_delivered[]` en `show` y la exclusión actualizada de `--count` en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md`, eliminando los textos obsoletos de CL-06 y cubriéndolo con `DOC-20`.
+
+## Alcance
+
+- Actualizar `README.md` y `README.es.md` (mismo contenido en inglés y español, según `CLAUDE.md`):
+  - Secciones de `search`, `new`, `show`, `mcp serve` y warnings (`W_RESULTS_TRUNCATED`): documentar `--max-bytes N` (`4096` a `10000000` bytes, sin clave en `config.toml`), `max_bytes` en MCP, continuación con `--until` en `search`, corte por grupo completo en `--group-by`, avance parcial del cursor en `new` y `not_delivered[]` en `show`.
+  - Actualizar las menciones a las exclusiones de `--count` para incluir `--max-bytes`.
+- Actualizar `skills/mailquery/SKILL.md`:
+  - Tabla de comandos y secciones de `search`, `new`, `show` y herramientas MCP: documentar `--max-bytes` / `max_bytes`, la continuación con `--until`, el avance parcial del cursor en `new`, `not_delivered[]` en `show` y la exclusión de `--count` con `--max-bytes` (actualizando la frase `` `--count` cannot be combined with `--fields`, `--group-by` or `--limit` ``).
+- Implementar el grupo `DOC-20` en `tests/test_integration.py` verificando la documentación de `--max-bytes` en `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `--help` de `search`/`new`/`show` y la ausencia de los textos obsoletos de CL-06 en esos documentos.
+
+## Fuera de alcance
+
+- Cambios en `src/` (M01, M02, M03).
+- `docs/INTERFACES.md`, `docs/config.example.toml`, `docs/recipes/`, `docs/security/threat-model.md` (la unidad los marca `sin cambio`).
+- Edición de `docs/tests/`, `docs/changes/` y `docs/prd/` (orquestador; proponer cambios en `work/M04-propuestas.md`).
+
+## Alcance de escritura
+
+- `README.md`
+- `README.es.md`
+- `skills/mailquery/SKILL.md`
+- `tests/test_integration.py`
+- `docs/plan/tope-de-bytes/M04-documentacion.md`
+- `docs/plan/tope-de-bytes/work/M04-evidencia.md`
+- `docs/plan/tope-de-bytes/work/M04-propuestas.md`
+- `docs/plan/tope-de-bytes/work/M04-handoff.md`
+
+## Especificación
+
+Rangos de `docs/changes/tope-de-bytes.md` en el commit `cff21c8`:
+
+- `### Requerimientos` (RF-94): líneas 70–94.
+- `### Ayuda` y `### Elementos del PRD que cambian` (RF-73): líneas 126–144.
+- `## Criterios de aceptación` (ayuda y documentos): líneas 180–181.
+- `## Documentos consumidores` y `CL-06`: líneas 236–264.
+
+## Puntos de entrada en el código
+
+En el commit `cff21c8` (localizar por encabezado si las líneas se movieron tras `show-varios-uid` y `salida-compacta`):
+
+- `README.md`: `### mailquery search` (L554, `--count` L626–L629), `### mailquery new` (L671), `### mailquery show` (L706), `### mailquery mcp serve` (L858), `## Body and warnings` (L909).
+- `README.es.md`: `### mailquery search` (L565, `--count` L639–L642), `### mailquery new` (L685), `### mailquery show` (L721), `### mailquery mcp serve` (L876), `## Cuerpo y warnings` (L929).
+- `skills/mailquery/SKILL.md`: `## MCP tools` (L65), `## Commands` (L77, `--count` L144), `## show and attachment` (L159).
+- `tests/test_integration.py`: grupos `DOC-18` y `DOC-19` como referencia de estilo.
+
+## Refactors previos
+
+Ninguno.
+
+## Decisiones aplicables
+
+- Paridad estricta entre `README.md` y `README.es.md` (`CLAUDE.md`).
+- Toda tabla o figura añadida o modificada lleva su título (`**Table: ...**` / `**Tabla: ...**`, `CLAUDE.md`).
+
+## Fases
+
+**Tabla: Fases de M04**
+
+| Fase | Tareas | Estado |
+|---|---|---|
+| 1 | Actualizar `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` | ⚪ |
+| 2 | Escribir `DOC-20` en `tests/test_integration.py` | ⚪ |
+| 3 | Gates locales, `work/M04-evidencia.md` y `work/M04-propuestas.md` | ⚪ |
+
+## Tests
+
+Confirmar en la fase 0 que `DOC-20` sigue libre; si cambió, usar el ID asignado en el brief.
+
+- **`DOC-20` (`tests/test_integration.py`, requisitos RF-73, RF-94; comando `-k doc_20`):**
+  - `.01` (P): `README.md` y `README.es.md` documentan `--max-bytes` (`max_bytes` en MCP), la continuación con `--until` en `search`, el avance parcial del cursor en `new` y `not_delivered[]` en `show`; la cláusula de exclusión de `--count` incluye `--max-bytes` y no contiene `` `--fields`, `--group-by` or `--limit` `` en `README.md` ni `` `--fields`, `--group-by` ni `--limit` `` en `README.es.md`.
+  - `.02` (P): `skills/mailquery/SKILL.md` documenta `--max-bytes`, `max_bytes`, `--until`, cursor parcial en `new`, `not_delivered[]` en `show`, incluye `--max-bytes` en la exclusión de `--count` y ya no contiene `` `--fields`, `--group-by` or `--limit` `` ni `--count cannot be combined with --fields, --group-by or --limit`.
+  - `.03` (P): `search --help`, `new --help` y `show --help` muestran el texto literal de `--max-bytes` y `search --help` ya no contiene `it cannot be combined with --fields, --group-by or --limit`.
+
+## Documentación
+
+`README.md`, `README.es.md` y `skills/mailquery/SKILL.md`.
+
+## Actualizaciones de la unidad
+
+Proponer en `work/M04-propuestas.md`:
+
+- Marcar `actualizado` en "Documentos consumidores": `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`.
+- Filas de conciliación a las que contribuye: RC-07 (READMEs y skill).
+- Quitar `[pendiente]` de `DOC-20` en `docs/tests/docs-packaging.md`.
+
+## Gates
+
+Comandos de `REGLAS.md` para:
+
+- `-k doc_20`, `-k doc_01`, `-k doc_02`, `-k doc_03`, `-k doc_04`, `-k doc_05`, `-k test_tc_03`.
+- Suite completa.
+- `git diff --check <base del lote>` y `git diff --stat <base del lote>`.
+
+## Datos de evidencia cruda
+
+Los de la sección "Evidencia cruda" de `REGLAS.md`, más: resultado de la búsqueda de los textos obsoletos de CL-06 en `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y `src/mailquery/cli.py`.
+
+## Definición de terminado
+
+- Todas las fases de M04 en 🟢.
+- `DOC-20`, `DOC-01` a `DOC-05` y `-k test_tc_03` verdes; suite completa sin fallos nuevos frente a la línea base.
+- `work/M04-evidencia.md` y `work/M04-propuestas.md` confirmados en la rama.
+
+## Registro de progreso
+
+**Tabla: Registro de progreso de M04**
+
+| Fecha | Fase | Nota |
+|---|---|---|
