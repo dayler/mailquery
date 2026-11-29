@@ -3,7 +3,7 @@
 - **Unidad:** `docs/changes/tope-de-bytes.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 2 / 1. **Rama del lote:** `feature/tope-de-bytes-lote-1`. **Rama del milestone:** `feature/tope-de-bytes-m03`, creada desde el tip del lote.
 - **Directorio de logs:** `../mailquery-logs/tope-de-bytes/M03/`.
-- **Commit base:** el tip de `feature/tope-de-bytes-lote-1` al lanzar (`c967012` más los commits del lanzamiento; el orquestador te da el sha exacto y tú lo copias aquí en tu primer commit). **Línea base de la suite:** 1922 tests, `OK (skipped=8)`, sin fallos ni saltos nuevos, medida en `develop` `e2b87e5`.
+- **Commit base:** `8ecc68b` (tip de `feature/tope-de-bytes-lote-1` al lanzar). **Línea base de la suite:** 1943 tests, `OK (skipped=8)`, sin fallos ni saltos nuevos, medida en el tip del lote tras M01; 1922 tests en `develop` `e2b87e5`.
 - **Depende de:** M01 (opciones `--max-bytes` en `search`, `new` y `show`, medición UTF-8 exacta y corte en `search`). **Lo usan:** —.
 - **ACs:** AC-110 (Windows y `mcp serve`), AC-116 (MCP).
 
@@ -65,7 +65,7 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Escribir `OL-43` en `tests/test_outlook.py` | ⚪ |
+| 1 | Escribir `OL-43` en `tests/test_outlook.py` | 🟡 |
 | 2 | Verificar `mcp_server.py` y escribir `UT-MCP-18` en `tests/test_mcp_server.py` | ⚪ |
 | 3 | Gates locales, cobertura (si se tocó `mcp_server.py`), `work/M03-evidencia.md` y `work/M03-propuestas.md` | ⚪ |
 
@@ -118,3 +118,4 @@ Los de la sección "Evidencia cruda" de `REGLAS.md`.
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-11-29 | 0 | Lanzamiento: base `8ecc68b` y línea base de 1943 tests `OK (skipped=8)` copiados al brief. |
