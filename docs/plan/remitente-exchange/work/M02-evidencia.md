@@ -13,6 +13,8 @@
 |---|---|---|
 | `python -B -m coverage run -m unittest discover -s tests -t .` | `f6d6794` | `Ran 1757 tests in 191.196s` · `OK (skipped=9)` |
 
+- **Corrección de la revisión (I-01):** esa corrida imprimió `skipped=9`, pero la suite del árbol final da `Ran 1761 tests` · `OK (skipped=8)` con los 8 saltos de la línea base. No se reprodujo el salto extra, el diff no añade ningún `skipTest` ni `skipUnless` y no se identificó el caso, así que no se le atribuye a ningún grupo.
+
 - En esa corrida un caso SMOKE se saltó de más respecto de la línea base; el módulo SMOKE ejecutado solo da `Ran 27 tests` · `OK (skipped=2)`, los dos de la línea base (`SMOKE-ATT-OL` y `SMOKE-MCP.05`). El salto extra depende del estado del buzón real, no de este milestone.
 
 ## Grupos solos
