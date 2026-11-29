@@ -68,6 +68,7 @@ from tests.fakes.plugin import (
     FakePluginBackend,
 )
 from tests.mocks import accounts_db_unavailable
+from tests.show_helpers import shown_message, run_show_message
 
 ICLOUD_ONLY = f'[scope."{ICLOUD_LABEL}"]\n'
 
@@ -1364,7 +1365,7 @@ class NewDatesTest(ExtendedSearchFixtureTest):
         listed = self.message_by_uid(self.run_search(limit=200), UID_DATE_FUTURE)
         self.assertEqual(listed["date_received"], expected)
         shown = search.run_show(self.backend, self.config, UID_DATE_FUTURE)
-        self.assertEqual(shown["message"]["date_received"], expected)
+        self.assertEqual(run_show_message(shown)["date_received"], expected)
 
 
 # --------------------------------------------------------------------------- #
@@ -1406,7 +1407,7 @@ class ShowTest(SearchFixtureTest):
         """UT-SR-11.01: a uid of a declared account in an in-scope folder succeeds."""
         result = self.show(83143)
         self.assertEqual(set(result), {"message", "warnings"})
-        message = result["message"]
+        message = shown_message(result)
         self.assertEqual(list(message), self.SHOW_KEYS)
         self.assertEqual(message["uid"], prefixed_uid(83143))
         self.assertEqual(message["subject"], "Shared duplicate")
@@ -1451,7 +1452,7 @@ class ShowTest(SearchFixtureTest):
         self.assertEqual(result["warnings"], [])
 
     def test_show_partial_with_attachment(self) -> None:
-        message = self.show(79658)["message"]
+        message = shown_message(self.show(79658))
         self.assertTrue(message["partial"])
         self.assertTrue(message["source"]["partial"])
         self.assertTrue(message["source"]["emlx_path"].endswith("79658.partial.emlx"))
@@ -1463,14 +1464,14 @@ class ShowTest(SearchFixtureTest):
         self.assertTrue(message["has_attachments"])
 
     def test_show_html_only_body(self) -> None:
-        message = self.show(83200)["message"]
+        message = shown_message(self.show(83200))
         self.assertTrue(message["readable"])
         self.assertIn("There is no plain text part", message["body_text"])
         self.assertNotIn("<html", message["body_text"])
 
     def test_show_missing_emlx(self) -> None:
         result = self.show(83170)
-        message = result["message"]
+        message = shown_message(result)
         self.assertFalse(message["readable"])
         self.assertEqual(message["body_text"], "")
         self.assertIsNone(message["source"]["emlx_path"])
@@ -1478,14 +1479,14 @@ class ShowTest(SearchFixtureTest):
 
     def test_show_corrupt_emlx(self) -> None:
         result = self.show(83180)
-        message = result["message"]
+        message = shown_message(result)
         self.assertFalse(message["readable"])
         self.assertEqual(message["body_text"], "")
         self.assertIn("W_EMLX_CORRUPT", warning_codes(result["warnings"]))
 
     def test_ut_sr_11_02_declared_account_folder_outside_mailbox_list_succeeds(self) -> None:
         """UT-SR-11.02: a uid of a declared account outside ``mailbox_list`` succeeds."""
-        message = self.show(83160)["message"]
+        message = shown_message(self.show(83160))
         self.assertEqual(message["mailbox"]["account"]["uuid"], ACCOUNT_GMAIL)
         self.assertEqual(message["mailbox"]["path"], "[Gmail]/All Mail")
         self.assertTrue(message["readable"])
@@ -1551,7 +1552,7 @@ class ShowTest(SearchFixtureTest):
                 message = dataclasses.replace(fx.message(83143), body="a" * length)
                 make_fixtures._write_emlx_files(fx.mail_root, message, fx.now)
                 result = search.run_show(AppleMailBackend(store, labels), config, 83143)
-                shown = result["message"]
+                shown = run_show_message(result)
                 self.assertEqual(len(shown["body_text"]), 20_000)
                 self.assertIs(shown["body_truncated"], truncated)
                 self.assertEqual(
@@ -1896,7 +1897,7 @@ class ShowAttachmentsUnreadableTest(ExtendedSearchFixtureTest):
         """UT-SR-12.01: absent .emlx with index attachments: ``{index, name, cached_path}`` + warning."""
         result = self.show(UID_MISSING_EMLX_ATTACH)
         self.assertEqual(
-            result["message"]["attachments"],
+            shown_message(result)["attachments"],
             [{"index": 1, "name": "ghost.pdf", "cached_path": None}],
         )
         self.assertEqual(
@@ -1905,7 +1906,7 @@ class ShowAttachmentsUnreadableTest(ExtendedSearchFixtureTest):
         )
         # Encrypted S/MIME is the exception: [] and only the body warning.
         encrypted = self.show(UID_SMIME_ENCRYPTED)
-        self.assertEqual(encrypted["message"]["attachments"], [])
+        self.assertEqual(shown_message(encrypted)["attachments"], [])
         self.assertEqual(
             encrypted["warnings"],
             [BODY_UNREADABLE_SMIME.format(kind="encrypted")],
@@ -1914,7 +1915,7 @@ class ShowAttachmentsUnreadableTest(ExtendedSearchFixtureTest):
     def test_ut_sr_12_02_signed_smime_without_index_row_has_no_attachments(self) -> None:
         """UT-SR-12.02: signed S/MIME without an attachments row: [] and no warning."""
         result = self.show(UID_SMIME_SIGNED)
-        self.assertEqual(result["message"]["attachments"], [])
+        self.assertEqual(shown_message(result)["attachments"], [])
         self.assertEqual(
             result["warnings"], [BODY_UNREADABLE_SMIME.format(kind="signed")]
         )
@@ -2129,7 +2130,7 @@ class CanonicalFieldOrderTest(SearchFixtureTest):
 
     def test_ut_sr_17_02_show_keys_follow_the_canonical_order(self) -> None:
         """UT-SR-17.02: the ``show`` message has ``SHOW_FIELDS`` keys in order."""
-        synthetic = search.run_show(self.backend, self.config, 83143)["message"]
+        synthetic = shown_message(search.run_show(self.backend, self.config, 83143))
         self.assertEqual(list(synthetic), list(search.SHOW_FIELDS))
         self.assertEqual(list(self.outlook_show()), list(search.SHOW_FIELDS))
 
@@ -2158,12 +2159,14 @@ class CanonicalFieldOrderTest(SearchFixtureTest):
             tmp_root=home / "tmp",
         )
         self.addCleanup(backend.close)
-        return search.run_show(
-            backend,
-            load_config(home),
-            backend._uid_part(fake.item("normal").entry_id),
-            driver=backend.driver,
-        )["message"]
+        return run_show_message(
+            search.run_show(
+                backend,
+                load_config(home),
+                backend._uid_part(fake.item("normal").entry_id),
+                driver=backend.driver,
+            )
+        )
 
 
 def search_attachments_warning() -> str:

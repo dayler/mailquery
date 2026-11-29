@@ -60,6 +60,7 @@ from tests.fixtures.make_fixtures import (
     write_config,
     write_state,
 )
+from tests.show_helpers import shown_message, run_show_message
 
 PLUGIN_ACCOUNT_BLOCK = f'[scope."{PLUGIN_DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]'
 
@@ -794,8 +795,10 @@ class ShowPluginTest(MultiDriverCase):
             self.plugin_row("P1", minutes_ago=12, body_text="Remote body text"),
         ]
         _entry, registry = self.show_plugin(rows=rows)
-        payload = self.run_cli_ok("show", f"{PLUGIN_DRIVER}:P1", registry=registry)
-        message = payload["message"]
+        payload = self.run_cli_ok(
+            "show", f"{PLUGIN_DRIVER}:P1", "--fields", "all", registry=registry
+        )
+        message = shown_message(payload)
         self.assertEqual(message["uid"], prefixed_uid("P1", PLUGIN_DRIVER))
         self.assertEqual(message["body_text"], "Remote body text")
         self.assertIs(message["readable"], True)
@@ -825,9 +828,9 @@ class ShowPluginTest(MultiDriverCase):
                 ]
                 _entry, registry = self.show_plugin(rows=rows)
                 payload = self.run_cli_ok(
-                    "show", f"{PLUGIN_DRIVER}:P1", registry=registry
+                    "show", f"{PLUGIN_DRIVER}:P1", "--fields", "all", registry=registry
                 )
-                message = payload["message"]
+                message = shown_message(payload)
                 self.assertIs(message["readable"], False)
                 self.assertTrue(
                     any(item.startswith(warning) for item in payload["warnings"])
@@ -862,7 +865,7 @@ class ShowPluginTest(MultiDriverCase):
         payload = self.run_cli_ok(
             "show", f"{PLUGIN_DRIVER}:P1", registry=registry_for(entry)
         )
-        self.assertEqual(payload["message"]["attachments"], [])
+        self.assertEqual(shown_message(payload)["attachments"], [])
         self.assertEqual(len(created), 1)
         self.assertNotIn("attachments", created[0].calls)
 
@@ -871,11 +874,13 @@ class ShowPluginTest(MultiDriverCase):
         _entry, registry = self.show_plugin(
             rows=[self.plugin_row("P1", minutes_ago=12)]
         )
-        payload = self.run_cli_ok("show", f"{PLUGIN_DRIVER}:P1", registry=registry)
-        names = [entry["name"] for entry in payload["message"]["attachments"]]
+        payload = self.run_cli_ok(
+            "show", f"{PLUGIN_DRIVER}:P1", "--fields", "all", registry=registry
+        )
+        names = [entry["name"] for entry in shown_message(payload)["attachments"]]
         self.assertEqual(names, [entry["name"] for entry in PLUGIN_ATTACHMENTS])
         self.assertTrue(
-            all(entry["cached_path"] is None for entry in payload["message"]["attachments"])
+            all(entry["cached_path"] is None for entry in shown_message(payload)["attachments"])
         )
         self.assertFalse((self.fx.home / "attachments").exists(), "show writes no cache")
 
@@ -1037,7 +1042,7 @@ class ConversationThreadPluginTest(MultiDriverCase):
             driver=PLUGIN_DRIVER,
             drivers={PLUGIN_DRIVER: plugin},
         )
-        keys = list(shown["message"])
+        keys = list(run_show_message(shown))
         self.assertEqual(keys.index("conversation_id"), keys.index("message_id") + 1)
         before = len(plugin.calls)
         selected_show = search.run_show(
@@ -1048,9 +1053,9 @@ class ConversationThreadPluginTest(MultiDriverCase):
             drivers={PLUGIN_DRIVER: plugin},
             fields=("conversation_id",),
         )
-        self.assertEqual(list(selected_show["message"]), ["uid", "conversation_id"])
+        self.assertEqual(list(run_show_message(selected_show)), ["uid", "conversation_id"])
         self.assertEqual(
-            selected_show["message"]["conversation_id"],
+            run_show_message(selected_show)["conversation_id"],
             f"{PLUGIN_DRIVER}:{self.CONVERSATION}",
         )
         after = plugin.calls[before:]

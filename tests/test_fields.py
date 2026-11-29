@@ -62,6 +62,7 @@ from tests.fixtures.make_fixtures import (
     write_config,
     write_state,
 )
+from tests.show_helpers import shown_message, run_show_message
 
 #: Full row of ``search``/``new``, written literally so a change in the module constants shows up here.
 FULL_ROW_FIELDS = (
@@ -555,7 +556,7 @@ class ShowFieldsTests(_AppleCase):
     def test_ut_fld_04_01_attachments_only(self) -> None:
         """UT-FLD-04.01: ``--fields attachments`` delivers only ``uid`` and the attachments."""
         payload = self.run_ok("show", prefixed_uid(UID_ATTACH_MULTI), "--fields", "attachments")
-        message = payload["message"]
+        message = shown_message(payload)
         self.assertEqual(list(message), ["uid", "attachments"])
         self.assertTrue(message["attachments"])
         self.assertEqual(_warning_codes(payload["warnings"]), [])
@@ -563,8 +564,8 @@ class ShowFieldsTests(_AppleCase):
         smime = self.run_ok(
             "show", prefixed_uid(UID_ATTACH_SMIME), "--fields", "attachments"
         )
-        self.assertEqual(list(smime["message"]), ["uid", "attachments"])
-        self.assertEqual(smime["message"]["attachments"], [])
+        self.assertEqual(list(shown_message(smime)), ["uid", "attachments"])
+        self.assertEqual(shown_message(smime)["attachments"], [])
         self.assertEqual(_warning_codes(smime["warnings"]), [])
 
     def test_ut_fld_04_02_body_text_does_not_query_attachments(self) -> None:
@@ -581,8 +582,8 @@ class ShowFieldsTests(_AppleCase):
             payload = search.run_show(
                 backend, config, uid, fields=("body_text",)
             )
-        self.assertEqual(list(payload["message"]), ["uid", "body_text"])
-        self.assertTrue(payload["message"]["body_text"])
+        self.assertEqual(list(run_show_message(payload)), ["uid", "body_text"])
+        self.assertTrue(run_show_message(payload)["body_text"])
 
     def test_ut_fld_04_03_headers_without_reading_the_body(self) -> None:
         """UT-FLD-04.03: ``--fields headers`` reads the header block only."""
@@ -593,9 +594,9 @@ class ShowFieldsTests(_AppleCase):
             emlx, "_extract_body_text", side_effect=AssertionError("body")
         ):
             payload = search.run_show(backend, config, uid, fields=("headers",))
-        self.assertEqual(list(payload["message"]), ["uid", "headers"])
+        self.assertEqual(list(run_show_message(payload)), ["uid", "headers"])
         self.assertEqual(
-            set(payload["message"]["headers"]),
+            set(run_show_message(payload)["headers"]),
             {"From", "To", "Cc", "Subject", "Date", "Message-ID"},
         )
 
@@ -605,8 +606,8 @@ class ShowFieldsTests(_AppleCase):
         full = self.run_ok(
             "show", prefixed_uid(UID_ATTACH_MULTI), "--fields", "all"
         )
-        self.assertEqual(list(default["message"]), list(SHOW_FIELDS))
-        self.assertEqual(default["message"], full["message"])
+        self.assertEqual(list(shown_message(default)), list(SHOW_FIELDS))
+        self.assertEqual(shown_message(default), shown_message(full))
         self.assertIn("content_notice", default)
 
     def test_ut_fld_04_05_unknown_field_uses_the_show_list(self) -> None:
@@ -625,7 +626,7 @@ class ShowFieldsTests(_AppleCase):
                 payload = self.run_ok(
                     "show", prefixed_uid(83180), "--fields", field
                 )
-                self.assertEqual(list(payload["message"]), ["uid", field])
+                self.assertEqual(list(shown_message(payload)), ["uid", field])
                 self.assertIn("W_EMLX_CORRUPT", _warning_codes(payload["warnings"]))
 
 
@@ -708,11 +709,11 @@ class ConversationIdFieldTests(_AppleCase):
     def test_ut_fld_08_03_show_includes_it_after_message_id(self) -> None:
         """UT-FLD-08.03: ``show`` without ``--fields`` carries it after ``message_id``."""
         payload = self.run_ok("show", prefixed_uid(2714))
-        keys = list(payload["message"])
+        keys = list(shown_message(payload))
         self.assertEqual(keys, list(SHOW_FIELDS))
         self.assertEqual(keys.index("conversation_id"), keys.index("message_id") + 1)
         self.assertEqual(
-            payload["message"]["conversation_id"], f"apple_mail:{self.CONVERSATION}"
+            shown_message(payload)["conversation_id"], f"apple_mail:{self.CONVERSATION}"
         )
 
     def test_ut_fld_08_04_show_fields_conversation_id_reads_no_body(self) -> None:
@@ -734,9 +735,9 @@ class ConversationIdFieldTests(_AppleCase):
         self.assertEqual(body_spy.call_count, 0)
         self.assertEqual(names_spy.call_count, 0)
         self.assertEqual(attachments_spy.call_count, 0)
-        self.assertEqual(list(payload["message"]), ["uid", "conversation_id"])
+        self.assertEqual(list(shown_message(payload)), ["uid", "conversation_id"])
         self.assertEqual(
-            payload["message"]["conversation_id"], f"apple_mail:{self.CONVERSATION}"
+            shown_message(payload)["conversation_id"], f"apple_mail:{self.CONVERSATION}"
         )
 
     def test_ut_fld_08_05_invalid_values_are_null(self) -> None:
@@ -980,7 +981,7 @@ class CompatibilityTests(_AppleCase):
             },
         )
         show_payload = self.run_ok("show", prefixed_uid(2714))
-        self.assertEqual(list(show_payload["message"]), list(SHOW_FIELDS))
+        self.assertEqual(list(shown_message(show_payload)), list(SHOW_FIELDS))
         self.assertEqual(
             set(show_payload),
             {"ok", "command", "generated_at", "content_notice", "message", "warnings"},

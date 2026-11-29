@@ -33,6 +33,7 @@ from tests.fakes.plugin import (
     plugin_factory,
 )
 from tests.fixtures.make_fixtures import build_store, prefixed_uid, write_config
+from tests.show_helpers import shown_message
 
 #: Config with only the plugin account declared: the native driver is never opened.
 PLUGIN_SCOPE = f'[scope."{DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n'
@@ -149,7 +150,7 @@ class AppleMailShowNativeIdTests(_ShowCase):
         without = self.assert_success("show", uid)
         with_option = self.assert_success("show", uid, "--show-native-id")
         self.assertEqual(_normalized(with_option), _normalized(without))
-        self.assertEqual(with_option["message"]["uid"], uid)
+        self.assertEqual(shown_message(with_option)["uid"], uid)
 
     def test_ut_sni_01_07_show_help_describes_the_debugging_option(self) -> None:
         """UT-SNI-01.07: ``show --help`` documents ``--show-native-id`` as debugging only."""
@@ -183,13 +184,13 @@ class PluginShowNativeIdTests(_ShowCase):
         after = self.assert_success(
             "show", f"{DRIVER}:B", "--fields", "all", "--show-native-id", registry=registry
         )
-        self.assertEqual(after["message"]["uid"], f"{DRIVER}:{NATIVE_FORM}")
+        self.assertEqual(shown_message(after)["uid"], f"{DRIVER}:{NATIVE_FORM}")
         self.assertEqual(self.instances[-1].display_calls, ["B"])
         expected = _normalized(before)
-        expected["message"]["uid"] = f"{DRIVER}:{NATIVE_FORM}"
+        shown_message(expected)["uid"] = f"{DRIVER}:{NATIVE_FORM}"
         self.assertEqual(_normalized(after), expected)
         self.assertEqual(_cache_state(self.fx.home), cache_after_first)
-        self.assertIn("cached_path", json.dumps(after["message"]))
+        self.assertIn("cached_path", json.dumps(shown_message(after)))
 
     def test_ut_sni_01_03_plugin_without_the_hook_is_unchanged(self) -> None:
         """UT-SNI-01.03: a driver without ``display_native_id`` gives the same response."""
@@ -201,7 +202,7 @@ class PluginShowNativeIdTests(_ShowCase):
             "show", f"{DRIVER}:B", "--fields", "all", "--show-native-id", registry=registry
         )
         self.assertEqual(_normalized(with_option), _normalized(without))
-        self.assertEqual(with_option["message"]["uid"], f"{DRIVER}:B")
+        self.assertEqual(shown_message(with_option)["uid"], f"{DRIVER}:B")
 
     def test_ut_sni_01_04_invalid_native_form_is_plugin_failed(self) -> None:
         """UT-SNI-01.04: an invalid ``<native_id>`` ⇒ E_PLUGIN_FAILED (exit 3), no message."""
@@ -248,5 +249,5 @@ class PluginShowNativeIdTests(_ShowCase):
         payload = self.assert_success(
             "show", f"{DRIVER}:B", "--fields", "subject", "--show-native-id", registry=registry
         )
-        self.assertEqual(list(payload["message"]), ["uid", "subject"])
-        self.assertEqual(payload["message"]["uid"], f"{DRIVER}:{NATIVE_FORM}")
+        self.assertEqual(list(shown_message(payload)), ["uid", "subject"])
+        self.assertEqual(shown_message(payload)["uid"], f"{DRIVER}:{NATIVE_FORM}")
