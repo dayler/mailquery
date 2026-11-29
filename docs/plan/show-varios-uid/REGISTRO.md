@@ -6,6 +6,8 @@ Se completa al cerrar cada milestone y cada lote, y con cada relanzamiento.
 
 | Fecha | Milestone o lote | Estado anterior → nuevo | Resultado de la suite | Evidencia | HITL / notas |
 |---|---|---|---|---|---|
+| 2026-11-29 | M02 | ⚪ → 🟡 | no ejecutada | — | Lanzado sobre `2a21e4d` |
+| 2026-11-29 | M02 | 🟡 → 🟢 | 1778 tests, `OK (skipped=8)` | `evidence/M02.md` | Regla del uid en los warnings en `search`, `new` y `show`; 22 casos nuevos, 9 tests y 5 goldens actualizados; integrado en el lote 1 con `--no-ff` (`80bd853`) |
 | 2026-11-29 | M01 | ⚪ → 🟡 | no ejecutada | — | Lanzado sobre `88dd601`; worktree `/tmp/mailquery-wt/show-varios-uid` |
 | 2026-11-29 | M01 | 🟡 → 🟢 | 1750 tests, `OK (skipped=8)` | `evidence/M01.md` | Ayudante `tests/show_helpers.py` y 204 lecturas sustituidas; integrado en `feature/show-varios-uid-lote-1` con `--no-ff` (`2a21e4d`) |
 | 2026-11-29 | Entorno | — → 🟡 | no ejecutada | — | Desviación de rutas: el sandbox deniega escribir fuera del repositorio salvo `/tmp`, así que los logs van a `/tmp/mailquery-logs/show-varios-uid/M<NN>/` y los worktrees a `/tmp/mailquery-wt/show-varios-uid-m<NN>`; cada worktree crea `.vscode/diff/vulsCount.txt` con `0/0` antes de su primer commit (el hook `pre-commit` lo lee y `.vscode/` está ignorado). Otra sesión implementa `remitente-exchange` en el checkout principal, así que todo el trabajo de esta unidad vive en `/tmp/mailquery-wt/show-varios-uid` sobre `feature/show-varios-uid` |

@@ -19,8 +19,8 @@
 | AC-89 | Cuerpo truncado: `body_truncated: true` y ningún `W_BODY_TRUNCATED` | M03 | UT-FLD-09.07 | ⚪ |
 | AC-90 | `tools/list`: `uid` de `show` `array` de `string` obligatorio, el de `attachment` `string`; descripción de `show` | M06 | UT-MCP-15.01 | ⚪ |
 | AC-91 | `show A B C --strip-links`: URLs sustituidas, warnings de la llamada primero, después los de `A` y los de `B` con su uid, ninguno de `C` | M04 | UT-CLI-16.15 | ⚪ |
-| AC-91 | S/MIME, `W_HTML_NO_TEXT` y `W_ATTACHMENTS_UNAVAILABLE` terminan en ` in <uid>` en `search`, `new` y `show` | M02 | UT-SR-18.01, .02, .03, .06; OL-39.01, .04, .05 | ⚪ |
-| AC-91 | `W_BODY_UNREADABLE`, `W_EMLX_MISSING`, `W_EMLX_CORRUPT` y `W_BODY_NOT_LOCAL` nombran el uid completo | M02 | UT-SR-18.04, .05; OL-39.02, .03 | ⚪ |
+| AC-91 | S/MIME, `W_HTML_NO_TEXT` y `W_ATTACHMENTS_UNAVAILABLE` terminan en ` in <uid>` en `search`, `new` y `show` | M02 | UT-SR-18.01, .02, .03, .06; OL-39.01, .04, .05 | 🟢 |
+| AC-91 | `W_BODY_UNREADABLE`, `W_EMLX_MISSING`, `W_EMLX_CORRUPT` y `W_BODY_NOT_LOCAL` nombran el uid completo | M02 | UT-SR-18.04, .05; OL-39.02, .03 | 🟢 |
 | AC-92 | Ayuda raíz y `show --help` con los textos de la unidad | M04 | UT-CLI-16.20 | ⚪ |
 | AC-48 | `--fields attachments`: solo `uid` y `attachments` en `messages[]`, sin cuerpo ni warnings del cuerpo; sin `--fields`, la fila mínima | M03 | UT-FLD-09.08, .01; UT-FLD-04 (actualizado) | ⚪ |
 | AC-35 | Compatibilidad con `--fields all` en `show` | M03 | UT-FLD-09.03; UT-CW-06.01 y UT-FLD-07 (actualizados) | ⚪ |
