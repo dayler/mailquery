@@ -255,6 +255,7 @@ Requisitos: RF-16, RF-84, RF-93, AC-108, AC-75 · Archivo: `tests/test_cli.py`
 | .03 | N | `mailquery search --compact` y `mailquery --log-level --compact search` devuelven `E_USAGE` (exit 2) en JSON formateado con sangría de 2 espacios. |
 | .04 | P | Con `-h`/`--help`, `-v`/`--version`, `doctor` sin `--json` y `mailquery --compact mcp serve` (con `stdin` en EOF, exit 0), `--compact` no tiene efecto ni da error. |
 | .05 | P | `mailquery --help` muestra `usage: mailquery [-h] [-v] [--log-level LEVEL] [--compact] <command> ...` y el texto de `--compact`; `mailquery mcp --help` y `mailquery mcp serve --help` documentan la salida JSON compacta automática. |
+| .06 | P | `mailquery --compact attachment --index 1 not-a-uid` (y con `unknown_driver:1`) devuelve `E_USAGE`/`E_DRIVER_UNKNOWN` (exit 2) en JSON compacto de una línea; sin `--compact` el mismo error sale en JSON formateado con sangría de 2 espacios. |
 
 #### UT-CLI-20 — `--max-bytes`: rango, orden de validación previa y ayuda
 

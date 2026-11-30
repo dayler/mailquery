@@ -897,7 +897,7 @@ def _main(
                 args.uid, mail_root, accounts_db, backend, registry
             )
         except MailqueryError as exc:
-            return _report_error(exc, command)
+            return _report_error(exc, command, compact=compact)
     try:
         home_path = Path(home) if home is not None else app_home()
     except (OSError, RuntimeError) as exc:
