@@ -1,6 +1,6 @@
 # Defectos conocidos
 
-Estado: **33 defectos abiertos** (BUG-03 a BUG-36 menos BUG-04, cerrado el 2026-11-29: documentación, payload y desviaciones del código respecto del PRD), **1 defecto observado** (BUG-37, pendiente de evaluar si se aplica) y **5 observaciones registradas** (OBS-01 salida de errores, OBS-02 payload verboso, OBS-03 dónde se aplica `--limit`, OBS-04 test frágil con el id de corrida, OBS-05 test frágil por el home real compartido). Seguimiento de defectos que el dueño reconoce en el producto actual. Este documento no cambia el PRD: [PRD](prd/00-indice.md) describe el comportamiento actual y enlaza cada defecto como "Pendiente conocido".
+Estado: **34 defectos abiertos** (BUG-03 a BUG-38 menos BUG-04, cerrado el 2026-11-29: documentación, payload y desviaciones del código respecto del PRD), **1 defecto observado** (BUG-37, pendiente de evaluar si se aplica) y **5 observaciones registradas** (OBS-01 salida de errores, OBS-02 payload verboso, OBS-03 dónde se aplica `--limit`, OBS-04 test frágil con el id de corrida, OBS-05 test frágil por el home real compartido). Seguimiento de defectos que el dueño reconoce en el producto actual. Este documento no cambia el PRD: [PRD](prd/00-indice.md) describe el comportamiento actual y enlaza cada defecto como "Pendiente conocido".
 
 **Tabla: Índice de defectos**
 
@@ -43,6 +43,7 @@ Estado: **33 defectos abiertos** (BUG-03 a BUG-36 menos BUG-04, cerrado el 2026-
 | BUG-35 | `search --help`: la nota de URLs cita cabeceras, que `search` no devuelve, y omite el extracto | Abierto | 2026-11-18 |
 | BUG-36 | Ayuda de opciones: `--fields`, `--group-by` y `--count` usan la tercera persona y el resto el imperativo | Abierto | 2026-11-18 |
 | BUG-37 | Las respuestas JSON incluyen propiedades nulas y colecciones vacías | Observado | 2026-11-18 |
+| BUG-38 | El error `E_CLIENT_TIMEOUT` del watchdog de Outlook sale indentado aun con `--compact` | Abierto | 2026-11-30 |
 
 ---
 
@@ -950,6 +951,28 @@ Cita `the headers`, que `search` nunca devuelve, y omite el extracto (`snippet`)
 - **BUG-33** (avisos de contenido en `warnings[]`): con la regla, `warnings` desaparece en la mayoría de las respuestas; la decisión sobre dónde van los avisos de cada mensaje debe tomarse junto con esta.
 
 **Alternativas a evaluar:** (1) aplicar la regla completa; (2) aplicarla solo a las colecciones de la envoltura (`warnings`, `plugins`, `checks`, `not_evaluated`) y conservar los `null` con significado; (3) no aplicarla y reducir el sobre con salida minificada sin TTY (OBS-02 #1), que ahorra más (10–44 %) sin cambiar el contrato.
+
+---
+
+## BUG-38 — El error `E_CLIENT_TIMEOUT` del watchdog de Outlook sale indentado aun con `--compact`
+
+**Registrado:** 2026-11-30, por decisión del dueño en la auditoría posterior a la implementación de los 7 planes. Se encontró en la ronda de corrección del PR #28; el dueño decidió registrarlo como defecto conocido en lugar de corregirlo ahora.
+
+**Comportamiento esperado:** RF-93 exige que toda salida JSON de la CLI con `--compact` sea una sola línea sin sangría, sin excepción, incluido cualquier error JSON. AC-108 lo cubre con el texto "cualquier error JSON" y AC-109(3) exige que `content[0].text` de las seis herramientas MCP sea siempre un único objeto JSON compacto de una línea, también en error.
+
+**Comportamiento observado:** cuando una llamada COM supera `CALL_TIMEOUT_SECONDS` (30 s), por ejemplo por un aviso de seguridad de Outlook, el manejador efectivo del watchdog `default_on_expire` llama a `cli._report_error(error, command)` sin el indicador de compacto; el error `E_CLIENT_TIMEOUT` (exit 3) sale con la indentación de 2 espacios aunque el comando del driver de Outlook se haya lanzado con `--compact`. Por MCP, ese texto multilínea llega tal cual a `content[0].text`: `json.loads` tolera los espacios en blanco, así que la llamada no falla, pero se incumple AC-109(3).
+
+**Origen:** `src/mailquery/backends/outlook_com.py:487` (`default_on_expire`, que llama a `cli._report_error(error, command)` sin compacto). El watchdog efectivo se construye en `outlook_com.py:509` (`WATCHDOG = Watchdog()`, sin `on_expire`) y el plazo es `outlook_com.py:56` (`CALL_TIMEOUT_SECONDS = 30.0`). El backend recibe `command` por `src/mailquery/backends/outlook.py:464-466` y `src/mailquery/cli.py:1477`, pero no existe un canal análogo para el indicador `--compact`.
+
+**Impacto:** es solo de espacios en blanco: el mismo objeto JSON, el mismo exit 3 y el mismo código `E_CLIENT_TIMEOUT`; no hay pérdida de datos. Reproducirlo exige que una llamada COM se cuelgue 30 s, que no es un caso de uso normal.
+
+**Preexistente:** el PR #28 no introdujo el defecto; ese PR corrigió la misma clase de omisión en la rama de validación de uid de adjuntos de `cli.py`.
+
+**Cobertura de pruebas:** ninguna. Las pruebas sustituyen `on_expire` con `_RecordingWatchdog` (`tests/test_outlook.py:606-613`); UT-OL-ATT-03.03 solo comprueba el código y el exit 3, y `tests/` no referencia `default_on_expire`.
+
+**Remediación propuesta (no implementada):** añadir al watchdog un canal de compacto análogo al de `command` y una prueba que ejerza la ruta real de `default_on_expire`.
+
+**Nota:** una lectura estricta de AC-108 ("cualquier error JSON") y AC-109(3) ("siempre") sitúa este defecto en la misma clase que el defecto MAYOR corregido en el PR #28.
 
 ---
 
