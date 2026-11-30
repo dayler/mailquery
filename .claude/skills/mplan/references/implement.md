@@ -26,6 +26,7 @@ Stop and report, changing nothing, unless all hold:
 - Never commit, merge or push to `main` or `master`, with any flag or instruction in the plan.
 - Nothing is pushed before it passes locally.
 - No tags and no releases unless the user orders them.
+- Every milestone starts in a fresh subagent with no conversation context, even when run serially. If the orchestrator cannot launch one, it stops and asks the owner; never implements inline as a workaround, and never changes the launch protocol without the owner's approval.
 
 ## Execution
 
