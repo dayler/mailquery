@@ -1631,6 +1631,24 @@ class CompactOutputTests(_ServerCase):
         internal_payload = self.compact_object(_tool_text(replies[0]))
         self.assertEqual(internal_payload["error"]["code"], "E_INTERNAL")
 
+    def test_ut_mcp_17_06_attachment_uid_errors_are_compact(self) -> None:
+        """UT-MCP-17.06 (AC-108, AC-109): the attachment uid errors are one compact line."""
+        cases = (
+            ("not-a-uid", "E_USAGE"),
+            ("unknown_driver:1", "E_DRIVER_UNKNOWN"),
+        )
+        for uid, expected in cases:
+            with self.subTest(uid=uid):
+                runner = _FixtureCliRunner(self.fx)
+                _, replies, _ = _session(
+                    [_call("attachment", {"uid": uid, "index": 1})], runner
+                )
+                result = replies[0]["result"]
+                self.assertIs(result["isError"], True)
+                payload = self.compact_object(_tool_text(replies[0]))
+                self.assertEqual(payload["command"], "attachment")
+                self.assertEqual(payload["error"]["code"], expected)
+
 
 # --------------------------------------------------------------------------- #
 # UT-MCP-18 — ``max_bytes`` parameter in the MCP server

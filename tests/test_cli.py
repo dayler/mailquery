@@ -4215,6 +4215,32 @@ class CompactFlagTests(_CliTestCase):
         self.assertIn("not a tool parameter", flat_serve)
         self.assertIn("one line, no indentation", flat_serve)
 
+    def test_ut_cli_19_06_attachment_uid_errors_are_compact(self) -> None:
+        """UT-CLI-19.06 (AC-108, AC-109): ``--compact`` also formats the attachment uid errors."""
+        cases = (
+            ("not-a-uid", "E_USAGE"),
+            ("unknown_driver:1", "E_DRIVER_UNKNOWN"),
+        )
+        for uid, expected in cases:
+            with self.subTest(uid=uid, compact=True):
+                code, stdout, stderr = self.run_cli(
+                    ["--compact", "attachment", "--index", "1", uid]
+                )
+                self.assertEqual(code, 2, stderr)
+                payload = self.one_line(stdout)
+                self.assertIs(payload["ok"], False)
+                self.assertEqual(payload["command"], "attachment")
+                self.assertEqual(payload["error"]["code"], expected)
+                self.assertIn(expected, stderr)
+            with self.subTest(uid=uid, compact=False):
+                code, stdout, stderr = self.run_cli(
+                    ["attachment", "--index", "1", uid]
+                )
+                self.assertEqual(code, 2, stderr)
+                payload = self.json_object(stdout)
+                self.assertIs(payload["ok"], False)
+                self.assertEqual(payload["error"]["code"], expected)
+
 
 # --------------------------------------------------------------------------- #
 # UT-CLI-20 — ``--max-bytes``: range, validation order and help

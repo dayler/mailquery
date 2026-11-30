@@ -239,6 +239,7 @@ Requisitos: RF-85, RF-86, RF-93, AC-109, AC-71, AC-72, AC-73 · Archivo: `tests/
 | .03 | P | Con el ejecutor en proceso sobre el fixture, las 6 herramientas devuelven `content[0].text` en JSON compacto de una sola línea, idéntico literalmente a `mailquery --compact <cmd> …` sin el `\n` final (incluido `search` con `{"since": "bogus"}` con `isError: true`). |
 | .04 | P | Los errores propios del servidor (`E_USAGE` de validación previa y `E_INTERNAL` cuando el hijo no emite un objeto JSON) salen en JSON compacto de una sola línea con `isError: true`. |
 | .05 | P | Con `SubprocessToolRunner` y un proceso hijo `mailquery` real, `content[0].text` de `doctor` es una sola línea JSON compacta, sin el `\n` final, con el mismo objeto que `mailquery --compact doctor --json` (campos de ejecución enmascarados). |
+| .06 | P | `tools/call` de `attachment` con `{"uid": "not-a-uid", "index": 1}` (y con `unknown_driver:1`) devuelve `isError: true` y `content[0].text` en JSON compacto de una sola línea con `E_USAGE`/`E_DRIVER_UNKNOWN`. |
 
 #### UT-MCP-18 — Parámetro `max_bytes` en el servidor MCP
 
