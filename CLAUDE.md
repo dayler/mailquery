@@ -44,7 +44,7 @@ Implementation plans, milestones, task lists and their evidence are temporary. T
 
 The PRD lives in `docs/prd/`, one file per section, with `docs/prd/00-indice.md` as its entry point. A change reaches the PRD only through a change unit, one file in `docs/changes/`, written and reconciled as `docs/changes/PROTOCOLO.md` describes. That document also says when a change needs a unit, when it needs a plan and how plans relate to units. A change unit is deleted only on the owner's order, once it is reconciled or withdrawn.
 
-Nothing outside `docs/plan/` cites a plan: not code, not tests, not permanent documents, not READMEs. Permanent documents describe the product as it is. Anything a plan produces that must outlive it is moved, before deletion, into the permanent document that owns it. Historical records are the only other place that may mention past plans, and only as events: a historical record may name a plan but never cite it as a requirement or a justification.
+Nothing outside `docs/plan/` cites a plan: not code, not tests, not permanent documents, not READMEs. Permanent documents describe the product as it is. Anything a plan produces that must outlive it is moved, before deletion, into the permanent document that owns it. Historical records are the only other place that may mention past plans, and only as events: a historical record may name a plan but never cite it as a requirement or a justification. A post-mortem of an execution is written only on the owner's explicit request and kept in `docs/archive/`.
 
 ## Plan structure and delegated implementation
 
