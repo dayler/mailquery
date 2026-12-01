@@ -8,7 +8,7 @@
 
 - **Veredicto del plan:** listo (fecha 2026-12-01, revisiones ejecutadas 1 tras HITL; 0 bloqueantes)
 - **Aprobación:** aprobado por Ariel Dayler Salazar Hinojosa el 2026-12-01
-- **Veredicto de la implementación:** no verificado (fecha —, revisiones ejecutadas —)
+- **Veredicto de la implementación:** verificado (fecha 2026-12-01, revisiones ejecutadas 1: revisión independiente del impl sobre `feature/search-max-age`; 0 bloqueantes, 1 no bloqueante y 1 pregunta, ambos corregidos)
 
 ## Preguntas sin resolver
 

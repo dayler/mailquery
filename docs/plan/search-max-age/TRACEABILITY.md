@@ -10,4 +10,4 @@
 | AC-126 | Valores inválidos de `[search].max_age` producen `E_CONFIG_INVALID` (exit 2) en comandos de datos (`search --since 1w`) y hacen fallar el chequeo `config` de `doctor`, con formato y rango válidos en `hint` | M01, M02 | `UT-CFG-08.01…UT-CFG-08.05`, `UT-CLI-22.06` | 🟢 |
 | AC-127 | En MCP (`tools/list`), `since` está en `required` (`string`); `tools/call` sin `since` da `E_USAGE` sin proceso hijo; `since` > `max_age` da `E_TIME_OUT_OF_RANGE`; sin parámetro de anulación | M04 | `UT-MCP-20.01…UT-MCP-20.04` | 🟢 |
 | AC-128 | `search --help`, `config.example.toml`, `README.md`, `README.es.md` y `SKILL.md` documentan `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE` y recomendación `3mo`; ejemplos con `--since`; sin `E_UNBOUNDED_SCAN`; `--text` protegido por `[search].max_scan` | M02, M03 | `UT-CLI-22.07`, `UT-SR-24.08`, `DOC-26.01…DOC-26.05` | 🟢 |
-| RF-96 (§12.12) | Precedencia de validación: `--since foo` devuelve `E_BAD_TIME` (exit 2) antes de leer `config.toml` | M02 | `UT-SR-24.07` | ⚪ |
+| RF-96 (§12.12) | Precedencia de validación: `--since foo` devuelve `E_BAD_TIME` (exit 2) antes de leer `config.toml` | M02 | `UT-SR-24.07` | 🟢 |
