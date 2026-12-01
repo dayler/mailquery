@@ -65,7 +65,7 @@ Ninguno.
 |---|---|---|
 | 1 | Añadir `SearchConfig.max_age`, `SearchConfig.max_age_seconds` y `_parse_max_age` en `src/mailquery/config.py` | 🟢 |
 | 2 | Añadir tests `UT-CFG-08` en `tests/test_config.py` | 🟢 |
-| 3 | Correr gates locales, cobertura y escribir propuestas/evidencia | 🔵 |
+| 3 | Correr gates locales, cobertura y escribir propuestas/evidencia | 🟢 |
 
 ## Tests
 
@@ -114,3 +114,4 @@ Los indicados en la sección "Evidencia bruta" de `RULES.md`.
 | Fecha | Fase | Nota |
 |---|---|---|
 | 2026-12-01 | 1–2 | Commit base `06558c9` y baseline (1990 OK, skipped=8, exit 0 sobre `develop` e8734c8) registrados. Implementados `SearchConfig.max_age`/`max_age_seconds` y `_parse_max_age` con `"none"` y duraciones 1d–100y; `_parse_search` acepta `max_age`; grupo UT-CFG-08 (5 casos) verde en solitario; llamadas `cli.main(["search"])` actualizadas a `--since 7d`. |
+| 2026-12-01 | 3 | Gates verdes: suite completa 1995 tests OK exit 0 (skipped=8 confirmado; una ejecución dio 9 por un skip de ventana temporal en smoke, véase evidencia); cobertura de `src/mailquery/config.py` 97.5 % (≥ 85 %); `git diff --check` limpio y diff limitado al alcance. Evidencia, propuestas y handoff commiteados. |
