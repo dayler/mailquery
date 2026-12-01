@@ -76,7 +76,7 @@ Ninguno.
 |---|---|---|
 | 1 | Actualizar `docs/config.example.toml`, `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` | 🟢 |
 | 2 | Añadir `DOC-26` en `tests/test_packaging.py` y verificar `tests/test_install_scripts.py` | 🟢 |
-| 3 | Correr gates locales y escribir propuestas/evidencia | 🟡 |
+| 3 | Correr gates locales y escribir propuestas/evidencia | 🟢 |
 
 ## Tests
 
@@ -123,3 +123,5 @@ Los indicados en la sección "Evidencia bruta" de `RULES.md`.
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-01 | 1–2 | Commit base `eb00f3b` y baseline (2004 tests, failures=3=MCP transitorios, skipped=9) registrados. Actualizados `docs/config.example.toml`, `README.md`, `README.es.md`, `SKILL.md` e `INTERFACES.md:1256`; grupos `DOC-26` (5 casos, verde) y `test_install_scripts` (26, verde) en solitario. |
+| 2026-12-01 | 3 | Suite completa sobre `ea8a827`: 2009 tests (2004 + 5 DOC-26), failures=3 (solo los MCP transitorios `test_ut_mcp_09_02`, `test_ut_mcp_13_01`, `test_ut_mcp_13_02`), skipped=9; `git diff --check` limpio; propuestas, evidencia y nota commiteadas. |
