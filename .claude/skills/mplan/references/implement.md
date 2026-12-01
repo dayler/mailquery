@@ -27,6 +27,11 @@ Stop and report, changing nothing, unless all hold:
 - Nothing is pushed before it passes locally.
 - No tags and no releases unless the user orders them.
 - Every milestone starts in a fresh subagent with no conversation context, even when run serially. If the orchestrator cannot launch one, it stops and asks the owner; never implements inline as a workaround, and never changes the launch protocol without the owner's approval.
+- `--merge on` (the default) is the owner's merge order: with the verdict verified and CI green, merge without asking. Questions go to genuine plan contradictions only, never to re-confirm a step the invocation already ordered.
+- The pull request head must trigger CI: no `[skip ci]` or equivalent marker in the head commit message. Before waiting on CI, confirm a run exists for the head SHA; a skipped head gets a marker-free commit, not a wait.
+- Orchestrator context economy: long output goes to the plan log directory and at most `output-lines` lines enter the chat; one background job and one blocking collection per external wait (CI, suite), never a poll loop; file changes use the edit tool, never `sed`/`awk` rewrites of tracked files; a file already in context is not re-read whole — locate the changed range by search.
+- Child limits are enforced while the child runs: at each collection of its background work, check its session with `scripts/session-telemetry.py`; a child over `tool-call-budget` or `peak-context-tokens` is told to hand off immediately and the split rule applies. Discovering the breach only after integration is a protocol failure.
+- Full-suite runs are budgeted: one per milestone gate, one per batch close, one before merge. Verification re-runs the gate once; a regression is fixed with the single-test loop, never with repeated suite runs.
 
 ## Execution
 
@@ -58,4 +63,5 @@ Shown in the chat when the work ends or stops:
 - Tests that needed fixes, with attempts used; tests still failing, with their output.
 - Issues fixed, rejected and still open, blocking first; questions answered and unresolved.
 - Branches and worktrees removed; branches kept and why.
+- Session telemetry of the orchestrator and every child (calls, peak context, prompt and output tokens) against the limits, from `scripts/session-telemetry.py`.
 - What was not done.

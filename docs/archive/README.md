@@ -27,3 +27,14 @@ Unidades de `docs/changes/` que el dueño ordenó archivar sin aprobar ni implem
 El plan de ejecución `2026-11-03-v2.0.0-windows-outlook.md` (rev. 18) se eliminó al
 cerrar la fase: era un artefacto de proceso y sigue disponible en el historial de git
 (commit `0784651`).
+
+## Postmortems de ejecución
+
+Registros históricos de corridas de agentes de implementación. Nombra planes
+pasados como eventos; no son requisito ni justificación de nada vigente.
+
+**Tabla: Postmortems de ejecución de agentes**
+
+| Documento | Fecha | Contenido |
+|---|---|---|
+| [`2026-12-01-postmortem-ejecucion-mplan.md`](2026-12-01-postmortem-ejecucion-mplan.md) | 2026-12-01 | Análisis de tokens, tiempos y límites de la corrida de 7 planes (11-29) y de `search-max-age` (12-01); plan de acción y reglas aplicadas en `mplan` |
