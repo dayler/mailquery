@@ -26,7 +26,7 @@ Requisitos: RF-84, AC-71 · Archivo: `tests/test_mcp_server.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `initialize` ⇒ `serverInfo` `{"name": "mailquery", "version": __version__}` y `capabilities.tools` sin `listChanged`. |
+| .01 | P | `initialize` ⇒ `serverInfo` `{"name": "mailquery", "version": __version__}`, `capabilities.tools` sin `listChanged` e `instructions` igual a `SERVER_INSTRUCTIONS`. |
 | .02 | P | Pedida cada una de `2024-11-05`, `2025-03-26`, `2025-06-18` y `2025-11-25` ⇒ `protocolVersion` igual a la pedida. |
 | .03 | B | Pedida una versión no soportada, o ninguna ⇒ `2025-11-25`. |
 | .04 | P | `ping` ⇒ resultado `{}`. |

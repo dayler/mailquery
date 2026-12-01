@@ -1725,7 +1725,9 @@ Interfaz pública:
 **Protocolo.** Una línea es un objeto JSON-RPC; una línea que es un array se
 atiende como lote y se responde con un array (un lote vacío y un elemento que
 no es objeto dan `-32600`). `initialize` devuelve `protocolVersion`,
-`capabilities.tools` y `serverInfo` (`mailquery` y `__version__`); `ping`
+`capabilities.tools`, `serverInfo` (`mailquery` y `__version__`) e
+`instructions` (estrategia de búsqueda: el coste de `text` y filtrar un
+resultado previo en vez de repetir el escaneo); `ping`
 devuelve `{}`; `tools/list` devuelve las definiciones; `tools/call` ejecuta una
 llamada. Las notificaciones (sin `id` y `notifications/*`) no se responden, un
 método desconocido da `-32601`, una petición mal formada `-32600`, una línea
