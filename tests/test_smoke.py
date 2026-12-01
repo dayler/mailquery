@@ -1170,7 +1170,7 @@ class SmokeMcpTest(unittest.TestCase):
     def test_smoke_mcp_02_search_and_show(self) -> None:
         """SMOKE-MCP.02: search returns the default row and show succeeds."""
         self.client.initialize()
-        search = self._payload("search", "--since", "1y", {"since": "1w"})
+        search = self._payload("search", {"since": "1w"})
         self.assertTrue(search["ok"], search)
         if not search["messages"]:
             self.skipTest("no messages in the last week")
@@ -1203,7 +1203,7 @@ class SmokeMcpTest(unittest.TestCase):
     def test_smoke_mcp_04_attachment_of_a_local_attachment(self) -> None:
         """SMOKE-MCP.04: attachment recovers a local attachment under the temporary home."""
         self.client.initialize()
-        candidates = self._payload("search", "--since", "1y", {"has_attachments": True, "limit": 20})
+        candidates = self._payload("search", {"has_attachments": True, "limit": 20})
         for message in candidates.get("messages") or ():
             reply = self.client.call(
                 "attachment", {"uid": message["uid"], "index": 1, "force": True}
@@ -1277,7 +1277,7 @@ class SmokeMcpTest(unittest.TestCase):
         )
         self.assertEqual(plugin_account["mailboxes"][0]["total"], 1)
         self.assertEqual(plugin_account["mailboxes"][0]["unread"], 1)
-        search = _tool_payload(client.call("search", "--since", "1y", {"since": "1w", "limit": 50}))
+        search = _tool_payload(client.call("search", {"since": "1w", "limit": 50}))
         self.assertTrue(search["ok"], search)
         self.assertIn("Plugin message", {message["subject"] for message in search["messages"]})
         client.close()
@@ -1291,7 +1291,7 @@ class SmokeMcpTest(unittest.TestCase):
         client = _McpClient(self.exe, env, self.tmp)
         self.addCleanup(lambda: client.proc.poll() is None and client.close())
         client.initialize()
-        reply = client.call("search", "--since", "1y", {"since": "1w"})
+        reply = client.call("search", {"since": "1w"})
         self.assertTrue(reply.get("result", {}).get("isError"), reply)
         payload = _tool_payload(reply)
         self.assertEqual(payload["error"]["code"], "E_PLUGIN_FAILED")
@@ -1301,7 +1301,7 @@ class SmokeMcpTest(unittest.TestCase):
         """SMOKE-MCP.07: the unread counters of the included folders do not change."""
         before = self._unread_counters()
         self.client.initialize()
-        self._payload("search", "--since", "1y", {"since": "1w"})
+        self._payload("search", {"since": "1w"})
         after = self._unread_counters()
         self.assertEqual(after, before)
 
