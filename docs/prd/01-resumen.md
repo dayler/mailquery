@@ -74,6 +74,7 @@ F3 hace que lo barato sea lo que sale por defecto y añade formas de pedir solo 
 9. **Tope de bytes por respuesta:** `search`, `new` y `show` aceptan `--max-bytes N` y cortan la respuesta JSON en un elemento completo para no superar ese tamaño en bytes UTF-8, con `W_RESULTS_TRUNCATED` en `search` y `new` y el `hint` que dice cómo continuar; el servidor MCP expone el mismo parámetro como `max_bytes` (RF-94).
 10. **Cuerpo sin texto citado:** `show`, `search` y `new` entregan el cuerpo sin la conversación anterior que cada respuesta cita; cada cita quitada deja el marcador `[quoted text omitted: N chars]`, el campo `quoted_chars` dice cuántos caracteres se quitaron y `--keep-quoted` entrega el cuerpo completo (RF-91).
 11. **Filtros de exclusión en `search`:** `search` acepta `--not-from` y `--not-subject`, que descartan los mensajes por remitente o por asunto; se aplican con los filtros de metadatos, antes de `--limit`, `--group-by`, `--count` y `--max-bytes`, y los mensajes descartados no son candidatos de `--text` (RF-95).
+12. **`--since` obligatorio y tope de antigüedad:** `search` exige siempre `--since TIEMPO`, y `[search].max_age` limita cuánto puede retroceder `--since` y `--until`; superar el tope da `E_TIME_OUT_OF_RANGE` (RF-96).
 
 `new` y `search --unread` se mantienen (ADR-45).
 

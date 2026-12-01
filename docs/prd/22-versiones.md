@@ -79,6 +79,7 @@ Por ADR-16, la versión 2.0.0 cambia en macOS exactamente esto; todo lo demás d
 | Comandos | — | `mcp serve`: servidor MCP por stdio con una herramienta por comando de lectura (RF-84–RF-87) |
 | Lock de ejecución ocupado | `E_LOCKED` (exit 5) al instante | Hasta 5 reintentos con pausas crecientes (4,65 s como mucho) antes de `E_LOCKED`; configurables en `[lock]` con `retries`, `initial_delay_ms` y `backoff_factor` (RF-89) |
 | `config.toml` y logs | — | `[logging].json` (por defecto `false`, sin cambio en el log); con `true`, el log va a `mailquery.jsonl` en JSON Lines (RF-88) |
+| `--since` obligatorio y `[search].max_age` | `mailquery search` admite omitir `--since` y `--text` exige un filtro de acotamiento adicional (`E_UNBOUNDED_SCAN`, RF-15) | `search` exige siempre `--since` y está sujeto a `[search].max_age` (default `"1y"`, `"none"` lo desactiva, sin flag de anulación); un `--since`/`--until` anterior al tope falla con `E_TIME_OUT_OF_RANGE` (exit 4); se retira `E_UNBOUNDED_SCAN` (RF-96, RF-15) |
 
 **macOS.** Además de lo que el §22.2 y la tabla común ya listan, `3.0.0` cambia en macOS exactamente esto:
 
