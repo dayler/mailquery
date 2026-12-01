@@ -121,6 +121,8 @@ class ConfigTemplateTest(unittest.TestCase):
         self.assertEqual(config.logging.max_size_mb, 10)
         self.assertEqual(config.search.default_limit, 20)
         self.assertEqual(config.search.max_scan, 5000)
+        self.assertEqual(config.search.max_age, "1y")
+        self.assertEqual(config.search.max_age_seconds, 365 * 86400)
         self.assertEqual(config.new.default_limit, 100)
         self.assertEqual(config.new.lookback_seconds, 600)
 
