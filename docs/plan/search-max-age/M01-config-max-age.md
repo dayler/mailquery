@@ -3,7 +3,7 @@
 - **Spec:** `docs/changes/search-max-age.md` (contribuye sin completarla solo).
 - **Ola / lote:** 1 / 1. **Rama de lote:** `feature/search-max-age-batch-1`. **Rama de milestone:** `feature/search-max-age-m01`, creada desde la punta de la rama de lote.
 - **Commit base:** (inyectado por el orquestador al lanzar; cópialo aquí en tu primer commit). **Baseline de la suite:** (inyectado por el orquestador al lanzar, con fallos y skips conocidos; cópialo aquí).
-- **Depende de:** ninguno. **Usado por:** M02, M03.
+- **Depende de:** ninguno. **Usado por:** M02.
 - **ACs:** AC-126 (validación de `[search].max_age` en `config.toml`; la comprobación en comandos de datos y en `doctor` se verifica en M02).
 
 ## Objetivo
@@ -29,6 +29,7 @@ Añadir la propiedad `[search].max_age` (default `"1y"`, rango `1d`–`100y` o `
 - `src/mailquery/config.py`
 - `tests/test_config.py`
 - `docs/plan/search-max-age/M01-config-max-age.md`
+- `docs/plan/search-max-age/evidence/M01.md`
 - `docs/plan/search-max-age/work/M01-handoff.md`
 - `docs/plan/search-max-age/work/M01-proposals.md`
 

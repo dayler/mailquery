@@ -3,7 +3,7 @@
 - **Spec:** `docs/changes/search-max-age.md` (contribuye sin completarla solo).
 - **Ola / lote:** 2 / 1. **Rama de lote:** `feature/search-max-age-batch-1`. **Rama de milestone:** `feature/search-max-age-m02`, creada desde la punta de la rama de lote.
 - **Commit base:** (inyectado por el orquestador al lanzar; cópialo aquí en tu primer commit). **Baseline de la suite:** (inyectado por el orquestador al lanzar, con fallos y skips conocidos; cópialo aquí).
-- **Depende de:** M01 (`SearchConfig.max_age`, `SearchConfig.max_age_seconds`). **Usado por:** M04.
+- **Depende de:** M01 (`SearchConfig.max_age`, `SearchConfig.max_age_seconds`). **Usado por:** M03, M04.
 - **ACs:** AC-123, AC-124, AC-125, AC-126 (comandos de datos y `doctor`), AC-128 (`search --help` y retiro de `E_UNBOUNDED_SCAN`).
 
 ## Objetivo
@@ -21,7 +21,7 @@ Añadir `E_TIME_OUT_OF_RANGE` (exit 4) y retirar `E_UNBOUNDED_SCAN` en `errors.p
 - En `src/mailquery/search.py`:
   - Retirar `_require_bounded_scan` y toda emisión de `E_UNBOUNDED_SCAN`; conservar `[search].max_scan` (`E_SCAN_TOO_LARGE`, exit 4), `scan.candidates`, `scan.messages_read` y la extensión a `--to`/`--cc` en Windows.
 - Añadir nuevos grupos de tests: `UT-CLI-22` en `tests/test_cli.py` y `UT-SR-24` en `tests/test_search.py`.
-- Actualizar `UT-CLI-09.01` y demás aserciones de `E_UNBOUNDED_SCAN` en `tests/test_cli.py`, `tests/test_integration.py` y `tests/test_outlook.py`, y añadir `--since` en todas las llamadas a `search` de: `tests/test_cli.py`, `tests/test_search.py`, `tests/test_group_count.py`, `tests/test_outlook.py`, `tests/test_integration.py`, `tests/test_fields.py`, `tests/test_content_wiring.py`, `tests/test_multidriver.py`, `tests/test_readonly.py`, `tests/test_logging.py`, `tests/test_mailboxes.py`, `tests/test_plugins.py`, `tests/test_uid.py` y las llamadas CLI de `tests/test_smoke.py`.
+- Actualizar `UT-CLI-09.01`, `DOC-25.01` y `DOC-25.02` (retirar las tres aserciones obsoletas de acotamiento de `--text` en `tests/test_integration.py` líneas 2876, 2883 y 2906) y demás aserciones de `E_UNBOUNDED_SCAN` en `tests/test_cli.py`, `tests/test_integration.py` y `tests/test_outlook.py`, y añadir `--since` en todas las llamadas a `search` de: `tests/test_cli.py`, `tests/test_search.py`, `tests/test_group_count.py`, `tests/test_outlook.py`, `tests/test_integration.py`, `tests/test_fields.py`, `tests/test_content_wiring.py`, `tests/test_multidriver.py`, `tests/test_readonly.py`, `tests/test_logging.py`, `tests/test_mailboxes.py`, `tests/test_plugins.py`, `tests/test_uid.py` y las llamadas CLI de `tests/test_smoke.py`.
 
 ## Fuera de alcance
 
@@ -48,6 +48,7 @@ Añadir `E_TIME_OUT_OF_RANGE` (exit 4) y retirar `E_UNBOUNDED_SCAN` en `errors.p
 - `tests/test_uid.py`
 - `tests/test_smoke.py` (solo llamadas CLI)
 - `docs/plan/search-max-age/M02-cli-search-max-age.md`
+- `docs/plan/search-max-age/evidence/M02.md`
 - `docs/plan/search-max-age/work/M02-handoff.md`
 - `docs/plan/search-max-age/work/M02-proposals.md`
 
@@ -63,7 +64,7 @@ Rangos de `docs/changes/search-max-age.md` en el commit `1651653`:
 
 En el commit `1651653` (localizar por nombre si la línea se movió):
 
-- `src/mailquery/cli.py`: textos de `search --help` (líneas 242–275), `search_parser.add_argument("--since", ...)` (línea 577), `main()` (línea 799), `_execute()` (línea 1750).
+- `src/mailquery/cli.py`: textos de `search --help` (líneas 242–275), `_ArgumentParser.error()` (línea 395), `search_parser.add_argument("--since", ...)` (línea 577), `main()` (línea 799), `_main()` (línea 825), `_run_command()` (línea 1550), `_execute()` (línea 1750), `_build_filters()` (línea 2213).
 - `src/mailquery/search.py`: `parse_relative_time()` (línea 279), `run_search()` (línea 585), `_require_bounded_scan()` (líneas 1702–1746), `_scan_too_large()` (línea 1748).
 - `src/mailquery/errors.py`: `_EXIT_ERRORS` (línea 16).
 
@@ -93,7 +94,7 @@ Ninguno.
   - `UT-CLI-22.02`: `search --count` y `search --group-by from` sin `--since` ⇒ `E_USAGE` (exit 2).
   - `UT-CLI-22.03`: `search` sin `--since` con `[search].max_age = "none"` ⇒ sigue dando `E_USAGE` (exit 2).
   - `UT-CLI-22.04`: `new`, `show`, `attachment`, `mailboxes`, `doctor` no exigen `--since`.
-  - `UT-CLI-22.05`: `search --since 2y` (con default `1y`) ⇒ `E_TIME_OUT_OF_RANGE` (exit 4) antes de abrir el cliente, con límite activo y `~/.mailquery/config.toml` en `hint`.
+  - `UT-CLI-22.05`: `search --since 2y` (con default `1y`) ⇒ `E_TIME_OUT_OF_RANGE` (exit 4) antes de abrir el cliente, con el límite activo, recomendación `3mo` y `~/.mailquery/config.toml` en `hint`.
   - `UT-CLI-22.06`: con `[search].max_age` inválido, un comando de datos (`search --since 1w`) devuelve `E_CONFIG_INVALID` (exit 2) con formato y rango válidos en `hint`, y `doctor --json` hace fallar el chequeo `config` con `E_CONFIG_INVALID`.
   - `UT-CLI-22.07`: `search --help` documenta `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE`, recomendación `3mo`, ejemplos con `--since` y no menciona `E_UNBOUNDED_SCAN`.
 - **Nuevo grupo `UT-SR-24` (`tests/test_search.py`, cubre AC-124, AC-125, AC-128 y precedencia de `RF-96`):**

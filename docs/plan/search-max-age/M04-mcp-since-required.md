@@ -31,6 +31,7 @@ Hacer que el servidor MCP derive automáticamente opciones obligatorias del pars
 - `tests/test_mcp_server.py`
 - `tests/test_smoke.py` (llamada MCP)
 - `docs/plan/search-max-age/M04-mcp-since-required.md`
+- `docs/plan/search-max-age/evidence/M04.md`
 - `docs/plan/search-max-age/work/M04-handoff.md`
 - `docs/plan/search-max-age/work/M04-proposals.md`
 

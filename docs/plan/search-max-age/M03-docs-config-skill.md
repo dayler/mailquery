@@ -1,9 +1,9 @@
 # M03 — Documentación, `config.example.toml`, skill y verificación documental
 
 - **Spec:** `docs/changes/search-max-age.md` (contribuye sin completarla solo).
-- **Ola / lote:** 2 / 1. **Rama de lote:** `feature/search-max-age-batch-1`. **Rama de milestone:** `feature/search-max-age-m03`, creada desde la punta de la rama de lote.
+- **Ola / lote:** 3 / 1. **Rama de lote:** `feature/search-max-age-batch-1`. **Rama de milestone:** `feature/search-max-age-m03`, creada desde la punta de la rama de lote.
 - **Commit base:** (inyectado por el orquestador al lanzar; cópialo aquí en tu primer commit). **Baseline de la suite:** (inyectado por el orquestador al lanzar, con fallos y skips conocidos; cópialo aquí).
-- **Depende de:** M01 (`[search].max_age` válido al parsear `docs/config.example.toml`). **Usado por:** ninguno.
+- **Depende de:** M02 (incluye `[search].max_age` de M01 y la actualización de `DOC-25.01`/`DOC-25.02` en `tests/test_integration.py`). **Usado por:** ninguno.
 - **ACs:** AC-128 (documentación de usuario, ejemplo de configuración, skill y ausencia de textos obsoletos).
 
 ## Objetivo
@@ -39,6 +39,7 @@ Documentar `--since` obligatorio, `[search].max_age` (default `"1y"`, `"none"` p
 - `tests/test_packaging.py`
 - `tests/test_install_scripts.py`
 - `docs/plan/search-max-age/M03-docs-config-skill.md`
+- `docs/plan/search-max-age/evidence/M03.md`
 - `docs/plan/search-max-age/work/M03-handoff.md`
 - `docs/plan/search-max-age/work/M03-proposals.md`
 
@@ -102,7 +103,7 @@ Con `PYTHON="$(git rev-parse --git-common-dir)/../.venv/bin/python"` (ver `RULES
 
 - `"$PYTHON" -B -m unittest discover -s tests -t . -v -k doc_26`
 - `"$PYTHON" -B -m unittest discover -s tests -t . -v -k test_install_scripts`
-- Suite completa redirigida a `/tmp/mailquery-plan-logs/search-max-age/m03-suite.log`.
+- Suite completa redirigida a `/tmp/mailquery-plan-logs/search-max-age/m03-suite.log`: cero fallos nuevos salvo, mientras `M04` no esté integrado en el lote, los fallos transitorios esperados en `tests/test_mcp_server.py` y el caso MCP de `tests/test_smoke.py` (que cierra `M04` en Ola 3).
 - `git diff --check feature/search-max-age-batch-1...HEAD`
 
 ## Datos brutos de evidencia
@@ -112,7 +113,7 @@ Los indicados en la sección "Evidencia bruta" de `RULES.md`.
 ## Definition of Done
 
 - Los 4 documentos de usuario reflejan `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE` y la recomendación de `3mo`, sin `E_UNBOUNDED_SCAN` ni ejemplos de `search` sin `--since`.
-- `DOC-26` y `test_install_scripts` en verde; suite completa en verde; `git diff --check` limpio.
+- `DOC-26` y `test_install_scripts` en verde; suite completa en verde (salvo, mientras `M04` no esté integrado en el lote, los fallos transitorios esperados de MCP que cierra `M04`); `git diff --check` limpio.
 
 ## Registro de progreso
 

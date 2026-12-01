@@ -12,7 +12,7 @@
 
 Escritos únicamente por el orquestador; el subagente propone cambios en `docs/plan/search-max-age/work/M<NN>-proposals.md`:
 
-- `docs/plan/search-max-age/MASTER-PLAN.md`, `RULES.md`, `TRACEABILITY.md`, `DECISIONS.md`, `LOG.md` y `docs/plan/search-max-age/evidence/`
+- `docs/plan/search-max-age/MASTER-PLAN.md`, `RULES.md`, `TRACEABILITY.md`, `DECISIONS.md` y `LOG.md`
 - `docs/changes/search-max-age.md`
 - `docs/prd/*`
 - `docs/tests/TEST-CATALOG.md`, `docs/tests/acceptance-matrix.md`, `docs/tests/search.md`, `docs/tests/cli-config.md`, `docs/tests/mcp-server.md`, `docs/tests/docs-packaging.md`, `docs/tests/retired.md`
@@ -36,7 +36,7 @@ PYTHON="$(git rev-parse --git-common-dir)/../.venv/bin/python"
 
 ## Evidencia bruta
 
-Entregada por el subagente en su mensaje final (≤ 60 líneas) y detallada en `docs/plan/search-max-age/work/M<NN>-proposals.md`:
+Escrita por el subagente en `docs/plan/search-max-age/evidence/M<NN>.md` (commiteada en su rama) y resumida en su mensaje final (≤ 60 líneas), con propuestas sobre documentos compartidos en `docs/plan/search-max-age/work/M<NN>-proposals.md`:
 
 - Comando, código de salida y línea resumen de la suite completa, con el commit.
 - Comando y línea resumen de cada grupo de tests del milestone ejecutado en solitario.
