@@ -20,7 +20,8 @@ Ninguna.
 
 ## Notas del orquestador
 
-- **2026-12-01 — `docs/INTERFACES.md` (línea ~1256).** Documenta el tipo `SearchConfig(default_limit, max_scan)`; tras M01 el tipo real es `SearchConfig(default_limit, max_scan, max_age, max_age_seconds)`. El archivo no pertenece al alcance de escritura de ningún milestone ni a la lista de documentos compartidos de `RULES.md`. Se actualizará en la integración de M03 (documentación) para que el diff acumulado del lote quede íntegro.
+- **2026-12-01 — `docs/INTERFACES.md` (línea ~1256).** Documenta el tipo `SearchConfig(default_limit, max_scan)`; tras M01 el tipo real es `SearchConfig(default_limit, max_scan, max_age, max_age_seconds)`. El archivo no pertenece al alcance de escritura de ningún milestone ni a la lista de documentos compartidos de `RULES.md`. **Decisión:** se amplía el alcance de escritura de M03 para incluir solo esa línea (registrado también en el breve de M03), de modo que el diff acumulado del lote quede íntegro y la documentación de interfaces no quede obsoleta.
+- **2026-12-01 — Corrección de M02 en la integración.** El subagente de M02 editó 5 llamadas MCP de `tests/test_smoke.py` fuera de su alcance (`test_smoke.py` solo llamadas CLI), con firmas inválidas (`TypeError`). El orquestador las revirtió a su forma base (`68f0b7f`); los únicos fallos transitorios que quedan en la punta del lote son los 3 de `tests/test_mcp_server.py`, que cierra M04.
 
 ## Respuestas del dueño
 
