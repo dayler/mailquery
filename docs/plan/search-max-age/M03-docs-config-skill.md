@@ -2,7 +2,8 @@
 
 - **Spec:** `docs/changes/search-max-age.md` (contribuye sin completarla solo).
 - **Ola / lote:** 3 / 1. **Rama de lote:** `feature/search-max-age-batch-1`. **Rama de milestone:** `feature/search-max-age-m03`, creada desde la punta de la rama de lote.
-- **Commit base:** (inyectado por el orquestador al lanzar; cópialo aquí en tu primer commit). **Baseline de la suite:** (inyectado por el orquestador al lanzar, con fallos y skips conocidos; cópialo aquí).
+- **Commit base:** eb00f3b (punta de `feature/search-max-age-batch-1` al lanzar; incluye M01 y M02 integrados: `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE`, `E_UNBOUNDED_SCAN` retirado).
+- **Baseline de la suite:** sobre la punta del lote `eb00f3b`: 2004 tests, failures=3, skipped=9 — los únicos fallos son los transitorios de MCP en `tests/test_mcp_server.py` (`test_ut_mcp_09_02`, `test_ut_mcp_13_01`, `test_ut_mcp_13_02`) que cierra M04 en esta misma ola; el resto está en verde. Detalle en `/tmp/mailquery-plan-logs/search-max-age/batch1-after-m02.log`.
 - **Depende de:** M02 (incluye `[search].max_age` de M01 y la actualización de `DOC-25.01`/`DOC-25.02` en `tests/test_integration.py`). **Usado por:** ninguno.
 - **ACs:** AC-128 (documentación de usuario, ejemplo de configuración, skill y ausencia de textos obsoletos).
 
@@ -36,6 +37,7 @@ Documentar `--since` obligatorio, `[search].max_age` (default `"1y"`, `"none"` p
 - `README.md`
 - `README.es.md`
 - `skills/mailquery/SKILL.md`
+- `docs/INTERFACES.md` (solo la línea ~1256: `SearchConfig` pasa a `SearchConfig(default_limit, max_scan, max_age, max_age_seconds)`; decisión del orquestador en `DECISIONS.md`)
 - `tests/test_packaging.py`
 - `tests/test_install_scripts.py`
 - `docs/plan/search-max-age/M03-docs-config-skill.md`
@@ -72,9 +74,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Actualizar `docs/config.example.toml`, `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` | ⚪ |
-| 2 | Añadir `DOC-26` en `tests/test_packaging.py` y verificar `tests/test_install_scripts.py` | ⚪ |
-| 3 | Correr gates locales y escribir propuestas/evidencia | ⚪ |
+| 1 | Actualizar `docs/config.example.toml`, `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` | 🟢 |
+| 2 | Añadir `DOC-26` en `tests/test_packaging.py` y verificar `tests/test_install_scripts.py` | 🟢 |
+| 3 | Correr gates locales y escribir propuestas/evidencia | 🟡 |
 
 ## Tests
 
