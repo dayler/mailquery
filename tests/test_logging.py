@@ -123,7 +123,7 @@ class PermissionTests(_LogHomeTestCase):
         """UT-LOG-02.03: a finished run leaves no open log file (Windows-safe cleanup)."""
         fx = build_store()
         self.addCleanup(fx.cleanup)
-        code = cli_mod.main(["search"], home=fx.home, mail_root=fx.mail_root)
+        code = cli_mod.main(["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root)
         self.assertEqual(code, 0)
         handlers = [
             handler
@@ -157,7 +157,7 @@ class FormatTests(_LogHomeTestCase):
         self.addCleanup(_close_log_handlers)
         with mock.patch.object(cli_mod, "_execute", return_value={"messages": []}):
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                code = cli_mod.main(["search"], home=fx.home, mail_root=fx.mail_root)
+                code = cli_mod.main(["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root)
         self.assertEqual(code, 0)
         text = (fx.home / "logs" / "mailquery.log").read_text(encoding="utf-8")
         self.assertRegex(
@@ -219,7 +219,7 @@ class ContentTests(unittest.TestCase):
             "E_BAD_FILTER", "secret filter detail", "fix it", log_message="invalid filter"
         )
         with mock.patch.object(cli_mod, "_execute", side_effect=sanitized):
-            code, _, _ = self.run_cli(["search"])
+            code, _, _ = self.run_cli(["search", "--since", "1y"])
         self.assertEqual(code, 2)
         text = self.log_text()
         self.assertRegex(text, r"(?m) ERROR mailquery\.cli run=\S+ event=error command=search "
@@ -228,7 +228,7 @@ class ContentTests(unittest.TestCase):
 
         plain = MailqueryError("E_LOCKED", "another run holds the lock", "retry")
         with mock.patch.object(cli_mod, "_execute", side_effect=plain):
-            code, _, _ = self.run_cli(["search"])
+            code, _, _ = self.run_cli(["search", "--since", "1y"])
         self.assertEqual(code, 5)
         self.assertRegex(
             self.log_text(),
@@ -254,7 +254,7 @@ class ContentTests(unittest.TestCase):
         missing_db = self.fx.root / "no-such-dir" / "Accounts4.sqlite"
         with mock.patch.object(cli_mod, "run_search", side_effect=failing_search):
             code, stdout, _ = self.run_cli(
-                ["--log-level", "debug", "search", "--text", self.TERM],
+                ["--log-level", "debug", "search", "--since", "1y", "--text", self.TERM],
                 accounts_db=missing_db,
             )
         self.assertEqual(code, 4)
@@ -294,7 +294,7 @@ class ContentTests(unittest.TestCase):
             ],
         }
         with mock.patch.object(cli_mod, "_execute", return_value=payload):
-            code, _, _ = self.run_cli(["search"])
+            code, _, _ = self.run_cli(["search", "--since", "1y"])
         self.assertEqual(code, 0)
         text = self.log_text()
         self.assertRegex(
@@ -328,7 +328,7 @@ class ContentTests(unittest.TestCase):
         missing_db = self.fx.root / "no-such-dir" / "Accounts4.sqlite"
         with mock.patch.object(cli_mod, "run_search", side_effect=failing_search):
             code, _, _ = self.run_cli(
-                ["--log-level", "debug", "search", "--text", self.TERM],
+                ["--log-level", "debug", "search", "--since", "1y", "--text", self.TERM],
                 accounts_db=missing_db,
             )
         self.assertEqual(code, 4)
@@ -363,7 +363,7 @@ class ContentTests(unittest.TestCase):
         """UT-LOG-04.04: an error that is not E_INTERNAL logs no traceback."""
         error = MailqueryError("E_BAD_FILTER", "bad filter", "fix it")
         with mock.patch.object(cli_mod, "_execute", side_effect=error):
-            code, _, _ = self.run_cli(["search"])
+            code, _, _ = self.run_cli(["search", "--since", "1y"])
         self.assertEqual(code, 2)
         text = self.log_text()
         self.assertIn("code=E_BAD_FILTER", text)
@@ -484,7 +484,7 @@ class CoreEventTextTests(unittest.TestCase):
         fx = self.fixture()
         with mock.patch.object(cli_mod, "_execute", return_value={"messages": []}):
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                cli_mod.main(["search"], home=fx.home, mail_root=fx.mail_root)
+                cli_mod.main(["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root)
         log = _event_lines(
             (fx.home / "logs" / "mailquery.log").read_text(encoding="utf-8")
         )
@@ -497,7 +497,7 @@ class CoreEventTextTests(unittest.TestCase):
         fx = self.fixture()
         with mock.patch.object(cli_mod, "_execute", return_value={"messages": []}):
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                cli_mod.main(["search"], home=fx.home, mail_root=fx.mail_root)
+                cli_mod.main(["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root)
         line = next(
             line
             for line in _event_lines(
@@ -517,7 +517,7 @@ class CoreEventTextTests(unittest.TestCase):
         fx = self.fixture()
         with mock.patch.object(cli_mod, "_execute", return_value={"messages": []}):
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                cli_mod.main(["search"], home=fx.home, mail_root=fx.mail_root)
+                cli_mod.main(["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root)
         line = next(
             line
             for line in _event_lines(
@@ -534,7 +534,7 @@ class CoreEventTextTests(unittest.TestCase):
         fx = self.fixture()
         with mock.patch.object(cli_mod, "_execute", side_effect=RuntimeError("boom")):
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                cli_mod.main(["search"], home=fx.home, mail_root=fx.mail_root)
+                cli_mod.main(["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root)
         text = (fx.home / "logs" / "mailquery.log").read_text(encoding="utf-8")
         self.assertIn(
             "event=internal_error command=search\nTraceback (most recent call last):",
@@ -805,7 +805,7 @@ class JsonLogTests(_LogHomeTestCase):
         write_config(fx.home, '[logging]\nlevel = "warning"\njson = true\n')
         with mock.patch.object(cli_mod, "_execute", return_value=payload):
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                code = cli_mod.main(["search"], home=fx.home, mail_root=fx.mail_root)
+                code = cli_mod.main(["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root)
         self.assertEqual(code, 0)
         levels = [
             obj["level"] for obj in _jsonl_objects(fx.home / "logs" / "mailquery.jsonl")
@@ -815,7 +815,7 @@ class JsonLogTests(_LogHomeTestCase):
         with mock.patch.object(cli_mod, "_execute", return_value=payload):
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 code = cli_mod.main(
-                    ["--log-level", "warning", "search"],
+                    ["--log-level", "warning", "search", "--since", "1y"],
                     home=fx.home,
                     mail_root=fx.mail_root,
                 )
@@ -882,12 +882,12 @@ class JsonLogTests(_LogHomeTestCase):
         with mock.patch.object(cli_mod, "_execute", return_value=payload):
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 self.assertEqual(
-                    cli_mod.main(["search"], home=fx.home, mail_root=fx.mail_root), 0
+                    cli_mod.main(["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root), 0
                 )
             write_config(fx.home, "[logging]\njson = true\n")
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 self.assertEqual(
-                    cli_mod.main(["search"], home=fx.home, mail_root=fx.mail_root), 0
+                    cli_mod.main(["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root), 0
                 )
         text_events = [
             (level, logger, _comparable(message))

@@ -666,11 +666,6 @@ def run_search(
             mode, started, scope_warnings, _no_results_hint(*scope_size)
         )
 
-    if content_flags:
-        _require_bounded_scan(
-            resolved, _include_rows(includes), filters, content_flags, opens_any
-        )
-
     warnings: list[str] = list(scope_warnings)
     opened_before = {
         driver: _items_opened(run.backend) for driver, run in runs.items()
@@ -1697,52 +1692,6 @@ def _flag_names(flags: Sequence[str]) -> str:
     if len(flags) == 1:
         return flags[0]
     return ", ".join(flags[:-1]) + " and " + flags[-1]
-
-
-def _require_bounded_scan(
-    resolved: Sequence[Any],
-    include: Sequence["MailboxRow"],
-    filters: Filters,
-    content_flags: Sequence[str] = ("--text",),
-    opens_recipients: bool = False,
-) -> None:
-    """Reject content-reading queries without a narrowing filter.
-
-    Validated once for every flag in ``content_flags``. Where ``--to``/``--cc``
-    open every item they do not narrow, and the error names the flags that
-    force reading content and lists only the filters that narrow.
-    """
-    has_filter = bool(
-        filters.since is not None
-        or filters.until is not None
-        or _filter_terms(filters.subject, split=True)
-        or _filter_terms(filters.from_)
-        or (
-            not opens_recipients
-            and (_filter_terms(filters.to) or _filter_terms(filters.cc))
-        )
-    )
-    has_extra_folder = any(
-        not mailbox["is_inbox"] for mailbox in _scope_mailboxes(resolved)
-    ) or any(not mailbox["is_inbox"] for mailbox in include)
-    if has_filter or has_extra_folder:
-        return
-    if not opens_recipients:
-        raise MailqueryError(
-            "E_UNBOUNDED_SCAN",
-            "--text without a narrowing filter would read every message in the scope",
-            "add --since, --until, --from, --to, --cc, --subject or "
-            "--include-mailbox (for example: mailquery search --text invoice --since 30d)",
-        )
-    example = (
-        "mailquery search --text invoice --since 30d" if "--text" in content_flags else "--since 30d"
-    )
-    raise MailqueryError(
-        "E_UNBOUNDED_SCAN",
-        f"{_flag_names(content_flags)} without a narrowing filter would read every "
-        "message in the scope",
-        f"add --since, --until, --from, --subject or --include-mailbox (for example: {example})",
-    )
 
 
 def _scan_too_large(

@@ -102,8 +102,12 @@ def _write_scope(
     mailbox_list: tuple[str, ...] = (),
     url_display: str | None = None,
 ) -> None:
-    """Write a ``config.toml`` that declares the plugin account."""
-    content = f'[scope."{driver}:{account}"]\n'
+    """Write a ``config.toml`` that declares the plugin account.
+
+    ``[search].max_age`` is disabled so the wide ``--since 2020-01-01`` windows
+    these cases use stay valid; the suite does not test the age limit here.
+    """
+    content = f'[search]\nmax_age = "none"\n\n[scope."{driver}:{account}"]\n'
     if mailbox_list:
         listed = ", ".join(json.dumps(name, ensure_ascii=False) for name in mailbox_list)
         content += f"mailbox_list = [{listed}]\n"
@@ -199,6 +203,15 @@ def _row(**overrides) -> dict:
     row.update(overrides)
     return row
 
+
+
+def _with_search_since(argv: list, since: str = "2020-01-01") -> list:
+    """Add the mandatory ``--since`` to a ``search`` argv that has none."""
+    argv = list(argv)
+    if "search" in argv and "--since" not in argv and "--help" not in argv:
+        index = argv.index("search")
+        argv[index + 1 : index + 1] = ["--since", since]
+    return argv
 
 
 def _with_full_row(argv):
@@ -402,6 +415,7 @@ class _CliCase(unittest.TestCase):
 
 def _apple_cli(fx, argv):
     """Run ``cli.main`` over one synthetic Apple Mail store."""
+    argv = _with_search_since(argv, since="1y")
     stdout, stderr = io.StringIO(), io.StringIO()
     with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
         code = cli_mod.main(
@@ -416,7 +430,13 @@ def _apple_cli(fx, argv):
 
 
 def _plugin_cli(home, argv, plugin=None, *, backend=None):
-    """Run one command with the plugin double in the registry of a temporary home."""
+    """Run one command with the plugin double in the registry of a temporary home.
+
+    A ``search`` argv without the mandatory ``--since`` window gets the plugin
+    default one: the plugin rows carry a fixed 2023 date and the scopes here
+    disable ``[search].max_age``, so ``--since 2020-01-01`` keeps them.
+    """
+    argv = _with_search_since(argv)
     registry = _registry(_plugin_class() if plugin is None else plugin)
     stdout, stderr = io.StringIO(), io.StringIO()
     with (
@@ -807,7 +827,7 @@ class SearchFiltersTests(_CliCase):
         plugin = _plugin_class(
             rows=[_row(uid="row-1", subject=f"Factura{ZERO_WIDTH} de octubre")]
         )
-        payload = self.run_ok(["search", "--subject", "Factura de"], plugin=plugin)
+        payload = self.run_ok(["search", "--since", "2020-01-01", "--subject", "Factura de"], plugin=plugin)
         self.assertEqual(payload["count"], 1)
         self.assertEqual(payload["messages"][0]["subject"], "Factura de octubre")
 
@@ -942,7 +962,7 @@ class ContentNoticeTests(_AppleCase):
     def test_ut_cw_05_02_other_responses_never_carry_the_notice(self) -> None:
         """UT-CW-05.02: errors, ``doctor --json`` and ``mailboxes`` never carry the notice."""
         responses = {
-            "search-error": self.run_cli(["search", "--limit", "0"])[1],
+            "search-error": self.run_cli(["search", "--since", "1y", "--limit", "0"])[1],
             "new-error": self.run_cli(["new", "--limit", "0"])[1],
             "show-error": self.run_cli(["show", "apple_mail:999999"])[1],
             "attachment-error": self.run_cli(
@@ -1103,7 +1123,7 @@ class ContentModeTests(_CliCase):
             mailbox_list=("https://evil.example/pay",),
             url_display="strip",
         )
-        error = self.run_error(["search"], 2, "E_MAILBOX_NOT_FOUND")
+        error = self.run_error(["search", "--since", "1y"], 2, "E_MAILBOX_NOT_FOUND")
         self.assertIn("https://evil.example/pay", error["error"]["message"])
 
     def test_ut_cw_08_03_the_filters_return_the_same_messages_in_every_mode(self) -> None:
@@ -1112,7 +1132,7 @@ class ContentModeTests(_CliCase):
         for mode in URL_MODES:
             _write_scope(self.home, url_display=mode)
             by_subject = self.run_ok(
-                ["search", "--subject", "evil.example"], plugin=_url_plugin()
+                ["search", "--since", "2020-01-01", "--subject", "evil.example"], plugin=_url_plugin()
             )
             by_text = self.run_ok(
                 [
@@ -1234,7 +1254,7 @@ class HiddenContentWarningsTests(_AppleCase):
         """UT-CW-07.01: one W_HIDDEN_CONTENT with the omitted count in the three commands."""
         warning = self._hidden_warning()
         payloads = {
-            "search": self.run_ok(["search", "--subject", "Sheet hidden text"]),
+            "search": self.run_ok(["search", "--since", "1y", "--subject", "Sheet hidden text"]),
             "new": self.run_ok(["new", "--peek"]),
             "show": self.run_ok(["show", prefixed_uid(UID_BODY_STYLE_HIDDEN)]),
         }
@@ -1258,7 +1278,7 @@ class HiddenContentWarningsTests(_AppleCase):
 
     def test_ut_cw_07_03_messages_without_omitted_text_have_no_hidden_warning(self) -> None:
         """UT-CW-07.03: a body without hidden content, a plain body and a plugin emit nothing."""
-        clean = self.run_ok(["search", "--subject", "Invoice 2026-10"])
+        clean = self.run_ok(["search", "--since", "1y", "--subject", "Invoice 2026-10"])
         self.assertNotIn("W_HIDDEN_CONTENT", _warning_codes(clean["warnings"]))
 
         tmp = tempfile.TemporaryDirectory(prefix="mailquery-cw-plugin-")
@@ -1330,7 +1350,7 @@ class HiddenContentWarningsTests(_AppleCase):
         self.addCleanup(tmp.cleanup)
         home = Path(tmp.name) / "home"
         home.mkdir()
-        write_config(home, '[scope."ana@example.com"]\n')
+        write_config(home, '[search]\nmax_age = "none"\n\n[scope."ana@example.com"]\n')
         hidden_word = "Todo el contenido"
         fake, backend = _outlook_backend(
             self,
@@ -1583,7 +1603,7 @@ class SenderSignalTests(_AppleCase):
         self.addCleanup(tmp.cleanup)
         home = Path(tmp.name) / "home"
         home.mkdir()
-        write_config(home, '[scope."ana@example.com"]\n')
+        write_config(home, '[search]\nmax_age = "none"\n\n[scope."ana@example.com"]\n')
         return home
 
     def test_ut_cw_11_01_auth_failure_and_reply_to_mismatch_in_the_three_commands(self) -> None:
@@ -1595,7 +1615,7 @@ class SenderSignalTests(_AppleCase):
             f"in {uid}"
         )
         for command, argv in (
-            ("search", ["search", "--subject", "Sender headers"]),
+            ("search", ["search", "--since", "1y", "--subject", "Sender headers"]),
             ("show", ["show", uid]),
         ):
             with self.subTest(command=command):
@@ -1834,7 +1854,7 @@ class LogContentTests(_CliCase):
         self.addCleanup(fx.cleanup)
         write_config(fx.home, DEFAULT_CONFIG)
         for argv in (
-            ["search", "--subject", "Sender headers"],
+            ["search", "--since", "1y", "--subject", "Sender headers"],
             ["show", prefixed_uid(UID_BODY_SENDER_HEADERS)],
         ):
             code, payload, stderr = _apple_cli(fx, argv)
@@ -2121,7 +2141,7 @@ class QuotedBodySignalTests(_AppleCase):
 
     def test_ut_cw_15_01_text_filter_sees_the_quoted_text(self) -> None:
         """UT-CW-15.01: ``--text`` matches a word that only exists in the quote."""
-        payload = self.run_ok(["search", "--text", "quotedword", "--limit", "10"])
+        payload = self.run_ok(["search", "--since", "1y", "--text", "quotedword", "--limit", "10"])
         self.assertEqual(payload["count"], 1)
         self.assertEqual(
             payload["messages"][0]["uid"], prefixed_uid(self.UID)

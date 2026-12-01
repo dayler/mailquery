@@ -315,10 +315,10 @@ class ReferenceTests(_AppleCase):
     def test_ut_mbx_02_01_copied_path_resolves(self) -> None:
         """UT-MBX-02.01: a copied ``path`` resolves in ``mailbox_list`` and ``--include-mailbox``."""
         path = self.folder(ACCOUNT_ICLOUD, "Archivo")["path"]
-        included = self.run_ok("search", "--include-mailbox", path)
+        included = self.run_ok("search", "--since", "1y", "--include-mailbox", path)
         self.assertGreaterEqual(included["count"], 1)
         write_config(self.home, f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["{path}"]\n')
-        configured = self.run_ok("search")
+        configured = self.run_ok("search", "--since", "1y")
         self.assertGreaterEqual(configured["count"], 1)
 
     def test_ut_mbx_02_02_copied_name_and_url_resolve(self) -> None:
@@ -326,13 +326,13 @@ class ReferenceTests(_AppleCase):
         folder = self.folder(ACCOUNT_ICLOUD, "Archivo")
         for ref in (folder["name"], folder["url"]):
             with self.subTest(ref=ref):
-                payload = self.run_ok("search", "--include-mailbox", ref)
+                payload = self.run_ok("search", "--since", "1y", "--include-mailbox", ref)
                 self.assertGreaterEqual(payload["count"], 1)
                 write_config(
                     self.home,
                     f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["{ref}"]\n',
                 )
-                self.assertGreaterEqual(self.run_ok("search")["count"], 1)
+                self.assertGreaterEqual(self.run_ok("search", "--since", "1y")["count"], 1)
                 write_config(self.home, DEFAULT_CONFIG)
 
 

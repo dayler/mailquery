@@ -498,7 +498,7 @@ class VersionTests(_PluginTestCase):
         self.assertTrue(stdout.startswith("mailquery "))
         self.assertFalse((self.home / "logs" / "mailquery.log").exists())
         # ``cmd -v`` stays E_USAGE (the subcommands have no version flag).
-        code, stdout, _ = self.run_version(["search", "-v"])
+        code, stdout, _ = self.run_version(["search", "--since", "2020-01-01", "-v"])
         self.assertEqual(code, 2)
         self.assertEqual(json.loads(stdout)["error"]["code"], "E_USAGE")
         # The first of -v/-h wins; both exit 0.
@@ -633,9 +633,9 @@ class PluginApiTests(_PluginTestCase):
         """UT-PL-04.02: commands and doctor behave the same with ``<driver>.toml``/log present."""
         fx = build_store()
         self.addCleanup(fx.cleanup)
-        write_config(fx.home, DEFAULT_CONFIG)
+        write_config(fx.home, '[search]\nmax_age = "none"\n\n' + DEFAULT_CONFIG)
         conditions = {}
-        for command in (("search",), ("doctor", "--json")):
+        for command in (("search", "--since", "2020-01-01",), ("doctor", "--json")):
             code, stdout, _ = self.run_fixture(fx, command)
             self.assertEqual(code, 0)
             conditions[command] = _normalized(json.loads(stdout))
@@ -645,7 +645,7 @@ class PluginApiTests(_PluginTestCase):
         log_dir.mkdir(parents=True, exist_ok=True)
         plugin_log = log_dir / "graph.log"
         plugin_log.write_text("plugin log line\n", encoding="utf-8")
-        for command in (("search",), ("doctor", "--json")):
+        for command in (("search", "--since", "2020-01-01",), ("doctor", "--json")):
             code, stdout, _ = self.run_fixture(fx, command)
             self.assertEqual(code, 0)
             self.assertEqual(_normalized(json.loads(stdout)), conditions[command])
@@ -656,15 +656,15 @@ class PluginApiTests(_PluginTestCase):
         """UT-PL-04.03: the core does not create/rotate/delete plugin toml, log or tmp dir."""
         clean = build_store()
         self.addCleanup(clean.cleanup)
-        write_config(clean.home, DEFAULT_CONFIG)
-        for command in (("search",), ("new",), ("doctor", "--json")):
+        write_config(clean.home, '[search]\nmax_age = "none"\n\n' + DEFAULT_CONFIG)
+        for command in (("search", "--since", "2020-01-01",), ("new",), ("doctor", "--json")):
             self.assertEqual(self.run_fixture(clean, command)[0], 0)
         self.assertFalse((clean.home / "graph.toml").exists())
         self.assertFalse((clean.home / "logs" / "graph.log").exists())
         self.assertFalse((clean.home / "tmp" / "plugin-graph").exists())
         seeded = build_store()
         self.addCleanup(seeded.cleanup)
-        write_config(seeded.home, DEFAULT_CONFIG)
+        write_config(seeded.home, '[search]\nmax_age = "none"\n\n' + DEFAULT_CONFIG)
         plugin_config = seeded.home / "graph.toml"
         plugin_config.write_text("keep = true\n", encoding="utf-8")
         log_dir = seeded.home / "logs"
@@ -675,7 +675,7 @@ class PluginApiTests(_PluginTestCase):
         plugin_tmp.mkdir(parents=True)
         sentinel = plugin_tmp / "keep.txt"
         sentinel.write_text("keep\n", encoding="utf-8")
-        for command in (("search",), ("new",), ("doctor", "--json")):
+        for command in (("search", "--since", "2020-01-01",), ("new",), ("doctor", "--json")):
             self.assertEqual(self.run_fixture(seeded, command)[0], 0)
         self.assertEqual(plugin_config.read_text(encoding="utf-8"), "keep = true\n")
         self.assertEqual(plugin_log.read_text(encoding="utf-8"), "keep this line\n")
@@ -752,7 +752,7 @@ class OptionalHookTests(_PluginTestCase):
 # --------------------------------------------------------------------------- #
 
 #: Config with only the plugin account declared: the native driver is never opened.
-PLUGIN_SCOPE = f'[scope."{DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n'
+PLUGIN_SCOPE = f'[search]\nmax_age = "none"\n\n[scope."{DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n'
 
 #: Second external driver of the two-plugin cases.
 OTHER_DRIVER = "other"
@@ -911,7 +911,7 @@ class NativeIdContextTests(_PluginCommandCase):
         registry = self.registry(
             self.plugin_entry(use_native_ids=True, register_printed=True)
         )
-        payload = self.assert_success("search", registry=registry)
+        payload = self.assert_success("search", "--since", "2020-01-01", registry=registry)
         part = short_id("B", 10)
         self.assertEqual([message["uid"] for message in payload["messages"]], [f"{DRIVER}:{part}"])
         instance = self.instances[0]
@@ -936,7 +936,7 @@ class NativeIdContextTests(_PluginCommandCase):
                 **_other_kwargs(use_native_ids=True, register_printed=True)
             ),
         )
-        payload = self.assert_success("search", registry=registry)
+        payload = self.assert_success("search", "--since", "2020-01-01", registry=registry)
         self.assertEqual(len(payload["messages"]), 2)
         self.assertEqual(len(self.instances), 2)
         self.assertEqual(
@@ -964,7 +964,7 @@ class NativeIdContextTests(_PluginCommandCase):
         registry = self.registry(
             self.plugin_entry(use_native_ids=True, register_printed=True)
         )
-        self.assert_success("search", registry=registry)
+        self.assert_success("search", "--since", "2020-01-01", registry=registry)
         part = short_id("B", 10)
         instance = self.instances[0]
         self.assertEqual(instance.printed_threads, ["mailquery-driver-call"])
@@ -1037,7 +1037,7 @@ class NativeIdContextTests(_PluginCommandCase):
         try:
             blocker.execute("BEGIN IMMEDIATE")
             with mock.patch("mailquery.native_ids.BUSY_TIMEOUT_SECONDS", 0.1):
-                code, payload, _ = self.assert_error("search", registry=registry)
+                code, payload, _ = self.assert_error("search", "--since", "2020-01-01", registry=registry)
             self.assertEqual((code, payload["error"]["code"]), (5, "E_CLIENT_BUSY"))
         finally:
             blocker.execute("ROLLBACK")
@@ -1046,14 +1046,14 @@ class NativeIdContextTests(_PluginCommandCase):
         if sys.platform != "win32" and os.geteuid() != 0:
             cache_db.chmod(0o000)
             try:
-                code, payload, _ = self.assert_error("search", registry=registry)
+                code, payload, _ = self.assert_error("search", "--since", "2020-01-01", registry=registry)
             finally:
                 cache_db.chmod(0o600)
             self.assertEqual((code, payload["error"]["code"]), (3, "E_PERMISSION"))
 
         _drop_cache_files(self.fx.home)
         cache_db.write_bytes(b"not a sqlite database\n" * 64)
-        code, payload, _ = self.assert_error("search", registry=registry)
+        code, payload, _ = self.assert_error("search", "--since", "2020-01-01", registry=registry)
         self.assertEqual((code, payload["error"]["code"]), (3, "E_PLUGIN_FAILED"))
 
 
@@ -1071,8 +1071,8 @@ class PrintedMessagesTests(_PluginCommandCase):
         rows = [_plugin_row("B"), _plugin_row("A", minutes_ago=1)]
         registry = self.registry(self.plugin_entry(rows=rows))
         cases = (
-            (("search",), self.native_ids, ["B", "A"]),
-            (("search", "--group-by", "from"), self.grouped_native_ids, ["B", "A"]),
+            (("search", "--since", "2020-01-01",), self.native_ids, ["B", "A"]),
+            (("search", "--since", "2020-01-01", "--group-by", "from"), self.grouped_native_ids, ["B", "A"]),
             (("new",), self.native_ids, ["A", "B"]),
             (("new", "--peek"), self.native_ids, ["A", "B"]),
         )
@@ -1090,8 +1090,8 @@ class PrintedMessagesTests(_PluginCommandCase):
         write_config(self.fx.home, PLUGIN_SCOPE)
         registry = self.registry(self.plugin_entry())
         for argv in (
-            ("search", "--count"),
-            ("search", "--subject", "no such subject"),
+            ("search", "--since", "2020-01-01", "--count"),
+            ("search", "--since", "2020-01-01", "--subject", "no such subject"),
             ("show", f"{DRIVER}:B"),
             ("attachment", f"{DRIVER}:B", "--index", "1"),
             ("mailboxes",),
@@ -1102,7 +1102,7 @@ class PrintedMessagesTests(_PluginCommandCase):
                 self.assert_success(*argv, registry=registry)
                 self.assertEqual(self.instances[before].printed_calls, [])
         empty_registry = self.registry(self.plugin_entry(rows=[]))
-        for argv in (("search",), ("new",)):
+        for argv in (("search", "--since", "2020-01-01",), ("new",)):
             with self.subTest(empty=argv):
                 before = len(self.instances)
                 payload = self.assert_success(*argv, registry=empty_registry)
@@ -1123,15 +1123,15 @@ class PrintedMessagesTests(_PluginCommandCase):
             _plugin_row("C", minutes_ago=2, sender_address="other@example.com"),
         ]
         registry = self.registry(self.plugin_entry(rows=rows))
-        payload = self.assert_success("search", "--limit", "2", registry=registry)
+        payload = self.assert_success("search", "--since", "2020-01-01", "--limit", "2", registry=registry)
         self.assertEqual(self.native_ids(payload), ["B", "A"])
         self.assertEqual(self.instances[-1].printed_calls, [["B", "A"]])
         payload = self.assert_success(
-            "search", "--from", "other@example.com", registry=registry
+            "search", "--since", "2020-01-01", "--from", "other@example.com", registry=registry
         )
         self.assertEqual(self.native_ids(payload), ["C"])
         self.assertEqual(self.instances[-1].printed_calls, [["C"]])
-        payload = self.assert_success("search", "--fields", "all", registry=registry)
+        payload = self.assert_success("search", "--since", "2020-01-01", "--fields", "all", registry=registry)
         self.assertEqual(self.native_ids(payload), ["B", "A", "C"])
         self.assertEqual(self.instances[-1].printed_calls, [["B", "A", "C"]])
         self.assertTrue(
@@ -1146,12 +1146,12 @@ class PrintedMessagesTests(_PluginCommandCase):
         hookless = plugin_class(printed_messages=None, display_native_id=None)
         self.assertIsNone(hookless.printed_messages)
         baseline = self.assert_success(
-            "search", registry=self.registry(FakeEntryPoint(DRIVER, plugin=hookless))
+            "search", "--since", "2020-01-01", registry=self.registry(FakeEntryPoint(DRIVER, plugin=hookless))
         )
         self.assertEqual([message["uid"] for message in baseline["messages"]], [f"{DRIVER}:B"])
         self.assertEqual(PLUGIN_API, 1)
         ignoring = self.plugin_entry(results={"printed_messages": ["ignored", "value"]})
-        returned = self.assert_success("search", registry=self.registry(ignoring))
+        returned = self.assert_success("search", "--since", "2020-01-01", registry=self.registry(ignoring))
         self.assertEqual(_normalized(returned), _normalized(baseline))
         self.assertEqual(self.instances[-1].printed_calls, [["B"]])
 
@@ -1166,7 +1166,7 @@ class PrintedMessagesTests(_PluginCommandCase):
             with self.subTest(error=expected):
                 entry = self.plugin_entry(failures={"printed_messages": failure})
                 registry = self.registry(entry)
-                code, payload, _ = self.assert_error("search", registry=registry)
+                code, payload, _ = self.assert_error("search", "--since", "2020-01-01", registry=registry)
                 self.assertEqual((code, payload["error"]["code"]), (exit_code, expected))
                 (self.fx.home / "state.json").unlink(missing_ok=True)
                 code, payload, _ = self.assert_error("new", registry=registry)
@@ -1178,7 +1178,7 @@ class PrintedMessagesTests(_PluginCommandCase):
         write_config(self.fx.home, PLUGIN_SCOPE)
         registry = self.registry(self.plugin_entry(delays={"printed_messages": 0.2}))
         with mock.patch("mailquery.plugins.api.METADATA_TIMEOUT_SECONDS", 0.05):
-            code, payload, _ = self.assert_error("search", registry=registry)
+            code, payload, _ = self.assert_error("search", "--since", "2020-01-01", registry=registry)
         self.assertEqual((code, payload["error"]["code"]), (3, "E_CLIENT_TIMEOUT"))
         (self.fx.home / "state.json").unlink(missing_ok=True)
         with mock.patch("mailquery.plugins.api.METADATA_TIMEOUT_SECONDS", 0.05):
@@ -1196,7 +1196,7 @@ class PrintedMessagesTests(_PluginCommandCase):
             self.plugin_entry(rows=[_plugin_row("B"), _plugin_row("A", minutes_ago=1)]),
             self.plugin_entry(**_other_kwargs()),
         )
-        self.assert_success("search", registry=registry)
+        self.assert_success("search", "--since", "2020-01-01", registry=registry)
         self.assertEqual(len(self.instances), 2)
         self.assertEqual(self.instances[0].printed_calls, [["B", "A"]])
         self.assertEqual(self.instances[1].printed_calls, [["O1"]])
@@ -1612,7 +1612,9 @@ class PluginErrorRuntimeTests(unittest.TestCase):
         )
 
     def use_plugin_config(self) -> None:
-        write_config(self.home, PLUGIN_ONLY_CONFIG)
+        # The plugin rows carry a fixed 2023 date; these cases do not test the
+        # age limit, so the wide --since window stays valid.
+        write_config(self.home, '[search]\nmax_age = "none"\n\n' + PLUGIN_ONLY_CONFIG)
 
     def run_cli(self, *argv: str, registry=None, backend=None):
         registry = registry if registry is not None else self.registry(FakePluginBackend)
@@ -1663,7 +1665,7 @@ class PluginErrorRuntimeTests(unittest.TestCase):
             }
         )
         self.use_plugin_config()
-        code, payload, _stderr = self.run_cli("search", registry=self.registry(plugin))
+        code, payload, _stderr = self.run_cli("search", "--since", "2020-01-01", registry=self.registry(plugin))
         self.assertEqual(code, 5)
         assert payload is not None
         self.assertEqual(payload["error"]["code"], "E_CLIENT_BUSY")
@@ -1688,7 +1690,7 @@ class PluginErrorRuntimeTests(unittest.TestCase):
             }
         )
         self.use_plugin_config()
-        code, _payload, _stderr = self.run_cli("search", registry=self.registry(plugin))
+        code, _payload, _stderr = self.run_cli("search", "--since", "2020-01-01", registry=self.registry(plugin))
         self.assertEqual(code, 3)
         log = self.log_text()
         self.assertIn("plugin failed at term", log)
@@ -1708,9 +1710,9 @@ class PluginErrorRuntimeTests(unittest.TestCase):
 
     def test_ut_err_03_03_unexpected_core_failure_is_still_internal(self) -> None:
         """UT-ERR-03.03: a native driver's unexpected exception stays E_INTERNAL (exit 1)."""
-        write_config(self.home, NATIVE_FAKE_CONFIG)
+        write_config(self.home, '[search]\nmax_age = "none"\n\n' + NATIVE_FAKE_CONFIG)
         code, payload, _stderr = self.run_cli(
-            "search", backend=_MinimalNativeBackend()
+            "search", "--since", "2020-01-01", backend=_MinimalNativeBackend()
         )
         self.assertEqual(code, 1)
         assert payload is not None

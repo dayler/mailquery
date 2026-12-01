@@ -421,13 +421,15 @@ class HelpContractTests(_CliTestCase):
             "--not-from excludes messages whose sender name or address matches the value",
             "--not-subject excludes messages whose subject matches every term of the value",
             "Repeating an exclusion drops a message that matches any of its values.",
-            "--text needs a narrowing filter",
-            "E_UNBOUNDED_SCAN",
+            "--since is mandatory",
+            "[search].max_age",
+            "E_TIME_OUT_OF_RANGE",
             "E_SCAN_TOO_LARGE",
             "does not narrow",
             "--to and --cc narrow on macOS but not on Windows",
         ):
             self.assertIn(fragment, search_help)
+        self.assertNotIn("E_UNBOUNDED_SCAN", search_help)
         for command in (None, *ALL_COMMANDS):
             with self.subTest(command=command):
                 text = self.help_text(command)
@@ -533,7 +535,7 @@ class HelpContractTests(_CliTestCase):
     def test_unknown_flag_returns_usage_json(self) -> None:
         payload = self.assert_error(
             2,
-            self.run_cli(["search", "--format", "json"]),
+            self.run_cli(["search", "--since", "1y", "--format", "json"]),
             "E_USAGE",
             "search",
         )
@@ -573,7 +575,7 @@ class LimitValidationTests(_CliTestCase):
             with self.subTest(value=value):
                 payload = self.assert_error(
                     2,
-                    self.run_cli(["search", "--limit", value]),
+                    self.run_cli(["search", "--since", "1y", "--limit", value]),
                     "E_USAGE",
                     "search",
                 )
@@ -592,7 +594,7 @@ class LimitValidationTests(_CliTestCase):
     def test_empty_include_mailbox_is_usage_error(self) -> None:
         self.assert_error(
             2,
-            self.run_cli(["search", "--include-mailbox", ","]),
+            self.run_cli(["search", "--since", "1y", "--include-mailbox", ","]),
             "E_USAGE",
             "search",
         )
@@ -618,7 +620,7 @@ class ConfigErrorTests(_CliTestCase):
     def test_command_not_executed_with_broken_config(self) -> None:
         write_config(self.fx.home, "[logging]\nlevel = \"loud\"\n")
         with mock.patch.object(cli_mod, "_execute") as execute:
-            exit_code, stdout, _ = self.run_cli(["search"])
+            exit_code, stdout, _ = self.run_cli(["search", "--since", "1y"])
         self.assertEqual(exit_code, 2)
         execute.assert_not_called()
         self.assertEqual(self.json_object(stdout)["error"]["code"], "E_CONFIG_INVALID")
@@ -640,7 +642,7 @@ class SuccessContractTests(_CliTestCase):
             "warnings": [],
         }
         with mock.patch.object(cli_mod, "_execute", return_value=payload):
-            exit_code, stdout, stderr = self.run_cli(["search", "--subject", "invoice"])
+            exit_code, stdout, stderr = self.run_cli(["search", "--since", "1y", "--subject", "invoice"])
         self.assertEqual(exit_code, 0)
         rendered = self.json_object(stdout)
         self.assertTrue(rendered["ok"])
@@ -660,7 +662,7 @@ class SuccessContractTests(_CliTestCase):
             "warnings": [],
         }
         with mock.patch.object(cli_mod, "_execute", return_value=payload):
-            exit_code, stdout, _ = self.run_cli(["search"])
+            exit_code, stdout, _ = self.run_cli(["search", "--since", "1y"])
         self.assertEqual(exit_code, 0)
         rendered = self.json_object(stdout)
         self.assertEqual(rendered["count"], 2)
@@ -676,7 +678,7 @@ class SuccessContractTests(_CliTestCase):
             "warnings": [],
         }
         with mock.patch.object(cli_mod, "_execute", return_value=payload):
-            exit_code, stdout, _ = self.run_cli(["search"])
+            exit_code, stdout, _ = self.run_cli(["search", "--since", "1y"])
         self.assertEqual(exit_code, 0)
         rendered = self.json_object(stdout)
         self.assertTrue(rendered["ok"])
@@ -713,7 +715,7 @@ class SuccessContractTests(_CliTestCase):
         """UT-LOG-03.04: event=end with exit_code and counts; the log never reaches stdout."""
         payload = self.success_payload()
         with mock.patch.object(cli_mod, "_execute", return_value=payload):
-            exit_code, stdout, stderr = self.run_cli(["--log-level", "debug", "search"])
+            exit_code, stdout, stderr = self.run_cli(["--log-level", "debug", "search", "--since", "1y"])
         self.assertEqual(exit_code, 0)
         self.json_object(stdout)
         self.assertNotIn("event=start", stdout)
@@ -750,7 +752,7 @@ class ErrorContractTests(_CliTestCase):
             ("E_CLIENT_UNSUPPORTED", 3),
             ("E_DEPENDENCY_MISSING", 3),
             ("E_CLIENT_TIMEOUT", 3),
-            ("E_UNBOUNDED_SCAN", 4),
+            ("E_TIME_OUT_OF_RANGE", 4),
             ("E_SCAN_TOO_LARGE", 4),
             ("E_LOCKED", 5),
             ("E_DB_BUSY", 5),
@@ -780,7 +782,7 @@ class ErrorContractTests(_CliTestCase):
             with self.subTest(code=code):
                 error = MailqueryError(code, f"failure {code}", "do something useful")
                 with mock.patch.object(cli_mod, "_execute", side_effect=error):
-                    exit_code, stdout, stderr = self.run_cli(["search"])
+                    exit_code, stdout, stderr = self.run_cli(["search", "--since", "1y"])
                 self.assertEqual(exit_code, expected_exit)
                 payload = self.json_object(stdout)
                 self.assertFalse(payload["ok"])
@@ -793,7 +795,7 @@ class ErrorContractTests(_CliTestCase):
 
     def test_unexpected_exception_becomes_internal_error_with_traceback_in_log(self) -> None:
         with mock.patch.object(cli_mod, "_execute", side_effect=RuntimeError("boom")):
-            exit_code, stdout, stderr = self.run_cli(["search"])
+            exit_code, stdout, stderr = self.run_cli(["search", "--since", "1y"])
         self.assertEqual(exit_code, 1)
         payload = self.json_object(stdout)
         self.assertEqual(payload["error"]["code"], "E_INTERNAL")
@@ -815,14 +817,14 @@ class ErrorContractTests(_CliTestCase):
                 side_effect=MailqueryError("E_BAD_FILTER", "bad filter", "fix it"),
             ),
         ):
-            exit_code, stdout, _ = self.run_cli(["search"])
+            exit_code, stdout, _ = self.run_cli(["search", "--since", "1y"])
         self.assertEqual(exit_code, 2)
         self.assertEqual(self.json_object(stdout)["error"]["code"], "E_BAD_FILTER")
         self.assertTrue(backend.closed)
 
     def test_lock_busy_maps_to_exit_5(self) -> None:
         with mock.patch.object(cli_mod, "RunLock", _BusyLock):
-            exit_code, stdout, stderr = self.run_cli(["search"])
+            exit_code, stdout, stderr = self.run_cli(["search", "--since", "1y"])
         self.assertEqual(exit_code, 5)
         self.assertEqual(self.json_object(stdout)["error"]["code"], "E_LOCKED")
         self.assertIn("E_LOCKED", stderr)
@@ -834,7 +836,7 @@ class ErrorContractTests(_CliTestCase):
         holder = RealRunLock(self.fx.home)
         holder.acquire()
         self.addCleanup(holder.release)
-        exit_code, stdout, _ = self.run_cli(["search"])
+        exit_code, stdout, _ = self.run_cli(["search", "--since", "1y"])
         self.assertEqual(exit_code, 5)
         self.assertEqual(self.json_object(stdout)["error"]["code"], "E_LOCKED")
 
@@ -881,7 +883,7 @@ class DispatchTests(_CliTestCase):
         ):
             exit_code, stdout, _ = self.run_cli(
                 [
-                    "search",
+                    "search", "--since", "1y",
                     "--subject",
                     "a",
                     "--subject",
@@ -922,7 +924,7 @@ class DispatchTests(_CliTestCase):
         self.assertTrue(filters.has_attachments)
         self.assertEqual(filters.include_mailboxes, ("Facturas", "Archivo", "INBOX"))
         self.assertEqual(filters.limit, 5)
-        self.assertIsNone(filters.since)
+        self.assertIsNotNone(filters.since)
         self.assertIsNone(filters.until)
 
     def test_show_dispatch(self) -> None:
@@ -1075,7 +1077,7 @@ class BackendInjectionTests(_CliTestCase):
             "run_search",
             side_effect=MailqueryError("E_BAD_FILTER", "bad filter", "fix it"),
         ):
-            exit_code, stdout, _ = self.run_injected(["search"], backend)
+            exit_code, stdout, _ = self.run_injected(["search", "--since", "1y"], backend)
         self.assertEqual(exit_code, 2)
         self.assertEqual(self.json_object(stdout)["error"]["code"], "E_BAD_FILTER")
         self.assertTrue(backend.closed)
@@ -1133,14 +1135,14 @@ class LoggingConfigTests(_CliTestCase):
             mock.patch.object(cli_mod, "setup_logging", return_value="run-1") as setup_mock,
             mock.patch.object(cli_mod, "_execute", return_value=payload),
         ):
-            exit_code, _, _ = self.run_cli(["search"])
+            exit_code, _, _ = self.run_cli(["search", "--since", "1y"])
             self.assertEqual(exit_code, 0)
             self.assertEqual(
                 setup_mock.call_args.args,
                 (self.fx.home, "debug", 14, False),
             )
             setup_mock.reset_mock()
-            exit_code, _, _ = self.run_cli(["--log-level", "error", "search"])
+            exit_code, _, _ = self.run_cli(["--log-level", "error", "search", "--since", "1y"])
             self.assertEqual(exit_code, 0)
             self.assertEqual(
                 setup_mock.call_args.args,
@@ -1150,7 +1152,7 @@ class LoggingConfigTests(_CliTestCase):
     def test_ut_cli_05_02_log_level_after_the_subcommand_is_a_usage_error(self) -> None:
         """UT-CLI-05.02: --log-level after the subcommand => E_USAGE (global option only)."""
         for argv in (
-            ["search", "--log-level", "debug"],
+            ["search", "--since", "1y", "--log-level", "debug"],
             ["mailboxes", "--log-level", "debug"],
             ["new", "--log-level=debug"],
         ):
@@ -1171,7 +1173,7 @@ class LoggingConfigTests(_CliTestCase):
                 rotated.write_text("rotated sentinel\n", encoding="utf-8")
                 if config is not None:
                     write_config(self.fx.home, config)
-                code, _, _ = self.run_cli(["search"])
+                code, _, _ = self.run_cli(["search", "--since", "1y"])
                 self.assertEqual(code, 0)
                 text = (logs / "mailquery.log").read_text(encoding="utf-8")
                 self.assertRegex(
@@ -1195,7 +1197,7 @@ class LoggingConfigTests(_CliTestCase):
         text_rotated = logs / "mailquery.log.1"
         text_rotated.write_text("text rotated sentinel\n", encoding="utf-8")
         write_config(self.fx.home, "[logging]\njson = true\n")
-        code, _, _ = self.run_cli(["search"])
+        code, _, _ = self.run_cli(["search", "--since", "1y"])
         self.assertEqual(code, 0)
         jsonl = logs / "mailquery.jsonl"
         objects = [
@@ -1214,13 +1216,13 @@ class LoggingConfigTests(_CliTestCase):
         """UT-LOG-06.01: the E_INTERNAL hint names mailquery.jsonl with [logging].json = true and mailquery.log without it."""
         self.addCleanup(_close_log_handlers)
         with mock.patch.object(cli_mod, "_execute", side_effect=RuntimeError("boom")):
-            payload = self.assert_error(1, self.run_cli(["search"]), "E_INTERNAL")
+            payload = self.assert_error(1, self.run_cli(["search", "--since", "1y"]), "E_INTERNAL")
         hint = payload["error"]["hint"]
         self.assertIn("mailquery.log", hint)
         self.assertNotIn("mailquery.jsonl", hint)
         write_config(self.fx.home, "[logging]\njson = true\n")
         with mock.patch.object(cli_mod, "_execute", side_effect=RuntimeError("boom")):
-            payload = self.assert_error(1, self.run_cli(["search"]), "E_INTERNAL")
+            payload = self.assert_error(1, self.run_cli(["search", "--since", "1y"]), "E_INTERNAL")
         hint = payload["error"]["hint"]
         self.assertIn("mailquery.jsonl", hint)
         self.assertNotIn("mailquery.log", hint)
@@ -1231,14 +1233,14 @@ class LoggingConfigTests(_CliTestCase):
             mock.patch.object(cli_mod, "setup_logging", return_value="run-1") as setup_mock,
             mock.patch.object(cli_mod, "_execute", return_value=payload),
         ):
-            exit_code, _, _ = self.run_cli(["search"])
+            exit_code, _, _ = self.run_cli(["search", "--since", "1y"])
         self.assertEqual(exit_code, 0)
         self.assertEqual(setup_mock.call_args.args, (self.fx.home, "info", 10, False))
 
     def test_ut_cfg_05_02_non_boolean_json_is_config_invalid_logged_in_text(self) -> None:
         """UT-CFG-05.02: json = "yes" ⇒ E_CONFIG_INVALID (exit 2), logged in text in mailquery.log."""
         write_config(self.fx.home, '[logging]\njson = "yes"\n')
-        self.assert_error(2, self.run_cli(["search"]), "E_CONFIG_INVALID")
+        self.assert_error(2, self.run_cli(["search", "--since", "1y"]), "E_CONFIG_INVALID")
         logs = self.fx.home / "logs"
         text = (logs / "mailquery.log").read_text(encoding="utf-8")
         self.assertIn("code=E_CONFIG_INVALID", text)
@@ -1248,7 +1250,7 @@ class LoggingConfigTests(_CliTestCase):
     def test_ut_cfg_05_03_json_true_with_another_invalid_key_logs_in_text(self) -> None:
         """UT-CFG-05.03: json = true with another invalid key ⇒ E_CONFIG_INVALID, text log, no jsonl."""
         write_config(self.fx.home, "[logging]\njson = true\nbogus = 1\n")
-        self.assert_error(2, self.run_cli(["search"]), "E_CONFIG_INVALID")
+        self.assert_error(2, self.run_cli(["search", "--since", "1y"]), "E_CONFIG_INVALID")
         logs = self.fx.home / "logs"
         text = (logs / "mailquery.log").read_text(encoding="utf-8")
         self.assertIn("code=E_CONFIG_INVALID", text)
@@ -1895,7 +1897,7 @@ class EndToEndContractTests(_CliTestCase):
 
     def test_no_declared_accounts_returns_warning_and_zero(self) -> None:
         self._require_store()
-        exit_code, stdout, stderr = self.run_cli(["search"])
+        exit_code, stdout, stderr = self.run_cli(["search", "--since", "1y"])
         self.assertEqual(exit_code, 0)
         payload = self.json_object(stdout)
         self.assertTrue(payload["ok"])
@@ -1915,21 +1917,71 @@ class EndToEndContractTests(_CliTestCase):
             payload["warnings"],
         )
 
-    def test_text_scan_without_narrowing_filter_exits_4(self) -> None:
+    def test_text_scan_over_max_scan_exits_4(self) -> None:
         self._require_store()
-        write_config(self.fx.home, f'[scope."{ICLOUD_LABEL}"]\n')
+        self._insert_candidate_rows(130)
+        write_config(
+            self.fx.home,
+            f'[search]\nmax_scan = 100\n\n[scope."{ICLOUD_LABEL}"]\n',
+        )
         payload = self.assert_error(
             4,
-            self.run_cli(["search", "--text", "invoice"]),
-            "E_UNBOUNDED_SCAN",
+            self.run_cli(["search", "--since", "1y", "--text", "invoice"]),
+            "E_SCAN_TOO_LARGE",
             "search",
         )
         self.assertIn("--since", payload["error"]["hint"])
 
+    def _insert_candidate_rows(self, count: int) -> None:
+        """Add ``count`` recent INBOX rows to the fixture (enough to exceed max_scan)."""
+        import sqlite3
+
+        from tests.fixtures.make_fixtures import MAILBOX_ICLOUD_INBOX
+
+        connection = sqlite3.connect(self.fx.envelope_index)
+        try:
+            subject_id = connection.execute(
+                "INSERT INTO subjects (subject) VALUES ('Bulk candidate')"
+            ).lastrowid
+            sender_id = connection.execute(
+                "INSERT INTO addresses (address, comment) VALUES "
+                "('bulk@fixture.example', 'Bulk')"
+            ).lastrowid
+            base = int(self.fx.now.timestamp())
+            for index in range(count):
+                uid = 90_000 + index
+                global_id = 50_000 + index
+                message_id = 300_000 + index
+                received = base - index
+                connection.execute(
+                    "INSERT INTO message_global_data (ROWID, message_id, "
+                    "message_id_header) VALUES (?, ?, NULL)",
+                    (global_id, message_id),
+                )
+                connection.execute(
+                    "INSERT INTO messages (ROWID, message_id, global_message_id, "
+                    "sender, subject, date_sent, date_received, mailbox, flags, "
+                    "read, flagged, deleted, size) VALUES (?, ?, ?, ?, ?, ?, ?, ?, "
+                    "0, 0, 0, 0, 512)",
+                    (
+                        uid,
+                        message_id,
+                        global_id,
+                        sender_id,
+                        subject_id,
+                        received - 30,
+                        received,
+                        MAILBOX_ICLOUD_INBOX,
+                    ),
+                )
+            connection.commit()
+        finally:
+            connection.close()
+
     def test_text_scan_bounded_by_configured_folder_succeeds(self) -> None:
         self._require_store()
         write_config(self.fx.home, DEFAULT_CONFIG)
-        exit_code, stdout, _ = self.run_cli(["search", "--text", "invoice"])
+        exit_code, stdout, _ = self.run_cli(["search", "--since", "1y", "--text", "invoice"])
         self.assertEqual(exit_code, 0)
         payload = self.json_object(stdout)
         self.assertTrue(payload["ok"])
@@ -2031,7 +2083,7 @@ class PipeEncodingTests(unittest.TestCase):
 
     def test_ut_cli_08_01_non_ascii_json_is_utf8_bytes_on_stdout(self) -> None:
         """UT-CLI-08.01: JSON with non-ASCII text is written as UTF-8 bytes."""
-        result = self.run_launcher("ok", "search")
+        result = self.run_launcher("ok", "search", "--since", "1y")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(_SUBJECT.encode("utf-8"), result.stdout)
         payload = json.loads(result.stdout.decode("utf-8"))
@@ -2039,7 +2091,7 @@ class PipeEncodingTests(unittest.TestCase):
 
     def test_ut_cli_08_02_error_json_and_stderr_summary_are_utf8(self) -> None:
         """UT-CLI-08.02: error JSON on stdout and the stderr summary are UTF-8."""
-        result = self.run_launcher("error", "search")
+        result = self.run_launcher("error", "search", "--since", "1y")
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn(_ERROR_MESSAGE.encode("utf-8"), result.stdout)
         self.assertIn(
@@ -2050,8 +2102,8 @@ class PipeEncodingTests(unittest.TestCase):
     def test_ut_cli_08_03_no_crlf_in_stdout_or_stderr(self) -> None:
         """UT-CLI-08.03: no CR LF in stdout or stderr (data, errors, help, doctor)."""
         runs = (
-            ("ok", "search"),
-            ("error", "search"),
+            ("ok", "search", "--since", "1y"),
+            ("error", "search", "--since", "1y"),
             ("plain", "--help"),
             ("plain", "search", "--help"),
             ("plain", "doctor"),
@@ -2095,7 +2147,7 @@ _NO_RETRY_HINT = (
     "(the harness should only retry exit code 5)"
 )
 _DATA_COMMANDS = (
-    ("search",),
+    ("search", "--since", "1y",),
     ("new",),
     ("show", "83143"),
     ("attachment", "83143", "--all"),
@@ -2183,13 +2235,13 @@ class LockRetryCommandTests(_CliTestCase):
     def test_ut_cli_15_01_search_waits_for_a_lock_held_two_seconds(self) -> None:
         """UT-CLI-15.01: lock held 2 s, no [lock]: search exits 0 with the unwaited output."""
         write_config(self.fx.home, DEFAULT_CONFIG)
-        baseline = self.launch("search")
+        baseline = self.launch("search", "--since", "1y")
         self.assertEqual(baseline.returncode, 0, baseline.stderr)
         expected = json.loads(baseline.stdout.decode("utf-8"))
         self.assertGreater(expected["count"], 0)
 
         confirmed = self.hold_lock(2)
-        result = self.launch("search")
+        result = self.launch("search", "--since", "1y")
         elapsed = time.perf_counter() - confirmed
 
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -2206,7 +2258,7 @@ class LockRetryCommandTests(_CliTestCase):
         factory, record = self.recording_lock()
         started = time.perf_counter()
         with mock.patch.object(cli_mod, "RunLock", factory):
-            result = self.run_cli(["search"])
+            result = self.run_cli(["search", "--since", "1y"])
         elapsed = time.perf_counter() - started
 
         payload = self.assert_error(5, result, "E_LOCKED", "search")
@@ -2226,7 +2278,7 @@ class LockRetryCommandTests(_CliTestCase):
         factory, record = self.recording_lock()
         started = time.perf_counter()
         with mock.patch.object(cli_mod, "RunLock", factory):
-            result = self.run_cli(["search"])
+            result = self.run_cli(["search", "--since", "1y"])
         elapsed = time.perf_counter() - started
 
         payload = self.assert_error(5, result, "E_LOCKED", "search")
@@ -2364,7 +2416,7 @@ class LockRetryCommandTests(_CliTestCase):
         factory, record = self.recording_lock()
         started = time.perf_counter()
         with mock.patch.object(cli_mod, "RunLock", factory):
-            result = self.run_cli(["search"])
+            result = self.run_cli(["search", "--since", "1y"])
         elapsed = time.perf_counter() - started
         self.assert_error(3, result, "E_PERMISSION", "search")
         self.assertEqual(record["sleeps"], [])
@@ -4033,7 +4085,7 @@ class ExclusionOptionTests(_CliTestCase):
                 self.assertIn("E_USAGE", stderr)
         # Positive control: ``search`` accepts both options on the fixture store.
         exit_code, stdout, stderr = self.run_cli(
-            ["search", "--not-from", "x", "--not-subject", "y", "--count"]
+            ["search", "--since", "1y", "--not-from", "x", "--not-subject", "y", "--count"]
         )
         self.assertEqual((exit_code, stderr), (0, ""))
         self.assertIs(self.json_object(stdout)["ok"], True)
@@ -4047,6 +4099,121 @@ class ExclusionOptionTests(_CliTestCase):
         self.assertIn(self.NOT_SUBJECT_HELP, flat)
         self.assertIn("--not-from PATTERN", stdout)
         self.assertIn("--not-subject PATTERN", stdout)
+
+
+# --------------------------------------------------------------------------- #
+# UT-CLI-22 -- mandatory --since and the [search].max_age window (RF-96, AC-123, AC-124, AC-126, AC-128)
+# --------------------------------------------------------------------------- #
+
+
+class SearchMaxAgeCliTests(_CliTestCase):
+    """UT-CLI-22: ``--since`` is required and ``[search].max_age`` bounds the window."""
+
+    def assert_missing_since(self, argv: list[str]) -> dict:
+        """``search`` without ``--since`` is ``E_USAGE`` (exit 2) with a ``--since 3mo`` hint."""
+        payload = self.assert_error(2, self.run_cli(argv), "E_USAGE", "search")
+        self.assertIn("--since", payload["error"]["message"])
+        self.assertIn("--since 3mo", payload["error"]["hint"])
+        return payload
+
+    def test_ut_cli_22_01_search_without_since_is_usage_before_the_home_or_config(self) -> None:
+        """UT-CLI-22.01 (AC-123): missing --since (with --from, --unread, --text) is E_USAGE."""
+        unused_home = self.fx.root / "unused-home"
+        for argv in (
+            ["search"],
+            ["search", "--from", "bank@example.com"],
+            ["search", "--unread"],
+            ["search", "--text", "invoice"],
+        ):
+            with self.subTest(argv=argv):
+                payload = self.assert_missing_since(argv)
+                self.assertIn("--since", payload["error"]["message"])
+        # A broken config.toml is not read and the home is not created.
+        write_config(self.fx.home, "this is = not toml\n")
+        payload = self.assert_missing_since(["search"])
+        self.assertIn("--since", payload["error"]["message"])
+        code, stdout, stderr = self.run_cli(["search"], home=unused_home)
+        self.assertEqual(code, 2)
+        self.assertEqual(stderr.count("E_USAGE"), 1)
+        self.assertFalse(unused_home.exists(), "--since validation must not create the home")
+
+    def test_ut_cli_22_02_count_and_group_by_also_require_since(self) -> None:
+        """UT-CLI-22.02 (AC-123): `search --count` and `search --group-by from` need --since."""
+        for argv in (["search", "--count"], ["search", "--group-by", "from"]):
+            with self.subTest(argv=argv):
+                self.assert_missing_since(argv)
+
+    def test_ut_cli_22_03_max_age_none_does_not_waive_since(self) -> None:
+        """UT-CLI-22.03 (AC-123): with `[search].max_age = "none"` --since is still required."""
+        write_config(self.fx.home, '[search]\nmax_age = "none"\n')
+        payload = self.assert_missing_since(["search"])
+        self.assertIn("--since 3mo", payload["error"]["hint"])
+
+    def test_ut_cli_22_04_other_commands_do_not_require_since(self) -> None:
+        """UT-CLI-22.04: new/show/attachment/mailboxes/doctor run without --since."""
+        write_config(self.fx.home, DEFAULT_CONFIG)
+        cases = (
+            (["new", "--peek"], 0),
+            (["show", "83143"], 0),
+            (["attachment", "2714", "--index", "1"], 0),
+            (["mailboxes"], 0),
+            (["doctor", "--json"], 0),
+        )
+        for argv, expected in cases:
+            with self.subTest(argv=argv):
+                exit_code, stdout, stderr = self.run_cli(argv)
+                self.assertEqual(exit_code, expected, f"{argv}: {stdout} {stderr}")
+                if expected == 0:
+                    self.assertTrue(self.json_object(stdout).get("ok", True))
+
+    def test_ut_cli_22_05_since_over_the_default_limit_is_out_of_range(self) -> None:
+        """UT-CLI-22.05 (AC-124): --since 2y with the default 1y fails E_TIME_OUT_OF_RANGE (exit 4)."""
+        payload = self.assert_error(
+            4,
+            self.run_cli(["search", "--since", "2y"]),
+            "E_TIME_OUT_OF_RANGE",
+            "search",
+        )
+        self.assertIn("--since", payload["error"]["message"])
+        self.assertIn('[search].max_age = "1y"', payload["error"]["message"])
+        hint = payload["error"]["hint"]
+        self.assertIn("3mo", hint)
+        self.assertIn("~/.mailquery/config.toml", hint)
+
+    def test_ut_cli_22_06_invalid_max_age_is_config_invalid_and_fails_doctor(self) -> None:
+        """UT-CLI-22.06 (AC-126): an invalid [search].max_age is E_CONFIG_INVALID and fails doctor's config check."""
+        write_config(self.fx.home, '[search]\nmax_age = "10min"\n')
+        payload = self.assert_error(
+            2,
+            self.run_cli(["search", "--since", "1w"]),
+            "E_CONFIG_INVALID",
+            "search",
+        )
+        self.assertIn("[search].max_age", payload["error"]["message"])
+        self.assertIn("1d..100y", payload["error"]["hint"])
+        exit_code, stdout, stderr = self.run_cli(["doctor", "--json"])
+        self.assertEqual(exit_code, 0, stderr)
+        checks = {check["name"]: check for check in self.json_object(stdout)["checks"]}
+        self.assertFalse(checks["config"]["ok"])
+        self.assertIn("E_CONFIG_INVALID", checks["config"]["detail"])
+
+    def test_ut_cli_22_07_search_help_documents_the_window(self) -> None:
+        """UT-CLI-22.07 (AC-128): search --help documents --since, max_age, E_TIME_OUT_OF_RANGE and 3mo."""
+        code, stdout, stderr = self.run_cli(["search", "--help"])
+        self.assertEqual((code, stderr), (0, ""))
+        flat = " ".join(stdout.split())
+        for fragment in (
+            "--since is mandatory",
+            "[search].max_age",
+            'default "1y"',
+            '"none" disables',
+            "E_TIME_OUT_OF_RANGE",
+            "3mo",
+        ):
+            self.assertIn(fragment, flat)
+        self.assertIn("--since 1w", stdout)
+        self.assertIn("--since 3mo --unread --count", stdout)
+        self.assertNotIn("E_UNBOUNDED_SCAN", flat)
 
 
 # --------------------------------------------------------------------------- #
@@ -4079,9 +4246,9 @@ class CompactFlagTests(_CliTestCase):
         return payload
 
     COMPACTS = (
-        ("search", "--since", "2000-01-01"),
-        ("search", "--since", "2000-01-01", "--group-by", "mailbox"),
-        ("search", "--count"),
+        ("search", "--since", "1y"),
+        ("search", "--since", "1y", "--group-by", "mailbox"),
+        ("search", "--since", "1y", "--count"),
         ("show", "2714"),
         ("mailboxes",),
         ("doctor", "--json"),
@@ -4136,8 +4303,8 @@ class CompactFlagTests(_CliTestCase):
 
     def test_ut_cli_19_01_both_orders_of_the_global_options(self) -> None:
         """UT-CLI-19.01: ``--compact --log-level LEVEL`` and the reverse give the same object."""
-        before = self.run_cli(["--compact", "--log-level", "debug", "search", "--since", "2000-01-01"])
-        after = self.run_cli(["--log-level", "debug", "--compact", "search", "--since", "2000-01-01"])
+        before = self.run_cli(["--compact", "--log-level", "debug", "search", "--since", "1y"])
+        after = self.run_cli(["--log-level", "debug", "--compact", "search", "--since", "1y"])
         self.assertEqual(before[0], 0, before[2])
         self.assertEqual(after[0], 0, after[2])
         self.assertEqual(
@@ -4167,7 +4334,7 @@ class CompactFlagTests(_CliTestCase):
     def test_ut_cli_19_03_misplaced_compact_keeps_the_indented_error(self) -> None:
         """UT-CLI-19.03: after the command, or as the value of ``--log-level``, it is indented."""
         for argv in (
-            ["search", "--compact"],
+            ["search", "--since", "1y", "--compact"],
             ["--log-level", "--compact", "search"],
             ["--log-level", "bogus", "--compact", "search"],
         ):
@@ -4273,9 +4440,12 @@ class MaxBytesValidationTests(_CliTestCase):
         for command in ("search", "new"):
             for value in ("4095", "10000001", "0", "-1"):
                 with self.subTest(command=command, value=value):
-                    code, stdout, _stderr, missing = self.run_absent_home(
-                        [command, "--max-bytes", value]
+                    argv = (
+                        ["search", "--since", "1y", "--max-bytes", value]
+                        if command == "search"
+                        else [command, "--max-bytes", value]
                     )
+                    code, stdout, _stderr, missing = self.run_absent_home(argv)
                     self.assertEqual(code, 2, stdout)
                     payload = self.error_payload(stdout)
                     self.assertEqual(payload["error"]["code"], "E_USAGE")
@@ -4306,7 +4476,7 @@ class MaxBytesValidationTests(_CliTestCase):
                 self.assertEqual(payload["error"]["code"], "E_USAGE")
                 self.assertIn("--max-bytes", payload["error"]["message"])
         code, stdout, _stderr, missing = self.run_absent_home(
-            ["search", "--count", "--max-bytes", "4096"]
+            ["search", "--since", "1y", "--count", "--max-bytes", "4096"]
         )
         self.assertEqual(code, 2, stdout)
         payload = self.error_payload(stdout)
@@ -4323,7 +4493,7 @@ class MaxBytesValidationTests(_CliTestCase):
 
     def test_ut_cli_20_01_inclusive_bounds_pass_the_pre_validation(self) -> None:
         """UT-CLI-20.01: 4096 and 10000000 are accepted and the command runs."""
-        code, stdout, stderr = self.run_cli(["search", "--max-bytes", "4096"])
+        code, stdout, stderr = self.run_cli(["search", "--since", "1y", "--max-bytes", "4096"])
         self.assertEqual(code, 0, f"{stdout} {stderr}")
         self.assertIs(self.json_object(stdout)["ok"], True)
         code, stdout, stderr = self.run_cli(["new", "--max-bytes", "10000000"])
@@ -4333,7 +4503,7 @@ class MaxBytesValidationTests(_CliTestCase):
         """UT-CLI-20.02: the pre-validation order of RF-94 is followed."""
         cases = (
             (
-                ["search", "--count", "--max-bytes", "100"],
+                ["search", "--since", "1y", "--count", "--max-bytes", "100"],
                 "--count cannot be combined",
             ),
             (
@@ -4345,7 +4515,7 @@ class MaxBytesValidationTests(_CliTestCase):
                 "invalid --max-bytes 100",
             ),
             (
-                ["search", "--group-by", "from", "--limit", "99", "--max-bytes", "100"],
+                ["search", "--since", "1y", "--group-by", "from", "--limit", "99", "--max-bytes", "100"],
                 "--limit 99 with --group-by",
             ),
         )

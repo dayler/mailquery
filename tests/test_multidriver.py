@@ -352,7 +352,7 @@ class DriverLifecycleTest(MultiDriverCase):
             }
         )
         registry = registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=failing))
-        code, payload, _ = self.run_cli_error("search", registry=registry)
+        code, payload, _ = self.run_cli_error("search", "--since", "1y", registry=registry)
         self.assertEqual(code, 3)
         self.assertEqual(payload["error"]["code"], "E_PLUGIN_FAILED")
         self.assertNotIn("messages", payload)
@@ -369,7 +369,7 @@ class DriverLifecycleTest(MultiDriverCase):
         registry = registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=failing))
         with mock.patch.object(self.backend, "close", wraps=self.backend.close) as close_mock:
             code, _payload, _ = self.run_cli(
-                "search", registry=registry, backend=self.backend
+                "search", "--since", "1y", registry=registry, backend=self.backend
             )
         self.assertEqual(code, 3)
         self.assertTrue(close_mock.called, "the native driver is closed")
@@ -732,7 +732,7 @@ class MultiDriverLogTest(MultiDriverCase):
         """UT-MD-06.02: the log never records uids, accounts, paths, subjects or terms."""
         entry = FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin_factory())
         registry = registry_for(entry)
-        self.run_cli_ok("search", "--subject", "Invoice", registry=registry)
+        self.run_cli_ok("search", "--since", "1y", "--subject", "Invoice", registry=registry)
         log = self.log_text()
         forbidden = (
             "83170",
@@ -928,7 +928,7 @@ class PluginRuntimeErrorTest(MultiDriverCase):
             self.backend, "close", wraps=self.backend.close
         ) as close_mock:
             code, payload, _stderr = self.run_cli_error(
-                "search", registry=registry, backend=self.backend
+                "search", "--since", "1y", registry=registry, backend=self.backend
             )
         self.assertEqual(code, 5)
         assert payload is not None
@@ -952,7 +952,7 @@ class PluginRuntimeErrorTest(MultiDriverCase):
             ) as close_mock,
         ):
             code, payload, _stderr = self.run_cli_error(
-                "search", registry=registry, backend=self.backend
+                "search", "--since", "1y", registry=registry, backend=self.backend
             )
         self.assertEqual(code, 3)
         assert payload is not None
@@ -1191,7 +1191,7 @@ class PluginWarningUidTest(ShowPluginTest):
         rows = [self.plugin_row("P1", minutes_ago=12, warnings=[warning])]
         _entry, registry = self.show_plugin(rows=rows)
         payload = self.run_cli_ok(
-            "search", "--fields", "snippet", registry=registry
+            "search", "--since", "1y", "--fields", "snippet", registry=registry
         )
         return payload["warnings"]
 
@@ -1401,13 +1401,13 @@ class PluginMailboxStringTests(MultiDriverCase):
         registry = registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=factory))
 
         searched = self.run_cli_ok(
-            "search", "--since", "2000-01-01", "--fields", "mailbox", registry=registry
+            "search", "--since", "1y", "--fields", "mailbox", registry=registry
         )
         for message in self._plugin_messages(searched):
             self.assertEqual(message["mailbox"], expected)
 
         full = self.run_cli_ok(
-            "search", "--since", "2000-01-01", "--fields", "all", registry=registry
+            "search", "--since", "1y", "--fields", "all", registry=registry
         )
         for message in self._plugin_messages(full):
             self.assertIsInstance(message["mailbox"], str)
@@ -1429,7 +1429,7 @@ class PluginMailboxStringTests(MultiDriverCase):
         grouped = self.run_cli_ok(
             "search",
             "--since",
-            "2000-01-01",
+            "1y",
             "--group-by",
             "mailbox",
             "--limit",
@@ -1498,7 +1498,7 @@ class PluginExclusionTests(MultiDriverCase):
         factory, created = capturing_factory(rows=self.plugin_rows())
         registry = registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=factory))
         payload = self.run_cli_ok(
-            "search",
+            "search", "--since", "1y",
             "--not-from",
             "jira@plugin.example",
             "--not-subject",
@@ -1517,10 +1517,15 @@ class PluginExclusionTests(MultiDriverCase):
         self.assertEqual(plugin.plugin_api, 1)
         self.assertNotIn("not_from", plugin.capabilities)
         self.assertNotIn("not_subject", plugin.capabilities)
+        query_kwargs = plugin.queries[0]["kwargs"]
+        self.assertIsInstance(query_kwargs["since"], float)
         self.assertEqual(
-            plugin.queries[0]["kwargs"],
             {
-                "since": None,
+                key: value
+                for key, value in query_kwargs.items()
+                if key != "since"
+            },
+            {
                 "until": None,
                 "unread": False,
                 "flagged": False,

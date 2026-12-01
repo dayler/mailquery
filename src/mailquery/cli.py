@@ -18,6 +18,7 @@ import stat
 import sys
 import textwrap
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -245,16 +246,21 @@ Examples:
   mailquery search --from "*@bank.com*" --since 2mo
   mailquery search --text "*invoice*" --since 1mo --has-attachments
   mailquery search --since 6mo --subject factura --group-by domain,month --limit 1
-  mailquery search --unread --count
+  mailquery search --since 3mo --unread --count
   mailquery search --since 2w --not-from "*@jira.*" --not-subject statuspage
 
 Notes:
-  --text needs a narrowing filter: --since, --until, --subject, --from or an extra
-  folder (one other than INBOX in mailbox_list or --include-mailbox). --to and --cc
-  narrow on macOS but not on Windows, where checking them opens every message (they
-  are validated like --text). An empty value does not narrow. Without a narrowing
-  filter the query fails with E_UNBOUNDED_SCAN (exit 4); with more than
-  [search].max_scan candidates after the filters, with E_SCAN_TOO_LARGE (exit 4).
+  --since is mandatory: every search asks for a window inside the allowed
+  history. The window is limited by [search].max_age in ~/.mailquery/config.toml
+  (default "1y"; "none" disables the limit). A --since or --until that resolves
+  before now - [search].max_age fails with E_TIME_OUT_OF_RANGE (exit 4) before
+  the client is opened. Start with --since 3mo and do not go further than 3
+  months without checking with the user first; to allow older windows, raise
+  [search].max_age in ~/.mailquery/config.toml.
+  --to and --cc narrow on macOS but not on Windows, where checking them opens
+  every message (they are validated like --text). An empty value does not
+  narrow. With more than [search].max_scan candidates after the filters the
+  query fails with E_SCAN_TOO_LARGE (exit 4).
   --include-mailbox takes folders of declared accounts; INBOX is the inbox of the
   first declared account.
   URLs in the subject, the names, the headers and the body are neutralized by
@@ -393,10 +399,16 @@ class _ArgumentParser(argparse.ArgumentParser):
     """
 
     def error(self, message: str) -> None:  # type: ignore[override]
+        hint = 'run "mailquery --help" to see the available commands and options'
+        if "required: --since" in message:
+            hint = (
+                "pass --since with a time window inside the allowed history, "
+                "for example: --since 3mo"
+            )
         raise MailqueryError(
             "E_USAGE",
             f"invalid command line: {message}",
-            'run "mailquery --help" to see the available commands and options',
+            hint,
         )
 
 
@@ -577,6 +589,7 @@ def build_parser() -> argparse.ArgumentParser:
     search_parser.add_argument(
         "--since",
         metavar="TIME",
+        required=True,
         help="received at or after TIME (inclusive): ISO 8601, 7d, 2w, 1mo, today...",
     )
     search_parser.add_argument(
@@ -868,6 +881,13 @@ def _main(
         # before the uids of show: the home does not exist yet.
         try:
             args.max_bytes = _validate_max_bytes(getattr(args, "max_bytes", None))
+        except MailqueryError as exc:
+            return _report_error(exc, command, compact=compact)
+    if command == "search":
+        # --since/--until resolve to a single shared ``now`` per invocation,
+        # before the home exists, the config is read or any driver is opened.
+        try:
+            _resolve_search_times(args)
         except MailqueryError as exc:
             return _report_error(exc, command, compact=compact)
     registry = BackendRegistry()
@@ -1575,6 +1595,13 @@ def _run_command(
         _log_error(_best_effort_logger(home_path, args.log_level), command, exc)
         return _report_error(exc, command, compact=_compact(args))
 
+    if command == "search":
+        try:
+            _enforce_search_max_age(args, config)
+        except MailqueryError as exc:
+            _log_error(_best_effort_logger(home_path, args.log_level), command, exc)
+            return _report_error(exc, command, compact=_compact(args))
+
     level = args.log_level or config.logging.level
     try:
         _close_logging_handlers()
@@ -2210,6 +2237,52 @@ def _log_backend_connection(backend: Any) -> None:
         pass
 
 
+def _resolve_search_times(args: argparse.Namespace) -> tuple[datetime, float | None, float | None]:
+    """Parse ``--since`` and ``--until`` once per search, against one ``now``.
+
+    ``E_BAD_TIME`` for an invalid value (exit 2), raised in the pre-validation
+    of ``search`` before the home exists or the config is read. The shared
+    ``now`` and resolved instants are stored on ``args`` and reused by
+    :func:`_build_filters` and by the ``[search].max_age`` check, so every
+    relative value of the invocation is evaluated against the same instant.
+    """
+    now = datetime.now()
+    since = parse_relative_time(args.since, now=now) if args.since is not None else None
+    until = parse_relative_time(args.until, now=now) if args.until is not None else None
+    args.search_now = now
+    args.search_since = since
+    args.search_until = until
+    return now, since, until
+
+
+def _enforce_search_max_age(args: argparse.Namespace, config: "Config") -> None:
+    """Reject a resolved ``--since``/``--until`` older than ``[search].max_age``.
+
+    ``E_TIME_OUT_OF_RANGE`` (exit 4), raised after the config is loaded and
+    validated and before the run lock or any driver is opened. With
+    ``max_age = "none"`` the check is disabled; `--since 1y` with
+    ``max_age = "1y"`` is valid because the equality is accepted.
+    """
+    max_age = config.search.max_age
+    max_age_seconds = config.search.max_age_seconds
+    if max_age_seconds is None:
+        return
+    cutoff = args.search_now.timestamp() - max_age_seconds
+    for option, value, resolved in (
+        ("--since", args.since, args.search_since),
+        ("--until", args.until, args.search_until),
+    ):
+        if resolved is not None and resolved < cutoff:
+            raise MailqueryError(
+                "E_TIME_OUT_OF_RANGE",
+                f'{option} {value!r} is older than the allowed '
+                f'[search].max_age = "{max_age}"',
+                f"request a window inside the last {max_age} (for example: "
+                f"--since 3mo) or raise [search].max_age in "
+                "~/.mailquery/config.toml",
+            )
+
+
 def _build_filters(
     args: argparse.Namespace, *, group_by: Sequence[str] = ()
 ) -> Filters:
@@ -2223,8 +2296,12 @@ def _build_filters(
     else:
         limit = _validate_limit(args.limit, MAX_SEARCH_LIMIT)
     include = _parse_include_mailboxes(args.include_mailbox)
-    since = parse_relative_time(args.since) if args.since is not None else None
-    until = parse_relative_time(args.until) if args.until is not None else None
+    since = getattr(args, "search_since", None)
+    if since is None and args.since is not None:
+        since = parse_relative_time(args.since, now=getattr(args, "search_now", None))
+    until = getattr(args, "search_until", None)
+    if until is None and args.until is not None:
+        until = parse_relative_time(args.until, now=getattr(args, "search_now", None))
     return Filters(
         subject=tuple(args.subject or ()),
         text=tuple(args.text or ()),
