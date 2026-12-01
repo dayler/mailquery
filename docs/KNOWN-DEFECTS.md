@@ -1,6 +1,6 @@
 # Defectos conocidos
 
-Estado: **34 defectos abiertos** (BUG-03 a BUG-38 menos BUG-04, cerrado el 2026-11-29: documentación, payload y desviaciones del código respecto del PRD), **1 defecto observado** (BUG-37, pendiente de evaluar si se aplica) y **5 observaciones registradas** (OBS-01 salida de errores, OBS-02 payload verboso, OBS-03 dónde se aplica `--limit`, OBS-04 test frágil con el id de corrida, OBS-05 test frágil por el home real compartido). Seguimiento de defectos que el dueño reconoce en el producto actual. Este documento no cambia el PRD: [PRD](prd/00-indice.md) describe el comportamiento actual y enlaza cada defecto como "Pendiente conocido".
+Estado: **35 defectos abiertos** (BUG-03 a BUG-39 menos BUG-04, cerrado el 2026-11-29: documentación, payload y desviaciones del código respecto del PRD), **1 defecto observado** (BUG-37, pendiente de evaluar si se aplica) y **5 observaciones registradas** (OBS-01 salida de errores, OBS-02 payload verboso, OBS-03 dónde se aplica `--limit`, OBS-04 test frágil con el id de corrida, OBS-05 test frágil por el home real compartido). Seguimiento de defectos que el dueño reconoce en el producto actual. Este documento no cambia el PRD: [PRD](prd/00-indice.md) describe el comportamiento actual y enlaza cada defecto como "Pendiente conocido".
 
 **Tabla: Índice de defectos**
 
@@ -44,6 +44,7 @@ Estado: **34 defectos abiertos** (BUG-03 a BUG-38 menos BUG-04, cerrado el 2026-
 | BUG-36 | Ayuda de opciones: `--fields`, `--group-by` y `--count` usan la tercera persona y el resto el imperativo | Abierto | 2026-11-18 |
 | BUG-37 | Las respuestas JSON incluyen propiedades nulas y colecciones vacías | Observado | 2026-11-18 |
 | BUG-38 | El error `E_CLIENT_TIMEOUT` del watchdog de Outlook sale indentado aun con `--compact` | Abierto | 2026-11-30 |
+| BUG-39 | `INTERFACES.md` y `ROADMAP.md` siguen citando el código retirado `E_UNBOUNDED_SCAN` | Abierto | 2026-12-01 |
 
 ---
 
@@ -973,6 +974,28 @@ Cita `the headers`, que `search` nunca devuelve, y omite el extracto (`snippet`)
 **Remediación propuesta (no implementada):** añadir al watchdog un canal de compacto análogo al de `command` y una prueba que ejerza la ruta real de `default_on_expire`.
 
 **Nota:** una lectura estricta de AC-108 ("cualquier error JSON") y AC-109(3) ("siempre") sitúa este defecto en la misma clase que el defecto MAYOR corregido en el PR #28.
+
+---
+
+## BUG-39 — `INTERFACES.md` y `ROADMAP.md` siguen citando el código retirado `E_UNBOUNDED_SCAN`
+
+**Registrado:** 2026-12-01, como deuda documental registrada al cerrar la implementación del retiro de `E_UNBOUNDED_SCAN` (sustituido por `E_TIME_OUT_OF_RANGE`, exit 4, con `[search].max_age`). El código ya no emite `E_UNBOUNDED_SCAN`: fue retirado de `search.py` y `errors.py` en el PR #30.
+
+**Comportamiento esperado:** los documentos permanentes describen el producto actual (CLAUDE.md: "Permanent documents describe the product as it is"), sin códigos de error retirados.
+
+**Comportamiento observado:** cinco menciones obsoletas:
+
+| Archivo | Línea | Contexto |
+|---|---|---|
+| `docs/INTERFACES.md` | ~270 | catálogo de códigos de error de salida 4 |
+| `docs/INTERFACES.md` | ~2461 | ejemplo JSON de error de `search` |
+| `docs/INTERFACES.md` | ~2548 | reglas de `--text`: "fuera del alcance ⇒ `E_UNBOUNDED_SCAN`" |
+| `docs/ROADMAP.md` | ~81 | protección contra escaneos ilimitados |
+| `docs/ROADMAP.md` | ~144 | fila de tabla sobre el índice FTS opcional |
+
+**Impacto:** solo documental; la CLI, el MCP server y los tests ya usan `E_TIME_OUT_OF_RANGE`. Ningún consumidor programa contra `E_UNBOUNDED_SCAN`.
+
+**Remediación propuesta (no implementada):** reemplazar las cinco menciones por `E_TIME_OUT_OF_RANGE`/`max_age` donde corresponda, o por `E_SCAN_TOO_LARGE`/`max_scan` donde el texto se refiere al tope de escaneo (que sí sigue vivo).
 
 ---
 
