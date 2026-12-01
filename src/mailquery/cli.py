@@ -553,7 +553,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         metavar="PATTERN",
         help="body text filter: substring or wildcards; the whole value is one pattern; "
-        "repeatable (AND)",
+        "repeatable (AND); expensive: reads every candidate body, and adding a value to "
+        "a search already run returns a subset of it, so filter that result instead",
     )
     search_parser.add_argument(
         "--from",

@@ -241,6 +241,21 @@ in the order `name`, `path`, `url`, `total`, `unread`, `included`, and there is
 no `--fields all`. `mailbox_list` and `--include-mailbox` accept the `path`
 shown by `mailquery mailboxes` (or the name/URL shown by `--fields name,url`).
 
+## Search strategy
+
+- `--text` reads every candidate body (roughly 20 ms per message, no cache
+  between calls): a 2-month scan can take 10-15 s. Check `scan.duration_ms` and
+  `scan.messages_read`.
+- Start with the most specific anchor (domain, ID, sender) and filter its
+  results locally, or `show` the candidates (one call for several uids), before
+  searching again.
+- Repeated `--text` is AND: adding a term to a search already run only returns a
+  subset of it, so filter that result instead of scanning again.
+- Separate searches are fine for alternative terms (there is no OR), different
+  anchors or date ranges, or broadening after an empty result.
+- Use `--fields snippet` to triage without `show`, and `--count` to size a query
+  first.
+
 ## `show` and `attachment`
 
 - `show UID [UID …]` returns `messages[].attachments[]` with `{index, name, cached_path}`.

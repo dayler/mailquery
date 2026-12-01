@@ -32,6 +32,7 @@ from mailquery.errors import MailqueryError
 from mailquery.mcp_server import (
     LATEST_PROTOCOL_VERSION,
     PROTOCOL_VERSIONS,
+    SERVER_INSTRUCTIONS,
     TOOL_NAMES,
     SubprocessToolRunner,
     ToolOutcome,
@@ -252,6 +253,7 @@ class InitializeTests(_ServerCase):
         self.assertEqual(result["serverInfo"], {"name": "mailquery", "version": __version__})
         self.assertEqual(result["capabilities"], {"tools": {}})
         self.assertNotIn("listChanged", result["capabilities"]["tools"])
+        self.assertEqual(result["instructions"], SERVER_INSTRUCTIONS)
 
     def test_ut_mcp_02_02_supported_versions_are_echoed(self) -> None:
         """UT-MCP-02.02: every supported version is echoed back."""

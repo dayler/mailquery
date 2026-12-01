@@ -27,6 +27,11 @@ from mailquery.output import dumps_json
 #: Protocol versions the server accepts, oldest first.
 PROTOCOL_VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 LATEST_PROTOCOL_VERSION = PROTOCOL_VERSIONS[-1]
+SERVER_INSTRUCTIONS = (
+    "Body search (search `text`) reads every candidate body and can take 10-15 s "
+    "per call. Prefer filtering a previous result over a new scan: adding a `text` "
+    "value to a search already run only returns a subset of it."
+)
 
 #: Tools exposed by the server, in ``tools/list`` order.
 TOOL_NAMES = ("search", "new", "show", "attachment", "mailboxes", "doctor")
@@ -446,6 +451,7 @@ def _initialize(params: Any) -> dict:
         "protocolVersion": version,
         "capabilities": {"tools": {}},
         "serverInfo": {"name": "mailquery", "version": __version__},
+        "instructions": SERVER_INSTRUCTIONS,
     }
 
 
