@@ -6,7 +6,7 @@
 
 ## Validación
 
-- **Veredicto del plan:** no validado (fecha —, revisiones ejecutadas —)
+- **Veredicto del plan:** bloqueado (fecha 2026-12-01, revisiones ejecutadas 3: 1 inicial + 2 revalidaciones; límite alcanzado con 1 hallazgo bloqueante abierto: `V-01`)
 - **Aprobación:** no aprobado
 - **Veredicto de la implementación:** no verificado (fecha —, revisiones ejecutadas —)
 
@@ -24,8 +24,8 @@ Ninguna.
 
 | Milestone | Estado | Depende de | ACs | Ola | Lote |
 |---|---|---|---|---|---|
-| [M01 — Configuración `[search].max_age` y error `E_TIME_OUT_OF_RANGE`](M01-config-max-age.md) | ⚪ | — | AC-126 (parcial) | 1 | 1 |
-| [M02 — `--since` obligatorio, validación de `max_age` y retiro de `E_UNBOUNDED_SCAN` en CLI y núcleo](M02-cli-search-max-age.md) | ⚪ | M01 | AC-123, AC-124, AC-125, AC-126 (`doctor`), AC-128 (ayuda y retiro) | 2 | 1 |
+| [M01 — Configuración `[search].max_age`](M01-config-max-age.md) | ⚪ | — | AC-126 (validación de `config.toml`) | 1 | 1 |
+| [M02 — `--since` obligatorio, validación de `max_age`, error `E_TIME_OUT_OF_RANGE` y retiro de `E_UNBOUNDED_SCAN` en CLI y núcleo](M02-cli-search-max-age.md) | ⚪ | M01 | AC-123, AC-124, AC-125, AC-126 (comandos de datos y `doctor`), AC-128 (ayuda y retiro) | 2 | 1 |
 | [M03 — Documentación, `config.example.toml`, skill y verificación documental](M03-docs-config-skill.md) | ⚪ | M01 | AC-128 (documentación) | 2 | 1 |
 | [M04 — Parámetro `since` obligatorio en el servidor MCP](M04-mcp-since-required.md) | ⚪ | M02 | AC-127 | 3 | 1 |
 
@@ -40,16 +40,16 @@ graph LR
   M02 --> M04
 ```
 
-- **Ola 1:** `M01` (secuencial; define `SearchConfig.max_age`, `SearchConfig.max_age_seconds` y `E_TIME_OUT_OF_RANGE`).
-- **Ola 2:** `M02` y `M03` en paralelo (ambitos de escritura completamente disjuntos).
+- **Ola 1:** `M01` (secuencial; define `SearchConfig.max_age` y `SearchConfig.max_age_seconds`).
+- **Ola 2:** `M02` y `M03` en paralelo (ámbitos de escritura completamente disjuntos).
 - **Ola 3:** `M04` (depende de `M02` porque `mcp_server.py` genera `required` desde el parser de `cli.py` y prueba `E_TIME_OUT_OF_RANGE` extremo a extremo).
 
 ## Propiedad de archivos
 
-- **M01:** `src/mailquery/config.py`, `src/mailquery/errors.py`, `tests/test_config.py`, `docs/plan/search-max-age/M01-config-max-age.md`, `docs/plan/search-max-age/work/M01-handoff.md`, `docs/plan/search-max-age/work/M01-proposals.md`.
-- **M02:** `src/mailquery/cli.py`, `src/mailquery/search.py`, `tests/test_cli.py`, `tests/test_search.py`, `tests/test_group_count.py`, `tests/test_outlook.py`, `tests/test_integration.py`, `tests/test_fields.py`, `tests/test_content_wiring.py`, `tests/test_multidriver.py`, `tests/test_readonly.py`, `docs/plan/search-max-age/M02-cli-search-max-age.md`, `docs/plan/search-max-age/work/M02-handoff.md`, `docs/plan/search-max-age/work/M02-proposals.md`.
+- **M01:** `src/mailquery/config.py`, `tests/test_config.py`, `docs/plan/search-max-age/M01-config-max-age.md`, `docs/plan/search-max-age/work/M01-handoff.md`, `docs/plan/search-max-age/work/M01-proposals.md`.
+- **M02:** `src/mailquery/cli.py`, `src/mailquery/search.py`, `src/mailquery/errors.py`, `tests/test_cli.py`, `tests/test_search.py`, `tests/test_group_count.py`, `tests/test_outlook.py`, `tests/test_integration.py`, `tests/test_fields.py`, `tests/test_content_wiring.py`, `tests/test_multidriver.py`, `tests/test_readonly.py`, `tests/test_logging.py`, `tests/test_mailboxes.py`, `tests/test_plugins.py`, `tests/test_uid.py`, `tests/test_smoke.py` (llamadas CLI), `docs/plan/search-max-age/M02-cli-search-max-age.md`, `docs/plan/search-max-age/work/M02-handoff.md`, `docs/plan/search-max-age/work/M02-proposals.md`.
 - **M03:** `docs/config.example.toml`, `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `tests/test_packaging.py`, `tests/test_install_scripts.py`, `docs/plan/search-max-age/M03-docs-config-skill.md`, `docs/plan/search-max-age/work/M03-handoff.md`, `docs/plan/search-max-age/work/M03-proposals.md`.
-- **M04:** `src/mailquery/mcp_server.py`, `tests/test_mcp_server.py`, `docs/plan/search-max-age/M04-mcp-since-required.md`, `docs/plan/search-max-age/work/M04-handoff.md`, `docs/plan/search-max-age/work/M04-proposals.md`.
+- **M04:** `src/mailquery/mcp_server.py`, `tests/test_mcp_server.py`, `tests/test_smoke.py` (llamada MCP en Ola 3, tras integrar M02), `docs/plan/search-max-age/M04-mcp-since-required.md`, `docs/plan/search-max-age/work/M04-handoff.md`, `docs/plan/search-max-age/work/M04-proposals.md`.
 - **Orquestador (documentos compartidos):** los listados en [RULES.md](RULES.md).
 
 ## Fases del plan
@@ -58,7 +58,7 @@ graph LR
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 0 Preparación | Commitear `docs/changes/search-max-age.md` en `develop` (ver D-01), registrar baseline en `LOG.md`, crear rama `feature/search-max-age` y rama de lote `feature/search-max-age-batch-1`, probar infraestructura de subagentes y añadir definiciones `[pendiente]` en `docs/tests/` | 🔴 (`docs/changes/search-max-age.md` aún no está commiteada en `develop`) |
+| 0 Preparación | Registrar baseline exacto en `LOG.md`, crear rama `feature/search-max-age` y rama de lote `feature/search-max-age-batch-1`, probar infraestructura de subagentes y añadir definiciones `[pendiente]` en `docs/tests/` (`docs/changes/search-max-age.md` ya está commiteada en `develop`, commit `1651653`) | 🔴 (veredicto de validación `bloqueado`: límite de 2 revalidaciones alcanzado con 1 hallazgo bloqueante abierto, `V-01`) |
 | 1 Implementación | Olas 1 a 3 (`M01` → `M02` ∥ `M03` → `M04`) | ⚪ |
 | 2 Integración | Cierre de Lote 1 en `feature/search-max-age`, PR único a `develop`, matriz de CI en verde | ⚪ |
 | 3 Cierre | Actualizar estado de `docs/changes/search-max-age.md` a `implementado`, conciliar PRD (`docs/prd/`), pasar `doc_14` y `doc_15`, merge en `develop` bajo orden del dueño | ⚪ |
@@ -85,7 +85,7 @@ graph LR
 
 ## Gates
 
-- **Milestone:** suite completa en verde sin fallos nuevos respecto al baseline; grupos propios del milestone en verde en solitario; cobertura ≥ 85 % en módulos tocados; `git diff --check` limpio y diff limitado a su alcance de escritura; datos brutos de evidencia, propuestas y nota de relevo commiteados en su rama.
+- **Milestone:** suite completa en verde sin fallos nuevos respecto al baseline (en `M02`, se admiten de forma transitoria únicamente los fallos de `tests/test_mcp_server.py` y del caso MCP de `tests/test_smoke.py` debidos a `since` obligatorio, que cierra `M04` en la Ola 3); grupos propios del milestone en verde en solitario; cobertura ≥ 85 % en módulos tocados; `git diff --check` limpio y diff limitado a su alcance de escritura; datos brutos de evidencia, propuestas y nota de relevo commiteados en su rama.
 - **Lote:** matriz completa de CI en verde en el PR (15/15 jobs, incluido `coverage report` ≥ 85 % y `test_readonly.py`); diff acumulado dentro de los alcances de escritura; integración `--no-ff`; URL de ejecución registrada en [LOG.md](LOG.md).
 - **Fase:** todos los `AC-123…AC-128` con evidencia en `evidence/`; documentación sin referencias obsoletas (`E_UNBOUNDED_SCAN`, ejemplos de `search` sin `--since`); `doc_14` y `doc_15` en verde; `docs/changes/search-max-age.md` conciliada como último commit antes del merge.
 

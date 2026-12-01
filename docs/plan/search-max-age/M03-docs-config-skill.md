@@ -44,18 +44,18 @@ Documentar `--since` obligatorio, `[search].max_age` (default `"1y"`, `"none"` p
 
 ## Especificación
 
-Rangos de `docs/changes/search-max-age.md`:
+Rangos de `docs/changes/search-max-age.md` en el commit `1651653`:
 
-- `### Requerimientos` (`RF-96`, punto "Recomendación de 3 meses en documentación y ayuda", línea 57)
-- `### Configuración (\`[search].max_age\`)` (líneas 62–68)
-- `## Criterios de aceptación` (`AC-128`, línea 111)
+- `### Requerimientos` (`RF-96`, punto "Recomendación de 3 meses en documentación y ayuda", línea 56)
+- `### Configuración (\`[search].max_age\`)` (líneas 61–67)
+- `## Criterios de aceptación` (`AC-128`, línea 110)
 
 ## Puntos de entrada en el código
 
 - `docs/config.example.toml`: bloque `[search]` (líneas 34–36).
 - `README.md` y `README.es.md`: secciones `mailquery search`, configuración `[search]`, errores y ejemplos.
 - `skills/mailquery/SKILL.md`: tabla de comandos (línea 92), ejemplos de `search` (líneas 263–268).
-- `tests/test_packaging.py`: último grupo `DOC-25` al final del archivo.
+- `tests/test_packaging.py`: último grupo `DOC-16` (línea 395).
 
 ## Refactors previos
 
@@ -83,7 +83,7 @@ Ninguno.
   - `DOC-26.03`: `skills/mailquery/SKILL.md` documenta `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE`, la recomendación de preguntar al usuario antes de pasar de `3mo`, y no contiene `E_UNBOUNDED_SCAN`.
   - `DOC-26.04`: todos los ejemplos de `mailquery search ` en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` incluyen `--since`.
   - `DOC-26.05`: ninguna tabla añadida o modificada carece de título (`**Table: ...**` / `**Tabla: ...**`).
-- **Comando del grupo:** `python3 -B -m unittest discover -s tests -t . -v -k doc_26`
+- **Comando del grupo (con `PYTHON="$(git rev-parse --git-common-dir)/../.venv/bin/python"`):** `"$PYTHON" -B -m unittest discover -s tests -t . -v -k doc_26`
 
 ## Documentación
 
@@ -98,8 +98,10 @@ Proponer en `work/M03-proposals.md`:
 
 ## Gates
 
-- `python3 -B -m unittest discover -s tests -t . -v -k doc_26`
-- `python3 -B -m unittest discover -s tests -t . -v -k test_install_scripts`
+Con `PYTHON="$(git rev-parse --git-common-dir)/../.venv/bin/python"` (ver `RULES.md`):
+
+- `"$PYTHON" -B -m unittest discover -s tests -t . -v -k doc_26`
+- `"$PYTHON" -B -m unittest discover -s tests -t . -v -k test_install_scripts`
 - Suite completa redirigida a `/tmp/mailquery-plan-logs/search-max-age/m03-suite.log`.
 - `git diff --check feature/search-max-age-batch-1...HEAD`
 

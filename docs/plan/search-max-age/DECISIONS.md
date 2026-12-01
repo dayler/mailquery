@@ -2,14 +2,15 @@
 
 ## Decisiones abiertas
 
-- **D-01 (bloquea Fase 0).** `docs/changes/search-max-age.md` está aprobada y con IDs finales (`RF-96`, `AC-123…AC-128`), pero todavía está sin commitear en `develop` (`?? docs/changes/search-max-age.md`). Antes de crear la rama `feature/search-max-age` y lanzar M01, debe commitearse en `develop` según `docs/changes/PROTOCOLO.md` ("Dónde vive").
+Ninguna.
 
 ## Decisiones aplicadas
 
-- **D-02.** Se divide la implementación en 4 milestones en 1 solo lote (`M01` → `M02` ∥ `M03` → `M04`) para mantener cada sesión de subagente holgadamente dentro del presupuesto de 100 llamadas a herramientas, aislar los cambios de `config.py`/`errors.py`, permitir paralelizar documentación (`M03`) con CLI/núcleo (`M02`), y probar MCP (`M04`) sobre el parser final de `M02`.
+- **D-01.** `docs/changes/search-max-age.md` (aprobada con IDs finales `RF-96`, `AC-123…AC-128`) quedó commiteada en `develop` en el commit `1651653`, cumpliendo `docs/changes/PROTOCOLO.md` ("Dónde vive").
+- **D-02.** Se divide la implementación en 4 milestones en 1 solo lote (`M01` → `M02` ∥ `M03` → `M04`) para mantener cada sesión de subagente holgadamente dentro del presupuesto de 100 llamadas a herramientas, aislar los cambios de `config.py` (`M01`), concentrar `errors.py` + `cli.py` + `search.py` en `M02` (evitando romper `UT-CLI-09.01` en `M01`), permitir paralelizar documentación (`M03`) con CLI/núcleo (`M02`), y probar MCP (`M04`) sobre el parser final de `M02`.
 - **D-03.** `SearchConfig` expone tanto `max_age: str = "1y"` (valor normalizado o tal cual para mensajes y `hint`) como `max_age_seconds: int | None` (`365 * 86400` por defecto; `None` cuando `"none"`), siguiendo el patrón de `NewConfig.lookback` y `NewConfig.lookback_seconds`.
 - **D-04.** Para evitar condiciones de carrera de milisegundos en el borde (`--since 1y` con `[search].max_age = "1y"`), `_build_filters()` y la comprobación contra `[search].max_age` comparten el mismo `now: datetime` capturado una sola vez por invocación de `search`.
-- **D-05.** En `src/mailquery/mcp_server.py`, `_tool_definition()` y `_build_argv()` se generalizan para incluir y validar cualquier opción del parser con `action.required == True` (no solo el posicional `uid`), cumpliendo RF-85 sin lógica ad-hoc por nombre de parámetro.
+- **D-05.** En `src/mailquery/mcp_server.py`, `_tool_definition()` y `build_argv()` se generalizan para incluir y validar cualquier opción del parser con `action.required == True` (no solo el posicional `uid`), cumpliendo RF-85 sin lógica ad-hoc por nombre de parámetro.
 
 ## Riesgos
 

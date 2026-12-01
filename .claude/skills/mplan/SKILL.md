@@ -5,7 +5,7 @@ description: Write the implementation plan for a specification file (change unit
 
 # mplan: implementation plan
 
-- `/mplan <spec-file> [plan-dir]`: write the implementation plan for a specification (the rest of this file).
+- `/mplan <spec-file> [plan-dir] [--no-check] [--review-rounds N] [--hitl on|off]`: write the implementation plan for a specification (the rest of this file), then automatically run `--check` (reading `references/check.md`) unless `--no-check` is passed explicitly.
 - `/mplan --check [plan-file-or-dir] [--review-rounds N] [--hitl on|off]`: validate a written plan. Read `references/check.md` and follow it instead of the planning steps below.
 - `/mplan --approve [plan-file-or-dir]`: record the owner's approval of a validated plan. Read the "Approval" section of `references/check.md`.
 - `/mplan --implement [plan-file-or-dir] [--merge on|off] [--test-retries N] [--review-rounds N] [--hitl on|off]`: implement a validated and approved plan. Read `references/implement.md` and follow it instead of the planning steps below.
@@ -18,10 +18,17 @@ Writing and checking a plan only plan: no code, test or product documentation ch
 ```
 mplan: implementation plans for a specification
 
-/mplan <spec-file> [plan-dir]
+/mplan <spec-file> [plan-dir] [--no-check] [--review-rounds N] [--hitl on|off]
     Write the plan: master plan, one brief per milestone, waves, batches,
-    traceability and rules for subagents. Plans only; changes no code.
+    traceability and rules for subagents, and then automatically run --check
+    to validate it with an independent reviewer. Plans only; changes no code.
     plan-dir   where to write it (default: docs/plan/<spec-name>/)
+    --no-check skip the automatic --check after writing the plan (must be
+               passed explicitly; otherwise --check always runs)
+    --review-rounds N
+               re-validations for the automatic --check (default 2)
+    --hitl     on: ask the user about open questions during --check (default)
+               off: write them to "Unresolved questions" in the master plan
 
 /mplan --check [plan-file-or-dir] [--review-rounds N] [--hitl on|off]
     Review a written plan with an independent reviewer, fix the issues and
@@ -63,6 +70,7 @@ mplan: implementation plans for a specification
 - `PLAN_DIR`: second argument; otherwise the project's plan location for `NAME`; otherwise `docs/plan/<NAME>/`. If it already holds a plan, ask before overwriting it.
 - `BASE`: the branch the project integrates features into (project instructions; otherwise the default branch).
 - `UNIT_BRANCH`: `feature/<NAME>`, created from `BASE`.
+- `--no-check`: optional flag. When omitted (the default), run `--check` automatically right after writing the plan files, passing through `--review-rounds` and `--hitl`. Only skip `--check` when the user passes `--no-check` explicitly.
 
 "AC" means an acceptance criterion of `SPEC`. If `SPEC` has no identifiable ACs, derive verifiable ones, give them IDs and record that as an open decision.
 
@@ -134,10 +142,13 @@ Define the legend once in the master plan and use it unchanged everywhere: ⚪ p
 
 ## Delivery
 
-Write the files in `PLAN_DIR`, then report:
+Write the files in `PLAN_DIR`.
 
-- Milestones and their waves.
-- Batch table and integration budget: PRs and matrix runs expected versus a PR per milestone.
-- Proposed refactors.
-- Questions pending the user's decision, if any.
-- That the plan is not validated or approved yet, and the commands that check, approve and implement it.
+- **Default (without `--no-check`):** immediately run the validation procedure in `references/check.md` on `PLAN_DIR` (forwarding `--review-rounds` and `--hitl` if given), then deliver both the plan summary below and the validation report from `references/check.md`, noting that the plan still requires `--approve` before `--implement`.
+- **With `--no-check`:** skip validation and report:
+
+  - Milestones and their waves.
+  - Batch table and integration budget: PRs and matrix runs expected versus a PR per milestone.
+  - Proposed refactors.
+  - Questions pending the user's decision, if any.
+  - That the plan is not validated or approved yet, and the commands that check, approve and implement it.

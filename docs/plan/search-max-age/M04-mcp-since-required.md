@@ -14,10 +14,12 @@ Hacer que el servidor MCP derive automáticamente opciones obligatorias del pars
 
 - En `src/mailquery/mcp_server.py`:
   - En `_tool_definition()`: cuando una opción de `subparser._actions` tiene `getattr(action, "required", False)` verdadero, añadir su `name` a `required` en `inputSchema`.
-  - En `_build_argv()`: validar todos los parámetros presentes en `required` (distintos de `"uid"`), lanzando `_usage(tool, name, f"the {name} parameter is required")` si faltan en `arguments`, antes de invocar cualquier proceso hijo.
+  - En `build_argv()`: validar todos los parámetros presentes en `required` (distintos de `"uid"`), lanzando `_usage(tool, name, f"the {name} parameter is required")` si faltan en `arguments`, antes de invocar cualquier proceso hijo.
 - En `tests/test_mcp_server.py`:
   - Añadir el grupo `UT-MCP-20` (cubre AC-127).
-  - Actualizar cualquier llamada existente a la herramienta MCP `search` en `tests/test_mcp_server.py` que omitiera `since`.
+  - Actualizar todas las llamadas existentes a la herramienta MCP `search` que omitieran `since`.
+- En `tests/test_smoke.py`:
+  - Actualizar la llamada MCP a `search` (línea 1206) para incluir `since`.
 
 ## Fuera de alcance
 
@@ -27,23 +29,25 @@ Hacer que el servidor MCP derive automáticamente opciones obligatorias del pars
 
 - `src/mailquery/mcp_server.py`
 - `tests/test_mcp_server.py`
+- `tests/test_smoke.py` (llamada MCP)
 - `docs/plan/search-max-age/M04-mcp-since-required.md`
 - `docs/plan/search-max-age/work/M04-handoff.md`
 - `docs/plan/search-max-age/work/M04-proposals.md`
 
 ## Especificación
 
-Rangos de `docs/changes/search-max-age.md`:
+Rangos de `docs/changes/search-max-age.md` en el commit `1651653`:
 
-- `### Requerimientos` (`RF-96`, punto "Servidor MCP" y "Sin anulación por CLI ni MCP", líneas 52–56)
-- `## Criterios de aceptación` (`AC-127`, línea 109)
+- `### Requerimientos` (`RF-96`, puntos "Sin anulación por CLI ni MCP" y "Servidor MCP", líneas 52 y 55)
+- `## Criterios de aceptación` (`AC-127`, línea 108)
 
 ## Puntos de entrada en el código
 
-En el commit `c1aeb78` (localizar por nombre si la línea se movió):
+En el commit `1651653` (localizar por nombre si la línea se movió):
 
-- `src/mailquery/mcp_server.py`: `_build_argv()` (líneas 140–198), `_tool_definition()` (líneas 211–263).
+- `src/mailquery/mcp_server.py`: `build_argv()` (líneas 126–198), `_tool_definition()` (líneas 211–263).
 - `tests/test_mcp_server.py`: último grupo `UT-MCP-19`.
+- `tests/test_smoke.py`: llamada MCP a `search` (línea 1206).
 
 ## Refactors previos
 
@@ -51,7 +55,7 @@ Ninguno.
 
 ## Decisiones aplicables
 
-- **D-05.** `_tool_definition()` y `_build_argv()` se generalizan para incluir y validar cualquier opción del parser con `action.required == True` (no solo el posicional `uid`), cumpliendo RF-85 sin lógica ad-hoc por nombre de parámetro.
+- **D-05.** `_tool_definition()` y `build_argv()` se generalizan para incluir y validar cualquier opción del parser con `action.required == True` (no solo el posicional `uid`), cumpliendo RF-85 sin lógica ad-hoc por nombre de parámetro.
 
 ## Fases
 
@@ -59,8 +63,8 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Generalizar opciones `required` en `_tool_definition()` y `_build_argv()` de `mcp_server.py` | ⚪ |
-| 2 | Añadir `UT-MCP-20` y actualizar llamadas existentes de `search` en `tests/test_mcp_server.py` | ⚪ |
+| 1 | Generalizar opciones `required` en `_tool_definition()` y `build_argv()` de `mcp_server.py` | ⚪ |
+| 2 | Añadir `UT-MCP-20`, actualizar llamadas existentes de `search` en `tests/test_mcp_server.py` y la llamada MCP en `tests/test_smoke.py` | ⚪ |
 | 3 | Correr gates locales, cobertura y escribir propuestas/evidencia | ⚪ |
 
 ## Tests
@@ -70,7 +74,7 @@ Ninguno.
   - `UT-MCP-20.02`: `tools/call` a `search` sin `since` devuelve `E_USAGE` en JSON compacto sin lanzar proceso hijo.
   - `UT-MCP-20.03`: `tools/call` a `search` con `since` anterior a `[search].max_age` devuelve `E_TIME_OUT_OF_RANGE` en JSON compacto.
   - `UT-MCP-20.04`: `tools/call` a `search` con `{"since": "2w"}` funciona y las demás herramientas (`new`, `mailboxes`, `doctor`) no requieren `since`.
-- **Comando del grupo:** `python3 -B -m unittest discover -s tests -t . -v -k ut_mcp_20`
+- **Comando del grupo (con `PYTHON="$(git rev-parse --git-common-dir)/../.venv/bin/python"`):** `"$PYTHON" -B -m unittest discover -s tests -t . -v -k ut_mcp_20`
 
 ## Documentación
 
@@ -85,8 +89,10 @@ Proponer en `work/M04-proposals.md`:
 
 ## Gates
 
-- `python3 -B -m unittest discover -s tests -t . -v -k ut_mcp_20`
-- Suite completa en verde redirigida a `/tmp/mailquery-plan-logs/search-max-age/m04-suite.log`.
+Con `PYTHON="$(git rev-parse --git-common-dir)/../.venv/bin/python"` (ver `RULES.md`):
+
+- `"$PYTHON" -B -m unittest discover -s tests -t . -v -k ut_mcp_20`
+- Suite completa en verde (sin fallos transitorios pendientes) redirigida a `/tmp/mailquery-plan-logs/search-max-age/m04-suite.log`.
 - Cobertura en `src/mailquery/mcp_server.py`.
 - `git diff --check feature/search-max-age-batch-1...HEAD`
 

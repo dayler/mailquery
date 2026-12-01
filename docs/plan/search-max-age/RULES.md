@@ -23,11 +23,15 @@ Escritos únicamente por el orquestador; el subagente propone cambios en `docs/p
 
 ## Formas de comandos
 
-En `zsh` / `bash` (macOS/Linux):
+En `zsh` / `bash` (macOS/Linux), usar siempre el intérprete del entorno virtual del repositorio (que incluye `css-inline` y `coverage`, accesible desde cualquier worktree):
 
-- **Suite completa con log:** `mkdir -p /tmp/mailquery-plan-logs/search-max-age && python3 -B -m unittest discover -s tests -t . > /tmp/mailquery-plan-logs/search-max-age/m<NN>-suite.log 2>&1; ec=$?; echo "exit=$ec"; tail -n 25 /tmp/mailquery-plan-logs/search-max-age/m<NN>-suite.log`
-- **Un grupo de tests en solitario:** `python3 -B -m unittest discover -s tests -t . -v -k <patron>`
-- **Cobertura de módulos tocados:** `python3 -B -m coverage run -m unittest discover -s tests -t . > /tmp/mailquery-plan-logs/search-max-age/m<NN>-cov.log 2>&1 && python3 -m coverage report --include="<rutas separadas por coma>"`
+```bash
+PYTHON="$(git rev-parse --git-common-dir)/../.venv/bin/python"
+```
+
+- **Suite completa con log:** `mkdir -p /tmp/mailquery-plan-logs/search-max-age && "$PYTHON" -B -m unittest discover -s tests -t . > /tmp/mailquery-plan-logs/search-max-age/m<NN>-suite.log 2>&1; ec=$?; echo "exit=$ec"; tail -n 25 /tmp/mailquery-plan-logs/search-max-age/m<NN>-suite.log`
+- **Un grupo de tests en solitario:** `"$PYTHON" -B -m unittest discover -s tests -t . -v -k <patron>`
+- **Cobertura de módulos tocados:** `"$PYTHON" -B -m coverage run -m unittest discover -s tests -t . > /tmp/mailquery-plan-logs/search-max-age/m<NN>-cov.log 2>&1 && "$PYTHON" -m coverage report --include="<rutas separadas por coma>"`
 - **Espacios y diff contra la base del lote:** `git diff --check feature/search-max-age-batch-1...HEAD && git diff --stat feature/search-max-age-batch-1...HEAD`
 
 ## Evidencia bruta
