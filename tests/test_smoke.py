@@ -598,10 +598,10 @@ class SmokeTest(unittest.TestCase):
         self.assertTrue(found["messages"], "no message in the last week to show")
         uid = str(found["messages"][0]["uid"])
         self._assert_content_notice(self._json(["show", uid], "show"))
-        counted = self._json(["search", "--count"], "search")
+        counted = self._json(["search", "--since", "1y", "--count"], "search")
         self._assert_content_notice(counted)
         self.assertIsInstance(counted["count"], int)
-        grouped = self._json(["search", "--group-by", "from", "--limit", "1"], "search")
+        grouped = self._json(["search", "--since", "1y", "--group-by", "from", "--limit", "1"], "search")
         self._assert_content_notice(grouped)
         self.assertIn("groups", grouped)
         attachment_uid = self._local_attachment_uid()
@@ -805,7 +805,7 @@ class SmokeAttOutlook(unittest.TestCase):
 
     def _attachment_uid(self) -> str:
         self.assertIsNotNone(self.scope_account, "no declared account exposes a mailbox")
-        messages = self._json(["search", "--has-attachments", "--limit", "5"], "search")["messages"]
+        messages = self._json(["search", "--since", "1y", "--has-attachments", "--limit", "5"], "search")["messages"]
         self.assertTrue(messages, "no message with attachments in the declared scope")
         return messages[0]["uid"]
 
@@ -1203,7 +1203,7 @@ class SmokeMcpTest(unittest.TestCase):
     def test_smoke_mcp_04_attachment_of_a_local_attachment(self) -> None:
         """SMOKE-MCP.04: attachment recovers a local attachment under the temporary home."""
         self.client.initialize()
-        candidates = self._payload("search", {"has_attachments": True, "limit": 20})
+        candidates = self._payload("search", {"since": "1y", "has_attachments": True, "limit": 20})
         for message in candidates.get("messages") or ():
             reply = self.client.call(
                 "attachment", {"uid": message["uid"], "index": 1, "force": True}

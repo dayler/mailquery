@@ -810,50 +810,20 @@ class SearchMetadataTest(SearchFixtureTest):
 
 
 class SearchTextTest(SearchFixtureTest):
-    """Bounded content scans (RF-15): validation, matching and counters."""
-
-    def assert_unbounded(self, **filters: object) -> MailqueryError:
-        with self.assertRaises(MailqueryError) as context:
-            self.run_search(**filters)
-        self.assertEqual(context.exception.code, "E_UNBOUNDED_SCAN")
-        self.assertEqual(context.exception.exit_code, 4)
-        return context.exception
-
-    def test_ut_sr_03_01_text_without_narrowing_filter_is_unbounded(self) -> None:
-        """UT-SR-03.01: --text x alone => E_UNBOUNDED_SCAN naming --text, hint lists the narrowing filters."""
-        self.use_config(ICLOUD_ONLY)
-        error = self.assert_unbounded(text=("invoice",))
-        self.assertIn("--text", error.message)
-        for option in (
-            "--since",
-            "--until",
-            "--from",
-            "--to",
-            "--cc",
-            "--subject",
-            "--include-mailbox",
-        ):
-            self.assertIn(option, error.hint)
-
-    def test_ut_sr_03_02_empty_filter_value_does_not_narrow_text(self) -> None:
-        """UT-SR-03.02: --text x --from "" => E_UNBOUNDED_SCAN."""
-        self.use_config(ICLOUD_ONLY)
-        self.assert_unbounded(text=("x",), from_=("",))
-        self.assert_unbounded(text=("x",), subject=("  ",), to=("",), cc=("",))
-
-    def test_ut_sr_03_03_inbox_as_included_folder_does_not_narrow_text(self) -> None:
-        """UT-SR-03.03: --text x --include-mailbox INBOX => E_UNBOUNDED_SCAN."""
-        self.use_config(ICLOUD_ONLY)
-        self.assert_unbounded(text=("x",), include_mailboxes=("INBOX",))
+    """Content scans (RF-15): matching and counters, bounded by the mandatory ``--since``."""
 
     def test_ut_sr_03_04_text_with_to_filter_runs_and_counts_candidates_after_it(self) -> None:
         """UT-SR-03.04: --text x --to y runs; scan.candidates counts the messages after --to."""
         self.use_config(ICLOUD_ONLY)
-        result = self.run_search(text=("invoice",), to=("me@fixture.example",))
+        result = self.run_search(
+            text=("invoice",), to=("me@fixture.example",), since=search.parse_relative_time("3y")
+        )
         self.assertEqual(self.uids(result), [prefixed_uid(2714)])
         self.assertEqual(result["scan"]["mode"], "text")
         self.assertEqual(result["scan"]["candidates"], 8)
-        nobody = self.run_search(text=("invoice",), to=("nobody@fixture.example",))
+        nobody = self.run_search(
+            text=("invoice",), to=("nobody@fixture.example",), since=search.parse_relative_time("3y")
+        )
         self.assertEqual(nobody["count"], 0)
         self.assertEqual(nobody["scan"]["candidates"], 0)
 
@@ -863,7 +833,9 @@ class SearchTextTest(SearchFixtureTest):
         self.config = dataclasses.replace(
             self.config, search=SearchConfig(default_limit=20, max_scan=8)
         )
-        result = self.run_search(text=("invoice",), to=("me@fixture.example",))
+        result = self.run_search(
+            text=("invoice",), to=("me@fixture.example",), since=search.parse_relative_time("3y")
+        )
         self.assertEqual(self.uids(result), [prefixed_uid(2714)])
         self.assertEqual(result["scan"]["candidates"], 8)
 
@@ -2650,6 +2622,15 @@ _NEW_BYTES_HINT = (
 )
 
 
+def _with_since(argv: list[str]) -> list[str]:
+    """Add the mandatory ``--since 1y`` to a ``search`` argv that lacks it."""
+    argv = list(argv)
+    if "search" in argv and "--since" not in argv:
+        index = argv.index("search")
+        argv[index + 1 : index + 1] = ["--since", "1y"]
+    return argv
+
+
 def _bytes_row(
     native_id: str,
     *,
@@ -2698,6 +2679,7 @@ class MaxBytesSearchTests(unittest.TestCase):
     # -- helpers ----------------------------------------------------------- #
 
     def _run(self, argv: list[str], plugin: FakePluginBackend):
+        argv = _with_since(argv)
         registry = cli_mod.BackendRegistry(
             platform=sys.platform,
             entry_points=[
@@ -2765,7 +2747,7 @@ class MaxBytesSearchTests(unittest.TestCase):
     def test_ut_sr_21_01_search_cuts_multibyte_rows_and_offers_until(self) -> None:
         """UT-SR-21.01: UTF-8 cut with accents and emojis, indented and compact."""
         plugin = FakePluginBackend(rows=self._rows(12, subject="Facturación 📧 número {i} " + "ñ" * 400))
-        raw, payload = self._ok(["search", "--max-bytes", "4096"], plugin)
+        raw, payload = self._ok(["search", "--since", "1y", "--max-bytes", "4096"], plugin)
         self.assertLessEqual(self._size(raw), 4096)
         self.assertIs(payload["truncated"], True)
         self.assertGreaterEqual(payload["count"], 1)
@@ -2777,13 +2759,13 @@ class MaxBytesSearchTests(unittest.TestCase):
         self.assertIn("to continue, or raise --max-bytes / narrow the filters", payload["hint"])
 
         compact_raw, compact = self._ok(
-            ["--compact", "search", "--max-bytes", "4096"], plugin
+            ["--compact", "search", "--since", "1y", "--max-bytes", "4096"], plugin
         )
         self.assertLessEqual(self._size(compact_raw), 4096)
         self.assertGreaterEqual(compact["count"], payload["count"])
 
         limited_raw, limited = self._ok(
-            ["search", "--limit", "5", "--max-bytes", "4096"], plugin
+            ["search", "--since", "1y", "--limit", "5", "--max-bytes", "4096"], plugin
         )
         self.assertLessEqual(self._size(limited_raw), 4096)
         self.assertLess(limited["count"], 5)
@@ -2795,7 +2777,7 @@ class MaxBytesSearchTests(unittest.TestCase):
         """UT-SR-21.02: repeating with the hint ``--until`` reaches every message."""
         plugin = FakePluginBackend(rows=self._rows(10, subject="Contrato 📧 {i} " + "á" * 400))
         seen: list[str] = []
-        argv = ["search", "--max-bytes", "4096"]
+        argv = ["search", "--since", "1y", "--max-bytes", "4096"]
         for _page in range(20):
             raw, payload = self._ok(argv, plugin)
             self.assertLessEqual(self._size(raw), 4096)
@@ -2817,7 +2799,7 @@ class MaxBytesSearchTests(unittest.TestCase):
             row["warnings"] = [f"W_ROW_WARNING: row {index}"]
         plugin = FakePluginBackend(rows=rows)
         _raw, payload = self._ok(
-            ["search", "--fields", "snippet", "--max-bytes", "4096"], plugin
+            ["search", "--since", "1y", "--fields", "snippet", "--max-bytes", "4096"], plugin
         )
         self.assertIs(payload["truncated"], True)
         self.assertLess(payload["count"], 8)
@@ -2842,13 +2824,13 @@ class MaxBytesSearchTests(unittest.TestCase):
     def test_ut_sr_21_04_large_max_bytes_keeps_the_limit_behaviour(self) -> None:
         """UT-SR-21.04: no row dropped by bytes keeps ``truncated``/warnings/hint."""
         plugin = FakePluginBackend(rows=self._rows(12))
-        _raw, payload = self._ok(["search", "--max-bytes", "10000000"], plugin)
+        _raw, payload = self._ok(["search", "--since", "1y", "--max-bytes", "10000000"], plugin)
         self.assertIs(payload["truncated"], False)
         self.assertIsNone(payload["hint"])
         self.assertEqual(payload["warnings"], [])
 
         _raw, limited = self._ok(
-            ["search", "--limit", "3", "--max-bytes", "10000000"], plugin
+            ["search", "--since", "1y", "--limit", "3", "--max-bytes", "10000000"], plugin
         )
         self.assertIs(limited["truncated"], True)
         self.assertEqual(
@@ -2867,7 +2849,7 @@ class MaxBytesSearchTests(unittest.TestCase):
             _bytes_row("e", seconds_ago=180, subject="E " + "e" * 900),
         ]
         plugin = FakePluginBackend(rows=rows)
-        needed = self._smallest_n(["search"], 2, plugin)
+        needed = self._smallest_n(["search", "--since", "1y"], 2, plugin)
         _raw, first = self._ok(["search", "--max-bytes", str(needed + 1)], plugin)
         self.assertEqual(first["count"], 2)
         match = re.search(r"pass --until (\S+) to continue", str(first["hint"]))
@@ -2892,7 +2874,7 @@ class MaxBytesSearchTests(unittest.TestCase):
             _bytes_row("e", seconds_ago=180, subject="E " + "e" * 1500),
         ]
         plugin = FakePluginBackend(rows=rows)
-        raw, payload = self._ok(["search", "--max-bytes", "4096"], plugin)
+        raw, payload = self._ok(["search", "--since", "1y", "--max-bytes", "4096"], plugin)
         self.assertEqual(payload["count"], 3)
         self.assertIs(payload["truncated"], True)
         self.assertEqual(
@@ -2908,8 +2890,22 @@ class MaxBytesSearchTests(unittest.TestCase):
             for index in range(4)
         ]
         plugin = FakePluginBackend(rows=rows)
-        raw, payload = self._ok(["search", "--max-bytes", "4096"], plugin)
-        self.assertLessEqual(self._size(raw), 4096)
+        # Undated rows carry no date for a --since window, so the byte cap runs
+        # through ``run_search`` directly (the CLI date bound is covered elsewhere).
+        registry = cli_mod.BackendRegistry(
+            platform=sys.platform,
+            entry_points=[*internal_entry_points(), FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin)],
+        )
+        payload = search.run_search(
+            None,
+            load_config(self.home, registry=registry),
+            search.Filters(),
+            drivers={PLUGIN_DRIVER: plugin},
+            native="apple_mail",
+            max_bytes=4096,
+        )
+        size = len(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+        self.assertLessEqual(size, 4096)
         self.assertGreaterEqual(payload["count"], 1)
         self.assertLess(payload["count"], 4)
         self.assertEqual(payload["hint"], _NULL_BYTES_HINT)
@@ -3025,7 +3021,7 @@ class MaxBytesSearchTests(unittest.TestCase):
             _bytes_row("small", seconds_ago=120, subject="Segunda"),
         ]
         plugin = FakePluginBackend(rows=rows)
-        raw, payload = self._ok(["search", "--max-bytes", "4096"], plugin)
+        raw, payload = self._ok(["search", "--since", "1y", "--max-bytes", "4096"], plugin)
         self.assertEqual(payload["count"], 1)
         self.assertIs(payload["truncated"], True)
         self.assertEqual(payload["messages"][0]["subject"], huge)
@@ -3120,6 +3116,7 @@ class ExclusionFiltersTest(unittest.TestCase):
     # -- helpers ----------------------------------------------------------- #
 
     def _run(self, argv: list[str], plugin: FakePluginBackend | None = None):
+        argv = _with_since(argv)
         backend = FakePluginBackend(rows=self.rows) if plugin is None else plugin
         registry = cli_mod.BackendRegistry(
             platform=sys.platform,
@@ -3175,7 +3172,7 @@ class ExclusionFiltersTest(unittest.TestCase):
     def test_ut_sr_23_02_not_from_values_are_or_and_commas_do_not_split(self) -> None:
         """UT-SR-23.02 (AC-117): repeated --not-from is OR; a comma stays one pattern."""
         payload, _ = self._ok(
-            ["search", "--not-from", "JIRA", "--not-from", "jose@example.com"]
+            ["search", "--since", "1y", "--not-from", "JIRA", "--not-from", "jose@example.com"]
         )
         self.assertEqual(
             sorted(self._uids(payload)),
@@ -3184,7 +3181,7 @@ class ExclusionFiltersTest(unittest.TestCase):
                 for native in ("m03", "m04", "m05", "m06", "m07")
             ],
         )
-        payload, _ = self._ok(["search", "--not-from", "Salazar, Ariel"])
+        payload, _ = self._ok(["search", "--since", "1y", "--not-from", "Salazar, Ariel"])
         self.assertEqual(
             sorted(self._uids(payload)),
             [
@@ -3195,16 +3192,16 @@ class ExclusionFiltersTest(unittest.TestCase):
 
     def test_ut_sr_23_03_positive_and_exclusion_filters_combine(self) -> None:
         """UT-SR-23.03 (AC-117): a positive filter keeps its AND, an exclusion still drops."""
-        payload, _ = self._ok(["search", "--from", "example.com", "--not-from", "jira"])
+        payload, _ = self._ok(["search", "--since", "1y", "--from", "example.com", "--not-from", "jira"])
         self.assertEqual(payload["count"], 6)
         self.assertEqual(self._absent(payload, "m01", "m02"), [])
-        payload, _ = self._ok(["search", "--from", "jira", "--not-from", "jira"])
+        payload, _ = self._ok(["search", "--since", "1y", "--from", "jira", "--not-from", "jira"])
         self.assertEqual(payload["count"], 0)
         self.assertEqual(self._uids(payload), [])
 
     def test_ut_sr_23_04_not_subject_terms_are_and_within_one_value(self) -> None:
         """UT-SR-23.04 (AC-118): --not-subject drops subjects with every term of the value."""
-        payload, _ = self._ok(["search", "--not-subject", "weekly report"])
+        payload, _ = self._ok(["search", "--since", "1y", "--not-subject", "weekly report"])
         self.assertEqual(payload["count"], 9)
         self.assertEqual(self._absent(payload, "m01"), [])
         kept = {message["subject"] for message in payload["messages"]}
@@ -3214,12 +3211,12 @@ class ExclusionFiltersTest(unittest.TestCase):
     def test_ut_sr_23_05_repeated_not_subject_is_or_not_and(self) -> None:
         """UT-SR-23.05 (AC-118): repeated --not-subject values are OR, never flattened into AND."""
         payload, _ = self._ok(
-            ["search", "--not-subject", "jira*", "--not-subject", "statuspage"]
+            ["search", "--since", "1y", "--not-subject", "jira*", "--not-subject", "statuspage"]
         )
         self.assertEqual(payload["count"], 7)
         self.assertEqual(self._absent(payload, "m02", "m03", "m04"), [])
         payload, _ = self._ok(
-            ["search", "--not-subject", "weekly report", "--not-subject", "statuspage"]
+            ["search", "--since", "1y", "--not-subject", "weekly report", "--not-subject", "statuspage"]
         )
         self.assertEqual(payload["count"], 7)
         self.assertEqual(self._absent(payload, "m01", "m03", "m04"), [])
@@ -3229,7 +3226,7 @@ class ExclusionFiltersTest(unittest.TestCase):
 
     def test_ut_sr_23_06_invisible_character_in_subject_still_matches(self) -> None:
         """UT-SR-23.06 (AC-118): an invisible character inside the subject does not hide the match."""
-        payload, _ = self._ok(["search", "--not-subject", "statuspage"])
+        payload, _ = self._ok(["search", "--since", "1y", "--not-subject", "statuspage"])
         self.assertEqual(self._absent(payload, "m03", "m04"), [])
         self.assertEqual(payload["count"], 8)
 
@@ -3291,7 +3288,7 @@ class ExclusionFiltersTest(unittest.TestCase):
         ]
         payload, _ = self._ok(
             [
-                "search",
+                "search", "--since", "1y",
                 "--max-bytes",
                 "4096",
                 "--not-from",
@@ -3314,7 +3311,7 @@ class ExclusionFiltersTest(unittest.TestCase):
 
     def test_ut_sr_23_10_all_rows_excluded_gives_count_zero_and_hint(self) -> None:
         """UT-SR-23.10 (AC-119): excluding every row returns count 0 with the no-results hint."""
-        payload, _ = self._ok(["search", "--not-from", "*"])
+        payload, _ = self._ok(["search", "--since", "1y", "--not-from", "*"])
         self.assertEqual(payload["count"], 0)
         self.assertEqual(payload["messages"], [])
         self.assertEqual(
@@ -3322,13 +3319,6 @@ class ExclusionFiltersTest(unittest.TestCase):
             'no messages matched in 1 folder(s) of 1 account(s); run "mailquery '
             'mailboxes" to see other folders, or add --include-mailbox',
         )
-
-    def test_ut_sr_23_11_exclusions_do_not_bound_the_scan(self) -> None:
-        """UT-SR-23.11 (AC-120): --text with only an exclusion is still E_UNBOUNDED_SCAN."""
-        code, payload, _ = self._run(["search", "--text", "factura", "--not-from", "jira"])
-        self.assertEqual(code, 4)
-        assert payload is not None
-        self.assertEqual(payload["error"]["code"], "E_UNBOUNDED_SCAN")
 
     def test_ut_sr_23_12_excluded_rows_are_not_candidates_or_read(self) -> None:
         """UT-SR-23.12 (AC-120): --text never reads a body of an excluded row."""
@@ -3370,13 +3360,13 @@ class ExclusionFiltersTest(unittest.TestCase):
 
     def test_ut_sr_23_14_empty_values_do_not_exclude(self) -> None:
         """UT-SR-23.14 (AC-121): empty and invisible-only values leave the results unchanged."""
-        baseline, _ = self._ok(["search"])
+        baseline, _ = self._ok(["search", "--since", "1y"])
         expected = self._uids(baseline)
         self.assertEqual(len(expected), 10)
         for argv in (
-            ["search", "--not-from", ""],
-            ["search", "--not-subject", "   "],
-            ["search", "--not-from", "\u200b"],
+            ["search", "--since", "1y", "--not-from", ""],
+            ["search", "--since", "1y", "--not-subject", "   "],
+            ["search", "--since", "1y", "--not-from", "\u200b"],
         ):
             with self.subTest(argv=argv):
                 payload, _ = self._ok(argv)
@@ -3488,6 +3478,7 @@ class ShowMaxBytesTests(unittest.TestCase):
     # -- helpers ----------------------------------------------------------- #
 
     def _run(self, argv: list[str], plugin: FakePluginBackend, reads: list[str] | None = None):
+        argv = _with_since(argv)
         if reads is not None:
             original = plugin.find_message
 
@@ -3723,3 +3714,167 @@ class ShowMaxBytesTests(unittest.TestCase):
         self.assertEqual(payload["not_delivered"], ["graph:m1", "graph:m2"])
         self.assertEqual(reads, ["m9", "m0", "m1"])
         self.assertEqual(plugin.calls.count("load_body"), 2)
+
+
+# --------------------------------------------------------------------------- #
+# UT-SR-24 — the [search].max_age window over the CLI (RF-96, AC-124, AC-125, AC-128)
+# --------------------------------------------------------------------------- #
+
+
+class SearchMaxAgeTests(unittest.TestCase):
+    """CLI ``search`` against the synthetic store: the ``[search].max_age`` window.
+
+    Every run goes through ``cli.main`` with the fixture home and store, so the
+    full pre-validation order applies (mandatory ``--since``, ``E_BAD_TIME``,
+    then the range check after the config is loaded and before any driver is
+    opened). No test touches the real home or real mail stores.
+    """
+
+    PLUGIN_SCOPE = f'[scope."{PLUGIN_DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n'
+
+    def setUp(self) -> None:
+        self.fx = build_store()
+        self.addCleanup(self.fx.cleanup)
+        self.addCleanup(cli_mod._close_logging_handlers)
+
+    def run_cli(self, argv: list[str], registry: object | None = None, backend=None):
+        patcher = (
+            mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry)
+            if registry is not None
+            else contextlib.nullcontext()
+        )
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with patcher, contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            code = cli_mod.main(
+                list(argv),
+                home=self.fx.home,
+                mail_root=self.fx.mail_root,
+                accounts_db=self.fx.accounts_db,
+                backend=backend,
+            )
+        raw = stdout.getvalue()
+        return code, (json.loads(raw) if raw.strip() else None), stderr.getvalue()
+
+    def assert_range_error(self, argv: list[str], option: str) -> dict:
+        code, payload, stderr = self.run_cli(argv)
+        self.assertEqual(code, 4, f"{argv}: {payload} {stderr}")
+        assert payload is not None
+        self.assertEqual(payload["error"]["code"], "E_TIME_OUT_OF_RANGE")
+        self.assertIn(option, payload["error"]["message"])
+        self.assertIn("[search].max_age", payload["error"]["message"])
+        return payload
+
+    def test_ut_sr_24_01_default_one_year_without_config_toml(self) -> None:
+        """UT-SR-24.01 (AC-124): without ``config.toml`` the limit is ``1y``; 3mo and 1y pass."""
+        for since in ("3mo", "1y"):
+            with self.subTest(since=since):
+                code, payload, stderr = self.run_cli(["search", "--since", since, "--count"])
+                self.assertEqual(code, 0, f"{payload} {stderr}")
+
+    def test_ut_sr_24_02_default_one_year_rejects_older_since(self) -> None:
+        """UT-SR-24.02 (AC-124): --since 366d/2y/2020-01-01 ⇒ E_TIME_OUT_OF_RANGE naming --since."""
+        for since in ("366d", "2y", "2020-01-01"):
+            with self.subTest(since=since):
+                payload = self.assert_range_error(["search", "--since", since], "--since")
+                self.assertIn("config.toml", payload["error"]["hint"])
+
+    def test_ut_sr_24_03_old_until_is_time_out_of_range(self) -> None:
+        """UT-SR-24.03 (AC-124): an --until before now - max_age fails naming --until."""
+        for until in ("2020-01-01", "2y"):
+            with self.subTest(until=until):
+                payload = self.assert_range_error(
+                    ["search", "--since", "1mo", "--until", until], "--until"
+                )
+                self.assertIn("3mo", payload["error"]["hint"])
+
+    def test_ut_sr_24_04_time_out_of_range_never_opens_the_driver(self) -> None:
+        """UT-SR-24.04 (AC-124): the driver is never opened when the window is out of range."""
+        with mock.patch.object(
+            cli_mod, "_open_drivers", side_effect=AssertionError("driver opened")
+        ) as open_mock:
+            code, payload, _ = self.run_cli(["search", "--since", "2y"])
+        self.assertEqual(code, 4)
+        assert payload is not None
+        self.assertEqual(payload["error"]["code"], "E_TIME_OUT_OF_RANGE")
+        open_mock.assert_not_called()
+
+    def test_ut_sr_24_05_max_age_three_months(self) -> None:
+        """UT-SR-24.05 (AC-125): max_age = "3mo": 90d and 3mo pass; 91d and 4mo fail."""
+        write_config(self.fx.home, '[search]\nmax_age = "3mo"\n\n' + DEFAULT_CONFIG)
+        for since in ("90d", "3mo"):
+            with self.subTest(since=since):
+                code, payload, stderr = self.run_cli(["search", "--since", since, "--count"])
+                self.assertEqual(code, 0, f"{since}: {payload} {stderr}")
+        for since in ("91d", "4mo"):
+            with self.subTest(since=since):
+                self.assert_range_error(["search", "--since", since], "--since")
+
+    def test_ut_sr_24_06_max_age_none_allows_any_date(self) -> None:
+        """UT-SR-24.06 (AC-125): max_age "none"/"NONE" lets --since 10y and 2000-01-01 run."""
+        for max_age in ("none", "NONE"):
+            for since in ("10y", "2000-01-01"):
+                with self.subTest(max_age=max_age, since=since):
+                    write_config(
+                        self.fx.home, f'[search]\nmax_age = "{max_age}"\n\n' + DEFAULT_CONFIG
+                    )
+                    code, payload, stderr = self.run_cli(
+                        ["search", "--since", since, "--count"]
+                    )
+                    self.assertEqual(code, 0, f"{payload} {stderr}")
+
+    def test_ut_sr_24_07_invalid_since_is_bad_time_before_the_config(self) -> None:
+        """UT-SR-24.07 (AC-123): --since foo is E_BAD_TIME (exit 2) before config.toml is read."""
+        write_config(self.fx.home, "this is = not toml\n")
+        code, payload, _ = self.run_cli(["search", "--since", "foo", "--count"])
+        self.assertEqual(code, 2)
+        assert payload is not None
+        self.assertEqual(payload["error"]["code"], "E_BAD_TIME")
+
+    def test_ut_sr_24_08_text_with_since_is_never_unbounded_scan(self) -> None:
+        """UT-SR-24.08 (AC-128): --text with --since never emits E_UNBOUNDED_SCAN; max_scan still guards."""
+        write_config(
+            self.fx.home, '[search]\nmax_scan = 100\nmax_age = "none"\n\n' + self.PLUGIN_SCOPE
+        )
+
+        def recent_row(native_id: str, seconds_ago: float) -> dict:
+            stamp = int(
+                (datetime.now(timezone.utc) - timedelta(seconds=seconds_ago)).timestamp()
+            )
+            row = dict(PLUGIN_DEFAULT_ROWS[0])
+            row.update(
+                {
+                    "uid": native_id,
+                    "native_order_key": native_id,
+                    "global_message_id": 0,
+                    "subject": "Factura",
+                    "date_received": stamp,
+                    "date_sent": stamp,
+                    "has_attachments": False,
+                }
+            )
+            return row
+
+        small = FakePluginBackend(rows=[recent_row("m001", 60)])
+        registry = cli_mod.BackendRegistry(
+            platform=sys.platform,
+            entry_points=[*internal_entry_points(), FakeEntryPoint(PLUGIN_DRIVER, plugin=small)],
+        )
+        code, payload, stderr = self.run_cli(
+            ["search", "--text", "factura", "--since", "2w"], registry=registry
+        )
+        self.assertEqual(code, 0, f"{payload} {stderr}")
+        assert payload is not None
+        self.assertTrue(payload["ok"])
+
+        rows = [recent_row(f"m{index:03d}", 60 + index) for index in range(120)]
+        big = FakePluginBackend(rows=rows)
+        registry = cli_mod.BackendRegistry(
+            platform=sys.platform,
+            entry_points=[*internal_entry_points(), FakeEntryPoint(PLUGIN_DRIVER, plugin=big)],
+        )
+        code, payload, stderr = self.run_cli(
+            ["search", "--text", "factura", "--since", "2w"], registry=registry
+        )
+        self.assertEqual(code, 4, f"{payload} {stderr}")
+        assert payload is not None
+        self.assertEqual(payload["error"]["code"], "E_SCAN_TOO_LARGE")

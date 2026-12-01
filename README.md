@@ -315,6 +315,24 @@ plain-text `~/.mailquery/logs/mailquery.log`:
 json = true                    # false (default): text in mailquery.log
 ```
 
+### Search configuration (`[search]`)
+
+```toml
+[search]
+default_limit = 20             # 1..200
+max_scan = 5000                # 100..50000
+max_age = "1y"                 # "none" or 1d..100y; ceiling on how far back the search may go
+```
+
+`--since` is **mandatory** in `search`, and `[search].max_age` is the hard
+ceiling on how far back `--since` and `--until` may go (default `"1y"`;
+`"none"` disables the limit). A window older than `now - max_age` fails with
+`E_TIME_OUT_OF_RANGE` (exit 4) before the client is opened. There is **no
+override flag** in the CLI or the MCP server: to allow older windows, raise
+`[search].max_age` in `config.toml`. For day-to-day use start with
+`--since 3mo` and do not search further back than 3 months without asking the
+user first.
+
 ### Attachment recovery (`[attachments]`)
 
 ```toml
@@ -580,6 +598,15 @@ Patterns are substrings with the wildcards `*` and `?`,
 case- and accent-insensitive; in `--subject`, space-separated terms are AND.
 Dates: ISO 8601 or relative (`30min`, `24h`, `7d`, `1w`, `1mo`, `1y`, `now`,
 `today`, `yesterday`); `--since` is inclusive and `--until` exclusive.
+`--since` is **mandatory** in `search` (also with `--count` and `--group-by`):
+every search must declare its time window. It is subject to `[search].max_age`
+(default `"1y"`, `"none"` disables it; see `[search]` under Configuration): a
+`--since` or `--until` older than the limit fails with `E_TIME_OUT_OF_RANGE`
+(exit 4) before the client is opened, with the active limit in the `hint`.
+Start with `--since 3mo`; do not search further back than 3 months without
+asking the user first. There is no CLI or MCP option to bypass
+`[search].max_age`: the only way to allow older windows is to raise it in
+`config.toml`.
 
 **Exclusion filters.** `search` also takes `--not-from` and `--not-subject`,
 which discard messages instead of keeping them: the first matches the sender
@@ -589,9 +616,9 @@ either option discards a message that matches **any** of its values, unlike the
 positive filters, whose repetition is AND:
 `--not-from "*@jira.*" --not-from "*hubspot*"` discards both senders. They
 exist only in `search`; the MCP tool takes them as the `not_from` and
-`not_subject` array parameters. Exclusions do not narrow: they do not replace
-`--since`/`--until`, `--from` or `--subject` for `--text`, and on Windows
-`--to` and `--cc` still do not narrow it. Prefer a full domain or address
+`not_subject` array parameters. Exclusions do not narrow the window: `--since`
+remains mandatory, and on Windows `--to` and `--cc` still do not narrow
+`--text` (checking them opens every message). Prefer a full domain or address
 pattern (`*@jira.*`, `*hubspot*`) over a short one: `--not-from a` discards
 almost every sender, and the output does not say how many messages were
 excluded.
@@ -692,9 +719,9 @@ between pages. If nothing is left out of the page, `truncated`, `warnings[]` and
 
 ```bash
 mailquery search --subject factura --since 6mo --group-by domain,month --limit 1
-mailquery search --from proveedor --group-by from
+mailquery search --from proveedor --since 3mo --group-by from
 mailquery search --since 2w --include-mailbox Sent --group-by thread --limit 1 --fields mailbox
-mailquery search --unread --count
+mailquery search --since 3mo --unread --count
 ```
 
 Output of the first command, abbreviated (`ok`, `command`, `generated_at` and
@@ -722,10 +749,9 @@ not count; when no account is read (none declared, or all of them excluded),
 `hint` stays `null` and `W_NO_ACCOUNTS` appears. `new` without new mail keeps
 `hint: null`.
 
-`--text` reads the body of every candidate, so it **requires narrowing** with
-`--since`/`--until`, `--from`, `--subject` or an extra folder
-(`--include-mailbox` or a `mailbox_list` folder other than INBOX); otherwise it
-fails with `E_UNBOUNDED_SCAN` (exit 4). If more than `[search].max_scan`
+`--text` reads the body of every candidate, so it multiplies the work: keep its
+window small (`--since 3mo` unless the user asks for more). Every `search` is
+bounded by `--since` and `[search].max_age`; if more than `[search].max_scan`
 candidates remain (default 5000), it fails with `E_SCAN_TOO_LARGE` (exit 4). On
 Windows, `--to` and `--cc` **do not narrow** `--text` (checking them forces
 opening every message); on macOS they do. `--include-mailbox` only accepts
@@ -1007,6 +1033,9 @@ Each tool parameter is one option of its command, with the leading dashes
 removed and `-` replaced by `_`: `include_mailbox` is `--include-mailbox`,
 `has_attachments` is `--has-attachments` and `log_level` is `--log-level`.
 `uid` is the positional argument of `show` and `attachment` and is required.
+Like in the CLI, `since` is a **required** parameter of the `search` tool: a
+call without it fails at schema validation with `E_USAGE`, and a `since` or
+`until` older than `[search].max_age` fails with `E_TIME_OUT_OF_RANGE` (exit 4).
 `doctor` always runs with `--json`; `json` is not a parameter. The call
 `{"since": "1w", "unread": true, "fields": ["snippet"]}` on `search` is exactly
 `mailquery search --since=1w --unread --fields=snippet`. The description of
@@ -1163,14 +1192,14 @@ or blocked attachments | 5 busy or transient error | 6 mail client not running`.
 | 1 | Unexpected internal error | `E_INTERNAL` |
 | 2 | Invalid usage, uid or configuration | `E_USAGE`, `E_CONFIG_INVALID`, `E_CONFIG_ACCOUNT_UNKNOWN`, `E_ACCOUNT_AMBIGUOUS`, `E_ACCOUNT_LABELS_UNAVAILABLE`, `E_ACCOUNT_NOT_IN_SCOPE`, `E_MAILBOX_NOT_FOUND`, `E_BAD_TIME`, `E_BAD_FILTER`, `E_DRIVER_UNKNOWN`, `E_ATTACHMENTS_DISABLED` |
 | 3 | Invalid environment or driver failure | `E_STORE_NOT_FOUND`, `E_SCHEMA_UNSUPPORTED`, `E_PERMISSION`, `E_STATE_CORRUPT`, `E_CLIENT_UNSUPPORTED`, `E_DEPENDENCY_MISSING`, `E_CLIENT_TIMEOUT`, `E_PLUGIN_INCOMPATIBLE`, `E_PLUGIN_FAILED`, `E_ATTACHMENT_UNAVAILABLE`, `E_ATTACHMENT_UNREADABLE`, `E_IO` |
-| 4 | Rejected query or blocked attachments | `E_UNBOUNDED_SCAN`, `E_SCAN_TOO_LARGE`, `E_ATTACHMENT_BLOCKED`, `E_ATTACHMENT_TOO_LARGE` |
+| 4 | Rejected query or blocked attachments | `E_TIME_OUT_OF_RANGE`, `E_SCAN_TOO_LARGE`, `E_ATTACHMENT_BLOCKED`, `E_ATTACHMENT_TOO_LARGE` |
 | 5 | Busy or transient (`E_LOCKED`: the run lock is still held after the `[lock]` retries, or the native id cache is locked) | `E_LOCKED`, `E_DB_BUSY`, `E_CLIENT_BUSY` |
 | 6 | Mail client not available | `E_OUTLOOK_NOT_RUNNING` |
 
 ```text
-$ mailquery search --text "*invoice*"          # Outlook; no narrowing: exit 4
-mailquery: E_UNBOUNDED_SCAN: --text without a narrowing filter would read every message in the scope
-mailquery: hint: add --since, --until, --from, --subject or --include-mailbox (for example: mailquery search --text invoice --since 30d)
+$ mailquery search --since 2y            # older than the allowed window: exit 4
+mailquery: E_TIME_OUT_OF_RANGE: --since '2y' is older than the allowed [search].max_age = "1y"
+mailquery: hint: request a window inside the last 1y (for example: --since 3mo) or raise [search].max_age in ~/.mailquery/config.toml
 ```
 
 With Outlook closed, `mailquery search --since 1w` ends with exit 6 and
@@ -1272,7 +1301,7 @@ recovered files.
 | `E_ATTACHMENT_UNAVAILABLE` (3) | The attachment is not available (`not_local`, `not_downloaded`, `unsupported`, `network`); a `"remote"` plugin gets its bytes from its origin, so `network` means that origin failed | Open the message in the mail client for a local driver; for a `"remote"` plugin check its network and configuration, then retry |
 | `E_ATTACHMENT_UNREADABLE` (3) | The attachment is corrupt or S/MIME-protected | Inspect it in the mail client; S/MIME attachments cannot be extracted |
 | `E_IO` (3) | I/O failure of the attachment cache, the native id cache or staging (space, quota, file system) | Check free space and permissions of `~/.mailquery`, then retry |
-| `E_UNBOUNDED_SCAN` / `E_SCAN_TOO_LARGE` (4) | `--text` without narrowing / too many candidates | Add `--since` or another filter, or raise `search.max_scan` (max 50000) |
+| `E_TIME_OUT_OF_RANGE` / `E_SCAN_TOO_LARGE` (4) | `--since`/`--until` older than `[search].max_age` / too many candidates | Search inside `[search].max_age` (start with `--since 3mo`) or raise `search.max_age` in `config.toml`; raise `search.max_scan` for too many candidates (max 50000) |
 | `E_INTERNAL` (1) | Unexpected failure | Check `~/.mailquery/logs/mailquery.log` (or `mailquery.jsonl` with `[logging].json = true`) with `--log-level debug` |
 
 ## License

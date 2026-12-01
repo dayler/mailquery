@@ -1404,7 +1404,9 @@ class ContentConfigTests(_DriverConfigCase):
             stdout = io.StringIO()
             with contextlib.redirect_stdout(stdout):
                 code = cli.main(
-                    ["search"], home=self.home, mail_root=missing_mail_root
+                    ["search", "--since", "7d"],
+                    home=self.home,
+                    mail_root=missing_mail_root,
                 )
         payload = json.loads(stdout.getvalue())
         self.assertEqual(code, 2)
@@ -1510,6 +1512,68 @@ class LockConfigTests(_DriverConfigCase):
         self._invalid('[logging]\nlevel = "debug"\n\n[lock]\nretries = 11\n')
 
 
+class SearchMaxAgeConfigTests(_DriverConfigCase):
+    """UT-CFG-08 — ``[search].max_age`` defaults, units, ``"none"`` and strict schema."""
+
+    def _search(self, content: str) -> SearchConfig:
+        return self._load(content).search
+
+    def _invalid(self, content: str) -> MailqueryError:
+        error = self._load_error(content, "E_CONFIG_INVALID")
+        self.assertEqual(error.exit_code, 2)
+        return error
+
+    def test_ut_cfg_08_01_default_max_age(self) -> None:
+        """UT-CFG-08.01 (RF-96, AC-124): no config.toml or missing key ⇒ "1y", 365*86400."""
+        self.assertEqual(SearchConfig().max_age, "1y")
+        self.assertEqual(SearchConfig().max_age_seconds, 365 * 86400)
+        self.assertEqual(load_config(self.home).search, SearchConfig())
+        default = self._search("# no search table\n")
+        self.assertEqual(default.max_age, "1y")
+        self.assertEqual(default.max_age_seconds, 365 * 86400)
+        partial = self._search("[search]\ndefault_limit = 5\n")
+        self.assertEqual(partial.max_age, "1y")
+        self.assertEqual(partial.max_age_seconds, 365 * 86400)
+
+    def test_ut_cfg_08_02_valid_units_map_to_exact_seconds(self) -> None:
+        """UT-CFG-08.02 (RF-96): d/w/mo/y and case-insensitive values map to d=86400, w=7d, mo=30d, y=365d."""
+        for value, seconds in (
+            ('"1d"', 1 * 86400),
+            ('"2w"', 2 * 7 * 86400),
+            ('"3mo"', 3 * 30 * 86400),
+            ('"1y"', 1 * 365 * 86400),
+            ('"100y"', 100 * 365 * 86400),
+            ('"3MO"', 3 * 30 * 86400),
+        ):
+            with self.subTest(value=value):
+                search = self._search(f"[search]\nmax_age = {value}\n")
+                self.assertEqual(search.max_age_seconds, seconds)
+                self.assertEqual(search.max_age, value[1:-1])
+
+    def test_ut_cfg_08_03_none_disables_the_limit(self) -> None:
+        """UT-CFG-08.03 (RF-96): max_age "none" or "NONE" ⇒ max_age_seconds is None."""
+        for value in ('"none"', '"NONE"'):
+            with self.subTest(value=value):
+                search = self._search(f"[search]\nmax_age = {value}\n")
+                self.assertIsNone(search.max_age_seconds)
+                self.assertEqual(search.max_age.lower(), "none")
+
+    def test_ut_cfg_08_04_invalid_values_are_config_invalid_with_format_and_range(self) -> None:
+        """UT-CFG-08.04 (AC-126): "0d", "10min", "2h", "101y", "", "abc", 90, false ⇒ exit 2 with 1d..100y."""
+        for value in ('"0d"', '"10min"', '"2h"', '"101y"', '""', '"abc"', "90", "false"):
+            with self.subTest(value=value):
+                error = self._invalid(f"[search]\nmax_age = {value}\n")
+                self.assertIn("[search].max_age", error.message)
+                self.assertIn("1d..100y", error.hint)
+
+    def test_ut_cfg_08_05_unknown_key_in_search_lists_max_age(self) -> None:
+        """UT-CFG-08.05 (RF-96): an unknown key in [search] ⇒ E_CONFIG_INVALID naming max_age."""
+        error = self._invalid("[search]\nmax_scan_extra = 1\n")
+        self.assertIn("max_scan_extra", error.message)
+        for key in ("default_limit", "max_scan", "max_age"):
+            self.assertIn(key, error.hint)
+
+
 class AttachmentTimeoutConfigTests(unittest.TestCase):
     """UT-CFG-04 — ``[attachments].timeout_seconds`` defaults, range and effects."""
 
@@ -1547,7 +1611,7 @@ class AttachmentTimeoutConfigTests(unittest.TestCase):
             with self.subTest(value=value):
                 error = self._error(content)
                 self.assertIn("timeout_seconds", error.message)
-                self._assert_error_before_the_store(content, ["search"])
+                self._assert_error_before_the_store(content, ["search", "--since", "7d"])
                 self._assert_error_before_the_store(
                     content, ["show", "apple_mail:2714"]
                 )

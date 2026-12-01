@@ -1254,7 +1254,7 @@ Esquema cerrado de `config.toml`, resolución de alcance por driver y
 `[attachments]` y `[lock]` (PRD §6.5 RF-34, §6.6 RF-40, RF-47, RF-49, RF-89, §15).
 
 Tipos: `LoggingConfig(level, max_size_mb, json)`, `SearchConfig(default_limit,
-max_scan)`, `NewConfig(default_limit, lookback, lookback_seconds)`,
+max_scan, max_age, max_age_seconds)`, `NewConfig(default_limit, lookback, lookback_seconds)`,
 `AttachmentsConfig(enabled, max_file_size_mb, max_total_size_mb, max_count,
 timeout_seconds)`,
 `ContentConfig(url_display)`, `LockConfig(retries, initial_delay_ms,

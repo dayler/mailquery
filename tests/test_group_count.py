@@ -197,7 +197,9 @@ class _AppleCase(_HomeCase):
         self.addCleanup(self.fx.cleanup)
         self.root = self.fx.root
         self.home = self.fx.home
-        write_config(self.home, DEFAULT_CONFIG)
+        # The full-store cases search every fixture message (including the
+        # 2-year-old one), so the 1y default of [search].max_age is disabled.
+        write_config(self.home, '[search]\nmax_age = "none"\n\n' + DEFAULT_CONFIG)
 
     def configure(self, content: str) -> None:
         write_config(self.home, content)
@@ -234,7 +236,7 @@ class _PluginCase(_HomeCase):
 
     def setUp(self) -> None:
         super().setUp()
-        write_config(self.home, PLUGIN_CONFIG)
+        write_config(self.home, '[search]\nmax_age = "none"\n\n' + PLUGIN_CONFIG)
 
     def plugin(self, rows=(), **kwargs) -> FakePluginBackend:
         return FakePluginBackend(
@@ -270,14 +272,18 @@ class _PluginCase(_HomeCase):
         )
 
     def run_plugin(self, plugin, *argv: str) -> dict:
-        code, payload, stderr = _plugin_cli(self.home, ["search", *argv], plugin)
+        code, payload, stderr = _plugin_cli(
+            self.home, ["search", "--since", "2020-01-01", *argv], plugin
+        )
         self.assertEqual(code, 0, f"{argv}: {payload} {stderr}")
         assert payload is not None
         self.assertIs(payload.get("ok"), True)
         return payload
 
     def run_plugin_error(self, *argv: str) -> tuple[int, dict]:
-        code, payload, stderr = _plugin_cli(self.home, list(argv), self.plugin())
+        code, payload, stderr = _plugin_cli(
+            self.home, list(argv), self.plugin()
+        )
         assert payload is not None
         self.assertIs(payload.get("ok"), False, f"{stderr}")
         return code, payload
@@ -399,11 +405,12 @@ class GroupByFromAppleTests(_AppleCase):
     def test_ut_grp_01_05_dedupe_happens_before_grouping(self) -> None:
         """UT-GRP-01.05: the Gmail/INBOX duplicate of the synthetic store counts once."""
         self.configure(
+            '[search]\nmax_age = "none"\n\n'
             f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["Facturas", "Archivo"]\n\n'
             f'[scope."{GMAIL_LABEL}"]\nmailbox_list = ["All Mail"]\n\n'
             f'[scope."{LOCAL_LABEL}"]\n'
         )
-        payload = self.run_ok("search", "--group-by", "from", "--fields", "all")
+        payload = self.run_ok("search", "--since", "2000-01-01", "--group-by", "from", "--fields", "all")
         self.assertEqual(payload["count"], 12)
         self.assertEqual(
             sum(group["count"] for group in payload["groups"]), payload["count"]
@@ -514,26 +521,27 @@ class GroupKeysTests(_PluginCase):
             _row("zero", date_received=0, date_sent=0),
             _row("huge", date_received=1e20, date_sent=1e20),
         ]
+        # Undated rows carry no date for a --since window, so the grouping runs
+        # through the core directly (the CLI date bound is covered elsewhere).
         with mock.patch.object(output, "LOCAL_ZONE", _UTC_MINUS_4):
-            day = self.run_plugin(self.plugin(rows), "--group-by", "day")
+            day = self.run_core(self.plugin(rows), group_by=("day",))
         self.assertEqual(day["groups"][-1]["day"], None)
         self.assertEqual(day["groups"][-1]["count"], 3)
         self.assertEqual(day["groups"][0]["day"], "2026-11-10")
-        senders = self.run_plugin(
+        senders = self.run_core(
             self.plugin(
                 [
                     _row("one", sender=("A", "a@example.com"), received=_ago(0)),
                     _row("two", sender=("B", None), received=_ago(1)),
                 ]
             ),
-            "--group-by",
-            "from",
+            group_by=("from",),
         )
         self.assertEqual(senders["groups"][-1]["from"], None)
 
     def test_ut_grp_02_06_ties_sort_by_keys_and_undated_groups_go_last(self) -> None:
         """UT-GRP-02.06: equal newest messages order by keys; a group without dates goes after."""
-        payload = self.run_plugin(
+        payload = self.run_core(
             self.plugin(
                 [
                     _row("b", sender=("B", "b@example.com"), received=_ago(0)),
@@ -546,8 +554,7 @@ class GroupKeysTests(_PluginCase):
                     ),
                 ]
             ),
-            "--group-by",
-            "from",
+            group_by=("from",),
         )
         self.assertEqual(
             [group["from"] for group in payload["groups"]],
@@ -599,7 +606,7 @@ class GroupKeysTests(_PluginCase):
             ),
         ]
         with mock.patch.object(output, "LOCAL_ZONE", _UTC_MINUS_4):
-            payload = self.run_plugin(self.plugin(rows), "--group-by", "domain,month")
+            payload = self.run_core(self.plugin(rows), group_by=("domain", "month"))
         self.assertEqual(
             [(group["domain"], group["month"]) for group in payload["groups"]],
             [
@@ -616,7 +623,7 @@ class GroupMailboxKeysTests(_AppleCase):
 
     def test_ut_grp_02_05_mailbox_and_account_keys(self) -> None:
         """UT-GRP-02.05: ``mailbox`` gives the label and path string; ``account`` gives the label."""
-        mailbox = self.run_ok("search", "--group-by", "mailbox")
+        mailbox = self.run_ok("search", "--since", "2000-01-01", "--group-by", "mailbox")
         in_cloud = next(
             group
             for group in mailbox["groups"]
@@ -626,7 +633,7 @@ class GroupMailboxKeysTests(_AppleCase):
         for group in mailbox["groups"]:
             for message in group["messages"]:
                 self.assertNotIn("mailbox", message)
-        account = self.run_ok("search", "--group-by", "account")
+        account = self.run_ok("search", "--since", "2000-01-01", "--group-by", "account")
         self.assertEqual(
             {group["account"] for group in account["groups"]},
             {ICLOUD_LABEL, GMAIL_LABEL},
@@ -641,7 +648,9 @@ class GroupAccountUuidTests(_PluginCase):
         self.accounts = [
             {"uuid": ACCOUNT_UUID, "label": None, "email": None, "local": False}
         ]
-        write_config(self.home, f'[scope."{DRIVER}:{ACCOUNT_UUID}"]\n')
+        write_config(
+            self.home, f'[search]\nmax_age = "none"\n\n[scope."{DRIVER}:{ACCOUNT_UUID}"]\n'
+        )
         payload = self.run_plugin(
             self.plugin([_row("one"), _row("two")]), "--group-by", "account"
         )
@@ -673,7 +682,7 @@ class GroupByErrorTests(_HomeCase):
         }
         for value, message in cases.items():
             with self.subTest(value=value):
-                payload = self.run_error("search", "--group-by", value)
+                payload = self.run_error("search", "--since", "1y", "--group-by", value)
                 self.assertEqual(payload["error"]["message"], message)
                 self.assertEqual(
                     payload["error"]["hint"],
@@ -686,7 +695,7 @@ class GroupByErrorTests(_HomeCase):
         for value in (51, -1):
             with self.subTest(value=value):
                 payload = self.run_error(
-                    "search", "--group-by", "from", "--limit", str(value)
+                    "search", "--since", "1y", "--group-by", "from", "--limit", str(value)
                 )
                 self.assertEqual(
                     payload["error"]["message"],
@@ -714,7 +723,7 @@ class GroupByErrorTests(_HomeCase):
                 contextlib.redirect_stderr(stderr),
             ):
                 code = cli_mod.main(
-                    ["search", "--group-by", "sender"], home=unused_home
+                    ["search", "--since", "1y", "--group-by", "sender"], home=unused_home
                 )
         self.assertEqual(code, 2, stderr.getvalue())
         self.assertFalse(unused_home.exists())
@@ -727,7 +736,7 @@ class GroupByValidLimitTests(_AppleCase):
 
     def test_ut_grp_03_04_limit_fifty_is_valid(self) -> None:
         """UT-GRP-03.04: ``--limit 50`` with ``--group-by`` is valid."""
-        payload = self.run_ok("search", "--group-by", "from", "--limit", "50")
+        payload = self.run_ok("search", "--since", "1y", "--group-by", "from", "--limit", "50")
         self.assertTrue(payload["groups"])
         for group in payload["groups"]:
             self.assertLessEqual(len(group["messages"]), GROUP_MAX_LIMIT)
@@ -737,14 +746,14 @@ class GroupByValidLimitTests(_AppleCase):
         for value, key in (("", ""), ("from,", ""), ("FROM", "FROM")):
             with self.subTest(value=value):
                 payload = self.run_error(
-                    "search", "--group-by", value, exit_code=2, code="E_USAGE"
+                    "search", "--since", "1y", "--group-by", value, exit_code=2, code="E_USAGE"
                 )
                 self.assertEqual(
                     payload["error"]["message"],
                     f"unknown key '{key}' in --group-by",
                 )
-        spaced = self.run_ok("search", "--group-by", "from, month")
-        plain = self.run_ok("search", "--group-by", "from,month")
+        spaced = self.run_ok("search", "--since", "1y", "--group-by", "from, month")
+        plain = self.run_ok("search", "--since", "1y", "--group-by", "from,month")
         self.assertEqual(spaced["groups"], plain["groups"])
 
 
@@ -809,7 +818,7 @@ class CountTests(_AppleCase):
 
     def test_ut_grp_05_01_response_shape_and_order(self) -> None:
         """UT-GRP-05.01: ``--count`` returns exactly its eight keys, in order, with ``hint: null``."""
-        payload = self.run_ok("search", "--count")
+        payload = self.run_ok("search", "--since", "2000-01-01", "--count")
         self.assertEqual(
             list(payload),
             [
@@ -828,7 +837,7 @@ class CountTests(_AppleCase):
 
     def test_ut_grp_05_03_zero_results_keep_the_scope_hint(self) -> None:
         """UT-GRP-05.03: zero results give ``count: 0``, the scope hint and exit 0."""
-        payload = self.run_ok("search", "--subject", "zzz-nothing", "--count")
+        payload = self.run_ok("search", "--since", "1y", "--subject", "zzz-nothing", "--count")
         self.assertEqual(payload["count"], 0)
         self.assertEqual(payload["hint"], _no_results(4, 3))
 
@@ -842,7 +851,7 @@ class CountTests(_AppleCase):
         ):
             with self.subTest(extra=extra):
                 payload = self.run_error(
-                    "search", "--count", *extra, exit_code=2, code="E_USAGE"
+                    "search", "--since", "1y", "--count", *extra, exit_code=2, code="E_USAGE"
                 )
                 self.assertEqual(
                     payload["error"]["message"],
@@ -854,18 +863,18 @@ class CountTests(_AppleCase):
                     "use --count alone, or drop it to list the messages",
                 )
 
-    def test_ut_grp_05_05_count_with_text_keeps_the_scan_limits(self) -> None:
-        """UT-GRP-05.05: ``--count --text`` without narrowing is ``E_UNBOUNDED_SCAN``."""
+    def test_ut_grp_05_05_count_with_text_requires_since(self) -> None:
+        """UT-GRP-05.05: ``--count --text`` without ``--since`` is ``E_USAGE`` (the option is mandatory)."""
         self.configure(TWO_ACCOUNT_CONFIG)
         payload = self.run_error(
             "search",
             "--count",
             "--text",
             "invoice",
-            exit_code=4,
-            code="E_UNBOUNDED_SCAN",
+            exit_code=2,
+            code="E_USAGE",
         )
-        self.assertIn("--text", payload["error"]["message"])
+        self.assertIn("--since", payload["error"]["message"])
 
 
 class CountPluginTests(_PluginCase):
@@ -890,7 +899,7 @@ class CountPluginTests(_PluginCase):
         rows = [_row(f"row-{index:03d}", received=_ago(index)) for index in range(250)]
         code, payload, stderr = _plugin_cli(
             self.home,
-            ["search", "--count", "--text", "x", "--since", "2020-01-01"],
+            ["search", "--count", "--text", "x", "--since", "1y"],
             self.plugin(rows),
         )
         self.assertEqual(code, 4, f"{payload} {stderr}")
@@ -939,11 +948,11 @@ class GroupReadTests(_AppleCase):
         with mock.patch.object(
             emlx, "_extract_body_text", wraps=emlx._extract_body_text
         ) as spy:
-            payload = self.run_ok("search", "--group-by", "from", "--limit", "1")
+            payload = self.run_ok("search", "--since", "2000-01-01", "--group-by", "from", "--limit", "1")
         self.assertEqual(spy.call_count, 0)
         self.assertEqual(payload["count"], 12)
         self.assertEqual(len(payload["groups"]), 12)
-        plain = self.run_ok("search")
+        plain = self.run_ok("search", "--since", "2000-01-01")
         self.assertGreater(payload["scan"]["messages_read"], 0)
         self.assertEqual(
             payload["scan"]["messages_read"], plain["scan"]["messages_read"]
@@ -952,7 +961,7 @@ class GroupReadTests(_AppleCase):
         with mock.patch.object(
             emlx, "_extract_body_text", wraps=emlx._extract_body_text
         ) as spy:
-            empty = self.run_ok("search", "--group-by", "account", "--limit", "0")
+            empty = self.run_ok("search", "--since", "1y", "--group-by", "account", "--limit", "0")
         self.assertEqual(spy.call_count, 0)
         self.assertTrue(empty["groups"])
         self.assertEqual(empty["scan"]["messages_read"], 0)
@@ -988,7 +997,7 @@ class CountReadTests(_AppleCase):
         with mock.patch.object(
             emlx, "_extract_body_text", side_effect=AssertionError("body")
         ):
-            payload = self.run_ok("search", "--count")
+            payload = self.run_ok("search", "--since", "2000-01-01", "--count")
         self.assertEqual(payload["count"], 12)
         self.assertEqual(payload["scan"]["messages_read"], 0)
 
@@ -1020,7 +1029,7 @@ class NoResultsHintTests(_AppleCase):
     def test_ut_grp_08_01_apple_mail_counts_folders_and_accounts(self) -> None:
         """UT-GRP-08.01: two accounts with only INBOX give ``2 folder(s) of 2 account(s)``."""
         self.configure(TWO_ACCOUNT_CONFIG)
-        payload = self.run_ok("search", "--subject", "zzz-nothing")
+        payload = self.run_ok("search", "--since", "1y", "--subject", "zzz-nothing")
         self.assertEqual(payload["count"], 0)
         self.assertEqual(payload["hint"], _no_results(2, 2))
 
@@ -1046,7 +1055,7 @@ class NoResultsHintTests(_AppleCase):
         for extra in ((), ("--group-by", "from"), ("--count",)):
             with self.subTest(extra=extra):
                 payload = self.run_ok(
-                    "search",
+                    "search", "--since", "1y",
                     "--subject",
                     "zzz-nothing",
                     "--include-mailbox",
@@ -1083,7 +1092,7 @@ class NoResultsHintTests(_AppleCase):
     def test_ut_grp_08_04_no_accounts_read_has_no_hint(self) -> None:
         """UT-GRP-08.04: with no account read the hint is ``null`` and ``W_NO_ACCOUNTS`` appears."""
         self.configure("")
-        payload = self.run_ok("search", "--subject", "zzz-nothing")
+        payload = self.run_ok("search", "--since", "1y", "--subject", "zzz-nothing")
         self.assertEqual(payload["count"], 0)
         self.assertIsNone(payload["hint"])
         self.assertIn("W_NO_ACCOUNTS", " ".join(payload["warnings"]))
@@ -1113,7 +1122,7 @@ class NoResultsHintTests(_AppleCase):
             f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["INBOX", "Facturas"]\n'
         )
         payload = self.run_ok(
-            "search", "--subject", "zzz-nothing", "--include-mailbox", "Facturas"
+            "search", "--since", "1y", "--subject", "zzz-nothing", "--include-mailbox", "Facturas"
         )
         self.assertEqual(payload["hint"], _no_results(2, 1))
 
@@ -1151,7 +1160,8 @@ class NoResultsHintPluginTests(_PluginCase):
             },
         ]
         write_config(
-            self.home, '[scope."graph:Graph A"]\n[scope."graph:Graph B"]\n'
+            self.home,
+            '[search]\nmax_age = "none"\n\n[scope."graph:Graph A"]\n[scope."graph:Graph B"]\n',
         )
 
     def test_ut_grp_08_01_plugin_counts_folders_and_accounts(self) -> None:
@@ -1213,7 +1223,7 @@ class GroupWarningTests(_AppleCase):
 
     def test_ut_grp_09_01_count_keeps_only_scope_warnings(self) -> None:
         """UT-GRP-09.01: ``--count`` emits no content or sender warning."""
-        payload = self.run_ok("search", "--subject", "Sender headers", "--count")
+        payload = self.run_ok("search", "--since", "1y", "--subject", "Sender headers", "--count")
         self.assertEqual(payload["count"], 1)
         self.assertEqual(payload["warnings"], [])
 
@@ -1222,7 +1232,7 @@ class GroupWarningTests(_AppleCase):
     ) -> None:
         """UT-GRP-09.02: sender warnings always; the body URLs only with ``--fields snippet``."""
         grouped = self.run_ok(
-            "search", "--subject", "Sender headers", "--group-by", "from"
+            "search", "--since", "1y", "--subject", "Sender headers", "--group-by", "from"
         )
         codes = _warning_codes(grouped["warnings"])
         self.assertIn("W_SENDER_AUTH_FAILED", codes)
@@ -1230,7 +1240,7 @@ class GroupWarningTests(_AppleCase):
         self.assertNotIn("W_EXTERNAL_LINKS", codes)
 
         full = self.run_ok(
-            "search",
+            "search", "--since", "1y",
             "--subject",
             "Sender headers",
             "--group-by",
@@ -1279,7 +1289,7 @@ class ContentNoticeTests(_AppleCase):
 
     def test_ut_grp_10_01_content_notice_after_generated_at(self) -> None:
         """UT-GRP-10.01: ``search --count`` and ``search --group-by`` carry ``content_notice``."""
-        for argv in (("search", "--count"), ("search", "--group-by", "from")):
+        for argv in (("search", "--since", "2000-01-01", "--count"), ("search", "--since", "1y", "--group-by", "from")):
             with self.subTest(argv=argv):
                 payload = self.run_ok(*argv)
                 self.assertEqual(
@@ -1565,7 +1575,7 @@ class GroupMailboxStringTests(_AppleCase):
 
     def test_ut_grp_12_01_groups_hold_the_string(self) -> None:
         """UT-GRP-12.01: every group carries the string, not the old object."""
-        payload = self.run_ok("search", "--since", "1y", "--group-by", "mailbox")
+        payload = self.run_ok("search", "--since", "2000-01-01", "--group-by", "mailbox")
         values = [group["mailbox"] for group in payload["groups"]]
         self.assertTrue(values)
         for value in values:
@@ -1631,7 +1641,7 @@ class GroupMailboxTieTests(_PluginCase):
             f'[scope."{DRIVER}:{ACCOUNT_LABEL}"]\nmailbox_list = ["Archivo"]\n',
         )
         payload = self.run_plugin(
-            self.plugin(rows), "--group-by", "mailbox", "--since", "2000-01-01"
+            self.plugin(rows), "--group-by", "mailbox", "--since", "1y"
         )
         self.assertEqual(
             [group["mailbox"] for group in payload["groups"]],
@@ -1669,7 +1679,7 @@ class GroupMailboxUnsanitizedTests(_PluginCase):
         plugin = FakePluginBackend(rows=rows, accounts=accounts, mailboxes=mailboxes)
         write_config(self.home, f'[scope."{DRIVER}:{self.LABEL}"]\n')
         grouped = self.run_plugin(
-            plugin, "--group-by", "mailbox", "--since", "2000-01-01"
+            plugin, "--group-by", "mailbox", "--since", "1y"
         )
         self.assertEqual(grouped["groups"][0]["mailbox"], f"{self.LABEL}/{self.PATH}")
         self.assertEqual(
@@ -1720,7 +1730,7 @@ class GroupMaxBytesTests(_PluginCase):
 
     def _grouped(self, plugin, *argv: str):
         code, payload, stderr = _plugin_cli(
-            self.home, ["search", *argv], plugin
+            self.home, ["search", "--since", "2020-01-01", *argv], plugin
         )
         self.assertEqual(code, 0, f"{argv}: {payload} {stderr}")
         assert payload is not None
@@ -1737,7 +1747,7 @@ class GroupMaxBytesTests(_PluginCase):
             contextlib.redirect_stdout(stdout),
         ):
             code = cli_mod.main(
-                ["search", "--group-by", "from", "--max-bytes", "4096"], home=self.home
+                ["search", "--since", "1y", "--group-by", "from", "--max-bytes", "4096"], home=self.home
             )
         raw = stdout.getvalue()
         self.assertEqual(code, 0, raw)
