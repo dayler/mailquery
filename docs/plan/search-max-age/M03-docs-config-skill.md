@@ -1,0 +1,120 @@
+# M03 — Documentación, `config.example.toml`, skill y verificación documental
+
+- **Spec:** `docs/changes/search-max-age.md` (contribuye sin completarla solo).
+- **Ola / lote:** 2 / 1. **Rama de lote:** `feature/search-max-age-batch-1`. **Rama de milestone:** `feature/search-max-age-m03`, creada desde la punta de la rama de lote.
+- **Commit base:** (inyectado por el orquestador al lanzar; cópialo aquí en tu primer commit). **Baseline de la suite:** (inyectado por el orquestador al lanzar, con fallos y skips conocidos; cópialo aquí).
+- **Depende de:** M01 (`[search].max_age` válido al parsear `docs/config.example.toml`). **Usado por:** ninguno.
+- **ACs:** AC-128 (documentación de usuario, ejemplo de configuración, skill y ausencia de textos obsoletos).
+
+## Objetivo
+
+Documentar `--since` obligatorio, `[search].max_age` (default `"1y"`, `"none"` para desactivar), `E_TIME_OUT_OF_RANGE` y la recomendación de `3mo` en `docs/config.example.toml`, `README.md`, `README.es.md` y `skills/mailquery/SKILL.md`, retirar toda mención a `E_UNBOUNDED_SCAN` y añadir la verificación automática `DOC-26`.
+
+## Alcance
+
+- `docs/config.example.toml`: añadir `# max_age = "1y"` en `[search]` con rango `1d..100y` o `"none"` y comentario recomendando `--since 3mo` antes de preguntar al usuario (en inglés, según `CLAUDE.md`).
+- `README.md` y `README.es.md` (contenido equivalente en ambos idiomas, según `CLAUDE.md`):
+  - Documentar `--since` como obligatorio en `search` (y parámetro `since` obligatorio en MCP).
+  - Documentar `[search].max_age` (default `"1y"`, rango `1d`–`100y`, `"none"` para desactivar, sin flag de anulación en CLI ni MCP).
+  - Documentar `E_TIME_OUT_OF_RANGE` (exit 4) y retirar toda referencia a `E_UNBOUNDED_SCAN`.
+  - Documentar la recomendación de empezar con `--since 3mo` y no superar los 3 meses sin consultar antes al usuario.
+  - Asegurar que todos los ejemplos de `mailquery search` incluyan `--since` (p. ej. corregir `mailquery search --from proveedor --group-by from` y `mailquery search --unread --count`).
+- `skills/mailquery/SKILL.md`:
+  - Actualizar la tabla de comandos (`mailquery search --since TIME ...`) y todos los ejemplos de `search` (incluido `mailquery search --unread --count` → añadir `--since`).
+  - Documentar `[search].max_age` (default `"1y"`), `E_TIME_OUT_OF_RANGE` y la regla operativa para el agente: empezar con `--since 3mo` y preguntar al usuario antes de buscar más atrás; nunca intentar saltar `[search].max_age`.
+  - Retirar referencias a `E_UNBOUNDED_SCAN`.
+- `tests/test_packaging.py`: añadir grupo `DOC-26` que compruebe todo lo anterior en `docs/config.example.toml`, `README.md`, `README.es.md` y `skills/mailquery/SKILL.md`.
+- `tests/test_install_scripts.py`: verificar que las pruebas del ejemplo de configuración siguen pasando con `max_age = "1y"`.
+
+## Fuera de alcance
+
+- `src/mailquery/*`, `docs/prd/*`, `docs/changes/search-max-age.md` y `docs/tests/*` (no pertenecen a este milestone).
+
+## Alcance de escritura
+
+- `docs/config.example.toml`
+- `README.md`
+- `README.es.md`
+- `skills/mailquery/SKILL.md`
+- `tests/test_packaging.py`
+- `tests/test_install_scripts.py`
+- `docs/plan/search-max-age/M03-docs-config-skill.md`
+- `docs/plan/search-max-age/work/M03-handoff.md`
+- `docs/plan/search-max-age/work/M03-proposals.md`
+
+## Especificación
+
+Rangos de `docs/changes/search-max-age.md`:
+
+- `### Requerimientos` (`RF-96`, punto "Recomendación de 3 meses en documentación y ayuda", línea 57)
+- `### Configuración (\`[search].max_age\`)` (líneas 62–68)
+- `## Criterios de aceptación` (`AC-128`, línea 111)
+
+## Puntos de entrada en el código
+
+- `docs/config.example.toml`: bloque `[search]` (líneas 34–36).
+- `README.md` y `README.es.md`: secciones `mailquery search`, configuración `[search]`, errores y ejemplos.
+- `skills/mailquery/SKILL.md`: tabla de comandos (línea 92), ejemplos de `search` (líneas 263–268).
+- `tests/test_packaging.py`: último grupo `DOC-25` al final del archivo.
+
+## Refactors previos
+
+Ninguno.
+
+## Decisiones aplicables
+
+- Recomendación de `3mo` en documentación (`README.md`, `README.es.md`, `docs/config.example.toml`, `skills/mailquery/SKILL.md`); tope duro configurable en `[search].max_age` con default `"1y"` y `"none"` para desactivar.
+
+## Fases
+
+**Tabla: Fases de M03**
+
+| Fase | Tareas | Estado |
+|---|---|---|
+| 1 | Actualizar `docs/config.example.toml`, `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` | ⚪ |
+| 2 | Añadir `DOC-26` en `tests/test_packaging.py` y verificar `tests/test_install_scripts.py` | ⚪ |
+| 3 | Correr gates locales y escribir propuestas/evidencia | ⚪ |
+
+## Tests
+
+- **Nuevo grupo `DOC-26` (`tests/test_packaging.py`, cubre AC-128):**
+  - `DOC-26.01`: `docs/config.example.toml` declara `max_age = "1y"` en `[search]`, documenta `"none"` y `3mo`, y pasa `load_config()` al descomentar `[search]`.
+  - `DOC-26.02`: `README.md` y `README.es.md` documentan `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE`, la recomendación de `3mo`, y no contienen `E_UNBOUNDED_SCAN`.
+  - `DOC-26.03`: `skills/mailquery/SKILL.md` documenta `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE`, la recomendación de preguntar al usuario antes de pasar de `3mo`, y no contiene `E_UNBOUNDED_SCAN`.
+  - `DOC-26.04`: todos los ejemplos de `mailquery search ` en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` incluyen `--since`.
+  - `DOC-26.05`: ninguna tabla añadida o modificada carece de título (`**Table: ...**` / `**Tabla: ...**`).
+- **Comando del grupo:** `python3 -B -m unittest discover -s tests -t . -v -k doc_26`
+
+## Documentación
+
+`docs/config.example.toml`, `README.md`, `README.es.md` y `skills/mailquery/SKILL.md`.
+
+## Actualizaciones de spec propuestas
+
+Proponer en `work/M03-proposals.md`:
+
+- Pasar a `actualizado` en `docs/changes/search-max-age.md` ("Documentos consumidores"): `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `docs/config.example.toml`.
+- Añadir `DOC-26` en `docs/tests/docs-packaging.md` y en `docs/tests/acceptance-matrix.md` (AC-128).
+
+## Gates
+
+- `python3 -B -m unittest discover -s tests -t . -v -k doc_26`
+- `python3 -B -m unittest discover -s tests -t . -v -k test_install_scripts`
+- Suite completa redirigida a `/tmp/mailquery-plan-logs/search-max-age/m03-suite.log`.
+- `git diff --check feature/search-max-age-batch-1...HEAD`
+
+## Datos brutos de evidencia
+
+Los indicados en la sección "Evidencia bruta" de `RULES.md`.
+
+## Definition of Done
+
+- Los 4 documentos de usuario reflejan `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE` y la recomendación de `3mo`, sin `E_UNBOUNDED_SCAN` ni ejemplos de `search` sin `--since`.
+- `DOC-26` y `test_install_scripts` en verde; suite completa en verde; `git diff --check` limpio.
+
+## Registro de progreso
+
+**Tabla: Registro de progreso de M03**
+
+| Fecha | Fase | Nota |
+|---|---|---|
