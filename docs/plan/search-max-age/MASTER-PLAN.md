@@ -24,7 +24,7 @@ Ninguna.
 
 | Milestone | Estado | Depende de | ACs | Ola | Lote |
 |---|---|---|---|---|---|
-| [M01 — Configuración `[search].max_age`](M01-config-max-age.md) | ⚪ | — | AC-126 (validación de `config.toml`) | 1 | 1 |
+| [M01 — Configuración `[search].max_age`](M01-config-max-age.md) | 🟢 | — | AC-126 (validación de `config.toml`) | 1 | 1 |
 | [M02 — `--since` obligatorio, validación de `max_age`, error `E_TIME_OUT_OF_RANGE` y retiro de `E_UNBOUNDED_SCAN` en CLI y núcleo](M02-cli-search-max-age.md) | ⚪ | M01 | AC-123, AC-124, AC-125, AC-126 (comandos de datos y `doctor`), AC-128 (ayuda y retiro) | 2 | 1 |
 | [M03 — Documentación, `config.example.toml`, skill y verificación documental](M03-docs-config-skill.md) | ⚪ | M02 | AC-128 (documentación) | 3 | 1 |
 | [M04 — Parámetro `since` obligatorio en el servidor MCP](M04-mcp-since-required.md) | ⚪ | M02 | AC-127 | 3 | 1 |

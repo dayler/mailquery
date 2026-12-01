@@ -145,7 +145,7 @@ Sin cambios
 | RC-09 | Catálogo de errores (exit 4) | `12.06-errores.md` | `**Tabla: Códigos de salida**` | Retira `E_UNBOUNDED_SCAN` y añade `E_TIME_OUT_OF_RANGE` en la fila de exit 4. | pendiente |
 | RC-10 | Ayuda de `search` | `12.07-ayuda.md` | `Cada subcomando añade sus secciones` | Sustituye la mención al acotamiento obligatorio de `--text` por `--since` obligatorio, `[search].max_age` y la recomendación de `3mo`. | pendiente |
 | RC-11 | Orden de validación en `search` | `12.12-precedencia.md` | `7. ` | Incluye la validación previa de `--since` obligatorio y la comprobación contra `[search].max_age` (`E_TIME_OUT_OF_RANGE`) antes de abrir el store. | pendiente |
-| RC-12 | Propiedad `[search].max_age` en configuración | `15-configuracion.md` | después de `` `search.max_scan` ``; después de `max_scan = 5000` | Añade `search.max_age` (default `"1y"`, rango `1d`–`100y` o `"none"`) a la tabla 15.1 y al ejemplo completo de §15.5. | pendiente |
+| RC-12 | Propiedad `[search].max_age` en configuración | `15-configuracion.md` | después de `` `search.max_scan` ``; después de `max_scan = 5000` | Añade `search.max_age` (default `"1y"`, rango `1d`–`100y` o `"none"`) a la tabla 15.1 y al ejemplo completo de §15.5. | implementado (configuración M01; tope en `search` y MCP en M02/M04) |
 | RC-13 | Criterio `AC-120` y criterios nuevos | `20-criterios-aceptacion.md` | AC-120; después de AC-122 | Retira la cláusula de `E_UNBOUNDED_SCAN` de `AC-120` y añade `AC-123`…`AC-128`. | pendiente |
 | RC-14 | Cambios visibles de 3.0.0 | `22-versiones.md` | después de `` `config.toml` y logs `` | Añade la fila de `--since` obligatorio, `[search].max_age` (default `"1y"`), `E_TIME_OUT_OF_RANGE` y retiro de `E_UNBOUNDED_SCAN` en la tabla de §22.4. | pendiente |
 

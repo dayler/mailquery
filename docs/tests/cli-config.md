@@ -85,11 +85,11 @@ Requisitos: RF-96, AC-126 · Archivo: `tests/test_config.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `[pendiente]` Ausencia de `config.toml` o de `[search].max_age` ⇒ `max_age == "1y"` y `max_age_seconds == 365 * 86400`. |
-| .02 | P | `[pendiente]` Unidades válidas (`1d`, `2w`, `3mo`, `1y`, `100y`, mayúsculas `3MO`) ⇒ segundos exactos (`d=86400`, `w=7d`, `mo=30d`, `y=365d`). |
-| .03 | P | `[pendiente]` `"none"` y `"NONE"` ⇒ `max_age_seconds is None`. |
-| .04 | N | `[pendiente]` Valores inválidos (`"0d"`, `"10min"`, `"2h"`, `"101y"`, `""`, `"abc"`, `90`, `false`) ⇒ `E_CONFIG_INVALID` (exit 2) con formato y rango en `hint`. |
-| .05 | N | `[pendiente]` Clave desconocida en `[search]` ⇒ `E_CONFIG_INVALID` nombrando `max_age` en el `hint`. |
+| .01 | P | Ausencia de `config.toml` o de `[search].max_age` ⇒ `max_age == "1y"` y `max_age_seconds == 365 * 86400`. |
+| .02 | P | Unidades válidas (`1d`, `2w`, `3mo`, `1y`, `100y`, mayúsculas `3MO`) ⇒ segundos exactos (`d=86400`, `w=7d`, `mo=30d`, `y=365d`). |
+| .03 | P | `"none"` y `"NONE"` ⇒ `max_age_seconds is None`. |
+| .04 | N | Valores inválidos (`"0d"`, `"10min"`, `"2h"`, `"101y"`, `""`, `"abc"`, `90`, `false`) ⇒ `E_CONFIG_INVALID` (exit 2) con formato y rango en `hint`. |
+| .05 | N | Clave desconocida en `[search]` ⇒ `E_CONFIG_INVALID` nombrando `max_age` en el `hint`. |
 
 #### UT-CLI-04 — Opciones que no existen
 

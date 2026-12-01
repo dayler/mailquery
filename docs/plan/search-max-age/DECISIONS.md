@@ -18,6 +18,10 @@ Ninguna.
 - **R-02. Orden de validación en `cli.py` para `--since` obligatorio.** Usar `required=True` directamente en `argparse` podría hacer que `argparse` emita su mensaje genérico antes del orden de validación personalizada o con un `hint` menos claro. Mitigación: conservar `required=True` en el argumento (para que `mcp_server.py` detecte `action.required` automáticamente y `search --help` lo marque) o personalizar el manejo de argumento requerido faltante en el parser de `cli.py` para emitir `E_USAGE` (exit 2) con el `hint` que sugiere `--since 3mo` sin crear `~/.mailquery` ni abrir el cliente.
 - **R-03. Coherencia de ejemplos en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md`.** Pueden quedar ejemplos antiguos de `mailquery search` sin `--since` o menciones a `E_UNBOUNDED_SCAN`. Mitigación: `M03` ejecuta búsquedas sistemáticas (`grep`) y añade `DOC-26` en `tests/test_packaging.py` que verifica automáticamente la documentación.
 
+## Notas del orquestador
+
+- **2026-12-01 — `docs/INTERFACES.md` (línea ~1256).** Documenta el tipo `SearchConfig(default_limit, max_scan)`; tras M01 el tipo real es `SearchConfig(default_limit, max_scan, max_age, max_age_seconds)`. El archivo no pertenece al alcance de escritura de ningún milestone ni a la lista de documentos compartidos de `RULES.md`. Se actualizará en la integración de M03 (documentación) para que el diff acumulado del lote quede íntegro.
+
 ## Respuestas del dueño
 
 - **2026-12-01 — ¿Cómo debe comportarse el límite de antigüedad y cuál es su valor por defecto?** Tope duro en `config.toml` con default `"1y"` (y `"none"` para desactivar), sin flag de anulación en CLI ni MCP; la recomendación de `3mo` antes de preguntar al usuario va en la documentación.
