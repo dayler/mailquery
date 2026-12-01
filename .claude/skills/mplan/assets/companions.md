@@ -45,7 +45,7 @@ Filled when each milestone and batch closes, and on every relaunch.
 
 # Evidence — M<NN> <title>
 
-Written by the orchestrator from the subagent's raw data.
+Written and committed by the subagent on its milestone branch; verified by the orchestrator.
 
 - **Full suite:** <command, final count, commit>
 - **Milestone groups alone:** <command and count per group>

@@ -12,7 +12,7 @@
 
 Written only by the orchestrator; the subagent proposes changes in `work/M<NN>-proposals.md`:
 
-- <master plan, this file, traceability, decisions, log, `evidence/`>
+- <master plan, this file, traceability, decisions, log>
 - `<SPEC>`
 - <other project documents with a single writer>
 
@@ -20,13 +20,17 @@ Written only by the orchestrator; the subagent proposes changes in `work/M<NN>-p
 
 `<path outside every checkout or ignored by git>`
 
-## Command forms
+## Command forms and test loop
 
-<per shell: full suite with output redirected to a log, exit code, summary line and failing test lines; one test group alone; coverage; whitespace check and diff summary against the batch base>
+- **Single test / group (primary dev & fix loop):** `python3 scripts/run-test.py one <module.Class.test | discover -s tests -t . -k <pattern>>`
+- **Full suite (final milestone gate only):** `python3 scripts/run-test.py suite <log-dir>/m<NN>-suite.log`
+- **Coverage (final gate):** `python3 scripts/run-test.py cov <log-dir>/m<NN>-cov.log --include="<paths>"`
+- **Diff check:** `git diff --check <batch-branch>...HEAD && git diff --stat <batch-branch>...HEAD`
+- **Test loop:** run milestone tests one at a time via `one`. On failure, fix and re-run only that test (up to `test-retries`); never run `suite` to debug a failure. Run `suite` once at the final gate; fix any regression with `one`.
 
-## Raw evidence
+## Evidence
 
-Delivered by the subagent in its final message and in `work/M<NN>-proposals.md`:
+Written and committed by the subagent in `evidence/M<NN>.md` (and indexed in its ≤ `final-message-lines` final message), with shared-doc proposals in `work/M<NN>-proposals.md`:
 
 - Command and summary line of the full suite, with the commit.
 - Command and summary line of each milestone group run alone.

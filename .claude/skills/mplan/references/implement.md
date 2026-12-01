@@ -30,8 +30,8 @@ Stop and report, changing nothing, unless all hold:
 - `--merge on` is the merge order: verified verdict + green CI → merge, never ask. Ask only about plan contradictions.
 - The PR head carries no `[skip ci]`; confirm a CI run exists for the head SHA before waiting on it.
 - Orchestrator: long output to logs (≤ `output-lines` in chat); one blocking wait per external process, no polling; `edit`, never `sed`; no whole re-reads of files already in context.
-- Check child telemetry (`scripts/session-telemetry.py`) at each collection of its work; over either limit → immediate handoff and the split rule.
-- Full suite: once per milestone gate, once per batch close, once pre-merge; regressions use the single-test loop.
+- Check each returned child with `scripts/session-telemetry.py --recent 10 --fail-on-alert` (effective limits); over either limit triggers the split rule before any relaunch.
+- Full suite via `scripts/run-test.py suite`: once per milestone gate, once per batch close, once pre-merge; regressions use `run-test.py one`.
 
 ## Execution
 

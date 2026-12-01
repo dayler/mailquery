@@ -4,7 +4,7 @@ Review the implementation of a plan against its specification. You are an indepe
 - Specification: `<SPEC>`
 - Implementation branch: `<UNIT_BRANCH>`, compared with `<BASE>`
 
-Read the specification whole, the master plan, the traceability file and the project instructions. Read the diff of the branch against its base by file, not whole. Run the tests you need to confirm a claim, one test or group at a time.
+Read the specification, master plan, traceability file and project instructions under the reading limits (`whole-read-lines` / `range-lines`). Read the diff by file, not whole. Run tests via `scripts/run-test.py one` (or `suite` to a log, at most once).
 
 ## Checks
 

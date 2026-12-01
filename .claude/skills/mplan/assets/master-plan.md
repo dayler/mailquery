@@ -51,7 +51,7 @@ graph LR
 | 0 Preparation | <spec ready to implement, baseline taken, branches created, prior refactors> | ⚪ |
 | 1 Implementation | Waves 1 to <n> | ⚪ |
 | 2 Integration | Batches closed, single PR, green matrix | ⚪ |
-| 3 Closing | <spec status, manual checks, merge on the owner's order> | ⚪ |
+| 3 Closing | <spec status, manual checks, merge per `--merge` flag> | ⚪ |
 
 ## Batches and integration
 

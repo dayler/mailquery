@@ -128,7 +128,7 @@ Waves decide execution order and parallelism; batches decide how work is integra
 3. **Milestone integration.** When the milestone's local gate is green, the orchestrator merges it into the batch branch with `--no-ff`. No per-milestone PR, no waiting for CI. A milestone does not close with a red local suite, documentation debt or missing evidence.
 4. **Single PR.** One PR from `UNIT_BRANCH` to `BASE`, updated when each batch closes. Fixes are pushed to the same PR. It merges only with the full matrix green.
 5. **CI only on the PR.** The full matrix runs on the PR with `concurrency: cancel-in-progress` and a `timeout-minutes` fitted to the suite; pushes to milestone or batch branches do not trigger it. State the expected jobs and runs and compare them with a PR-per-milestone scenario. If the existing workflow already behaves this way, say so and plan no change.
-6. **Evidence.** `PLAN_DIR/evidence/M<NN>.md`, written by the orchestrator from the subagent's raw data, with the content of the evidence skeleton. Evidence plus the milestone commits replace the per-milestone PR and CI.
+6. **Evidence.** `PLAN_DIR/evidence/M<NN>.md`, written and committed by the subagent on its milestone branch and verified by the orchestrator, with the content of the evidence skeleton. Evidence plus the milestone commits replace the per-milestone PR and CI.
 7. **Gates.**
    - Milestone: local suite with no new failures against the baseline, milestone cases green alone, evidence written, status lights and `SPEC` tracking sections updated and consistent.
    - Batch: full matrix green on the PR, cumulative diff inside the write scopes, `--no-ff` integration, run URL in the execution log.

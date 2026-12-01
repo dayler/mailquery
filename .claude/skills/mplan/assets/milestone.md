@@ -20,7 +20,7 @@
 
 ## Write scope
 
-<exact files; always this file, `<PLAN_DIR>/work/M<NN>-handoff.md` and `<PLAN_DIR>/work/M<NN>-proposals.md`; never a shared document>
+<exact files; always this file, `<PLAN_DIR>/evidence/M<NN>.md`, `<PLAN_DIR>/work/M<NN>-handoff.md` and `<PLAN_DIR>/work/M<NN>-proposals.md`; never a shared document>
 
 ## Specification
 
@@ -64,9 +64,9 @@ Ranges of `<SPEC>` at commit `<reference commit>` (heading and lines):
 
 <commands>
 
-## Raw evidence data
+## Evidence
 
-Those in the "Raw evidence" section of the plan's rules file, plus: <milestone-specific data>.
+Those in the "Evidence" section of the plan's rules file, plus: <milestone-specific data>.
 
 ## Definition of Done
 
