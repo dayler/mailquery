@@ -1203,7 +1203,7 @@ class SmokeMcpTest(unittest.TestCase):
     def test_smoke_mcp_04_attachment_of_a_local_attachment(self) -> None:
         """SMOKE-MCP.04: attachment recovers a local attachment under the temporary home."""
         self.client.initialize()
-        candidates = self._payload("search", {"has_attachments": True, "limit": 20})
+        candidates = self._payload("search", {"since": "1y", "has_attachments": True, "limit": 20})
         for message in candidates.get("messages") or ():
             reply = self.client.call(
                 "attachment", {"uid": message["uid"], "index": 1, "force": True}
