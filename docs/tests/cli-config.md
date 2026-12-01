@@ -77,6 +77,20 @@ Requisitos: RF-89, AC-80 · Archivo: `tests/test_config.py`
 | .07 | N | Los `hint` de sección desconocida y de clave de primer nivel desconocida nombran `[lock]`, después de `[content]`. |
 | .08 | P | `load_logging_config` con `[lock] retries = 11` devuelve la configuración del log sin fallar. |
 
+#### UT-CFG-08 — `[search].max_age`
+
+Requisitos: RF-96, AC-126 · Archivo: `tests/test_config.py`
+
+**Tabla: Casos de UT-CFG-08**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `[pendiente]` Ausencia de `config.toml` o de `[search].max_age` ⇒ `max_age == "1y"` y `max_age_seconds == 365 * 86400`. |
+| .02 | P | `[pendiente]` Unidades válidas (`1d`, `2w`, `3mo`, `1y`, `100y`, mayúsculas `3MO`) ⇒ segundos exactos (`d=86400`, `w=7d`, `mo=30d`, `y=365d`). |
+| .03 | P | `[pendiente]` `"none"` y `"NONE"` ⇒ `max_age_seconds is None`. |
+| .04 | N | `[pendiente]` Valores inválidos (`"0d"`, `"10min"`, `"2h"`, `"101y"`, `""`, `"abc"`, `90`, `false`) ⇒ `E_CONFIG_INVALID` (exit 2) con formato y rango en `hint`. |
+| .05 | N | `[pendiente]` Clave desconocida en `[search]` ⇒ `E_CONFIG_INVALID` nombrando `max_age` en el `hint`. |
+
 #### UT-CLI-04 — Opciones que no existen
 
 Requisitos: RF-16, RF-19, RF-24 · Archivo: `tests/test_cli.py`
@@ -281,3 +295,19 @@ Requisitos: RF-95, RF-73, AC-122 · Archivo: `tests/test_cli.py`
 |---|---|---|
 | .01 | N | `new --not-from x`, `new --not-subject x`, `show --not-from x <uid>`, `attachment <uid> --all --not-from x`, `mailboxes --not-from x` y `doctor --not-from x` dan `E_USAGE` (exit 2). |
 | .02 | P | `search --help` contiene literalmente los textos de "Ayuda" de `--not-from` y `--not-subject`. |
+
+#### UT-CLI-22 — `--since` obligatorio y tope `[search].max_age` en la CLI
+
+Requisitos: RF-96, AC-123, AC-124, AC-126, AC-128 · Archivo: `tests/test_cli.py`
+
+**Tabla: Casos de UT-CLI-22**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | N | `[pendiente]` `search` sin `--since` (y con `--from`, `--unread`, `--text`) ⇒ `E_USAGE` (exit 2) con `--since 3mo` en `hint`, sin crear `~/.mailquery` ni leer `config.toml`. |
+| .02 | N | `[pendiente]` `search --count` y `search --group-by from` sin `--since` ⇒ `E_USAGE` (exit 2). |
+| .03 | N | `[pendiente]` `search` sin `--since` con `[search].max_age = "none"` ⇒ sigue dando `E_USAGE` (exit 2). |
+| .04 | P | `[pendiente]` `new`, `show`, `attachment`, `mailboxes` y `doctor` no exigen `--since`. |
+| .05 | N | `[pendiente]` `search --since 2y` (con default `1y`) ⇒ `E_TIME_OUT_OF_RANGE` (exit 4) antes de abrir el cliente, con el límite activo, recomendación `3mo` y `~/.mailquery/config.toml` en `hint`. |
+| .06 | N | `[pendiente]` Con `[search].max_age` inválido, un comando de datos (`search --since 1w`) devuelve `E_CONFIG_INVALID` (exit 2) con formato y rango en `hint`, y `doctor --json` hace fallar el chequeo `config`. |
+| .07 | P | `[pendiente]` `search --help` documenta `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE`, recomendación `3mo`, ejemplos con `--since` y no menciona `E_UNBOUNDED_SCAN`. |

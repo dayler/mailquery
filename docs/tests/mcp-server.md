@@ -264,3 +264,16 @@ Requisitos: RF-95, AC-122 · Archivo: `tests/test_mcp_server.py`
 | .01 | P | En `tools/list`, `search` expone `not_from` y `not_subject` opcionales de tipo `array` de `string` con las descripciones literales de "Ayuda". |
 | .02 | N | `new` y el resto de herramientas distintas de `search` no exponen `not_from` ni `not_subject`; pasarlos a `new` en `tools/call` da `E_USAGE`. |
 | .03 | P | `build_argv` y `tools/call` con `{"since": "2w", "not_from": ["jira"], "not_subject": ["weekly report"]}` generan `--since=2w`, `--not-from=jira` y `--not-subject=weekly report`; un `not_from` que no es `array` da `E_USAGE`. |
+
+#### UT-MCP-20 — Parámetro `since` obligatorio en el servidor MCP
+
+Requisitos: RF-85, RF-96, AC-127 · Archivo: `tests/test_mcp_server.py`
+
+**Tabla: Casos de UT-MCP-20**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `[pendiente]` En `tools/list`, `search` incluye `"since"` en `inputSchema.required` con tipo `"string"` y no expone ningún parámetro de anulación de `[search].max_age`. |
+| .02 | N | `[pendiente]` `tools/call` a `search` sin `since` devuelve `E_USAGE` en JSON compacto sin lanzar proceso hijo. |
+| .03 | N | `[pendiente]` `tools/call` a `search` con `since` anterior a `[search].max_age` devuelve `E_TIME_OUT_OF_RANGE` en JSON compacto. |
+| .04 | P | `[pendiente]` `tools/call` a `search` con `{"since": "2w"}` funciona y `new`, `mailboxes` y `doctor` no requieren `since`. |

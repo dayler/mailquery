@@ -288,3 +288,20 @@ Requisitos: RF-95, RF-15, AC-117, AC-118, AC-119, AC-120, AC-121 · Archivo: `te
 | .13 | B | Con `[search].max_scan` menor que los candidatos sin la exclusión y no menor que los que quedan con ella, no da `E_SCAN_TOO_LARGE`. |
 | .14 | B | `--not-from ""`, `--not-subject "   "` y `--not-from "\u200b"` devuelven los mismos mensajes que sin esas opciones, con exit 0. |
 | .15 | P | Sobre el fixture nativo de Apple Mail: `--not-from` descarta por dirección y por nombre visible, `--not-subject` descarta por los términos en AND y la combinación con `--from` conserva el AND; las demás filas se mantienen. |
+
+#### UT-SR-24 — Tope `[search].max_age` en el núcleo de `search`
+
+Requisitos: RF-96, RF-15, AC-124, AC-125, AC-128 · Archivo: `tests/test_search.py`
+
+**Tabla: Casos de UT-SR-24**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `[pendiente]` Default `"1y"` sin `config.toml`: `--since 3mo` y `--since 1y` pasan. |
+| .02 | N | `[pendiente]` Default `"1y"`: `--since 366d`, `--since 2y` y `--since 2020-01-01` ⇒ `E_TIME_OUT_OF_RANGE` (exit 4) nombrando `--since` y `[search].max_age`. |
+| .03 | N | `[pendiente]` `--since 1mo --until 2020-01-01` (o `--until 2y`) ⇒ `E_TIME_OUT_OF_RANGE` (exit 4) nombrando `--until` y `[search].max_age`. |
+| .04 | N | `[pendiente]` Con `E_TIME_OUT_OF_RANGE`, el driver y el store nunca se abren. |
+| .05 | B | `[pendiente]` Con `[search].max_age = "3mo"`: `--since 90d` y `--since 3mo` pasan; `--since 91d` y `--since 4mo` ⇒ `E_TIME_OUT_OF_RANGE`. |
+| .06 | P | `[pendiente]` Con `[search].max_age = "none"` o `"NONE"`: `--since 10y` y `--since 2000-01-01` pasan. |
+| .07 | N | `[pendiente]` `--since foo` sigue dando `E_BAD_TIME` (exit 2) antes de leer `config.toml`. |
+| .08 | P | `[pendiente]` `search --text factura --since 2w` sin otro filtro no da `E_UNBOUNDED_SCAN` y sigue dando `E_SCAN_TOO_LARGE` (exit 4) si supera `[search].max_scan`. |

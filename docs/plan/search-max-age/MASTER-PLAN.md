@@ -58,7 +58,7 @@ graph LR
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 0 Preparación | Registrar baseline exacto en `LOG.md`, crear rama `feature/search-max-age` y rama de lote `feature/search-max-age-batch-1`, probar infraestructura de subagentes y añadir definiciones `[pendiente]` en `docs/tests/` (`docs/changes/search-max-age.md` ya está commiteada en `develop`, commit `1651653`) | ⚪ |
+| 0 Preparación | Registrar baseline exacto en `LOG.md`, crear rama `feature/search-max-age` y rama de lote `feature/search-max-age-batch-1`, probar infraestructura de subagentes y añadir definiciones `[pendiente]` en `docs/tests/` (`docs/changes/search-max-age.md` ya está commiteada en `develop`, commit `1651653`) | 🟢 |
 | 1 Implementación | Olas 1 a 3 (`M01` → `M02` → `M03` ∥ `M04`) | ⚪ |
 | 2 Integración | Cierre de Lote 1 en `feature/search-max-age`, PR único a `develop`, matriz de CI en verde | ⚪ |
 | 3 Cierre | Actualizar estado de `docs/changes/search-max-age.md` a `implementado`, conciliar PRD (`docs/prd/`), pasar `doc_14` y `doc_15`, merge en `develop` bajo orden del dueño | ⚪ |

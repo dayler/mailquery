@@ -292,3 +292,17 @@ Requisitos: RF-73, RF-95 · Archivo: `tests/test_integration.py`
 | .01 | P | `README.md` y `README.es.md` documentan `--not-from`, `--not-subject`, `not_from` y `not_subject`, su semántica de repetición, que solo existen en `search` y la recomendación de patrones de dominio o de dirección completos. |
 | .02 | P | `skills/mailquery/SKILL.md` documenta `--not-from`, `--not-subject`, `not_from` y `not_subject`, su repetición, que solo existen en `search` y la recomendación de patrones completos. |
 | .03 | N | No quedan los textos obsoletos de CL-06 en los documentos consumidores, con espacios normalizados: `Repetir un flag también es AND` y `repeatable flags are AND`. |
+
+#### DOC-26 — Documentación de `--since` obligatorio y de `[search].max_age`
+
+Requisitos: RF-96, AC-128 · Archivo: `tests/test_packaging.py`
+
+**Tabla: Casos de DOC-26**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `[pendiente]` `docs/config.example.toml` declara `max_age = "1y"` en `[search]`, documenta `"none"` y `3mo`, y pasa `load_config()` al descomentar `[search]`. |
+| .02 | P | `[pendiente]` `README.md` y `README.es.md` documentan `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE` y la recomendación de `3mo`, y no contienen `E_UNBOUNDED_SCAN`. |
+| .03 | P | `[pendiente]` `skills/mailquery/SKILL.md` documenta `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE` y la recomendación de preguntar al usuario antes de pasar de `3mo`, y no contiene `E_UNBOUNDED_SCAN`. |
+| .04 | P | `[pendiente]` Todos los ejemplos de `mailquery search` en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` incluyen `--since`. |
+| .05 | P | `[pendiente]` Ninguna tabla añadida o modificada carece de título (`**Table: ...**` / `**Tabla: ...**`). |
