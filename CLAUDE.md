@@ -63,6 +63,7 @@ Rules reference these names. The plan's protocol file may override any of them i
 | `output-lines` | 60 | Lines of long command output that enter the conversation |
 | `final-message-lines` | 60 | Lines of a subagent's final message |
 | `tool-call-budget` | 100 | Tool calls of a subagent session, every call included, before it hands off |
+| `peak-context-tokens` | 150000 | Peak prompt context tokens of a subagent session before the orchestrator splits its remaining work |
 | `relaunch-split` | 2 | Relaunches of a milestone before its remaining work is split or its brief revised; a split part only gets a revised brief |
 | `relaunch-stop` | 3 | Relaunches of a milestone or split part before relaunching it stops |
 
@@ -73,6 +74,7 @@ Rules reference these names. The plan's protocol file may override any of them i
 - Protocol file: one file with every subagent rule not in `CLAUDE.md` (branches and worktrees, evidence checklist, redaction, per-shell command and log redirection forms, the plan's log directory, the list of shared documents, limit overrides).
 - Brief: one per milestone or split part, built from the plan's template, with only what that work needs: objective; write scope (exact files, or directories and globs for new tests and fixtures; always the evidence, proposal and handoff files; never a shared document); specification, catalog and interface ranges (heading plus line range at the baseline commit); next free test IDs; code entry points (file and function); baseline commit with known failures and skips; applicable decisions and owner answers; gate commands; log directory.
 - The protocol file and briefs are concise: no background, history, examples or text already in `CLAUDE.md`; a brief also omits what the protocol file or the specification says.
+- Before the first implementation milestone, the orchestrator runs an infrastructure probe: it lists the authorized subagent models and launches one trivial child that returns a fixed token, confirming routes, depth and parallelism.
 - The launch protocol hands each subagent its brief and the protocol file. The subagent reads `CLAUDE.md` (unless the harness already loaded it), the protocol file and its brief whole, regardless of length, then the ranges the brief cites; anything else under the reading rule.
 
 **Reading and output (every agent bound by this section)**
@@ -87,12 +89,13 @@ Rules reference these names. The plan's protocol file may override any of them i
 - When it needs to write outside its write scope, it hands off and names the file and the required change in its final message. Changes to a shared document are proposals, never out-of-scope returns.
 - It commits its evidence and its proposals for shared documents on its feature branch.
 - After about `tool-call-budget` tool calls it starts no new work and hands off. The budget does not apply when only the final gate run and the evidence remain; a failing final gate is handed off.
-- Its final message is an index of at most `final-message-lines` lines: proposed status, commit range and count, suite counts, coverage of touched modules, and the paths of its evidence, proposal and handoff files; a field that does not apply yet is stated as "not run". A blocking contradiction is summarized; its details and anything that does not fit go to the evidence file. The message never pastes those files.
+- Its final message is an index of at most `final-message-lines` lines: proposed status, tool calls used, commit range and count, suite counts, coverage of touched modules, and the paths of its evidence, proposal and handoff files; a field that does not apply yet is stated as "not run". A blocking contradiction is summarized; its details and anything that does not fit go to the evidence file. The message never pastes those files.
 
 **Orchestrator**
 
 - The orchestrator is the only writer of shared documents and applies the proposals at integration.
 - It verifies subagent work with the gates, `git diff --stat` and targeted searches.
+- It checks each returned subagent with `scripts/session-telemetry.py --call-limit <tool-call-budget> --context-limit <peak-context-tokens>`, injecting the effective limits from this table or the plan protocol override; a child above either limit triggers the split rule even when it reports success.
 - After an out-of-scope return it makes the change itself, widens the scope or chooses an alternative, and records the resolution in the brief; it never relaunches with a brief that does not reflect it.
 - It relaunches in the same worktree and branch with the current brief plus the handoff note. Every launched subagent relocates stale line ranges by heading or function search. Split parts run one after another in that worktree.
 - It counts every relaunch, whatever its cause, and records it in the execution log. After `relaunch-split` relaunches of a milestone it splits the remaining work or revises the brief. A split part's first launch is not a relaunch, its relaunches count only toward that part, and it is never split again. After `relaunch-stop` relaunches of a milestone or split part, or after a budget handoff with no change outside its handoff note, it stops relaunching that milestone or part: it finishes that work itself, or marks it blocked with the reason and reports it to the owner. Parts that depend on a blocked milestone or part are marked blocked with the same reason and reported; they are not launched. Remaining parts that do not depend on it continue.
