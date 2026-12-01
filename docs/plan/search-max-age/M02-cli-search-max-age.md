@@ -2,7 +2,8 @@
 
 - **Spec:** `docs/changes/search-max-age.md` (contribuye sin completarla solo).
 - **Ola / lote:** 2 / 1. **Rama de lote:** `feature/search-max-age-batch-1`. **Rama de milestone:** `feature/search-max-age-m02`, creada desde la punta de la rama de lote.
-- **Commit base:** (inyectado por el orquestador al lanzar; cópialo aquí en tu primer commit). **Baseline de la suite:** (inyectado por el orquestador al lanzar, con fallos y skips conocidos; cópialo aquí).
+- **Commit base:** 4ee4826 (punta de `feature/search-max-age-batch-1` al lanzar; incluye M01 integrado con `SearchConfig.max_age` / `max_age_seconds`).
+- **Baseline de la suite:** sobre la punta del lote 4ee4826: 1995 tests, OK (skipped=8), exit 0 (baseline 1990 OK/skipped=8 en `develop` e8734c8 + 5 tests nuevos UT-CFG-08 de M01; los skips son los habituales de plataforma y los de ventana temporal de smoke pueden fluctuar 8↔9 sin ser fallos).
 - **Depende de:** M01 (`SearchConfig.max_age`, `SearchConfig.max_age_seconds`). **Usado por:** M03, M04.
 - **ACs:** AC-123, AC-124, AC-125, AC-126 (comandos de datos y `doctor`), AC-128 (`search --help` y retiro de `E_UNBOUNDED_SCAN`).
 
@@ -82,10 +83,10 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Sustituir `E_UNBOUNDED_SCAN` por `E_TIME_OUT_OF_RANGE` en `errors.py`, implementar `--since` obligatorio y validación de `max_age` en `cli.py`, actualizar `search --help` y retirar `_require_bounded_scan` en `search.py` | ⚪ |
-| 2 | Añadir `UT-CLI-22` y `UT-SR-24` | ⚪ |
-| 3 | Actualizar `UT-CLI-09.01`, llamadas a `search` sin `--since` y casos de `E_UNBOUNDED_SCAN` en todos los archivos de test del alcance | ⚪ |
-| 4 | Correr gates locales, cobertura y escribir propuestas/evidencia | ⚪ |
+| 1 | Sustituir `E_UNBOUNDED_SCAN` por `E_TIME_OUT_OF_RANGE` en `errors.py`, implementar `--since` obligatorio y validación de `max_age` en `cli.py`, actualizar `search --help` y retirar `_require_bounded_scan` en `search.py` | ✅ |
+| 2 | Añadir `UT-CLI-22` y `UT-SR-24` | ✅ |
+| 3 | Actualizar `UT-CLI-09.01`, llamadas a `search` sin `--since` y casos de `E_UNBOUNDED_SCAN` en todos los archivos de test del alcance | ✅ |
+| 4 | Correr gates locales, cobertura y escribir propuestas/evidencia | ✅ |
 
 ## Tests
 
@@ -148,3 +149,7 @@ Los indicados en la sección "Evidencia bruta" de `RULES.md`.
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-01 | 1 | Código: `E_TIME_OUT_OF_RANGE` en `_EXIT_ERRORS[4]`; `--since` con `required=True` y hint `--since 3mo`; resolución de `--since`/`--until` en la validación previa con `now` compartido (D-04); comprobación contra `[search].max_age` en `_run_command()` tras cargar `config.toml` y antes de `RunLock`/drivers; `search --help` con `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE` y recomendación `3mo`; retirados `_require_bounded_scan` y toda emisión de `E_UNBOUNDED_SCAN`. |
+| 2026-12-01 | 2 | Grupos nuevos `UT-CLI-22` (7 casos, `tests/test_cli.py`) y `UT-SR-24` (8 casos, `tests/test_search.py`), en verde en solitario. |
+| 2026-12-01 | 3 | `UT-CLI-09.01` y `UT-ATC-09.04` actualizados; retirados `UT-SR-03.01…03`, `UT-SR-23.11`, caso `E_UNBOUNDED_SCAN` de `UT-GRP-05.05`, `OL-24.01` y `OL-24.02` (propuestos a `docs/tests/retired.md`); `UT-SR-03.04…06` y caso `E_SCAN_TOO_LARGE` de `UT-GRP-05.05` actualizados con `--since`; `DOC-25.01/02` sin las tres aserciones obsoletas de acotamiento de `--text`; `--since` añadido a todas las llamadas CLI de `search` del alcance. |
+| 2026-12-01 | 4 | Gates: grupos en verde; suite 2004 tests con solo los 7 fallos transitorios de MCP esperados (4 de `tests/test_smoke.py` + 3 de `tests/test_mcp_server.py`) y el fallo preexistente de `test_doc_15_08_reconciliation_table` (documento compartido del orquestador, fuera de alcance); cobertura cli 92.8 %, search 94.4 %, errors 97.1 %; `git diff --check` limpio. |

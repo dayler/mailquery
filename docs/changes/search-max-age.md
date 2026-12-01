@@ -13,7 +13,7 @@ tags: [cambio]
 
 ## Estado
 
-aprobado
+conciliado (2026-12-01)
 
 ## Contexto
 
@@ -134,32 +134,34 @@ Sin cambios
 
 | ID | Contrato | Archivo | Ancla | Qué cambia | Estado |
 |---|---|---|---|---|---|
-| RC-01 | Resumen de F3 | `01-resumen.md` | después de `11. **Filtros de exclusión en` | Añade el punto 12 con `--since` obligatorio y `[search].max_age` (RF-96). | pendiente |
-| RC-02 | Fechas relativas y `--since` obligatorio | `06-requisitos-funcionales.md` | RF-11 | Indica que `--since` es obligatorio en `search` y está sujeto a `[search].max_age` (RF-96). | pendiente |
-| RC-03 | Protección de `--text` sin `E_UNBOUNDED_SCAN` | `06-requisitos-funcionales.md` | RF-15 | Retira el requisito de acotamiento adicional y `E_UNBOUNDED_SCAN`; mantiene `[search].max_scan` (`E_SCAN_TOO_LARGE`) y el conteo de candidatos. | pendiente |
-| RC-04 | Parámetro `since` obligatorio en MCP | `06-requisitos-funcionales.md` | RF-85 | Refleja que `since` en la herramienta `search` es obligatorio al derivarse del parser de la CLI (RF-96). | pendiente |
-| RC-05 | Exclusiones sin cláusula de `E_UNBOUNDED_SCAN` | `06-requisitos-funcionales.md` | RF-95 | Retira el punto (11) sobre `E_UNBOUNDED_SCAN`; las exclusiones siguen sin contar como candidatos de RF-15. | pendiente |
-| RC-06 | Requisito nuevo de `--since` obligatorio y `[search].max_age` | `06-requisitos-funcionales.md` | después de RF-95 | Añade la fila de RF-96 en la tabla de requisitos funcionales. | pendiente |
-| RC-07 | Opciones de `search` | `12.02-search.md` | `` `--since TIEMPO`, `--until TIEMPO` `` | Indica que `--since` es obligatorio y que `--since`/`--until` no pueden ser anteriores a `[search].max_age` (RF-96). | pendiente |
-| RC-08 | Ejemplo de error de consulta rechazada | `12.05-2-ejemplos-show-attachment.md` | `{"ok": false, "command": "search", "error": {"code": "E_UNBOUNDED_SCAN"` | Sustituye el ejemplo de `E_UNBOUNDED_SCAN` por `E_TIME_OUT_OF_RANGE`. | pendiente |
-| RC-09 | Catálogo de errores (exit 4) | `12.06-errores.md` | `**Tabla: Códigos de salida**` | Retira `E_UNBOUNDED_SCAN` y añade `E_TIME_OUT_OF_RANGE` en la fila de exit 4. | pendiente |
-| RC-10 | Ayuda de `search` | `12.07-ayuda.md` | `Cada subcomando añade sus secciones` | Sustituye la mención al acotamiento obligatorio de `--text` por `--since` obligatorio, `[search].max_age` y la recomendación de `3mo`. | pendiente |
-| RC-11 | Orden de validación en `search` | `12.12-precedencia.md` | `7. ` | Incluye la validación previa de `--since` obligatorio y la comprobación contra `[search].max_age` (`E_TIME_OUT_OF_RANGE`) antes de abrir el store. | pendiente |
-| RC-12 | Propiedad `[search].max_age` en configuración | `15-configuracion.md` | después de `` `search.max_scan` ``; después de `max_scan = 5000` | Añade `search.max_age` (default `"1y"`, rango `1d`–`100y` o `"none"`) a la tabla 15.1 y al ejemplo completo de §15.5. | pendiente |
-| RC-13 | Criterio `AC-120` y criterios nuevos | `20-criterios-aceptacion.md` | AC-120; después de AC-122 | Retira la cláusula de `E_UNBOUNDED_SCAN` de `AC-120` y añade `AC-123`…`AC-128`. | pendiente |
-| RC-14 | Cambios visibles de 3.0.0 | `22-versiones.md` | después de `` `config.toml` y logs `` | Añade la fila de `--since` obligatorio, `[search].max_age` (default `"1y"`), `E_TIME_OUT_OF_RANGE` y retiro de `E_UNBOUNDED_SCAN` en la tabla de §22.4. | pendiente |
+| RC-01 | Resumen de F3 | `01-resumen.md` | después de `11. **Filtros de exclusión en` | Añade el punto 12 con `--since` obligatorio y `[search].max_age` (RF-96). | conciliado |
+| RC-02 | Fechas relativas y `--since` obligatorio | `06-requisitos-funcionales.md` | RF-11 | Indica que `--since` es obligatorio en `search` y está sujeto a `[search].max_age` (RF-96). | conciliado |
+| RC-03 | Protección de `--text` sin `E_UNBOUNDED_SCAN` | `06-requisitos-funcionales.md` | RF-15 | Retira el requisito de acotamiento adicional y `E_UNBOUNDED_SCAN`; mantiene `[search].max_scan` (`E_SCAN_TOO_LARGE`) y el conteo de candidatos. | conciliado |
+| RC-04 | Parámetro `since` obligatorio en MCP | `06-requisitos-funcionales.md` | RF-85 | Refleja que `since` en la herramienta `search` es obligatorio al derivarse del parser de la CLI (RF-96). | conciliado |
+| RC-05 | Exclusiones sin cláusula de `E_UNBOUNDED_SCAN` | `06-requisitos-funcionales.md` | RF-95 | Retira el punto (11) sobre `E_UNBOUNDED_SCAN`; las exclusiones siguen sin contar como candidatos de RF-15. | conciliado |
+| RC-06 | Requisito nuevo de `--since` obligatorio y `[search].max_age` | `06-requisitos-funcionales.md` | después de RF-95 | Añade la fila de RF-96 en la tabla de requisitos funcionales. | conciliado |
+| RC-07 | Opciones de `search` | `12.02-search.md` | `` `--since TIEMPO`, `--until TIEMPO` `` | Indica que `--since` es obligatorio y que `--since`/`--until` no pueden ser anteriores a `[search].max_age` (RF-96). | conciliado |
+| RC-08 | Ejemplo de error de consulta rechazada | `12.05-2-ejemplos-show-attachment.md` | `{"ok": false, "command": "search", "error": {"code": "E_UNBOUNDED_SCAN"` | Sustituye el ejemplo de `E_UNBOUNDED_SCAN` por `E_TIME_OUT_OF_RANGE`. | conciliado |
+| RC-09 | Catálogo de errores (exit 4) | `12.06-errores.md` | `**Tabla: Códigos de salida**` | Retira `E_UNBOUNDED_SCAN` y añade `E_TIME_OUT_OF_RANGE` en la fila de exit 4. | conciliado |
+| RC-10 | Ayuda de `search` | `12.07-ayuda.md` | `Cada subcomando añade sus secciones` | Sustituye la mención al acotamiento obligatorio de `--text` por `--since` obligatorio, `[search].max_age` y la recomendación de `3mo`. | conciliado |
+| RC-11 | Orden de validación en `search` | `12.12-precedencia.md` | `7. ` | Incluye la validación previa de `--since` obligatorio y la comprobación contra `[search].max_age` (`E_TIME_OUT_OF_RANGE`) antes de abrir el store. | conciliado |
+| RC-12 | Propiedad `[search].max_age` en configuración | `15-configuracion.md` | después de `` `search.max_scan` ``; después de `max_scan = 5000` | Añade `search.max_age` (default `"1y"`, rango `1d`–`100y` o `"none"`) a la tabla 15.1 y al ejemplo completo de §15.5. | conciliado |
+| RC-13 | Criterio `AC-120` y criterios nuevos | `20-criterios-aceptacion.md` | AC-120; después de AC-122 | Retira la cláusula de `E_UNBOUNDED_SCAN` de `AC-120` y añade `AC-123`…`AC-128`. | conciliado |
+| RC-14 | Cambios visibles de 3.0.0 | `22-versiones.md` | después de `` `config.toml` y logs `` | Añade la fila de `--since` obligatorio, `[search].max_age` (default `"1y"`), `E_TIME_OUT_OF_RANGE` y retiro de `E_UNBOUNDED_SCAN` en la tabla de §22.4. | conciliado |
 
 ## Documentos consumidores
 
-- `README.md`: pendiente
-- `README.es.md`: pendiente
-- `skills/mailquery/SKILL.md`: pendiente
-- `docs/config.example.toml`: pendiente
-- `docs/tests/TEST-CATALOG.md`: pendiente
-- `docs/tests/acceptance-matrix.md`: pendiente
-- `docs/tests/search.md`: pendiente
-- `docs/tests/cli-config.md`: pendiente
-- `docs/tests/mcp-server.md`: pendiente
+- `README.md`: actualizado
+- `README.es.md`: actualizado
+- `skills/mailquery/SKILL.md`: actualizado
+- `docs/config.example.toml`: actualizado
+- `docs/tests/TEST-CATALOG.md`: actualizado
+- `docs/tests/acceptance-matrix.md`: actualizado
+- `docs/tests/search.md`: actualizado
+- `docs/tests/cli-config.md`: actualizado
+- `docs/tests/mcp-server.md`: actualizado
+- `docs/tests/docs-packaging.md`: actualizado
+- `docs/tests/retired.md`: actualizado
 
 ## Checklist de conciliación
 
@@ -167,15 +169,15 @@ Sin cambios
 
 | ID | Ítem | Cómo se verifica | Estado |
 |---|---|---|---|
-| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | pendiente |
-| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | pendiente |
-| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | pendiente |
-| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | pendiente |
-| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | pendiente |
-| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: `E_UNBOUNDED_SCAN`, acotamiento obligatorio de `--text` sin `--since`, ejemplos de `mailquery search` sin `--since` | Búsqueda de cada texto | pendiente |
+| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | cumplido |
+| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | cumplido |
+| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | cumplido |
+| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | cumplido |
+| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | cumplido |
+| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: `E_UNBOUNDED_SCAN`, acotamiento obligatorio de `--text` sin `--since`, ejemplos de `mailquery search` sin `--since` | Búsqueda de cada texto | cumplido |
 | CL-07 | El defecto registrado está cerrado | Su entrada de `docs/KNOWN-DEFECTS.md` | no aplica |
-| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | pendiente |
-| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | pendiente |
+| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | cumplido |
+| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | cumplido |
 
 ## Desviaciones aprobadas
 

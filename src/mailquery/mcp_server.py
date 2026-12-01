@@ -126,9 +126,10 @@ def tool_definitions(parser: argparse.ArgumentParser) -> list[dict]:
 def build_argv(tool: str, arguments: Mapping[str, Any]) -> list[str]:
     """Translate one ``tools/call`` argument map into CLI arguments.
 
-    Raises :class:`MailqueryError` ``E_USAGE`` when a parameter is unknown, has
-    the wrong type, contains NUL or makes the command line exceed the platform
-    limit. The caller prepends the interpreter and ``-P -m mailquery``.
+    Raises :class:`MailqueryError` ``E_USAGE`` when a parameter is unknown,
+    missing while required, has the wrong type, contains NUL or makes the
+    command line exceed the platform limit. The caller prepends the
+    interpreter and ``-P -m mailquery``.
     """
     if tool not in TOOL_NAMES:
         raise _usage(tool, "", f"unknown tool {tool!r}")
@@ -171,6 +172,11 @@ def build_argv(tool: str, arguments: Mapping[str, Any]) -> list[str]:
     for name in arguments:
         if name not in properties:
             raise _usage(tool, name, f"unknown parameter {name!r}")
+    for name in required:
+        if name == "uid":
+            continue
+        if name not in arguments:
+            raise _usage(tool, name, f"the {name} parameter is required")
     if "uid" in required:
         if "uid" not in arguments:
             raise _usage(tool, "uid", "the uid parameter is required")
@@ -232,6 +238,9 @@ def _tool_definition(
             if name in _SKIPPED_ACTIONS or name in hidden:
                 continue
             properties[name] = _parameter_schema(tool, name, action)
+            # An option the CLI requires is required in the schema too.
+            if getattr(action, "required", False):
+                required.append(name)
         elif action.dest == "uid":
             uid_action = action
     if uid_action is not None:

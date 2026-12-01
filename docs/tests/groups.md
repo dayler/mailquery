@@ -70,7 +70,7 @@ Requisitos: AC-52, AC-58 · Archivo: `tests/test_group_count.py`
 | .02 | P | Con 250 mensajes (plugin falso) el `count` es 250, sin el límite de 200 ni de `--limit`, y después de deduplicar. |
 | .03 | P | Cero resultados → `count: 0`, hint de RF-76, exit 0. |
 | .04 | N | `--count` con `--fields`, con `--group-by`, con `--limit` y con `--max-bytes` ⇒ `E_USAGE` con el mensaje `--count cannot be combined with --fields, --group-by, --limit or --max-bytes` y el hint literales. |
-| .05 | N | `--count --text x` sin filtro de acotamiento ⇒ `E_UNBOUNDED_SCAN`; con más candidatos que `[search].max_scan` ⇒ `E_SCAN_TOO_LARGE`. |
+| .05 | N | `--count --text x --since 1y` con más candidatos que `[search].max_scan` ⇒ `E_SCAN_TOO_LARGE`; sin `--since` (obligatorio) ⇒ `E_USAGE`. |
 
 #### UT-GRP-06 — `new` sin agrupación ni recuento
 

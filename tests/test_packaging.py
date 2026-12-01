@@ -10,6 +10,7 @@ import importlib.metadata
 import io
 import re
 import sys
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
@@ -469,6 +470,152 @@ class ConsumerDocumentsTests(unittest.TestCase):
             section = _section(text, section_heading)
             self.assertIn("pipx uninstall", section, name)
             self.assertIn("cache.db", section, name)
+
+
+class SearchMaxAgeDocumentationTests(unittest.TestCase):
+    """DOC-26 — ``--since`` mandatory and ``[search].max_age`` in the consumer documents (AC-128)."""
+
+    READMES = ("README.md", "README.es.md")
+    #: Any ``mailquery search `` occurrence in the consumer documents.
+    SEARCH_INVOCATION = re.compile(r"mailquery search ")
+
+    @staticmethod
+    def _skill() -> str:
+        return (ROOT / "skills" / "mailquery" / "SKILL.md").read_text(encoding="utf-8")
+
+    def test_doc_26_01_config_example_declares_max_age_and_loads(self) -> None:
+        """DOC-26.01: config.example.toml declares ``max_age = "1y"`` with ``"none"`` and ``3mo``, and uncommenting ``[search]`` loads."""
+        from mailquery.config import load_config
+
+        template = (ROOT / "docs" / "config.example.toml").read_text(encoding="utf-8")
+        lines = template.splitlines()
+        start = next(i for i, line in enumerate(lines) if line.strip() == "# [search]")
+        end = next(
+            i for i in range(start + 1, len(lines)) if lines[i].lstrip().startswith("# [")
+        )
+        block = "\n".join(lines[start:end])
+        self.assertIn('# max_age = "1y"', block)
+        self.assertIn('"none"', block)
+        self.assertIn("1d..100y", block)
+        self.assertIn("3mo", block)
+        uncommented = []
+        for index, line in enumerate(lines):
+            if (
+                start <= index < end
+                and (
+                    line.strip() == "# [search]"
+                    or re.match(r"^# (?:default_limit|max_scan|max_age) =", line) is not None
+                )
+            ):
+                uncommented.append(line.lstrip("# "))
+            else:
+                uncommented.append(line)
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            (home / "config.toml").write_text("\n".join(uncommented), encoding="utf-8")
+            config = load_config(home)
+        self.assertEqual(config.search.default_limit, 20)
+        self.assertEqual(config.search.max_scan, 5000)
+        self.assertEqual(config.search.max_age, "1y")
+        self.assertEqual(config.search.max_age_seconds, 365 * 86400)
+
+    def test_doc_26_02_readmes_document_since_max_age_and_the_error(self) -> None:
+        """DOC-26.02: both READMEs document mandatory ``--since``, ``[search].max_age``, ``E_TIME_OUT_OF_RANGE`` and ``3mo``; no ``E_UNBOUNDED_SCAN``."""
+        needles = {
+            "README.md": (
+                "`--since` is **mandatory**",
+                "[search].max_age",
+                "E_TIME_OUT_OF_RANGE",
+                "--since 3mo",
+                '"none"',
+            ),
+            "README.es.md": (
+                "`--since` es **obligatorio**",
+                "[search].max_age",
+                "E_TIME_OUT_OF_RANGE",
+                "--since 3mo",
+                '"none"',
+            ),
+        }
+        for name, group in needles.items():
+            text = _readme(name)
+            for needle in group:
+                self.assertIn(needle, text, f"{name} lacks {needle!r}")
+            self.assertNotIn("E_UNBOUNDED_SCAN", text, name)
+
+    def test_doc_26_03_skill_documents_since_max_age_and_the_agent_rule(self) -> None:
+        """DOC-26.03: the skill documents mandatory ``--since``, ``[search].max_age``, ``E_TIME_OUT_OF_RANGE`` and the ``3mo`` rule; no ``E_UNBOUNDED_SCAN``."""
+        skill = self._skill()
+        for needle in (
+            "`--since` is mandatory",
+            "[search].max_age",
+            "E_TIME_OUT_OF_RANGE",
+            "--since 3mo",
+            "never try to bypass `[search].max_age`",
+        ):
+            self.assertIn(needle, skill, needle)
+        self.assertIn(
+            "ask the user before searching further back",
+            " ".join(skill.split()),
+            "the agent must ask the user before searching further back",
+        )
+        self.assertNotIn("E_UNBOUNDED_SCAN", skill)
+
+    def test_doc_26_04_search_examples_always_include_since(self) -> None:
+        """DOC-26.04: every ``mailquery search `` example in the READMEs and the skill includes ``--since``."""
+        documents = [
+            (name, _readme(name)) for name in self.READMES
+        ] + [("skills/mailquery/SKILL.md", self._skill())]
+        for name, text in documents:
+            for match in self.SEARCH_INVOCATION.finditer(text):
+                rest = text[match.end():].split("\n", 1)[0]
+                if "--since " in rest or rest.startswith("--since="):
+                    continue
+                lineno = text[:match.start()].count("\n") + 1
+                line = text.splitlines()[lineno - 1]
+                self.fail(f"{name}:{lineno}: 'mailquery search' without --since: {line!r}")
+
+    def test_doc_26_05_modified_tables_keep_their_title(self) -> None:
+        """DOC-26.05: the tables touched by DOC-26 (exit codes and troubleshooting in both READMEs, the skill command table) carry a title line above."""
+        sections = {
+            "README.md": ("Exit codes", "Troubleshooting"),
+            "README.es.md": ("Códigos de salida", "Problemas típicos"),
+        }
+        for name, headings in sections.items():
+            text = _readme(name)
+            for heading in headings:
+                body = _section(text, heading)
+                self.assertTrue(body, f"{name}: section {heading!r} not found")
+                self.assertEqual(
+                    self._untitled_tables(body),
+                    [],
+                    f"{name} {heading}: tables without a title",
+                )
+        skill = self._skill()
+        self.assertEqual(
+            self._untitled_tables(skill),
+            [],
+            "skills/mailquery/SKILL.md: table without a title",
+        )
+
+    @staticmethod
+    def _untitled_tables(text: str) -> list[int]:
+        """Numbers of the first row of each table block without a title line above (blank lines allowed)."""
+        lines = text.splitlines()
+        problems: list[int] = []
+        for index, line in enumerate(lines):
+            if not line.lstrip().startswith("|"):
+                continue
+            if index > 0 and lines[index - 1].lstrip().startswith("|"):
+                continue
+            above = index - 1
+            while above >= 0 and not lines[above].strip():
+                above -= 1
+            if above < 0 or not (
+                lines[above].startswith("**Table: ") or lines[above].startswith("**Tabla: ")
+            ):
+                problems.append(index + 1)
+        return problems
 
 
 if __name__ == "__main__":

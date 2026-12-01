@@ -2,7 +2,8 @@
 
 - **Spec:** `docs/changes/search-max-age.md` (completa la implementación junto con M01–M03).
 - **Ola / lote:** 3 / 1. **Rama de lote:** `feature/search-max-age-batch-1`. **Rama de milestone:** `feature/search-max-age-m04`, creada desde la punta de la rama de lote.
-- **Commit base:** (inyectado por el orquestador al lanzar; cópialo aquí en tu primer commit). **Baseline de la suite:** (inyectado por el orquestador al lanzar, con fallos y skips conocidos; cópialo aquí).
+- **Commit base:** `eb00f3b` (punta de `feature/search-max-age-batch-1` al lanzar; incluye M01 y M02 integrados).
+- **Baseline de la suite:** sobre la punta del lote `eb00f3b`: **2004 tests, failures=3, skipped=9** — los únicos fallos son los transitorios de MCP que este milestone cierra: `test_ut_mcp_09_02_invalid_config_is_fixed_without_restart`, `test_ut_mcp_13_01_call_waits_for_a_lock_held_two_seconds`, `test_ut_mcp_13_02_invalid_lock_config_reaches_each_call` (todos en `tests/test_mcp_server.py`). Detalle en `/tmp/mailquery-plan-logs/search-max-age/batch1-after-m02.log`.
 - **Depende de:** M02 (`--since` con `required=True` en `cli.py` y validación de `E_TIME_OUT_OF_RANGE`). **Usado por:** ninguno.
 - **ACs:** AC-127.
 
@@ -64,9 +65,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Generalizar opciones `required` en `_tool_definition()` y `build_argv()` de `mcp_server.py` | ⚪ |
-| 2 | Añadir `UT-MCP-20`, actualizar llamadas existentes de `search` en `tests/test_mcp_server.py` y la llamada MCP en `tests/test_smoke.py` | ⚪ |
-| 3 | Correr gates locales, cobertura y escribir propuestas/evidencia | ⚪ |
+| 1 | Generalizar opciones `required` en `_tool_definition()` y `build_argv()` de `mcp_server.py` | 🟢 |
+| 2 | Añadir `UT-MCP-20`, actualizar llamadas existentes de `search` en `tests/test_mcp_server.py` y la llamada MCP en `tests/test_smoke.py` | 🟢 |
+| 3 | Correr gates locales, cobertura y escribir propuestas/evidencia | 🟢 |
 
 ## Tests
 
@@ -113,3 +114,4 @@ Los indicados en la sección "Evidencia bruta" de `RULES.md`.
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-01 | 1–3 🟢 | Implementadas las fases 1–2 (D-05: `_tool_definition()` y `build_argv()` generalizados para toda opción con `action.required == True`; `UT-MCP-20.01–.04` añadidos y llamadas sin `since` actualizadas) y 3 (gates). Suite completa `Ran 2008 tests, OK (skipped=9), exit 0`; los 3 transitorios del baseline en verde. Evidencia, propuestas y entrega en `evidence/M04.md`, `work/M04-proposals.md` y `work/M04-handoff.md`. |

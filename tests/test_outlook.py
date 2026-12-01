@@ -3629,7 +3629,7 @@ class OutlookCandidateStoreTests(_CommandScenarioCase):
     def assert_candidate(self, key: str) -> None:
         label, email, _local = _MATRIX_CANDIDATES[key]
         fake = self.use(fk.FakeOutlook.store_matrix(), _scope_toml(label))
-        payload = self.run_json("search", "--fields", "all")
+        payload = self.run_json("search", "--since", "1y", "--fields", "all")
         self.assertEqual(payload["count"], 1, payload)
         message = payload["messages"][0]
         self.assertEqual(message["uid"], _uid(fake.item(f"{key}_message").entry_id))
@@ -3745,7 +3745,7 @@ class OutlookExcludedStoreTests(_CommandScenarioCase):
             [label for label, _email, _local in _MATRIX_CANDIDATES.values()],
         )
         self.assertTrue(all(account["declared"] for account in mailboxes["accounts"]))
-        payload = self.run_json("search")
+        payload = self.run_json("search", "--since", "1y")
         expected = {_uid(fake.item(f"{key}_message").entry_id) for key in _MATRIX_CANDIDATES}
         self.assertEqual({message["uid"] for message in payload["messages"]}, expected)
         self.assert_read_only()
@@ -3756,7 +3756,7 @@ class OutlookExcludedStoreTests(_CommandScenarioCase):
         def sweep(fake: fk.FakeOutlook) -> list[tuple]:
             self.use(fake, _matrix_candidate_scope())
             self.run_json("mailboxes")
-            self.run_json("search", "--subject", "Mensaje*")
+            self.run_json("search", "--since", "1y", "--subject", "Mensaje*")
             self.run_json("show", self.uid_of("pst_message"))
             return [
                 (entry.kind, entry.member, entry.action, entry.args)
@@ -3798,7 +3798,7 @@ class OutlookStoreExcludedWarningTests(_CommandScenarioCase):
         fake = self.use(
             fk.FakeOutlook.store_matrix(), _scope_toml("ana@example.com", "PST (Archivo 2019)")
         )
-        payload = self.run_json("search")
+        payload = self.run_json("search", "--since", "1y")
         self.assertEqual(payload["warnings"], [self._UNC])
         self.assertEqual(
             payload["warnings"][0],
@@ -3813,7 +3813,7 @@ class OutlookStoreExcludedWarningTests(_CommandScenarioCase):
     def test_ol_09_02_declared_excluded_without_path_omits_at(self) -> None:
         """OL-09.02: without a path the same text has no ` at <path>`."""
         self.use(fk.FakeOutlook.default(), _scope_toml("ana.perez@example.com", "Exchange shared (Soporte)"))
-        payload = self.run_json("search")
+        payload = self.run_json("search", "--since", "1y")
         self.assertEqual(
             payload["warnings"][0], "W_STORE_EXCLUDED: Exchange shared (Soporte) is excluded: shared_mailbox"
         )
@@ -3854,7 +3854,7 @@ class OutlookStoreExcludedWarningTests(_CommandScenarioCase):
             self._UNC,
             _store_excluded("Buzón remoto", None, "unavailable"),
         ]
-        payload = self.run_json("search")
+        payload = self.run_json("search", "--since", "1y")
         self.assertEqual(payload["count"], 0)
         self.assertEqual(payload["messages"], [])
         self.assertEqual(payload["warnings"], expected)
@@ -3898,7 +3898,7 @@ class OutlookLogTests(_CommandScenarioCase):
             fk.FakeOutlook.default(), _scope_toml("ana.perez@example.com", "Exchange shared (Soporte)")
         )
         self.run_json("--log-level", "debug", "mailboxes")
-        self.run_json("--log-level", "debug", "search", "--subject", "Factura*")
+        self.run_json("--log-level", "debug", "search", "--since", "2026-01-01", "--subject", "Factura*")
         for key in ("normal", "header_only", "smime_encrypted"):
             self.run_json("--log-level", "debug", "show", self.uid_of(key))
         self.run_any("--log-level", "debug", "show", self.uid_of("shared_message"))
@@ -4293,7 +4293,7 @@ class OutlookInternalErrorLogTests(_CommandScenarioCase):
         fake = self.use(fk.FakeOutlook.default(), _scope_toml("ana.perez@example.com"))
         log_path = self.home / "logs" / "mailquery.log"
         fake.fail_next(fk.E_UNEXPECTED, kind="Folder", member="GetTable", wrapped=True)
-        code, payload = self.run_any("search")
+        code, payload = self.run_any("search", "--since", "1y")
         self.assertEqual((code, payload["error"]["code"]), (1, "E_INTERNAL"))
         log = log_path.read_text(encoding="utf-8")
         self.assertIn("code=E_INTERNAL", log)
@@ -4301,7 +4301,7 @@ class OutlookInternalErrorLogTests(_CommandScenarioCase):
         self.assertIn("ComCallError", log)
         self.assertNotIn(fake.item("normal").entry_id, log)
         fake.fail_next(fk.E_ACCESSDENIED, kind="Folder", member="GetTable")
-        code, payload = self.run_any("search")
+        code, payload = self.run_any("search", "--since", "1y")
         self.assertEqual((code, payload["error"]["code"]), (3, "E_PERMISSION"))
         log = log_path.read_text(encoding="utf-8")[len(log):]
         self.assertIn("code=E_PERMISSION", log)
@@ -4312,9 +4312,9 @@ class OutlookReadOnlyGateTests(_CommandScenarioCase):
     """OL-30 (full sweep): the 5 commands with all their flags, over every scenario.
 
     `mailboxes`; `search` with every filter, including `--text`, `--to` and
-    `--cc` (bounded, combined and one unbounded: E_UNBOUNDED_SCAN); `new` with
-    and without `--peek`/`--limit` (first and later runs); `show` of every item
-    and of malformed uids; `doctor` (text report and `--json`).
+    `--cc` (bounded and combined); `new` with and without `--peek`/`--limit`
+    (first and later runs); `show` of every item and of malformed uids; `doctor`
+    (text report and `--json`).
     """
 
     _SCOPES = {
@@ -4326,27 +4326,28 @@ class OutlookReadOnlyGateTests(_CommandScenarioCase):
         "item_matrix": _ITEM_SCOPE,
     }
     _SEARCHES = (
-        (),
         ("--since", "2026-01-01"),
         ("--since", "30d", "--until", "now"),
-        ("--unread",),
-        ("--flagged",),
-        ("--has-attachments",),
-        ("--from", "*example*"),
-        ("--subject", "*a*"),
-        ("--include-mailbox", "INBOX", "--limit", "1"),
+        ("--unread", "--since", "2026-01-01"),
+        ("--flagged", "--since", "2026-01-01"),
+        ("--has-attachments", "--since", "2026-01-01"),
+        ("--from", "*example*", "--since", "2026-01-01"),
+        ("--subject", "*a*", "--since", "2026-01-01"),
+        ("--include-mailbox", "INBOX", "--limit", "1", "--since", "2026-01-01"),
         ("--since", "2026-01-01", "--limit", "2", "--unread", "--has-attachments"),
         ("--text", "*o*", "--since", "2026-01-01"),
-        ("--text", "cuerpo", "--include-mailbox", "INBOX"),
+        ("--text", "cuerpo", "--include-mailbox", "INBOX", "--since", "2026-01-01"),
         ("--to", "*example*", "--since", "2026-01-01"),
         ("--cc", "*example*", "--since", "30d"),
-        ("--to", "ana", "--cc", "copia", "--subject", "*"),
+        ("--to", "ana", "--cc", "copia", "--subject", "*", "--since", "2026-01-01"),
         (
             "--text", "*e*", "--to", "*@*", "--cc", "*", "--from", "*example*",
             "--subject", "*", "--since", "2026-01-01", "--until", "now", "--unread",
             "--flagged", "--has-attachments", "--include-mailbox", "INBOX", "--limit", "5",
         ),
-        ("--to", "*example*"),  # unbounded on Windows: E_UNBOUNDED_SCAN (exit 4)
+        # On Windows --to opens every candidate: the sweep still bounds it by
+        # --since and the max_scan guard protects the run.
+        ("--to", "*example*", "--since", "2026-01-01"),
         ("--since", "2026-01-01", "--fields", "all"),
     )
     _NEWS = (
@@ -4369,7 +4370,7 @@ class OutlookReadOnlyGateTests(_CommandScenarioCase):
             "E_CLIENT_BUSY",
             "E_CLIENT_TIMEOUT",
         ),
-        4: ("E_UNBOUNDED_SCAN", "E_ATTACHMENT_BLOCKED", "E_ATTACHMENT_TOO_LARGE"),
+        4: ("E_TIME_OUT_OF_RANGE", "E_ATTACHMENT_BLOCKED", "E_ATTACHMENT_TOO_LARGE"),
     }
 
     def run_report(self, *argv: str) -> tuple[int, dict]:
@@ -4442,8 +4443,8 @@ class OutlookReadOnlyGateTests(_CommandScenarioCase):
         ]
         runs += [("search", *flags, "--strip-links") for flags in self._SEARCHES]
         runs += [
-            ("search", "--group-by", "from,month"),
-            ("search", "--count"),
+            ("search", "--since", "1y", "--group-by", "from,month"),
+            ("search", "--since", "1y", "--count"),
         ]
         runs += [("new", *flags, "--strip-links") for flags in self._NEWS]
         runs += [
@@ -4818,7 +4819,6 @@ class OutlookNewTests(_NewCase):
 
 _ANA = ("Ana", "ana@example.com")
 _BEA = ("Bea Ruiz", "bea@example.com")
-_NARROWING = ("--since", "--until", "--from", "--subject", "--include-mailbox")
 
 
 class OutlookContentScanTests(_CommandScenarioCase):
@@ -4866,41 +4866,26 @@ class OutlookContentScanTests(_CommandScenarioCase):
             and entry.args and str(entry.args[0]).upper().endswith("007D001F")
         )
 
-    def assert_unbounded(self, *argv: str) -> dict:
-        backend = _backend(self.fake)
-        self.addCleanup(backend.close)
-        code, stdout, stderr = self.run_main(["search", *argv], backend)
-        error = self.assert_error((code, stdout, stderr), 4, "E_UNBOUNDED_SCAN")
-        self.assertEqual(stderr.count("E_UNBOUNDED_SCAN"), 1, stderr)
-        for option in _NARROWING:
-            self.assertIn(option, error["hint"])
-        self.assertNotIn("--to", error["hint"])
-        self.assertNotIn("--cc", error["hint"])
-        self.assertEqual(self.opened(), [])
-        return error
-
-    def test_ol_24_01_to_without_narrowing_is_unbounded(self) -> None:
-        """OL-24.01: --to x without a narrowing filter ⇒ E_UNBOUNDED_SCAN naming --to; hint without --to/--cc."""
-        self.recent()
-        error = self.assert_unbounded("--to", "bea")
-        self.assertIn("--to", error["message"])
-        self.assertNotIn("--text", error["message"])
-        error = self.assert_unbounded("--cc", "bea", "--include-mailbox", "INBOX")
-        self.assertIn("--cc", error["message"])
-        self.assertNotIn("--to", error["message"])
-
-    def test_ol_24_02_text_without_narrowing_is_unbounded(self) -> None:
-        """OL-24.02: --text x without a narrowing filter ⇒ E_UNBOUNDED_SCAN; hint without --to/--cc."""
-        self.recent()
-        error = self.assert_unbounded("--text", "presupuesto")
-        self.assertIn("--text", error["message"])
-
     def test_ol_24_03_text_with_to_is_one_validation_and_one_error(self) -> None:
         """OL-24.03: --text x --to y ⇒ --to does not narrow; one validation, one error."""
-        self.recent()
-        error = self.assert_unbounded("--text", "presupuesto", "--to", "bea")
+        fake = fk.FakeOutlook()
+        inbox = fake.add_exchange_account("exchange", "ana@example.com").inbox
+        assert inbox is not None
+        now = datetime.now(timezone.utc).replace(microsecond=0)
+        for index in range(101):
+            inbox.add_message(
+                f"m{index}", subject=f"m{index}", sender=_ANA, to=[_BEA],
+                received=now - timedelta(days=index + 1),
+            )
+        self.use(fake, self._SCOPE + "[search]\nmax_scan = 100\n")
+        error = self.run_error(
+            4, "E_SCAN_TOO_LARGE", "search", "--text", "presupuesto", "--to", "bea", "--since", "1y"
+        )
         self.assertIn("--text", error["message"])
         self.assertIn("--to", error["message"])
+        for option in ("--to", "--cc"):
+            self.assertNotIn(option, error["hint"])
+        self.assertEqual(self.opened(), [])
 
     def test_ol_24_04_to_above_max_scan_is_scan_too_large(self) -> None:
         """OL-24.04: --to x --since 1y with more candidates than max_scan ⇒ E_SCAN_TOO_LARGE."""
@@ -5260,7 +5245,7 @@ class OutlookNotRunningTests(_OutlookCommandCase):
         uid = "0123456789"
         commands = (
             ("mailboxes",),
-            ("search",),
+            ("search", "--since", "1y",),
             ("search", "--from", "*@example.com", "--since", "1w", "--unread"),
             ("search", "--text", "factura", "--to", "ana", "--cc", "x", "--since", "1d"),
             ("new",),
@@ -6207,7 +6192,7 @@ class OutlookShortUidTests(_OutlookCommandCase):
         from mailquery import cli
 
         fx = _apple_fixture(self)
-        apple = _run_apple(self, cli, fx, "search", "--limit", "50", "--fields", "all")
+        apple = _run_apple(self, cli, fx, "search", "--since", "1y", "--limit", "50", "--fields", "all")
         self.items()
         inbox = self.fake.store("exchange").inbox
         assert inbox is not None
@@ -6254,7 +6239,7 @@ class OutlookShortUidTests(_OutlookCommandCase):
         self.items()
         for name, argv, expected in (
             ("search", ("search", "--since", "2026-01-01"), 0),
-            ("search --count", ("search", "--count"), 0),
+            ("search --count", ("search", "--since", "1y", "--count"), 0),
             ("new", ("new", "--peek"), 0),
             ("show", ("show", "0123456789"), 2),
             ("attachment", ("attachment", "0123456789", "--index", "1"), 2),
@@ -6517,7 +6502,7 @@ class OutlookPrintedMessagesTests(_OutlookCommandCase):
         self.assertGreater(counted["count"], 0)
         self.assertTrue((self.home / "db" / "cache.db").is_file())
         self.assertEqual(_cache_entries(self.home), [])
-        empty = self.run_json("search", "--subject", "no such subject", "--fields", "all")
+        empty = self.run_json("search", "--since", "1y", "--subject", "no such subject", "--fields", "all")
         self.assertEqual(empty["count"], 0)
         self.assertEqual(_cache_entries(self.home), [])
 
@@ -6534,7 +6519,8 @@ class OutlookPrintedMessagesTests(_OutlookCommandCase):
         with mock.patch("mailquery.native_ids.NativeIdCache.register", failing):
             for command in ("search", "new"):
                 with self.subTest(command=command):
-                    error = self.run_error(3, "E_IO", command)
+                    argv = [command, "--since", "2026-01-01"] if command == "search" else [command]
+                    error = self.run_error(3, "E_IO", *argv)
                     self.assertIn("message", error)
                     self.assertFalse((self.home / "state.json").exists())
 
