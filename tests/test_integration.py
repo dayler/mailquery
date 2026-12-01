@@ -115,6 +115,10 @@ TOO_LARGE_CONFIG = (
 NO_ACCOUNTS_CONFIG = "[logging]\nlevel = \"warning\"\n"
 BROKEN_CONFIG = "[search]\nnot_a_key = 1\n"
 
+#: Disables ``[search].max_age`` (the default ``"1y"`` would reject the wide
+#: ``--since 2000-01-01`` windows the full-store contract tests use).
+MAX_AGE_NONE = '[search]\nmax_age = "none"\n'
+
 
 def _all_installed(driver: str) -> bool:
     """``state.json`` driver check for the fixture commands (both built-ins installed)."""
@@ -501,9 +505,11 @@ class MailboxesTest(IntegrationBase):
 
 
 class SearchTest(IntegrationBase):
+    config_text = MAX_AGE_NONE + DEFAULT_CONFIG
+
     def test_tc_01_03_search_default_returns_all_distinct_messages(self) -> None:
         """TC-01.03: default search returns all distinct messages (golden)."""
-        payload = self.run_ok("search")
+        payload = self.run_ok("search", "--since", "2000-01-01")
         self.assertEqual(payload["command"], "search")
         self.assertTrue({"count", "truncated", "messages", "scan"} <= set(payload))
         self.assertEqual(payload["count"], 12)
@@ -517,7 +523,7 @@ class SearchTest(IntegrationBase):
 
         # The fields outside the default row and the body warnings are checked
         # on the full row of the same query.
-        full = self.run_ok("search", "--fields", "all")
+        full = self.run_ok("search", "--since", "2000-01-01", "--fields", "all")
         self.assertEqual([message["uid"] for message in full["messages"]], DEFAULT_UID_ORDER)
         for message in full["messages"]:
             self.assert_full_message_shape(message)
@@ -589,15 +595,15 @@ class SearchTest(IntegrationBase):
 
     def test_tc_01_04_search_with_all_mail_dedupes_to_inbox_canonical(self) -> None:
         """TC-01.04: All Mail search dedupes to the INBOX canonical (golden)."""
-        self.configure(ALL_MAIL_CONFIG)
-        payload = self.run_ok("search")
+        self.configure(MAX_AGE_NONE + ALL_MAIL_CONFIG)
+        payload = self.run_ok("search", "--since", "2000-01-01")
         self.assertEqual(payload["count"], 12)
         self.assertEqual([message["uid"] for message in payload["messages"]], DEFAULT_UID_ORDER)
         self.assertNotIn(prefixed_uid(83142), [message["uid"] for message in payload["messages"]])
         for message in payload["messages"]:
             self.assert_message_shape(message)
 
-        full = self.run_ok("search", "--fields", "all")
+        full = self.run_ok("search", "--since", "2000-01-01", "--fields", "all")
         duplicate = self.message_by_uid(full, 83143)
         self.assertEqual(duplicate["duplicate_count"], 2)
         self.assertEqual(duplicate["subject"], "Shared duplicate")
@@ -619,32 +625,34 @@ class SearchTest(IntegrationBase):
         self.assertEqual(payload["scan"]["candidates"], 6)
 
     def test_search_text_bounded_by_config_extra_mailbox(self) -> None:
-        payload = self.run_ok("search", "--text", "factura", "--fields", "snippet")
+        payload = self.run_ok("search", "--since", "1y", "--text", "factura", "--fields", "snippet")
         self.assertEqual(payload["count"], 1)
         self.assertEqual(payload["messages"][0]["uid"], prefixed_uid(79658))
         self.assertEqual(payload["messages"][0]["snippet"], "Adjuntamos la factura de septiembre.")
 
     def test_search_text_bounded_by_include_mailbox(self) -> None:
         self.configure(ICLOUD_ONLY_CONFIG)
-        payload = self.run_ok("search", "--text", "factura", "--include-mailbox", "Facturas")
+        payload = self.run_ok("search", "--since", "1y", "--text", "factura", "--include-mailbox", "Facturas")
         self.assertEqual(payload["count"], 1)
         self.assertEqual(payload["messages"][0]["uid"], prefixed_uid(79658))
 
-    def test_search_text_unbounded_is_rejected(self) -> None:
+    def test_search_text_requires_since(self) -> None:
         self.configure(ICLOUD_ONLY_CONFIG)
         error = self.run_error(
-            "search", "--text", "invoice", expected_exit=4, expected_code="E_UNBOUNDED_SCAN"
+            "search", "--text", "invoice", expected_exit=2, expected_code="E_USAGE"
         )
         self.assertEqual(error["command"], "search")
+        self.assertIn("--since", error["error"]["message"])
+        self.assertIn("--since 3mo", error["error"]["hint"])
         self.run_ok("search", "--text", "invoice", "--since", "1d")
 
     def test_search_text_scan_too_large_is_rejected(self) -> None:
         _insert_candidate_messages(self.fx, count=130)
         self.configure(TOO_LARGE_CONFIG)
-        self.run_error("search", "--text", "anything", expected_exit=4, expected_code="E_SCAN_TOO_LARGE")
+        self.run_error("search", "--since", "1y", "--text", "anything", expected_exit=4, expected_code="E_SCAN_TOO_LARGE")
 
     def test_search_limit_truncates(self) -> None:
-        payload = self.run_ok("search", "--limit", "3")
+        payload = self.run_ok("search", "--since", "1y", "--limit", "3")
         self.assertEqual(payload["count"], 3)
         self.assertIs(payload["truncated"], True)
         self.assertEqual([message["uid"] for message in payload["messages"]], DEFAULT_UID_ORDER[:3])
@@ -652,7 +660,7 @@ class SearchTest(IntegrationBase):
 
     def test_search_without_declared_accounts_warns(self) -> None:
         self.configure(NO_ACCOUNTS_CONFIG)
-        payload = self.run_ok("search")
+        payload = self.run_ok("search", "--since", "1y")
         self.assertEqual(payload["count"], 0)
         self.assertEqual(payload["messages"], [])
         self.assert_warning(payload, "W_NO_ACCOUNTS")
@@ -1266,7 +1274,7 @@ class MultiDriverGoldenTest(IntegrationBase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.configure(MULTI_DRIVER_CONFIG)
+        self.configure(MAX_AGE_NONE + MULTI_DRIVER_CONFIG)
         rows = [
             _plugin_row(self.fx.now, "P1", minutes_ago=16),
             _plugin_row(self.fx.now, "P2", minutes_ago=18),
@@ -1285,7 +1293,7 @@ class MultiDriverGoldenTest(IntegrationBase):
     def test_tc_10_01_search_merges_both_drivers(self) -> None:
         """TC-10.01: search golden with the two declared drivers (golden)."""
         with self.plugin_registry():
-            payload = self.run_ok("search")
+            payload = self.run_ok("search", "--since", "2000-01-01")
         uids = [message["uid"] for message in payload["messages"]]
         self.assertEqual(payload["count"], 14)
         self.assertEqual(
@@ -1428,7 +1436,7 @@ class OutlookGoldenTest(unittest.TestCase):
 
     def test_tc_02_02_search(self) -> None:
         """TC-02.02: search of the golden profile (golden)."""
-        payload = self.run_ok("search")
+        payload = self.run_ok("search", "--since", "1y")
         self.assertEqual(
             [message["uid"] for message in payload["messages"]],
             [prefixed_uid(self.uid_of(key), "outlook") for key in ("normal", "header_only", "smime_encrypted")],
@@ -1436,7 +1444,7 @@ class OutlookGoldenTest(unittest.TestCase):
         for message in payload["messages"]:
             self.assertEqual(list(message), list(DEFAULT_ROW_FIELDS))
         self.assertEqual(payload["warnings"][0], OUTLOOK_STORE_EXCLUDED)
-        full = self.run_ok("search", "--fields", "all")
+        full = self.run_ok("search", "--since", "1y", "--fields", "all")
         normal = full["messages"][0]
         self.assertEqual(normal["date_received"], "2026-11-02T09:54:09-04:00")
         self.assertEqual(normal["date_sent"], "2026-11-02T09:54:03-04:00")
@@ -1762,7 +1770,7 @@ class JsonShapeParityTest(_AttachmentUidMixin, _BothBackendsCase):
     def test_tc_05_01_list_commands_have_the_same_keys(self) -> None:
         """TC-05.01: search/new/show/mailboxes share the recursive key set on both backends."""
         for label, argv in (
-            ("search", ("search", "--limit", "200", "--fields", "all")),
+            ("search", ("search", "--since", "1y", "--limit", "200", "--fields", "all")),
             ("new", ("new",)),
             ("mailboxes", ("mailboxes",)),
             ("doctor", ("doctor", "--json")),
@@ -2873,14 +2881,12 @@ class ExclusionFiltersDocumentationTests(unittest.TestCase):
         english = (
             "matches **any** of its values",
             "exist only in `search`",
-            "Exclusions do not narrow",
             "full domain or address pattern",
             "does not say how many messages were excluded",
         )
         spanish = (
             "**cualquiera** de sus valores",
             "existen en `search`",
-            "No acotan",
             "patrón de dominio o de dirección completos",
             "no dice cuántos mensajes se excluyeron",
         )
@@ -2903,7 +2909,6 @@ class ExclusionFiltersDocumentationTests(unittest.TestCase):
             "exist only in `search`",
             "full domain or address pattern",
             "discards almost every sender",
-            "do not narrow `--text`",
         ):
             with self.subTest(needle=needle):
                 self.assertIn(needle, flat, f"the skill lacks {needle}")

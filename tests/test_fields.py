@@ -86,7 +86,9 @@ def _warning_codes(warnings) -> list[str]:
 
 
 def _plugin_scope(home: Path) -> None:
-    write_config(home, f'[scope."{DRIVER}:{ACCOUNT_LABEL}"]\n')
+    # The plugin rows carry a fixed 2023 date, so the max_age limit that would
+    # reject them is disabled; these cases do not test the age limit.
+    write_config(home, f'[search]\nmax_age = "none"\n\n[scope."{DRIVER}:{ACCOUNT_LABEL}"]\n')
 
 
 def _registry(plugin: object) -> object:
@@ -306,7 +308,7 @@ class NoBodyReadTests(_AppleCase):
         """UT-FLD-02.01: without ``--text`` no body is extracted and one header block is read per row."""
         extract = mock.patch.object(emlx, "_extract_body_text", wraps=emlx._extract_body_text)
         with extract as spy:
-            payload = self.run_ok("search", "--subject", "Invoice 2026-10")
+            payload = self.run_ok("search", "--since", "1y", "--subject", "Invoice 2026-10")
         self.assertEqual(spy.call_count, 0)
         self.assertEqual(payload["count"], 1)
         self.assertEqual(payload["scan"]["messages_read"], 1)
@@ -395,7 +397,7 @@ class NoBodyReadTests(_AppleCase):
 
     def test_ut_fld_02_05_missing_emlx_reads_no_headers(self) -> None:
         """UT-FLD-02.05: a missing ``.emlx`` gives no header read, no count and no warnings."""
-        payload = self.run_ok("search", "--subject", "Missing body")
+        payload = self.run_ok("search", "--since", "1y", "--subject", "Missing body")
         self.assertEqual(payload["count"], 1)
         self.assertEqual(payload["scan"]["messages_read"], 0)
         self.assertEqual(payload["warnings"], [])
@@ -461,21 +463,21 @@ class SearchFieldsTests(_AppleCase):
 
     def test_ut_fld_03_01_snippet_is_appended(self) -> None:
         """UT-FLD-03.01: ``--fields snippet`` adds ``snippet`` at the end of the default row."""
-        payload = self.run_ok("search", "--subject", "Sender headers", "--fields", "snippet")
+        payload = self.run_ok("search", "--since", "1y", "--subject", "Sender headers", "--fields", "snippet")
         message = payload["messages"][0]
         self.assertEqual(list(message), [*DEFAULT_ROW_FIELDS, "snippet"])
         self.assertIn("hxxps://evil.example/pay", message["snippet"])
 
     def test_ut_fld_03_02_all_gives_the_full_row(self) -> None:
         """UT-FLD-03.02: ``--fields all`` gives the full search row in canonical order."""
-        payload = self.run_ok("search", "--subject", "Sender headers", "--fields", "all")
+        payload = self.run_ok("search", "--since", "1y", "--subject", "Sender headers", "--fields", "all")
         self.assertEqual(list(payload["messages"][0]), list(SEARCH_ROW_FIELDS))
 
     def test_ut_fld_03_03_comma_and_repeated_values_match(self) -> None:
         """UT-FLD-03.03: ``to,uid`` and ``uid`` + ``to`` give the default row plus ``to``."""
-        comma = self.run_ok("search", "--subject", "Invoice 2026-10", "--fields", "to,uid")
+        comma = self.run_ok("search", "--since", "1y", "--subject", "Invoice 2026-10", "--fields", "to,uid")
         repeated = self.run_ok(
-            "search", "--subject", "Invoice 2026-10", "--fields", "uid", "--fields", "to"
+            "search", "--since", "1y", "--subject", "Invoice 2026-10", "--fields", "uid", "--fields", "to"
         )
         expected = [
             "uid",
@@ -494,7 +496,7 @@ class SearchFieldsTests(_AppleCase):
         for names in (["remitente"], [""], ["uid,,to"]):
             with self.subTest(fields=names):
                 payload = self.run_error(
-                    "search", "--fields", *names, exit_code=2, code="E_USAGE"
+                    "search", "--since", "1y", "--fields", *names, exit_code=2, code="E_USAGE"
                 )
                 name = "" if names != ["remitente"] else "remitente"
                 self.assertEqual(
@@ -521,25 +523,25 @@ class SearchFieldsTests(_AppleCase):
                 contextlib.redirect_stdout(stdout),
                 contextlib.redirect_stderr(stderr),
             ):
-                code = cli_mod.main(["search", "--fields", "nope"], home=home)
+                code = cli_mod.main(["search", "--since", "1y", "--fields", "nope"], home=home)
         self.assertEqual(code, 2)
         self.assertFalse(home.exists())
         self.assertEqual(json.loads(stdout.getvalue())["error"]["code"], "E_USAGE")
 
     def test_ut_fld_03_06_field_names_are_case_sensitive(self) -> None:
         """UT-FLD-03.06: spaces around names are stripped and names stay case-sensitive."""
-        spaced = self.run_ok("search", "--subject", "Invoice 2026-10", "--fields", "to, uid")
-        plain = self.run_ok("search", "--subject", "Invoice 2026-10", "--fields", "to,uid")
+        spaced = self.run_ok("search", "--since", "1y", "--subject", "Invoice 2026-10", "--fields", "to, uid")
+        plain = self.run_ok("search", "--since", "1y", "--subject", "Invoice 2026-10", "--fields", "to,uid")
         self.assertEqual(spaced["messages"], plain["messages"])
         for name in ("ALL", "Snippet"):
             with self.subTest(name=name):
                 payload = self.run_error(
-                    "search", "--fields", name, exit_code=2, code="E_USAGE"
+                    "search", "--since", "1y", "--fields", name, exit_code=2, code="E_USAGE"
                 )
                 self.assertEqual(
                     payload["error"]["message"], f"unknown field '{name}' in --fields"
                 )
-        single = self.run_error("search", "--fields", " ", exit_code=2, code="E_USAGE")
+        single = self.run_error("search", "--since", "1y", "--fields", " ", exit_code=2, code="E_USAGE")
         self.assertEqual(single["error"]["message"], "unknown field '' in --fields")
 
 
@@ -683,13 +685,13 @@ class ConversationIdFieldTests(_AppleCase):
             emlx, "_extract_body_text", wraps=emlx._extract_body_text
         ) as spy:
             selected = self.run_ok(
-                "search", "--subject", "Invoice 2026-10", "--fields", "conversation_id"
+                "search", "--since", "1y", "--subject", "Invoice 2026-10", "--fields", "conversation_id"
             )
             new_selected = self.run_ok(
                 "new", "--peek", "--limit", "1", "--fields", "conversation_id"
             )
         self.assertEqual(spy.call_count, 0)
-        full = self.run_ok("search", "--subject", "Invoice 2026-10", "--fields", "all")
+        full = self.run_ok("search", "--since", "1y", "--subject", "Invoice 2026-10", "--fields", "all")
         message = selected["messages"][0]
         self.assertEqual(
             list(message),
@@ -783,21 +785,21 @@ class DeliveredWarningsTests(_AppleCase):
 
     def test_ut_fld_05_01_body_warnings_only_with_the_body(self) -> None:
         """UT-FLD-05.01: hidden text and body URLs count only when the body is delivered."""
-        default = self.run_ok("search", "--subject", "Hidden html body")
+        default = self.run_ok("search", "--since", "1y", "--subject", "Hidden html body")
         self.assertEqual(_warning_codes(default["warnings"]), [])
         for fields in ("snippet", "body", "all"):
             with self.subTest(fields=fields):
                 payload = self.run_ok(
-                    "search", "--subject", "Hidden html body", "--fields", fields
+                    "search", "--since", "1y", "--subject", "Hidden html body", "--fields", fields
                 )
                 self.assertIn("W_HIDDEN_CONTENT", _warning_codes(payload["warnings"]))
 
-        links_default = self.run_ok("search", "--subject", "Sender headers")
+        links_default = self.run_ok("search", "--since", "1y", "--subject", "Sender headers")
         self.assertNotIn("W_EXTERNAL_LINKS", _warning_codes(links_default["warnings"]))
         for fields in ("snippet", "body", "all"):
             with self.subTest(fields=fields):
                 payload = self.run_ok(
-                    "search", "--subject", "Sender headers", "--fields", fields
+                    "search", "--since", "1y", "--subject", "Sender headers", "--fields", fields
                 )
                 self.assertIn("W_EXTERNAL_LINKS", _warning_codes(payload["warnings"]))
 
@@ -842,8 +844,8 @@ class DeliveredWarningsTests(_AppleCase):
     def test_ut_fld_05_03_sender_warnings_always_appear(self) -> None:
         """UT-FLD-05.03: the sender warnings appear with and without ``--fields``."""
         for argv in (
-            ("search", "--subject", "Sender headers"),
-            ("search", "--subject", "Sender headers", "--fields", "all"),
+            ("search", "--since", "1y", "--subject", "Sender headers"),
+            ("search", "--since", "1y", "--subject", "Sender headers", "--fields", "all"),
             ("show", prefixed_uid(UID_BODY_SENDER_HEADERS), "--fields", "attachments"),
         ):
             with self.subTest(argv=argv):
@@ -854,16 +856,16 @@ class DeliveredWarningsTests(_AppleCase):
 
     def test_ut_fld_05_04_body_status_warnings_need_a_delivered_body(self) -> None:
         """UT-FLD-05.04: body-status warnings need the body; ``--text`` alone does not emit them."""
-        default = self.run_ok("search", "--subject", "Signed S/MIME with auth results")
+        default = self.run_ok("search", "--since", "1y", "--subject", "Signed S/MIME with auth results")
         self.assertNotIn("W_BODY_UNREADABLE", _warning_codes(default["warnings"]))
         full = self.run_ok(
-            "search", "--subject", "Signed S/MIME with auth results", "--fields", "all"
+            "search", "--since", "1y", "--subject", "Signed S/MIME with auth results", "--fields", "all"
         )
         self.assertIn("W_BODY_UNREADABLE", _warning_codes(full["warnings"]))
 
-        missing = self.run_ok("search", "--subject", "Missing body")
+        missing = self.run_ok("search", "--since", "1y", "--subject", "Missing body")
         self.assertNotIn("W_EMLX_MISSING", _warning_codes(missing["warnings"]))
-        missing_full = self.run_ok("search", "--subject", "Missing body", "--fields", "all")
+        missing_full = self.run_ok("search", "--since", "1y", "--subject", "Missing body", "--fields", "all")
         self.assertIn("W_EMLX_MISSING", _warning_codes(missing_full["warnings"]))
 
         text = self.run_ok("search", "--text", "Signed", "--since", "1d")
@@ -1316,7 +1318,7 @@ class MailboxStringTests(_AppleCase):
     def test_ut_fld_11_01_search_new_and_show_emit_the_string(self) -> None:
         """UT-FLD-11.01: ``--fields mailbox`` and ``--fields all`` give the string."""
         expected = "iCloud (fixture@icloud.com)/INBOX"
-        search_payload = self.run_ok("search", "--fields", "mailbox")
+        search_payload = self.run_ok("search", "--since", "1y", "--fields", "mailbox")
         self.assertTrue(search_payload["messages"])
         for message in search_payload["messages"]:
             self.assertEqual(
@@ -1328,7 +1330,7 @@ class MailboxStringTests(_AppleCase):
         )
         self.assertEqual(invoice["mailbox"], expected)
 
-        full = self.run_ok("search", "--fields", "all")
+        full = self.run_ok("search", "--since", "1y", "--fields", "all")
         for message in full["messages"]:
             self.assertIsInstance(message["mailbox"], str)
         self.assertEqual(
@@ -1380,7 +1382,7 @@ class MailboxStringTests(_AppleCase):
             ),
             f"{text}/{text}",
         )
-        code, payload, stderr = self.run_cli("search", "--compact-mailbox")
+        code, payload, stderr = self.run_cli("search", "--since", "1y", "--compact-mailbox")
         self.assertEqual(code, 2)
         self.assertEqual(payload["error"]["code"], "E_USAGE")
         self.assertIn("--compact-mailbox", stderr)
@@ -1435,7 +1437,7 @@ class QuotedCharsFieldTests(_AppleCase):
 
     def test_ut_fld_10_03_body_object_of_search_and_new(self) -> None:
         """UT-FLD-10.03: the ``body`` object ends with ``quoted_chars`` in order."""
-        payload = self.run_ok("search", "--fields", "snippet,body", "--limit", "10")
+        payload = self.run_ok("search", "--since", "1y", "--fields", "snippet,body", "--limit", "10")
         bodies = [message["body"] for message in payload["messages"]]
         self.assertTrue(bodies)
         for body in bodies:

@@ -43,7 +43,7 @@ _EXIT_ERRORS: Final[dict[int, tuple[str, ...]]] = {
         "E_IO",
     ),
     4: (
-        "E_UNBOUNDED_SCAN",
+        "E_TIME_OUT_OF_RANGE",
         "E_SCAN_TOO_LARGE",
         "E_ATTACHMENT_BLOCKED",
         "E_ATTACHMENT_TOO_LARGE",

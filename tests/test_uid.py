@@ -207,7 +207,7 @@ class CommandUidTests(unittest.TestCase):
 
         fx = self._fixture()
         code, payload, _ = _run_cli(
-            ["search"], home=fx.home, mail_root=fx.mail_root, accounts_db=fx.accounts_db
+            ["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root, accounts_db=fx.accounts_db
         )
         self.assertEqual(code, 0)
         self.assertTrue(payload["messages"])
@@ -274,7 +274,7 @@ class CommandUidTests(unittest.TestCase):
 
         fx = self._fixture()
         code, payload, _ = _run_cli(
-            ["search", "--limit", "4"],
+            ["search", "--since", "1y", "--limit", "4"],
             home=fx.home,
             mail_root=fx.mail_root,
             accounts_db=fx.accounts_db,
@@ -370,7 +370,7 @@ class CommandUidTests(unittest.TestCase):
         self._legacy_state(fx)
         path = fx.home / "state.json"
         before = path.read_bytes()
-        for argv in (("search",), ("show", "2714"), ("mailboxes",), ("doctor", "--json")):
+        for argv in (("search", "--since", "1y",), ("show", "2714"), ("mailboxes",), ("doctor", "--json")):
             with self.subTest(argv=argv):
                 code, payload, stderr = _run_cli(
                     argv,
@@ -413,7 +413,7 @@ class AppleMailWithoutNativeIdCacheTests(unittest.TestCase):
             self.assertEqual(code, 0, stdout.getvalue())
             return json.loads(stdout.getvalue())
 
-        searched = run(["search", "--limit", "20", "--fields", "all"])
+        searched = run(["search", "--since", "1y", "--limit", "20", "--fields", "all"])
         self.assertTrue(searched["messages"])
         self.assertEqual(searched["messages"][0]["uid"], prefixed_uid(83170))
         emitted = run(["new", "--peek", "--fields", "all"])
