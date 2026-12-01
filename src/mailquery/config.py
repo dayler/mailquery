@@ -40,6 +40,8 @@ DEFAULT_LOG_LEVEL = "info"
 DEFAULT_MAX_SIZE_MB = 10
 DEFAULT_SEARCH_LIMIT = 20
 DEFAULT_SEARCH_MAX_SCAN = 5000
+DEFAULT_SEARCH_MAX_AGE = "1y"
+DEFAULT_SEARCH_MAX_AGE_SECONDS = 365 * 86400
 DEFAULT_NEW_LIMIT = 100
 DEFAULT_LOOKBACK = "10min"
 
@@ -71,6 +73,8 @@ MIN_SEARCH_LIMIT = 1
 MAX_SEARCH_LIMIT = 200
 MIN_SEARCH_MAX_SCAN = 100
 MAX_SEARCH_MAX_SCAN = 50000
+MIN_SEARCH_MAX_AGE_SECONDS = 86400  # 1 day
+MAX_SEARCH_MAX_AGE_SECONDS = 100 * 365 * 86400  # 100 years
 MIN_NEW_LIMIT = 1
 MAX_NEW_LIMIT = 500
 
@@ -110,6 +114,8 @@ _INTERNAL_DRIVERS = frozenset({"apple_mail", "outlook"})
 
 _DURATION_RE = re.compile(r"^(\d+)(min|h|d)$")
 _UNIT_SECONDS = {"min": 60, "h": 3600, "d": 86400}
+_MAX_AGE_RE = re.compile(r"^(\d+)(d|w|mo|y)$", re.IGNORECASE)
+_MAX_AGE_UNIT_SECONDS = {"d": 86400, "w": 7 * 86400, "mo": 30 * 86400, "y": 365 * 86400}
 _UUID_RE = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 )
@@ -133,6 +139,8 @@ class LoggingConfig:
 class SearchConfig:
     default_limit: int = DEFAULT_SEARCH_LIMIT
     max_scan: int = DEFAULT_SEARCH_MAX_SCAN
+    max_age: str = DEFAULT_SEARCH_MAX_AGE
+    max_age_seconds: int | None = DEFAULT_SEARCH_MAX_AGE_SECONDS
 
 
 @dataclass(frozen=True)
@@ -473,13 +481,46 @@ def _parse_logging(value: Any) -> LoggingConfig:
     return LoggingConfig(level=level, max_size_mb=max_size_mb, json=json_log)
 
 
+def _parse_max_age(value: Any) -> tuple[str, int | None]:
+    """Validate a ``[search].max_age`` value into its ``(text, seconds)`` pair.
+
+    Accepts ``"none"`` (case-insensitive; the seconds are ``None``, meaning no
+    upper bound) and durations ``<N>(d|w|mo|y)`` (case-insensitive, ``N >= 1``,
+    with ``w = 7d``, ``mo = 30d`` and ``y = 365d``) within 1 day and 100 years.
+    Any other type, format, unit or out-of-range value raises E_CONFIG_INVALID
+    with the valid format and range in the hint.
+    """
+    if not isinstance(value, str):
+        raise config_error(
+            "[search].max_age must be a string",
+            'set max_age to "none" or a duration 1d..100y (e.g. "3mo")',
+        )
+    stripped = value.strip()
+    if stripped.lower() == "none":
+        return stripped, None
+    match = _MAX_AGE_RE.match(stripped)
+    if match is None:
+        raise config_error(
+            f"invalid [search].max_age: {value!r}",
+            'use "none" or "<N><unit>" with unit d, w, mo or y '
+            '(valid range 1d..100y, e.g. "3mo")',
+        )
+    seconds = int(match.group(1)) * _MAX_AGE_UNIT_SECONDS[match.group(2).lower()]
+    if not MIN_SEARCH_MAX_AGE_SECONDS <= seconds <= MAX_SEARCH_MAX_AGE_SECONDS:
+        raise config_error(
+            f"[search].max_age out of range: {value!r}",
+            'valid range: 1d..100y (e.g. "3mo")',
+        )
+    return stripped, seconds
+
+
 def _parse_search(value: Any) -> SearchConfig:
     if value is None:
         return SearchConfig()
     table = _as_table(value, "search")
     for key in table:
-        if key not in ("default_limit", "max_scan"):
-            raise _unknown_key("[search]", ("default_limit", "max_scan"), key)
+        if key not in ("default_limit", "max_scan", "max_age"):
+            raise _unknown_key("[search]", ("default_limit", "max_scan", "max_age"), key)
     default_limit = _parse_int(
         table,
         display="[search]",
@@ -496,7 +537,15 @@ def _parse_search(value: Any) -> SearchConfig:
         minimum=MIN_SEARCH_MAX_SCAN,
         maximum=MAX_SEARCH_MAX_SCAN,
     )
-    return SearchConfig(default_limit=default_limit, max_scan=max_scan)
+    max_age, max_age_seconds = _parse_max_age(
+        table.get("max_age", DEFAULT_SEARCH_MAX_AGE)
+    )
+    return SearchConfig(
+        default_limit=default_limit,
+        max_scan=max_scan,
+        max_age=max_age,
+        max_age_seconds=max_age_seconds,
+    )
 
 
 def _parse_new(value: Any) -> NewConfig:
