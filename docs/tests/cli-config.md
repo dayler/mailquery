@@ -304,10 +304,10 @@ Requisitos: RF-96, AC-123, AC-124, AC-126, AC-128 · Archivo: `tests/test_cli.py
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | N | `[pendiente]` `search` sin `--since` (y con `--from`, `--unread`, `--text`) ⇒ `E_USAGE` (exit 2) con `--since 3mo` en `hint`, sin crear `~/.mailquery` ni leer `config.toml`. |
-| .02 | N | `[pendiente]` `search --count` y `search --group-by from` sin `--since` ⇒ `E_USAGE` (exit 2). |
-| .03 | N | `[pendiente]` `search` sin `--since` con `[search].max_age = "none"` ⇒ sigue dando `E_USAGE` (exit 2). |
-| .04 | P | `[pendiente]` `new`, `show`, `attachment`, `mailboxes` y `doctor` no exigen `--since`. |
-| .05 | N | `[pendiente]` `search --since 2y` (con default `1y`) ⇒ `E_TIME_OUT_OF_RANGE` (exit 4) antes de abrir el cliente, con el límite activo, recomendación `3mo` y `~/.mailquery/config.toml` en `hint`. |
-| .06 | N | `[pendiente]` Con `[search].max_age` inválido, un comando de datos (`search --since 1w`) devuelve `E_CONFIG_INVALID` (exit 2) con formato y rango en `hint`, y `doctor --json` hace fallar el chequeo `config`. |
-| .07 | P | `[pendiente]` `search --help` documenta `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE`, recomendación `3mo`, ejemplos con `--since` y no menciona `E_UNBOUNDED_SCAN`. |
+| .01 | N | `search` sin `--since` (y con `--from`, `--unread`, `--text`) ⇒ `E_USAGE` (exit 2) con `--since 3mo` en `hint`, sin crear `~/.mailquery` ni leer `config.toml`. |
+| .02 | N | `search --count` y `search --group-by from` sin `--since` ⇒ `E_USAGE` (exit 2). |
+| .03 | N | `search` sin `--since` con `[search].max_age = "none"` ⇒ sigue dando `E_USAGE` (exit 2). |
+| .04 | P | `new`, `show`, `attachment`, `mailboxes` y `doctor` no exigen `--since`. |
+| .05 | N | `search --since 2y` (con default `1y`) ⇒ `E_TIME_OUT_OF_RANGE` (exit 4) antes de abrir el cliente, con el límite activo, recomendación `3mo` y `~/.mailquery/config.toml` en `hint`. |
+| .06 | N | Con `[search].max_age` inválido, un comando de datos (`search --since 1w`) devuelve `E_CONFIG_INVALID` (exit 2) con formato y rango en `hint`, y `doctor --json` hace fallar el chequeo `config`. |
+| .07 | P | `search --help` documenta `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE`, recomendación `3mo`, ejemplos con `--since` y no menciona `E_UNBOUNDED_SCAN`. |

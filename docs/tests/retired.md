@@ -14,3 +14,7 @@ Estos IDs ya no tienen test y no se reutilizan:
 | TC-07.05 | Exits en las recetas | — |
 | DOC-05.05 | Recorrido de las siete ayudas | DOC-05.03 |
 | UT-ATC-10.03 | Un plugin `attachments: "remote"` no podía materializar adjuntos (`unsupported`) | UT-RMT-01, UT-RMT-02, UT-RMT-03 |
+| UT-SR-03.01, .02 y .03 | Acotamiento mínimo de `--text` (`E_UNBOUNDED_SCAN`, exit 4) sin filtro de fecha | `--since` obligatorio (RF-96); `UT-SR-03.04–.06` actualizados con `--since` |
+| UT-SR-23.11 | `--text` con solo exclusiones y sin acotamiento daba `E_UNBOUNDED_SCAN` | `--since` obligatorio (RF-96); `UT-SR-23.12/.13` con `--since 2w` |
+| UT-GRP-05.05 (caso `E_UNBOUNDED_SCAN`) | `--count --text` sin acotamiento daba `E_UNBOUNDED_SCAN` | `--since` obligatorio; el caso `E_SCAN_TOO_LARGE` del mismo ID sigue activo con `--since 1y` |
+| OL-24.01 y .02 | `--to` / `--text` sin acotar daban `E_UNBOUNDED_SCAN` en Windows | `--since` obligatorio; `OL-24.03` pasa a un solo `E_SCAN_TOO_LARGE` nombrando `--text` y `--to` |
