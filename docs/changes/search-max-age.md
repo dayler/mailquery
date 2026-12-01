@@ -137,7 +137,7 @@ Sin cambios
 | RC-01 | Resumen de F3 | `01-resumen.md` | después de `11. **Filtros de exclusión en` | Añade el punto 12 con `--since` obligatorio y `[search].max_age` (RF-96). | pendiente |
 | RC-02 | Fechas relativas y `--since` obligatorio | `06-requisitos-funcionales.md` | RF-11 | Indica que `--since` es obligatorio en `search` y está sujeto a `[search].max_age` (RF-96). | pendiente |
 | RC-03 | Protección de `--text` sin `E_UNBOUNDED_SCAN` | `06-requisitos-funcionales.md` | RF-15 | Retira el requisito de acotamiento adicional y `E_UNBOUNDED_SCAN`; mantiene `[search].max_scan` (`E_SCAN_TOO_LARGE`) y el conteo de candidatos. | implementado |
-| RC-04 | Parámetro `since` obligatorio en MCP | `06-requisitos-funcionales.md` | RF-85 | Refleja que `since` en la herramienta `search` es obligatorio al derivarse del parser de la CLI (RF-96). | pendiente |
+| RC-04 | Parámetro `since` obligatorio en MCP | `06-requisitos-funcionales.md` | RF-85 | Refleja que `since` en la herramienta `search` es obligatorio al derivarse del parser de la CLI (RF-96). | implementado |
 | RC-05 | Exclusiones sin cláusula de `E_UNBOUNDED_SCAN` | `06-requisitos-funcionales.md` | RF-95 | Retira el punto (11) sobre `E_UNBOUNDED_SCAN`; las exclusiones siguen sin contar como candidatos de RF-15. | implementado |
 | RC-06 | Requisito nuevo de `--since` obligatorio y `[search].max_age` | `06-requisitos-funcionales.md` | después de RF-95 | Añade la fila de RF-96 en la tabla de requisitos funcionales. | pendiente |
 | RC-07 | Opciones de `search` | `12.02-search.md` | `` `--since TIEMPO`, `--until TIEMPO` `` | Indica que `--since` es obligatorio y que `--since`/`--until` no pueden ser anteriores a `[search].max_age` (RF-96). | pendiente |
@@ -151,15 +151,17 @@ Sin cambios
 
 ## Documentos consumidores
 
-- `README.md`: pendiente
-- `README.es.md`: pendiente
-- `skills/mailquery/SKILL.md`: pendiente
-- `docs/config.example.toml`: pendiente
-- `docs/tests/TEST-CATALOG.md`: pendiente
-- `docs/tests/acceptance-matrix.md`: pendiente
-- `docs/tests/search.md`: pendiente
-- `docs/tests/cli-config.md`: pendiente
-- `docs/tests/mcp-server.md`: pendiente
+- `README.md`: actualizado
+- `README.es.md`: actualizado
+- `skills/mailquery/SKILL.md`: actualizado
+- `docs/config.example.toml`: actualizado
+- `docs/tests/TEST-CATALOG.md`: actualizado
+- `docs/tests/acceptance-matrix.md`: actualizado
+- `docs/tests/search.md`: actualizado
+- `docs/tests/cli-config.md`: actualizado
+- `docs/tests/mcp-server.md`: actualizado
+- `docs/tests/docs-packaging.md`: actualizado
+- `docs/tests/retired.md`: actualizado
 
 ## Checklist de conciliación
 

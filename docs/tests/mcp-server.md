@@ -273,7 +273,7 @@ Requisitos: RF-85, RF-96, AC-127 · Archivo: `tests/test_mcp_server.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `[pendiente]` En `tools/list`, `search` incluye `"since"` en `inputSchema.required` con tipo `"string"` y no expone ningún parámetro de anulación de `[search].max_age`. |
-| .02 | N | `[pendiente]` `tools/call` a `search` sin `since` devuelve `E_USAGE` en JSON compacto sin lanzar proceso hijo. |
-| .03 | N | `[pendiente]` `tools/call` a `search` con `since` anterior a `[search].max_age` devuelve `E_TIME_OUT_OF_RANGE` en JSON compacto. |
-| .04 | P | `[pendiente]` `tools/call` a `search` con `{"since": "2w"}` funciona y `new`, `mailboxes` y `doctor` no requieren `since`. |
+| .01 | P | En `tools/list`, `search` incluye `"since"` en `inputSchema.required` con tipo `"string"` y no expone ningún parámetro de anulación de `[search].max_age`. |
+| .02 | N | `tools/call` a `search` sin `since` devuelve `E_USAGE` en JSON compacto sin lanzar proceso hijo. |
+| .03 | N | `tools/call` a `search` con `since` anterior a `[search].max_age` devuelve `E_TIME_OUT_OF_RANGE` en JSON compacto. |
+| .04 | P | `tools/call` a `search` con `{"since": "2w"}` funciona y `new`, `mailboxes` y `doctor` no requieren `since`. |

@@ -301,8 +301,8 @@ Requisitos: RF-96, AC-128 · Archivo: `tests/test_packaging.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `[pendiente]` `docs/config.example.toml` declara `max_age = "1y"` en `[search]`, documenta `"none"` y `3mo`, y pasa `load_config()` al descomentar `[search]`. |
-| .02 | P | `[pendiente]` `README.md` y `README.es.md` documentan `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE` y la recomendación de `3mo`, y no contienen `E_UNBOUNDED_SCAN`. |
-| .03 | P | `[pendiente]` `skills/mailquery/SKILL.md` documenta `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE` y la recomendación de preguntar al usuario antes de pasar de `3mo`, y no contiene `E_UNBOUNDED_SCAN`. |
-| .04 | P | `[pendiente]` Todos los ejemplos de `mailquery search` en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` incluyen `--since`. |
-| .05 | P | `[pendiente]` Ninguna tabla añadida o modificada carece de título (`**Table: ...**` / `**Tabla: ...**`). |
+| .01 | P | `docs/config.example.toml` declara `max_age = "1y"` en `[search]`, documenta `"none"` y `3mo`, y pasa `load_config()` al descomentar `[search]`. |
+| .02 | P | `README.md` y `README.es.md` documentan `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE` y la recomendación de `3mo`, y no contienen `E_UNBOUNDED_SCAN`. |
+| .03 | P | `skills/mailquery/SKILL.md` documenta `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE` y la recomendación de preguntar al usuario antes de pasar de `3mo`, y no contiene `E_UNBOUNDED_SCAN`. |
+| .04 | P | Todos los ejemplos de `mailquery search` en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` incluyen `--since`. |
+| .05 | P | Ninguna tabla añadida o modificada carece de título (`**Table: ...**` / `**Tabla: ...**`). |
