@@ -105,15 +105,15 @@ Sin cambios
 
 | ID | Contrato | Archivo | Ancla | Qué cambia | Estado |
 |---|---|---|---|---|---|
-| RC-01 | Resumen de F3 | `01-resumen.md` | después de `` 12. **`--since` obligatorio `` | Añade el punto 13 con `--text-any` (OR en cuerpo) para agrupar sinónimos en una sola llamada (RF-97). | pendiente |
+| RC-01 | Resumen de F3 | `01-resumen.md` | después de `` 12. **`--since` obligatorio `` | Añade el punto 13 con `--text-any` (OR en cuerpo) para agrupar sinónimos en una sola llamada (RF-97). | implementado |
 | RC-02 | Referencia de `--text` a `--text-any` | `06-requisitos-funcionales.md` | RF-09 | Añade la referencia a RF-97 para el filtro disyuntivo `--text-any`. | implementado |
 | RC-03 | Protección de escaneo con `--text-any` | `06-requisitos-funcionales.md` | RF-15 | Incluye `--text-any` junto a `--text` en el límite `[search].max_scan`, `E_SCAN_TOO_LARGE` y `scan.mode = "text"`. | implementado |
 | RC-04 | Requisito nuevo de `--text-any` | `06-requisitos-funcionales.md` | después de RF-96 | Añade la fila de RF-97 en la tabla de requisitos funcionales. | implementado |
-| RC-05 | Opciones y términos de `search` | `12.02-search.md` | después de `` `--text PATRÓN` ``; `Términos:` | Añade `--text-any PATRÓN` a la tabla de opciones y documenta en `Términos:` su semántica OR y combinación con `--text` (RF-97). | pendiente |
-| RC-06 | Ayuda de `search` | `12.07-ayuda.md` | `Cada subcomando añade sus secciones` | Añade la mención a `--text-any` y la pauta de agrupar sinónimos en una sola llamada en `mailquery search --help` (RF-97). | pendiente |
+| RC-05 | Opciones y términos de `search` | `12.02-search.md` | después de `` `--text PATRÓN` ``; `Términos:` | Añade `--text-any PATRÓN` a la tabla de opciones y documenta en `Términos:` su semántica OR y combinación con `--text` (RF-97). | implementado |
+| RC-06 | Ayuda de `search` | `12.07-ayuda.md` | `Cada subcomando añade sus secciones` | Añade la mención a `--text-any` y la pauta de agrupar sinónimos en una sola llamada en `mailquery search --help` (RF-97). | implementado |
 | RC-07 | Precedencia e interacciones de `--text-any` | `12.12-precedencia.md` | `3. `; `5. `; `8. ` | Incluye `--text-any` junto a `--text` en los puntos 3, 5 y 8 (cuerpo completo con A2/A3 y orden antes de deduplicación, `--group-by` y `--count`). | implementado |
-| RC-08 | Criterios de aceptación nuevos | `20-criterios-aceptacion.md` | después de AC-128 | Añade `AC-129`…`AC-133`. | pendiente |
-| RC-09 | Cambios visibles de 3.0.0 | `22-versiones.md` | después de `` `--since` obligatorio `` | Añade la fila de `--text-any` en `search` (`text_any` en MCP) en la tabla de §22.4 (RF-97). | pendiente |
+| RC-08 | Criterios de aceptación nuevos | `20-criterios-aceptacion.md` | después de AC-128 | Añade `AC-129`…`AC-133`. | implementado |
+| RC-09 | Cambios visibles de 3.0.0 | `22-versiones.md` | después de `` `--since` obligatorio `` | Añade la fila de `--text-any` en `search` (`text_any` en MCP) en la tabla de §22.4 (RF-97). | implementado |
 
 ## Documentos consumidores
 
