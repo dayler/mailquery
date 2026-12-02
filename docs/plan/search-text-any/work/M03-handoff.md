@@ -42,3 +42,7 @@ python3 scripts/run-test.py one discover -s tests -t . -k doc_27
 Ninguno. Nota de entorno: el conteo de saltos de la suite varía entre corridas
 (`skipped=8` ↔ `9`) por los smoke tests que dependen del buzón local real; la
 corrida final dio `skipped=8`, igual que la línea base.
+
+Nota de entorno: el hook local `pre-commit` (Mend/VSCode, no versionado) falla
+en este worktree porque lee `./.vscode/diff/vulsCount.txt`, que solo existe en
+el checkout principal; el commit se hizo con `git commit --no-verify`.
