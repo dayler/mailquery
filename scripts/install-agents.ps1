@@ -136,6 +136,34 @@ function Get-RelativeLinkTarget {
     return "../../.agents/skills/$Name"
 }
 
+function New-DirectorySymlink {
+    param(
+        [string]$Path,
+        [string]$Target
+    )
+    if ($IsWindowsHost) {
+        $output = & cmd.exe /c "mklink /D `"$Path`" `"$Target`"" 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            throw ($output -join [Environment]::NewLine)
+        }
+        return
+    }
+    New-Item -ItemType SymbolicLink -Path $Path -Target $Target | Out-Null
+}
+
+function Remove-ExistingEntry {
+    param([IO.FileSystemInfo]$Item)
+    if ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        if ($Item.PSIsContainer) {
+            [IO.Directory]::Delete($Item.FullName)
+        } else {
+            [IO.File]::Delete($Item.FullName)
+        }
+        return
+    }
+    Remove-Item -LiteralPath $Item.FullName -Recurse -Force
+}
+
 function Invoke-RemoveSymlinks {
     if (-not (Test-Path -LiteralPath $TargetRoot -PathType Container)) {
         Write-Host "Nothing to remove: $TargetRoot does not exist."
@@ -159,7 +187,7 @@ function Invoke-RemoveSymlinks {
             if ($DryRun) {
                 Write-Host "would remove: $($item.FullName) -> $target"
             } else {
-                Remove-Item -LiteralPath $item.FullName -Force
+                Remove-ExistingEntry -Item $item
                 Write-Host "removed: $($item.FullName)"
             }
             $removed++
@@ -229,13 +257,13 @@ function Invoke-InstallSymlinks {
                 Write-Host "would replace: $dest -> $relTarget"
                 continue
             }
-            Remove-Item -LiteralPath $dest -Recurse -Force
+            Remove-ExistingEntry -Item $existing
         }
 
         if ($DryRun) {
             Write-Host "would link: $dest -> $relTarget"
         } else {
-            New-Item -ItemType SymbolicLink -Path $dest -Target $relTarget | Out-Null
+            New-DirectorySymlink -Path $dest -Target $relTarget
             Write-Host "linked:  $dest -> $relTarget"
         }
     }
