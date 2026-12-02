@@ -9,7 +9,7 @@
 
 - **Plan verdict:** ready (date 2026-12-02, reviews run 3)
 - **Approval:** approved by Ariel Salazar Hinojosa on 2026-12-02
-- **Implementation verdict:** not verified (date —, reviews run —)
+- **Implementation verdict:** verified (date 2026-12-02, reviews run 1; 0 blocking, 2 non-blocking fixed — I-01: `?` parity added to UT-SR-25.02 and catalog/brief wording corrected; I-02: three DOC-27 docstrings wrapped to ≤120 chars; reviewer peak context 158k > 150k accepted with no remaining work, see D-07 and BITACORA)
 
 ## Unresolved questions
 

@@ -81,7 +81,7 @@ Referencias en `src/mailquery/search.py` al commit `4dcb1a4` (reubicar por nombr
 Grupo nuevo **`UT-SR-25`** (siguiente libre tras `UT-SR-24`) en `tests/test_search_text_any.py`:
 
 - `UT-SR-25.01` (P, AC-129): `--text-any` con dos patrones (`password`, `contrase`) devuelve mensajes con uno, otro o ambos en una sola pasada (`scan.mode == "text"`, `scan.messages_read` ≤ candidatos, contador de lecturas del loader ≤ 1 por candidato).
-- `UT-SR-25.02` (P, AC-129): subcadena, comodines `*`/`?`, sin anclar, insensible a mayúsculas/acentos (NFKD), A2 (caracteres invisibles) y A3 (cuerpo completo con citas y HTML visible, sin A4), igual que `--text`.
+- `UT-SR-25.02` (P, AC-129): subcadena, comodines `*`/`?`, sin anclar, insensible a mayúsculas/acentos (NFKD), A2 (caracteres invisibles) y HTML visible, con paridad exacta con `--text`; A3 por la misma ruta de cuerpo que `--text` (el texto citado lo cubre la suite de `--text`), sin A4.
 - `UT-SR-25.03` (P, AC-129): comportamiento idéntico sobre el doble de Outlook (Windows) en una sola pasada.
 - `UT-SR-25.04` (P, AC-129): comportamiento idéntico con un driver de plugin externo en una sola pasada.
 - `UT-SR-25.05` (P, AC-130): combinación `text=("admin.webcasts.com",)` + `text_any=("password", "contrase", "login")` exige todos los de `text` y al menos uno de `text_any`; descarta los que solo cumplen uno de los dos grupos.

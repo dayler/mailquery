@@ -206,6 +206,7 @@ class TextAnyMatchingTest(_SearchCase):
         expected = {
             "invoice": prefixed_uid(2714),
             "*voice*": prefixed_uid(2714),
+            "invoic?": prefixed_uid(2714),
             "INVOICE": prefixed_uid(2714),
             "fáctura": prefixed_uid(79658),
             "in\u200bvoice": prefixed_uid(2714),

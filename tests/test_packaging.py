@@ -657,7 +657,8 @@ class SearchTextAnyDocumentationTests(unittest.TestCase):
         return " ".join(text.split())
 
     def test_doc_27_01_readmes_document_the_body_or_filter(self) -> None:
-        """DOC-27.01: both READMEs document --text-any (text_any in MCP), its OR semantics, the AND combination with --text, max_scan and the anti-bloat guidance."""
+        """DOC-27.01: both READMEs document --text-any (text_any in MCP), its OR semantics,
+        the AND combination with --text, max_scan and the anti-bloat guidance."""
         shared = (
             "`--text-any`",
             "`text_any`",
@@ -684,7 +685,8 @@ class SearchTextAnyDocumentationTests(unittest.TestCase):
                     self.assertIn(needle, flat, f"{name} lacks {needle!r}")
 
     def test_doc_27_02_skill_documents_the_body_or_filter(self) -> None:
-        """DOC-27.02: the skill documents --text-any, text_any, the AND combination with --text and the anti-bloat guidance."""
+        """DOC-27.02: the skill documents --text-any, text_any, the AND combination
+        with --text and the anti-bloat guidance."""
         flat = self._flat(self._skill())
         for needle in (
             "`--text-any`",
@@ -715,7 +717,8 @@ class SearchTextAnyDocumentationTests(unittest.TestCase):
             self.assertGreater(checked, 0, f"{name}: no --text-any example found")
 
     def test_doc_27_04_no_obsolete_body_filter_claims(self) -> None:
-        """DOC-27.04: no consumer document claims that --text is the only body filter or that every positive filter repeats with AND without the --text-any exception."""
+        """DOC-27.04: no consumer document claims that --text is the only body filter
+        or that every positive filter repeats with AND without the --text-any exception."""
         for name, text in self._documents():
             flat = self._flat(text)
             for pattern in self.FORBIDDEN:

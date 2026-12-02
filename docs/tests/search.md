@@ -311,7 +311,7 @@ Requisitos: RF-97, RF-09, RF-15, AC-129, AC-130, AC-131, AC-132 · Archivo: `tes
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `text_any=("password", "contrase")` devuelve mensajes con uno, otro o ambos en una sola pasada (`scan.mode == "text"`, cada candidato leído como mucho una vez). |
-| .02 | P | Subcadena, comodines `*`/`?`, sin anclar, insensible a mayúsculas y acentos (NFKD), A2 y A3 (cuerpo completo con citas y HTML visible, sin A4), igual que `--text`. |
+| .02 | P | Subcadena, comodines `*`/`?`, sin anclar, insensible a mayúsculas y acentos (NFKD), A2 (invisibles) y HTML visible, con paridad exacta con `--text`; A3 por la misma ruta de cuerpo que `--text` (el texto citado lo cubre la suite de `--text`), sin A4. |
 | .03 | P | Comportamiento idéntico sobre el doble de Outlook (Windows) en una sola pasada. |
 | .04 | P | Comportamiento idéntico con un driver de plugin externo en una sola pasada. |
 | .05 | P | `text=("admin.webcasts.com",)` + `text_any=("password", "contrase", "login")` exige todos los de `text` y al menos uno de `text_any`; descarta los que solo cumplen uno de los dos grupos. |
