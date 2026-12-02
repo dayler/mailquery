@@ -28,9 +28,13 @@ from mailquery.output import dumps_json
 PROTOCOL_VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 LATEST_PROTOCOL_VERSION = PROTOCOL_VERSIONS[-1]
 SERVER_INSTRUCTIONS = (
-    "Body search (search `text`) reads every candidate body and can take 10-15 s "
-    "per call. Prefer filtering a previous result over a new scan: adding a `text` "
-    "value to a search already run only returns a subset of it."
+    "Body search (search `text` and `text_any`) reads every candidate body and can "
+    "take 10-15 s per call. Prefer filtering a previous result over a new scan: adding "
+    "a `text` value to a search already run only returns a subset of it. To cover "
+    "synonyms or spelling variants, pass them together in `text_any` (one call matches "
+    "any of its values) instead of running one search per variant. Keep `limit` small "
+    "in exploratory searches or use `count` or `group_by` to size the result first, "
+    "and call `show` once the candidate set is small instead of widening the scan."
 )
 
 #: Tools exposed by the server, in ``tools/list`` order.
