@@ -5,7 +5,7 @@ description: Write a compact handoff file with the current conversation's contex
 
 # Handoff
 
-The file is the context; the clipboard line loads it. Every line must save the new session a question or a file read. Leave out what it loads anyway (CLAUDE.md, memory) or rediscovers with one command.
+The file is the context; the clipboard line loads it. Every line must save the new session a question or a file read. Leave out what it loads anyway (AGENTS.md, CLAUDE.md, memory) or rediscovers with one command.
 
 ## 1. Check the state
 
@@ -34,7 +34,7 @@ English, except text the user approved word for word: quote it in its language, 
 - `path:line` <what was verified>
 
 ## Rules
-- <user rules from this conversation not already in CLAUDE.md or memory>
+- <user rules from this conversation not already in AGENTS.md or memory>
 
 ## Open
 - <only what State does not say: blockers, questions waiting on the user>

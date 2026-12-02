@@ -21,6 +21,9 @@ htmlcov/
 # Harness skills installed locally by skills/install.sh (source of truth: skills/)
 .dsh/
 
+# Claude Code skill symlinks created locally by scripts/install-agents.* (source of truth: .agents/skills/)
+.claude/skills/
+
 # Generated at test runtime (synthetic Apple Mail store fixtures)
 tests/fixtures/generated/
 

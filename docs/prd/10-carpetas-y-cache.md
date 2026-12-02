@@ -10,7 +10,7 @@ tags: [prd]
 ```text
 mailquery/
 ├── README.md, README.es.md         # inglés y español, mismo contenido: instalación, permisos, ejemplos, --help
-├── CLAUDE.md                       # reglas del repositorio
+├── AGENTS.md, CLAUDE.md            # reglas del repositorio (CLAUDE.md importa @AGENTS.md)
 ├── LICENSE
 ├── pyproject.toml                  # comando `mailquery`, dependencias (ADR-14, ADR-33), entry points `mailquery.backends` y versión tomada de `__version__`
 ├── .github/workflows/tests.yml     # CI Linux/macOS/Windows
@@ -25,7 +25,7 @@ mailquery/
 │   ├── security/threat-model.md    # anexo de seguridad
 │   ├── tests/                      # catálogo de pruebas por área
 │   └── recipes/                    # recetas/preceptos para el harness
-├── scripts/                        # install.sh, install.ps1, install.bat
+├── scripts/                        # install.sh, install.ps1, install.bat, install-agents.*
 ├── skills/                         # skill del harness (mailquery/SKILL.md) e instaladores
 ├── src/mailquery/
 │   ├── __init__.py, __main__.py

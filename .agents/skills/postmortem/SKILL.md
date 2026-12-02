@@ -1,6 +1,6 @@
 ---
 name: postmortem
-description: Run an execution post-mortem over DSH session telemetry (calls, input/cache/output tokens, peak context, models, wall time, frequency, tool payload breakdown, root causes and mechanical action plan). STRICTLY manual: invoke ONLY when the user explicitly requests `/postmortem` or asks for a session/execution post-mortem; never run automatically after a plan or session.
+description: "Run an execution post-mortem over DSH session telemetry (calls, input/cache/output tokens, peak context, models, wall time, frequency, tool payload breakdown, root causes and mechanical action plan). STRICTLY manual: invoke ONLY when the user explicitly requests `/postmortem` or asks for a session/execution post-mortem; never run automatically after a plan or session."
 ---
 
 # postmortem: execution telemetry analysis

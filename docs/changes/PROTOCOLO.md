@@ -272,7 +272,7 @@ Una unidad cuya "Conciliación con el PRD" es `Ninguna` omite los pasos 3 a 7: e
 
 - **Cuándo hay plan.** Un plan hace falta cuando la implementación se delega a subagentes o se reparte en varios milestones. Una unidad que se implementa sin plan tiene como evidencia los commits y los tests de su rama.
 - **Qué implementa.** Un plan implementa el requerimiento de una o varias unidades `aprobado`. No hace falta un plan por unidad.
-- **Qué contiene.** Milestones, dependencias, propiedad de archivos, briefs y evidencia, con la estructura que fija `CLAUDE.md`. No contiene el requerimiento, texto del PRD ni un registro de conciliación.
+- **Qué contiene.** Milestones, dependencias, propiedad de archivos, briefs y evidencia, con la estructura que fija `AGENTS.md`. No contiene el requerimiento, texto del PRD ni un registro de conciliación.
 - **Milestones y unidades.** Cada milestone dice qué unidad completa, si completa alguna. Todos los milestones de una unidad se integran en la rama de la unidad; solo esa rama llega a `develop`.
 - **La unidad no cita el plan.** El plan nombra sus unidades; la unidad no nombra el plan.
 - **Fin del plan.** Un plan se elimina entero, solo por orden del dueño, cuando todas sus unidades están `conciliado`.
@@ -293,7 +293,7 @@ docs/
 
 - **`docs/changes/` es plana.** Todas las unidades están en su primer nivel, sin subcarpetas. Una unidad no cambia de nombre ni de carpeta al cambiar de estado.
 - **Un plan por carpeta.** Cada plan vive en `docs/plan/<nombre-del-plan>/`, con su plan maestro, su archivo de reglas para subagentes, sus briefs y su evidencia. Varios planes abiertos no comparten archivos.
-- **Plantillas de plan.** Las plantillas del plan maestro, del brief de cada milestone, de las reglas para subagentes y de los archivos de apoyo están en `.claude/skills/mplan/assets/`: un plan las copia a su carpeta y las adapta. Una plantilla propia del proyecto en el primer nivel de `docs/plan/` sustituye a la del skill del mismo tipo. Ninguna pertenece a un plan ni se elimina con ellos.
+- **Plantillas de plan.** Las plantillas del plan maestro, del brief de cada milestone, de las reglas para subagentes y de los archivos de apoyo están en `.agents/skills/mplan/assets/`: un plan las copia a su carpeta y las adapta. Una plantilla propia del proyecto en el primer nivel de `docs/plan/` sustituye a la del skill del mismo tipo. Ninguna pertenece a un plan ni se elimina con ellos.
 - **Unidades sin plan.** No dejan nada en `docs/plan/`.
 - **Ramas.** Una unidad sin plan se implementa en su propia rama; las unidades de un plan, en las ramas que el plan define. Las ramas que avanzan a la vez usan un worktree cada una, fuera del repositorio.
 

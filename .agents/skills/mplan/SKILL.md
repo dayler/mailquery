@@ -76,7 +76,7 @@ mplan: implementation plans for a specification
 
 ## Precedence
 
-Project instructions (`CLAUDE.md` and what it references) govern plan layout, file split, file names, delegation rules, limits, language and formatting. When they prescribe a different file split, put the content required here in those files instead of duplicating it. Write the plan in the language the project uses for plan documents, otherwise in the language of `SPEC`.
+Project instructions (`AGENTS.md` and what it references) govern plan layout, file split, file names, delegation rules, limits, language and formatting. When they prescribe a different file split, put the content required here in those files instead of duplicating it. Write the plan in the language the project uses for plan documents, otherwise in the language of `SPEC`.
 
 ## Templates
 
