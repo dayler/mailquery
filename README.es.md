@@ -599,8 +599,8 @@ nombre.
 
 ### `mailquery search`
 
-Filtros: `--subject`, `--text`, `--from`, `--to`, `--cc`, `--not-from`,
-`--not-subject`, `--since`, `--until`, `--unread`, `--flagged`,
+Filtros: `--subject`, `--text`, `--text-any`, `--from`, `--to`, `--cc`,
+`--not-from`, `--not-subject`, `--since`, `--until`, `--unread`, `--flagged`,
 `--has-attachments`, `--include-mailbox` y `--limit` (default 20, máx. 200) y
 `--max-bytes N` (el tope de la respuesta, ver abajo).
 `--fields` añade campos a la fila por defecto (ver
@@ -622,25 +622,39 @@ preguntar antes al usuario. No hay ninguna opción de CLI ni de MCP para saltar
 `[search].max_age`: la única forma de permitir ventanas más antiguas es subir
 el límite en `config.toml`.
 
+**Filtros de cuerpo.** `--text` compara contra el cuerpo del mensaje, y
+repetirlo es AND. `--text-any` también compara contra el cuerpo, pero repetir
+`--text-any` es OR: un mensaje cumple si su cuerpo contiene al menos uno de sus
+valores. Ambas opciones se combinan con AND, así que
+`--text "*example.com*" --text-any password --text-any contrase` conserva los
+mensajes que coinciden con `*example.com*` y con al menos uno de los otros dos.
+Cada valor es un patrón completo, espacios incluidos; un valor vacío se ignora.
+La herramienta MCP `search` los recibe como los parámetros de tipo array `text`
+y `text_any`.
+
 **Filtros de exclusión.** `search` también acepta `--not-from` y
 `--not-subject`, que descartan mensajes en lugar de conservarlos: el primero
 compara el nombre o la dirección del remitente y el segundo el asunto, con los
-mismos patrones que los filtros positivos (en `--not-subject`, los términos
-separados por espacios son AND). Repetir cualquiera de las dos opciones descarta
-el mensaje que coincide con **cualquiera** de sus valores, al contrario que los
-filtros positivos, cuya repetición es AND:
+mismos patrones que los filtros positivos. En `--not-subject`, los términos
+separados por espacios son AND. Repetir cualquiera de las dos opciones descarta
+el mensaje que coincide con **cualquiera** de sus valores; los demás filtros
+positivos se combinan con AND al repetirse, salvo `--text-any`, cuya repetición
+es OR (ver arriba):
 `--not-from "*@jira.*" --not-from "*hubspot*"` descarta ambos remitentes. Solo
 existen en `search`; la herramienta MCP las recibe como los parámetros de tipo
-array `not_from` y `not_subject`. No acotan la ventana: `--since` sigue siendo obligatorio, y en
-Windows `--to` y `--cc` siguen sin acotar `--text` (comprobarlos abre cada
-mensaje). Conviene usar un patrón de dominio o de dirección
-completos (`*@jira.*`, `*hubspot*`) y no uno corto: `--not-from a` descarta casi
-todos los remitentes y la salida no dice cuántos mensajes se excluyeron.
+array `not_from` y `not_subject`. No acotan la ventana: `--since` sigue siendo
+obligatorio, y en Windows `--to` y `--cc` siguen sin acotar `--text` o
+`--text-any` (comprobarlos abre cada mensaje). Conviene usar un patrón de
+dominio o de dirección completos (`*@jira.*`, `*hubspot*`) y no uno corto:
+`--not-from a` descarta casi todos los remitentes y la salida no dice cuántos
+mensajes se excluyeron.
 
 Ejemplos: `mailquery search --since 1w --unread`,
 `mailquery search --text "*factura*" --since 1mo --has-attachments`,
-`mailquery search --from proveedor --since 1mo --fields snippet` y
-`mailquery search --since 2w --not-from "*@jira.*" --not-subject "[statuspage]"`.
+`mailquery search --from proveedor --since 1mo --fields snippet`,
+`mailquery search --since 2w --not-from "*@jira.*" --not-subject "[statuspage]"`
+y
+`mailquery search --since 2mo --text "*example.com*" --text-any password --text-any contrase`.
 
 Sin `--fields`, cada mensaje de `messages[]` tiene exactamente `uid`, `subject`,
 `from`, `date_received`, `is_read` y `has_attachments`, y no se lee ningún
@@ -654,7 +668,7 @@ size_bytes, snippet, body`). `mailbox` es siempre la cadena
 `"<etiqueta de cuenta>/<path>"` de la carpeta del mensaje (el uuid de la cuenta
 cuando no hay etiqueta); el catálogo completo de cuentas y carpetas sigue en
 `mailquery mailboxes`. El cuerpo solo se lee si se pide `snippet` o `body`, o si
-`--text` lo necesita para filtrar.
+`--text` o `--text-any` lo necesita para filtrar.
 
 Salida de `mailquery search --since 1w` (fila por defecto):
 
@@ -764,14 +778,22 @@ no cuenta; si no se lee ninguna cuenta (ninguna declarada o todas excluidas),
 `hint` sigue en `null` y aparece `W_NO_ACCOUNTS`. `new` sin correo nuevo
 mantiene `hint: null`.
 
-`--text` lee el cuerpo de cada candidato, así que multiplica el trabajo:
-mantén su ventana pequeña (`--since 3mo` salvo que el usuario pida más). Toda
-búsqueda de `search` está acotada por `--since` y `[search].max_age`; si quedan
-más de `[search].max_scan` candidatos (default 5000), falla con
-`E_SCAN_TOO_LARGE` (exit 4). En Windows,
-`--to` y `--cc` **no acotan** `--text` (comprobarlos obliga a abrir cada
-mensaje); en macOS sí. `--include-mailbox` solo acepta carpetas de cuentas
-declaradas. `scan.mode` es `metadata` o `text`.
+`--text` y `--text-any` leen el cuerpo de cada candidato en una sola pasada, así
+que multiplican el trabajo: mantén su ventana pequeña (`--since 3mo` salvo que
+el usuario pida más). Toda búsqueda de `search` está acotada por `--since` y
+`[search].max_age`; si quedan más de `[search].max_scan` candidatos (default
+5000), falla con `E_SCAN_TOO_LARGE` (exit 4) nombrando `--text-any` cuando es
+uno de los filtros. En Windows, `--to` y `--cc` **no acotan** `--text` ni
+`--text-any` (comprobarlos obliga a abrir cada mensaje); en macOS sí.
+`--include-mailbox` solo acepta carpetas de cuentas declaradas. `scan.mode` es
+`metadata` o `text`.
+
+**Evita inflar el contexto.** Agrupa sinónimos o variantes idiomáticas con
+`--text-any` (`text_any` en MCP) en lugar de lanzar una búsqueda por término: un
+solo escaneo los cubre todos. En búsquedas exploratorias no subas `--limit`:
+dimensiona la consulta con `--count`, resúmela con `--group-by` o acótala con
+`--text` y `--text-any`. Cuando queden pocos candidatos, inspecciónalos con
+`show` en lugar de pedir más filas.
 
 ### `mailquery new [--peek] [--limit N] [--strip-links] [--fields LIST]`
 
@@ -1095,7 +1117,7 @@ lock de ejecución y la línea de códigos de salida de abajo.
 ## Cuerpo y warnings
 
 El cuerpo es el **HTML convertido a texto** cuando el mensaje tiene HTML (también
-para `--text`); el texto plano solo se usa si no hay HTML. Las hojas de estilo
+para `--text` y `--text-any`); el texto plano solo se usa si no hay HTML. Las hojas de estilo
 del mensaje se aplican, las hojas enlazadas nunca se cargan y los elementos
 ocultos (`hidden`, `display:none`, `visibility:hidden`, `mso-hide:all`,
 `font-size:0`, `opacity:0`) no aportan texto; sus caracteres se cuentan en
@@ -1105,8 +1127,8 @@ ocultos (`hidden`, `display:none`, `visibility:hidden`, `mso-hide:all`,
 Los warnings del estado del cuerpo y `W_HIDDEN_CONTENT` solo aparecen cuando se
 entrega el cuerpo: con `--fields snippet` o `--fields body` en `search`/`new`, y
 con `body_text`, `body_truncated`, `partial`, `readable` o `source` en `show`.
-`--text` por sí solo lee el cuerpo para filtrar pero no entrega ningún warning
-del cuerpo. Los avisos del remitente (`W_SENDER_AUTH_FAILED`,
+`--text` y `--text-any` por sí solos leen el cuerpo para filtrar pero no entregan
+ningún warning del cuerpo. Los avisos del remitente (`W_SENDER_AUTH_FAILED`,
 `W_REPLY_TO_MISMATCH`) salen siempre, y los conteos de enlaces cubren solo los
 campos entregados.
 
