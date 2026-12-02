@@ -74,7 +74,7 @@ Referencias en `src/mailquery/search.py` al commit `4dcb1a4` (reubicar por nombr
 | 1 | Refactor previo: crear `src/mailquery/search_filters.py`, re-exportar en `src/mailquery/search.py` y verificar que `test_search.py` pasa sin regresiones | ✅ |
 | 2 | Implementar `Filters.text_any`, `text_any_terms`, `mode`/`cached_bodies`, `_content_flags`, `_scan_too_large` y `_scan_bodies` (AND + OR en una pasada) | ✅ |
 | 3 | Escribir `tests/test_search_text_any.py` (`UT-SR-25.01`…`UT-SR-25.13`) y validar uno a uno | ✅ |
-| 4 | Compuerta final: suite completa, cobertura de módulos tocados, verificación de líneas y diff, evidencia en `evidence/M01.md` y propuestas en `work/M01-proposals.md` | ⚪ |
+| 4 | Compuerta final: suite completa, cobertura de módulos tocados, verificación de líneas y diff, evidencia en `evidence/M01.md` y propuestas en `work/M01-proposals.md` | ✅ |
 
 ## Tests
 
@@ -135,3 +135,4 @@ La indicada en la sección «Evidencia» de `REGLAS.md`, más: conteo exacto de 
 | 2026-12-02 | 1 | `search_filters.py` creado y re-exportado; `tests.test_search` en solitario: 176 tests, OK. |
 | 2026-12-02 | 2 | `Filters.text_any`, `mode`/`cached_bodies` con AND+OR en una pasada y `_scan_too_large` unificado. |
 | 2026-12-02 | 3 | `tests/test_search_text_any.py` con `UT-SR-25.01`…`UT-SR-25.13`: 13 tests, OK. |
+| 2026-12-02 | 4 | Suite completa 2026 tests, OK (skipped=9), exit 0; cobertura `search.py` 94.3 % y `search_filters.py` 96.6 %; `git diff --check` OK; `search.py` 3393 líneas. |
