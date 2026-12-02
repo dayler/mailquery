@@ -586,8 +586,8 @@ name.
 
 ### `mailquery search`
 
-Filters: `--subject`, `--text`, `--from`, `--to`, `--cc`, `--not-from`,
-`--not-subject`, `--since`, `--until`, `--unread`, `--flagged`,
+Filters: `--subject`, `--text`, `--text-any`, `--from`, `--to`, `--cc`,
+`--not-from`, `--not-subject`, `--since`, `--until`, `--unread`, `--flagged`,
 `--has-attachments`, `--include-mailbox`, `--limit` (default 20, max 200) and
 `--max-bytes N` (the response cap, see below).
 `--fields` adds fields to the default row (see below).
@@ -608,25 +608,37 @@ asking the user first. There is no CLI or MCP option to bypass
 `[search].max_age`: the only way to allow older windows is to raise it in
 `config.toml`.
 
+**Body filters.** `--text` matches the body of a message, and repeating it is
+AND. `--text-any` matches the body too, but repeating `--text-any` is OR: a
+message matches when its body contains at least one of its values. Both options
+combine with AND, so
+`--text "*example.com*" --text-any password --text-any contrase` keeps the
+messages that match `*example.com*` and at least one of the two others. Each
+value is one whole pattern, spaces included; an empty value is ignored. The MCP
+`search` tool takes them as the `text` and `text_any` array parameters.
+
 **Exclusion filters.** `search` also takes `--not-from` and `--not-subject`,
 which discard messages instead of keeping them: the first matches the sender
 name or address and the second the subject, with the same patterns as the
-positive filters (in `--not-subject`, space-separated terms are AND). Repeating
-either option discards a message that matches **any** of its values, unlike the
-positive filters, whose repetition is AND:
+positive filters. In `--not-subject`, space-separated terms are AND. Repeating
+either option discards a message that matches **any** of its values; the other
+positive filters combine with AND when repeated, except `--text-any`, whose
+repetition is OR (see above):
 `--not-from "*@jira.*" --not-from "*hubspot*"` discards both senders. They
 exist only in `search`; the MCP tool takes them as the `not_from` and
 `not_subject` array parameters. Exclusions do not narrow the window: `--since`
 remains mandatory, and on Windows `--to` and `--cc` still do not narrow
-`--text` (checking them opens every message). Prefer a full domain or address
-pattern (`*@jira.*`, `*hubspot*`) over a short one: `--not-from a` discards
-almost every sender, and the output does not say how many messages were
-excluded.
+`--text` or `--text-any` (checking them opens every message). Prefer a full
+domain or address pattern (`*@jira.*`, `*hubspot*`) over a short one:
+`--not-from a` discards almost every sender, and the output does not say how
+many messages were excluded.
 
 Examples: `mailquery search --since 1w --unread`,
 `mailquery search --text "*invoice*" --since 1mo --has-attachments`,
-`mailquery search --from supplier --since 1mo --fields snippet` and
-`mailquery search --since 2w --not-from "*@jira.*" --not-subject "[statuspage]"`.
+`mailquery search --from supplier --since 1mo --fields snippet`,
+`mailquery search --since 2w --not-from "*@jira.*" --not-subject "[statuspage]"`
+and
+`mailquery search --since 2mo --text "*example.com*" --text-any password --text-any contrase`.
 
 Without `--fields`, each message of `messages[]` has exactly `uid`, `subject`,
 `from`, `date_received`, `is_read` and `has_attachments`, and no body is read:
@@ -640,7 +652,7 @@ size_bytes, snippet, body`). `mailbox` is always the string
 `"<account label>/<path>"` of the message folder (the account uuid when the
 label is unavailable); the full account and folder catalog stays in
 `mailquery mailboxes`. The body is read only when `snippet` or `body` is
-requested, or when `--text` needs it to filter.
+requested, or when `--text` or `--text-any` needs it to filter.
 
 Output of `mailquery search --since 1w` (default row):
 
@@ -749,13 +761,22 @@ not count; when no account is read (none declared, or all of them excluded),
 `hint` stays `null` and `W_NO_ACCOUNTS` appears. `new` without new mail keeps
 `hint: null`.
 
-`--text` reads the body of every candidate, so it multiplies the work: keep its
-window small (`--since 3mo` unless the user asks for more). Every `search` is
-bounded by `--since` and `[search].max_age`; if more than `[search].max_scan`
-candidates remain (default 5000), it fails with `E_SCAN_TOO_LARGE` (exit 4). On
-Windows, `--to` and `--cc` **do not narrow** `--text` (checking them forces
-opening every message); on macOS they do. `--include-mailbox` only accepts
-folders of declared accounts. `scan.mode` is `metadata` or `text`.
+`--text` and `--text-any` read the body of every candidate in a single pass, so
+they multiply the work: keep their window small (`--since 3mo` unless the user
+asks for more). Every `search` is bounded by `--since` and `[search].max_age`;
+if more than `[search].max_scan` candidates remain (default 5000), it fails with
+`E_SCAN_TOO_LARGE` (exit 4) naming `--text-any` when it is one of the filters.
+On Windows, `--to` and `--cc` **do not narrow** `--text` or `--text-any`
+(checking them forces opening every message); on macOS they do.
+`--include-mailbox` only accepts folders of declared accounts. `scan.mode` is
+`metadata` or `text`.
+
+**Avoid context bloat.** Group synonyms or language variants with `--text-any`
+(`text_any` in MCP) instead of running a search per term: one scan covers them
+all. In exploratory searches do not raise `--limit`: size the query with
+`--count`, summarize it with `--group-by`, or narrow it with `--text` and
+`--text-any`. When only a few candidates remain, inspect them with `show`
+instead of asking for more rows.
 
 ### `mailquery new [--peek] [--limit N] [--strip-links] [--fields LIST]`
 
@@ -1073,7 +1094,7 @@ code line below.
 ## Body and warnings
 
 The body is the **HTML converted to text** when the message has HTML (also for
-`--text`); plain text is used only when there is no HTML. The message
+`--text` and `--text-any`); plain text is used only when there is no HTML. The message
 stylesheets are applied, linked stylesheets are never loaded, and hidden
 elements (`hidden`, `display:none`, `visibility:hidden`, `mso-hide:all`,
 `font-size:0`, `opacity:0`) contribute no text; their characters are counted in
@@ -1083,7 +1104,8 @@ and `W_HTML_NO_TEXT` instead of falling back to the plain-text alternative.
 The warnings of the body state and `W_HIDDEN_CONTENT` appear only when the body
 is delivered: with `--fields snippet` or `--fields body` in `search`/`new`, and
 with `body_text`, `body_truncated`, `partial`, `readable` or `source` in `show`.
-`--text` alone reads the body to filter but delivers no body warning. The sender
+`--text` and `--text-any` alone read the body to filter but deliver no body
+warning. The sender
 warnings (`W_SENDER_AUTH_FAILED`, `W_REPLY_TO_MISMATCH`) always appear, and the
 link counts cover only the delivered fields.
 

@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/search-text-any.md` (contribuye sin completarla en solitario).
 - **Ola / lote:** 1 / 1. **Rama de lote:** `feature/search-text-any-batch-1`. **Rama de milestone:** `feature/search-text-any-m03`, creada desde el tip de la rama de lote (corre en paralelo con M01).
-- **Commit base:** (entregado por el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de suite:** (entregada por el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `f8d1eb1` (tip de `feature/search-text-any-batch-1`). **Línea base de suite:** 2013 tests, OK (skipped=8), exit 0; sin fallos conocidos; log `/tmp/mailquery-plan-logs/search-text-any/baseline-suite.log`.
 - **Depende de:** —. **Usado por:** —.
 - **ACs:** AC-133 (documentación en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md`).
 
@@ -76,10 +76,10 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Actualizar `README.md` y `README.es.md` en paridad exacta, revisando textos obsoletos (`CL-06`) y títulos de tablas | ⚪ |
-| 2 | Actualizar `skills/mailquery/SKILL.md` con `--text-any`, `text_any` y pauta anti-inflado | ⚪ |
-| 3 | Escribir `DOC-27.01`…`DOC-27.04` en `tests/test_packaging.py` y ejecutar junto con `DOC-25` y `DOC-26` | ⚪ |
-| 4 | Compuerta final: suite completa, verificación de líneas y diff, evidencia en `evidence/M03.md` y propuestas en `work/M03-proposals.md` | ⚪ |
+| 1 | Actualizar `README.md` y `README.es.md` en paridad exacta, revisando textos obsoletos (`CL-06`) y títulos de tablas | ✅ |
+| 2 | Actualizar `skills/mailquery/SKILL.md` con `--text-any`, `text_any` y pauta anti-inflado | ✅ |
+| 3 | Escribir `DOC-27.01`…`DOC-27.04` en `tests/test_packaging.py` y ejecutar junto con `DOC-25` y `DOC-26` | ✅ |
+| 4 | Compuerta final: suite completa, verificación de líneas y diff, evidencia en `evidence/M03.md` y propuestas en `work/M03-proposals.md` | ✅ |
 
 ## Tests
 
@@ -130,3 +130,7 @@ La indicada en la sección «Evidencia» de `REGLAS.md` (cobertura: «no aplica 
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-02 | 1 | `README.md` y `README.es.md` actualizados en paridad: `--text-any` (`text_any` en MCP), OR/AND, `[search].max_scan` y pauta anti-inflado; textos obsoletos de `CL-06` corregidos. |
+| 2026-12-02 | 2 | `skills/mailquery/SKILL.md` actualizada: filtros, combinación con `--text`, estrategia y ejemplo con `--since`. |
+| 2026-12-02 | 3 | `DOC-27.01`…`DOC-27.04` añadidos en `tests/test_packaging.py`; `DOC-25.02` ajustado in-place en `tests/test_integration.py`; gates `doc_25`, `doc_26` y `doc_27` verdes. |
+| 2026-12-02 | 4 | Compuerta final: suite completa `Ran 2017 tests`, `OK (skipped=8)`, exit 0; `git diff --check` limpio; `tests/test_packaging.py` 735 líneas y `tests/test_integration.py` 2 928 (sin crecer). Evidencia y propuestas cometidas. |
