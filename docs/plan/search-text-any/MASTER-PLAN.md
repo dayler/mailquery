@@ -25,8 +25,8 @@ None.
 
 | Milestone | Estado | Unidad que completa | Depende de | ACs | Ola | Lote |
 |---|---|---|---|---|---|---|
-| [M01 — Núcleo de `--text-any` en `search`](M01-nucleo-search-text-any.md) | 🟡 | Contribuye a `search-text-any` | — | AC-129, AC-130, AC-131, AC-132 | 1 | 1 |
-| [M02 — CLI `--text-any`, ayuda y MCP `text_any`](M02-cli-ayuda-mcp-text-any.md) | ⚪ | Completa `search-text-any` (junto con M01 y M03) | M01 | AC-133 (CLI, ayuda, MCP) | 2 | 1 |
+| [M01 — Núcleo de `--text-any` en `search`](M01-nucleo-search-text-any.md) | 🟢 | Contribuye a `search-text-any` | — | AC-129, AC-130, AC-131, AC-132 | 1 | 1 |
+| [M02 — CLI `--text-any`, ayuda y MCP `text_any`](M02-cli-ayuda-mcp-text-any.md) | 🟡 | Completa `search-text-any` (junto con M01 y M03) | M01 | AC-133 (CLI, ayuda, MCP) | 2 | 1 |
 | [M03 — Documentación consumidora y `DOC-27`](M03-docs-consumidoras-text-any.md) | 🟢 | Contribuye a `search-text-any` | — | AC-133 (READMEs y skill) | 1 | 1 |
 
 ## Dependencias y olas
