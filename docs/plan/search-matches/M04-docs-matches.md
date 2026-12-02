@@ -8,7 +8,7 @@
 
 ## Objetivo
 
-Documentar `--matches` (y `matches` en MCP) en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` con paridad inglés/español, eliminar cualquier texto obsoleto de CL-06 y añadir el grupo de verificación documental `DOC-27` en `tests/test_packaging.py`.
+Documentar `--matches` (y `matches` en MCP) en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` con paridad inglés/español, eliminar cualquier texto obsoleto de CL-06 y añadir el grupo de verificación documental `DOC-28` en `tests/test_packaging.py`.
 
 ## Alcance
 
@@ -19,7 +19,7 @@ Documentar `--matches` (y `matches` en MCP) en `README.md`, `README.es.md` y `sk
 - **`skills/mailquery/SKILL.md`:**
   - Documentar `--matches` (`matches` en MCP) en `## Commands`, `## Search strategy` y `## Examples`, explicando que con `--text` se debe usar `--matches` para ver por qué coincidió cada correo en la misma llamada en lugar de abrir cada mensaje con `show` o repetir `search --text`.
   - Incluir `matches[].text` en la regla de contenido no confiable si corresponde.
-- **`tests/test_packaging.py` (622 líneas totales actuales, muy por debajo del tope de 1.050):** añadir el grupo `DOC-27`.
+- **`tests/test_packaging.py` (738 líneas totales actuales, muy por debajo del tope de 1.050):** añadir el grupo `DOC-28`.
 
 ## Fuera de alcance
 
@@ -39,7 +39,7 @@ Documentar `--matches` (y `matches` en MCP) en `README.md`, `README.es.md` y `sk
 
 ## Especificación
 
-Rangos de `docs/changes/search-matches.md` en commit `4dcb1a4`:
+Rangos de `docs/changes/search-matches.md` en commit `527b0e1`:
 
 - `### Contrato de salida y ayuda`: líneas 58–85.
 - `## Criterios de aceptación` (`AC-139`): línea 109.
@@ -47,7 +47,7 @@ Rangos de `docs/changes/search-matches.md` en commit `4dcb1a4`:
 
 ## Puntos de entrada en el código y documentación
 
-Commit `4dcb1a4` (si alguna línea se movió, búscala por encabezado):
+Commit `527b0e1` (si alguna línea se movió, búscala por encabezado):
 
 - `README.md`: `### Content presentation ([content])` (L372–L389), `### mailquery search` (L587–L695), sección MCP (buscar `tools/list` / `search`).
 - `README.es.md`: `### Presentación del contenido ([content])` (L377–L395), `### mailquery search` (L600–L710), sección MCP (L1055–L1075).
@@ -60,7 +60,7 @@ Ninguno.
 
 ## Decisiones aplicables
 
-- **D-04:** `DOC-27` se añade en `tests/test_packaging.py` (622 líneas totales, ≤ 1.050), manteniendo los límites de `CLAUDE.md`.
+- **D-04:** `DOC-28` se añade en `tests/test_packaging.py` (738 líneas totales, ≤ 1.050), manteniendo los límites de `CLAUDE.md`.
 - **Regla de `CLAUDE.md` sobre READMEs:** todo cambio en `README.md` se aplica en paralelo y con el mismo contenido a `README.es.md`; toda tabla nueva lleva título `**Table: ...**` / `**Tabla: ...**`.
 
 ## Fases
@@ -70,17 +70,17 @@ Ninguno.
 | Fase | Tareas | Estado |
 |---|---|---|
 | 1 | Actualizar `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` y comprobar ausencia de textos obsoletos (CL-06) | ⚪ |
-| 2 | Escribir y pasar `DOC-27.01`…`DOC-27.04` en `tests/test_packaging.py` y verificar `DOC-01`…`DOC-05` | ⚪ |
+| 2 | Escribir y pasar `DOC-28.01`…`DOC-28.04` en `tests/test_packaging.py` y verificar `DOC-01`…`DOC-05` | ⚪ |
 | 3 | Ejecutar suite completa y escribir evidencia y propuestas | ⚪ |
 
 ## Tests
 
-Nuevo grupo en `tests/test_packaging.py` (próximo ID libre `DOC-27`):
+Nuevo grupo en `tests/test_packaging.py` (próximo ID libre `DOC-28`):
 
-- `DOC-27.01` (P): `mailquery search --help` contiene `--matches` con el texto literal del contrato (`include a context snippet and hit count for each --text match (requires --text; not valid with --count)`).
-- `DOC-27.02` (P): `README.md` y `README.es.md` documentan `--matches` (`matches` en MCP), las claves de `matches[]` (`pattern`, `in`, `text`, `hits`), la incompatibilidad con `--count`/ausencia de `--text` y la pauta de usarlo con `--text` para evitar `show` por fila o búsquedas repetidas.
-- `DOC-27.03` (P): `skills/mailquery/SKILL.md` documenta `--matches` (`matches` en MCP) y la pauta de usarlo con `--text` en lugar de `show` por fila o repetir `search --text`.
-- `DOC-27.04` (N): ni `README.md`, ni `README.es.md`, ni `skills/mailquery/SKILL.md` afirman que `snippet` sea la única vista previa de cuerpo en `search` (CL-06).
+- `DOC-28.01` (P): `mailquery search --help` contiene `--matches` con el texto literal del contrato (`include a context snippet and hit count for each --text match (requires --text; not valid with --count)`).
+- `DOC-28.02` (P): `README.md` y `README.es.md` documentan `--matches` (`matches` en MCP), las claves de `matches[]` (`pattern`, `in`, `text`, `hits`), la incompatibilidad con `--count`/ausencia de `--text` y la pauta de usarlo con `--text` para evitar `show` por fila o búsquedas repetidas.
+- `DOC-28.03` (P): `skills/mailquery/SKILL.md` documenta `--matches` (`matches` en MCP) y la pauta de usarlo con `--text` en lugar de `show` por fila o repetir `search --text`.
+- `DOC-28.04` (N): ni `README.md`, ni `README.es.md`, ni `skills/mailquery/SKILL.md` afirman que `snippet` sea la única vista previa de cuerpo en `search` (CL-06).
 
 Comando unitario: `tests.test_packaging`.
 
@@ -90,7 +90,7 @@ Comando unitario: `tests.test_packaging`.
 
 ## Actualizaciones de spec
 
-En `work/M04-proposals.md`: proponer quitar la marca `[pendiente]` de `DOC-27` en `docs/tests/docs-packaging.md` (registrado en Fase 0), actualizar `docs/tests/acceptance-matrix.md` (`AC-139`), marcar como `actualizado` `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` en "Documentos consumidores" de `docs/changes/search-matches.md`, y aportar la verificación de `CL-06`.
+En `work/M04-proposals.md`: proponer quitar la marca `[pendiente]` de `DOC-28` en `docs/tests/docs-packaging.md` (registrado en Fase 0), actualizar `docs/tests/acceptance-matrix.md` (`AC-139`), marcar como `actualizado` `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` en "Documentos consumidores" de `docs/changes/search-matches.md`, y aportar la verificación de `CL-06`.
 
 ## Gates
 
@@ -107,8 +107,8 @@ La de `RULES.md`, más resultado de búsqueda de textos obsoletos de CL-06 en `R
 
 ## Definition of Done
 
-- `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` actualizados y coherentes; sin regresiones en `DOC-01`…`DOC-26`.
-- `DOC-27.01`…`DOC-27.04` y suite completa en verde.
+- `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` actualizados y coherentes; sin regresiones en `DOC-01`…`DOC-27`.
+- `DOC-28.01`…`DOC-28.04` y suite completa en verde.
 - `evidence/M04.md` y `work/M04-proposals.md` comprometidos en `feature/search-matches-m04`.
 
 ## Registro de progreso

@@ -8,7 +8,7 @@
 
 ## Objetivo
 
-Exponer `--matches` en `mailquery search`, validar combinaciones inválidas antes de abrir el store e integrar el cálculo de `matches[]` en el núcleo de `search` reutilizando los cuerpos ya escaneados por `--text` sin lecturas adicionales, con las suites `UT-SR-26`, `UT-SR-27` y `UT-SR-28`.
+Exponer `--matches` en `mailquery search`, validar combinaciones inválidas antes de abrir el store e integrar el cálculo de `matches[]` en el núcleo de `search` reutilizando los cuerpos ya escaneados por `--text` sin lecturas adicionales, con las suites `UT-SR-27`, `UT-SR-28` y `UT-SR-29`.
 
 ## Alcance
 
@@ -27,19 +27,19 @@ Exponer `--matches` en `mailquery search`, validar combinaciones inválidas ante
     - Añadir la clave `matches` al final de cada fila (tras los campos por defecto y `--fields`); sin `--matches`, la clave no aparece; `matches` no es valor válido de `--fields` y `--fields all` no lo incluye.
     - Contar `include_matches` como entrega de contenido del cuerpo para `W_HIDDEN_CONTENT`, incluir los textos crudos de `matches[].text` (antes de A4) en `output.count_url_signals` (cubriendo URLs en texto citado) y entregar `scan_warnings` de cuerpo cuando `include_matches=True`.
     - Operar siempre sobre el cuerpo completo (resultado de `matches[]` idéntico con o sin `--keep-quoted`), funcionar con `--group-by` (`groups[].messages[].matches`) y contabilizar los bytes de `matches[]` en `--max-bytes`.
-- **Tests (`tests/test_search_matches.py`):** escribir los grupos `UT-SR-26`, `UT-SR-27` y `UT-SR-28`.
+- **Tests (`tests/test_search_matches.py`):** escribir los grupos `UT-SR-27`, `UT-SR-28` y `UT-SR-29`.
 
 ## Fuera de alcance
 
 - Lógica pura de ventanas, mapeo de índices y `quoted_spans` (ya hecha en M01).
 - Pruebas del servidor MCP (M03).
-- Actualización de `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y `DOC-27` (M04).
+- Actualización de `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y `DOC-28` (M04).
 
 ## Ámbito de escritura
 
 - `src/mailquery/cli_validation.py` (nuevo, ≤ 800 líneas)
-- `src/mailquery/cli.py` (saldo neto ≤ 0 líneas totales respecto a línea base de 3.423 líneas)
-- `src/mailquery/search.py` (saldo neto ≤ 0 líneas totales respecto a línea base de 3.507 líneas)
+- `src/mailquery/cli.py` (saldo neto ≤ 0 líneas totales respecto a línea base de 3.378 líneas)
+- `src/mailquery/search.py` (saldo neto ≤ 0 líneas totales respecto a línea base de 3.393 líneas)
 - `tests/test_search_matches.py` (nuevo, ≤ 1.050 líneas)
 - `docs/plan/search-matches/M02-cli-search-matches.md`
 - `docs/plan/search-matches/evidence/M02.md`
@@ -48,7 +48,7 @@ Exponer `--matches` en `mailquery search`, validar combinaciones inválidas ante
 
 ## Especificación
 
-Rangos de `docs/changes/search-matches.md` en commit `4dcb1a4`:
+Rangos de `docs/changes/search-matches.md` en commit `527b0e1`:
 
 - `## Requerimiento` / `### Requerimientos` (`RF-98`): líneas 34–56.
 - `### Contrato de salida y ayuda`: líneas 58–85.
@@ -56,7 +56,7 @@ Rangos de `docs/changes/search-matches.md` en commit `4dcb1a4`:
 
 ## Puntos de entrada en el código
 
-Commit `4dcb1a4` (si alguna línea se movió, búscala por nombre):
+Commit `527b0e1` (si alguna línea se movió, búscala por nombre):
 
 - `src/mailquery/cli.py`: `_SEARCH_EPILOG` (L230–L284), `build_parser` sección `search_parser` (L527–L656), `_main` validación previa de `search` (L868–L894), `_execute` (L1778–L1833), `_grouping_selection` (L1912–L1975).
 - `src/mailquery/search.py`: `wildcard_to_regex` (L314), `matches` (L332), `run_search` (L585–L832), `_scan_bodies` (L1832–L1872), `_content_fields` (L2010–L2067), `_build_messages` (L2143–L2227), `_grouped_search` (L2239–L2369), `_message_payload` (L2690–L2715), `_cached_body` (L2924–L2942), `_filter_terms` (L3147–L3170), `_fold` (L3313–L3323).
@@ -64,12 +64,12 @@ Commit `4dcb1a4` (si alguna línea se movió, búscala por nombre):
 
 ## Refactors previos
 
-- **Extracción preservando comportamiento en `src/mailquery/search.py` (`D-03`):** delegar `wildcard_to_regex`, `matches` y `_fold` (L314–L350 y L3313–L3323, ~48 líneas) a `src/mailquery/matches.py` manteniendo re-exportaciones en `search.py`, para que el cableado de `include_matches` (~25 líneas) deje `search.py` con ≤ 3.507 líneas totales.
-- **Extracción preservando comportamiento en `src/mailquery/cli.py` (`D-03`):** mover `_grouping_selection` (L1912–L1975, ~64 líneas) a `src/mailquery/cli_validation.py` y añadir allí la validación previa de `--matches` (sin `--text` efectivo y con `--count` en una rama `if` separada para no modificar el mensaje existente verificado por `UT-GRP-05.04`), para que añadir `--matches` y su epílogo en `cli.py` deje `cli.py` con ≤ 3.423 líneas totales.
+- **Extracción preservando comportamiento en `src/mailquery/search.py` (`D-03`):** delegar `wildcard_to_regex`, `matches` y `_fold` (L314–L350 y L3313–L3323, ~48 líneas) a `src/mailquery/matches.py` manteniendo re-exportaciones en `search.py`, para que el cableado de `include_matches` (~25 líneas) deje `search.py` con ≤ 3.393 líneas totales.
+- **Extracción preservando comportamiento en `src/mailquery/cli.py` (`D-03`):** mover `_grouping_selection` (L1912–L1975, ~64 líneas) a `src/mailquery/cli_validation.py` y añadir allí la validación previa de `--matches` (sin `--text` efectivo y con `--count` en una rama `if` separada para no modificar el mensaje existente verificado por `UT-GRP-05.04`), para que añadir `--matches` y su epílogo en `cli.py` deje `cli.py` con ≤ 3.378 líneas totales.
 
 ## Decisiones aplicables
 
-- **D-02 / D-03:** `cli.py` ≤ 3.423 líneas totales y `search.py` ≤ 3.507 líneas totales; `cli_validation.py` ≤ 800 líneas.
+- **D-02 / D-03:** `cli.py` ≤ 3.378 líneas totales y `search.py` ≤ 3.393 líneas totales; `cli_validation.py` ≤ 800 líneas.
 - **D-04:** los tests nuevos van en `tests/test_search_matches.py` (≤ 1.050 líneas), sin tocar `tests/test_search.py`.
 
 ## Fases
@@ -80,13 +80,13 @@ Commit `4dcb1a4` (si alguna línea se movió, búscala por nombre):
 |---|---|---|
 | 1 | Extraer `_grouping_selection` + validación previa de `--matches` a `cli_validation.py` y añadir `--matches` y ayuda en `cli.py` | ⚪ |
 | 2 | Delegar `wildcard_to_regex`/`matches`/`_fold` en `search.py` y cablear `include_matches` en `run_search`, `_grouped_search`, `_build_messages`, `_content_fields` y `_message_payload` | ⚪ |
-| 3 | Escribir y pasar `UT-SR-26`, `UT-SR-27` y `UT-SR-28` en `tests/test_search_matches.py`, ejecutar suite completa, cobertura y escribir evidencia y propuestas | ⚪ |
+| 3 | Escribir y pasar `UT-SR-27`, `UT-SR-28` y `UT-SR-29` en `tests/test_search_matches.py`, ejecutar suite completa, cobertura y escribir evidencia y propuestas | ⚪ |
 
 ## Tests
 
 Nuevos grupos en `tests/test_search_matches.py` (≤ 1.050 líneas; reutilizando los fixtures/dobles existentes de Apple Mail, Outlook y plugin):
 
-- **Grupo `UT-SR-26` (AC-134, AC-135, AC-136):**
+- **Grupo `UT-SR-27` (AC-134, AC-135, AC-136):**
   - `.01` (P): Apple Mail — `search --since 2mo --text ... --matches` devuelve `matches` al final de cada fila (tras campos por defecto y `--fields`) con `pattern`, `in`, `text`, `hits`.
   - `.02` (P): Outlook (doble) — mismo contrato y formato de `matches[]`.
   - `.03` (P): Plugin externo (doble) — mismo contrato sin cambios en el protocolo de drivers.
@@ -95,14 +95,14 @@ Nuevos grupos en `tests/test_search_matches.py` (≤ 1.050 líneas; reutilizando
   - `.06` (N): sin `--matches`, la clave `matches` no aparece en las filas.
   - `.07` (P): patrón con comodines (`*...*`, `a*b`) y caracteres NFKD/`casefold` (`ß`, `ﬁ`, acentos) extremo a extremo.
   - `.08` (P): respuesta con coincidencia solo en cita ⇒ `in: "quoted"`; mensaje propio o reenviado `FW:` ⇒ `in: "body"`; resultado de `matches` idéntico con y sin `--keep-quoted`.
-- **Grupo `UT-SR-27` (AC-137, AC-139):**
+- **Grupo `UT-SR-28` (AC-137, AC-139):**
   - `.01` (P): URLs en `matches[].text` respetan `neutralize` (defecto), `[content].url_display = "keep"` y `"strip"` / `--strip-links`, sin partir URLs en los bordes.
   - `.02` (P): `--matches` en mensaje HTML con contenido oculto emite `W_HIDDEN_CONTENT` aunque no se pida `--fields snippet`/`body`.
   - `.03` (P): URL presente en `matches[].text` dentro de texto citado dispara los warnings de señales de enlaces (A5), incluso sin `--keep-quoted`.
   - `.04` (P): `search --text ... --matches` preserva el orden de resultados y no altera qué mensajes coinciden respecto a sin `--matches`.
   - `.05` (P): `--group-by` + `--matches` añade `matches` a cada fila de `groups[].messages[]`.
   - `.06` (B): `--max-bytes` contabiliza el tamaño UTF-8 de `matches[]` y recorta filas completas antes de exceder el presupuesto.
-- **Grupo `UT-SR-28` (AC-138):**
+- **Grupo `UT-SR-29` (AC-138):**
   - `.01` (N): `search --since 1w --matches` sin `--text` ⇒ `E_USAGE` (exit 2) sin abrir store ni crear home.
   - `.02` (N): `search --since 1w --text "" --matches` y `--text "\u200b" --matches` ⇒ `E_USAGE` (exit 2) sin abrir store.
   - `.03` (N): `search --since 1w --text foo --matches --count` ⇒ `E_USAGE` (exit 2) sin abrir store.
@@ -119,7 +119,7 @@ Solo texto de ayuda y epílogo de `search` en `src/mailquery/cli.py`. `README.md
 
 ## Actualizaciones de spec
 
-En `work/M02-proposals.md`: proponer quitar la marca `[pendiente]` de `UT-SR-26`, `UT-SR-27` y `UT-SR-28` en `docs/tests/search.md` (registrados en Fase 0), añadir `tests/test_search_matches.py` en la fila `UT-SR` de `docs/tests/TEST-CATALOG.md` y actualizar `docs/tests/acceptance-matrix.md` (`AC-134`…`AC-139`). La transición de las filas `RC-01`…`RC-09` de `SPEC` a `implementado` la ejecuta el orquestador en conjunto en Fase 3 Cierre.
+En `work/M02-proposals.md`: proponer quitar la marca `[pendiente]` de `UT-SR-27`, `UT-SR-28` y `UT-SR-29` en `docs/tests/search.md` (registrados en Fase 0), añadir `tests/test_search_matches.py` en la fila `UT-SR` de `docs/tests/TEST-CATALOG.md` y actualizar `docs/tests/acceptance-matrix.md` (`AC-134`…`AC-139`). La transición de las filas `RC-01`…`RC-09` de `SPEC` a `implementado` la ejecuta el orquestador en conjunto en Fase 3 Cierre.
 
 ## Gates
 
@@ -129,7 +129,7 @@ Ver `RULES.md`:
 - Suite completa dirigida a log (sin nuevos fallos respecto a la línea base).
 - Cobertura de `src/mailquery/cli_validation.py,src/mailquery/search.py,src/mailquery/cli.py` ≥ 85 %.
 - `git diff --check feature/search-matches-batch-1...HEAD && git diff --stat feature/search-matches-batch-1...HEAD`.
-- Conteo de líneas totales: `src/mailquery/cli.py` ≤ 3.423, `src/mailquery/search.py` ≤ 3.507, `src/mailquery/cli_validation.py` ≤ 800.
+- Conteo de líneas totales: `src/mailquery/cli.py` ≤ 3.378, `src/mailquery/search.py` ≤ 3.393, `src/mailquery/cli_validation.py` ≤ 800.
 
 ## Evidencia
 
@@ -138,8 +138,8 @@ La de `RULES.md`, más: conteo de líneas totales antes/después de `cli.py` y `
 ## Definition of Done
 
 - `--matches` cableado en CLI y núcleo de `search` cumpliendo AC-134…AC-139 (salvo MCP y docs).
-- `cli.py` ≤ 3.423 y `search.py` ≤ 3.507 líneas totales; `cli_validation.py` ≤ 800 líneas.
-- `UT-SR-26`, `UT-SR-27`, `UT-SR-28` y suite completa en verde; cobertura ≥ 85 %.
+- `cli.py` ≤ 3.378 y `search.py` ≤ 3.393 líneas totales; `cli_validation.py` ≤ 800 líneas.
+- `UT-SR-27`, `UT-SR-28`, `UT-SR-29` y suite completa en verde; cobertura ≥ 85 %.
 - `evidence/M02.md` y `work/M02-proposals.md` comprometidos en `feature/search-matches-m02`.
 
 ## Registro de progreso

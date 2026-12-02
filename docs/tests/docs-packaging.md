@@ -319,3 +319,16 @@ Requisitos: RF-97, AC-133 · Archivo: `tests/test_packaging.py`
 | .02 | P | `skills/mailquery/SKILL.md` documenta `--text-any`, `text_any`, su combinación con `--text` y la pauta anti-inflado de contexto. |
 | .03 | P | Los ejemplos con `--text-any` en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` incluyen `--since` (coherente con DOC-26.04). |
 | .04 | N | Ninguno de los tres documentos afirma que `--text` es el único filtro de cuerpo ni que repetir cualquier filtro positivo sea siempre AND sin aclarar la excepción de `--text-any` (CL-06). |
+
+#### DOC-28 — Documentación de `--matches` y pauta de contexto de coincidencia
+
+Requisitos: RF-98, AC-139 · Archivo: `tests/test_packaging.py`
+
+**Tabla: Casos de DOC-28**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | [pendiente] `mailquery search --help` contiene `--matches` con el texto literal del contrato (`include a context snippet and hit count for each --text match (requires --text; not valid with --count)`). |
+| .02 | P | [pendiente] `README.md` y `README.es.md` documentan `--matches` (`matches` en MCP), las claves `pattern`/`in`/`text`/`hits`, la incompatibilidad con `--count`/ausencia de `--text` y la pauta de evitar `show` por fila o búsquedas repetidas. |
+| .03 | P | [pendiente] `skills/mailquery/SKILL.md` documenta `--matches` (`matches` en MCP) y la pauta de usarlo con `--text` en lugar de `show` por fila o repetir `search --text`. |
+| .04 | N | [pendiente] Ni `README.md`, ni `README.es.md`, ni `skills/mailquery/SKILL.md` afirman que `snippet` sea la única vista previa de cuerpo en `search` (CL-06). |

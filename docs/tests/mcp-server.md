@@ -291,3 +291,17 @@ Requisitos: RF-97, RF-85, AC-133 · Archivo: `tests/test_mcp_text_any.py`
 | .03 | P | `build_argv` y `tools/call` con `{"since": "2mo", "text": ["admin.webcasts.com"], "text_any": ["password", "contrase"]}` generan `--since=2mo`, `--text=admin.webcasts.com`, `--text-any=password` y `--text-any=contrase`, equivalentes a la CLI; un `text_any` que no es lista de cadenas ⇒ `E_USAGE`. |
 | .04 | P | Invocación real por `cli.main` de `search --since 2mo --text ... --text-any ...` devuelve el JSON esperado en una sola pasada (`scan.mode == "text"`). |
 | .05 | P | `search --help` contiene el texto literal de `--text-any`, el ejemplo combinado con `--since` y la nota anti-inflado (`--limit`/`--count`/`--group-by`, `show`); `initialize` incluye la guía de `text_any` en `instructions`. |
+
+#### UT-MCP-22 — Parámetro `matches` en el servidor MCP
+
+Requisitos: RF-98, RF-85, AC-139 · Archivo: `tests/test_mcp_matches.py`
+
+**Tabla: Casos de UT-MCP-22**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | [pendiente] `tools/list` expone `matches` en `search.inputSchema.properties` (`type: "boolean"`, no requerido, `description` literal de `--matches`); ninguna otra herramienta lo expone. |
+| .02 | P | [pendiente] `build_argv("search", {"since": "2mo", "text": [...], "matches": True})` equivale a `mailquery search --since=2mo --text=... --matches`. |
+| .03 | P | [pendiente] `build_argv` con `matches: False` omite `--matches`. |
+| .04 | N | [pendiente] `matches: "yes"` ⇒ `E_USAGE` (tipo incorrecto); `matches: True` en `new`/`show` ⇒ `E_USAGE` (parámetro desconocido). |
+| .05 | P | [pendiente] `tools/call` a `search` con `matches: true` + `text` devuelve `matches[]` en JSON compacto; `matches: true` sin `text` devuelve `E_USAGE`. |

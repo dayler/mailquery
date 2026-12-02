@@ -58,7 +58,7 @@ graph LR
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 0 Preparación | `SPEC` aprobada con IDs definitivos en `develop` (`D-01` resuelto), sonda de infraestructura de subagentes, línea base de la suite tomada, ramas `feature/search-matches` y `feature/search-matches-batch-1` creadas, definiciones `[pendiente]` en `docs/tests/` | ⚪ |
+| 0 Preparación | `SPEC` aprobada con IDs definitivos en `develop` (`D-01` resuelto), sonda de infraestructura de subagentes, línea base de la suite tomada, ramas `feature/search-matches` y `feature/search-matches-batch-1` creadas, definiciones `[pendiente]` en `docs/tests/` | 🟢 |
 | 1 Implementación | Olas 1 a 3 (M01 → M02 → M03 ∥ M04) | ⚪ |
 | 2 Integración | Lote 1 cerrado en `feature/search-matches`, PR único a `develop`, matriz de CI en verde | ⚪ |
 | 3 Cierre | Propuestas aplicadas (incluidas filas `UT-SR`/`UT-MCP` de `TEST-CATALOG.md` y transición de `RC-01`…`RC-09` a `implementado`), `SPEC` en estado `implementado` y conciliada en el commit final de la rama, verificación independiente de implementación, merge según `--merge` | ⚪ |
