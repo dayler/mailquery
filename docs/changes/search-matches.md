@@ -133,15 +133,15 @@ Sin cambios
 
 | ID | Contrato | Archivo | Ancla | Qué cambia | Estado |
 |---|---|---|---|---|---|
-| RC-01 | Resumen de F3 | `01-resumen.md` | después de `` 12. **`--since` obligatorio `` | Añade el punto de `--matches` en `search` para obtener contexto y conteo de cada coincidencia de `--text` (RF-98). | pendiente |
-| RC-02 | Requisito nuevo de `--matches` | `06-requisitos-funcionales.md` | después de RF-96 | Añade la fila de RF-98 en la tabla de requisitos funcionales. | pendiente |
+| RC-01 | Resumen de F3 | `01-resumen.md` | después de `` 13. **`--text-any` (OR en cuerpo):** `` | Añade el punto de `--matches` en `search` para obtener contexto y conteo de cada coincidencia de `--text` (RF-98). | pendiente |
+| RC-02 | Requisito nuevo de `--matches` | `06-requisitos-funcionales.md` | después de RF-97 | Añade la fila de RF-98 en la tabla de requisitos funcionales. | pendiente |
 | RC-03 | Opción `--matches` en `search` | `12.02-search.md` | después de `` `--keep-quoted` `` | Añade `--matches` en la tabla de opciones de `search` (RF-98). | pendiente |
 | RC-04 | Campo `matches[]` en el contrato JSON | `12.05-1-contrato-json.md` | después de `Diferencias de valor por plataforma:` | Documenta el campo `matches[]` (`pattern`, `in`, `text`, `hits`) cuando se usa `search --matches` (RF-98). | pendiente |
 | RC-05 | Ejemplo JSON de `search --matches` | `12.05-6-ejemplos-matches.md` (nuevo) | — | Añade el ejemplo completo de respuesta de `mailquery search --text ... --matches` y su enlace en `00-indice.md` (RF-98). | pendiente |
 | RC-06 | Ayuda de `search` | `12.07-ayuda.md` | `Cada subcomando añade sus secciones` | Refleja que `mailquery search --help` documenta `--matches` y su uso junto a `--text` (RF-98). | pendiente |
 | RC-07 | Precedencia e interacciones de `--matches` | `12.12-precedencia.md` | `3. `; `7. `; `9. ` | Incluye `--matches` en el flujo de cuerpo/A4/A5 (punto 3), en la validación previa de combinaciones inválidas (punto 7) y en la entrega de contenido (punto 9). | pendiente |
-| RC-08 | Criterios de aceptación nuevos | `20-criterios-aceptacion.md` | después de AC-128 | Añade `AC-134`…`AC-139`. | pendiente |
-| RC-09 | Cambios visibles de 3.0.0 | `22-versiones.md` | después de `` `--since` obligatorio `` | Añade la fila de `--matches` en `search` (`matches` en MCP) en la tabla de §22.4 (RF-98). | pendiente |
+| RC-08 | Criterios de aceptación nuevos | `20-criterios-aceptacion.md` | después de AC-133 | Añade `AC-134`…`AC-139`. | pendiente |
+| RC-09 | Cambios visibles de 3.0.0 | `22-versiones.md` | después de `` Filtro disyuntivo de cuerpo `--text-any` `` | Añade la fila de `--matches` en `search` (`matches` en MCP) en la tabla de §22.4 (RF-98). | pendiente |
 
 ## Documentos consumidores
 

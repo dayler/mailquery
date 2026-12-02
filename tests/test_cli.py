@@ -416,8 +416,8 @@ class HelpContractTests(_CliTestCase):
         search_help = " ".join(self.help_text("search").split())
         for fragment in (
             "--subject: words separated by spaces are AND",
-            "--text, --from, --to and --cc: the whole value is one pattern",
-            "Repeating a positive filter is AND too.",
+            "--text, --text-any, --from, --to and --cc: the whole value is one pattern",
+            "Repeating a positive filter is AND too, except --text-any",
             "--not-from excludes messages whose sender name or address matches the value",
             "--not-subject excludes messages whose subject matches every term of the value",
             "Repeating an exclusion drops a message that matches any of its values.",

@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/search-text-any.md` (contribuye sin completarla en solitario).
 - **Ola / lote:** 1 / 1. **Rama de lote:** `feature/search-text-any-batch-1`. **Rama de milestone:** `feature/search-text-any-m01`, creada desde el tip de la rama de lote.
-- **Commit base:** (entregado por el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de suite:** (entregada por el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `f8d1eb1` (tip de `feature/search-text-any-batch-1`). **Línea base de suite:** 2013 tests, OK (skipped=8), exit 0; sin fallos conocidos (`/tmp/mailquery-plan-logs/search-text-any/baseline-suite.log`).
 - **Depende de:** —. **Usado por:** M02.
 - **ACs:** AC-129, AC-130, AC-131, AC-132.
 
@@ -71,17 +71,17 @@ Referencias en `src/mailquery/search.py` al commit `4dcb1a4` (reubicar por nombr
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Refactor previo: crear `src/mailquery/search_filters.py`, re-exportar en `src/mailquery/search.py` y verificar que `test_search.py` pasa sin regresiones | ⚪ |
-| 2 | Implementar `Filters.text_any`, `text_any_terms`, `mode`/`cached_bodies`, `_content_flags`, `_scan_too_large` y `_scan_bodies` (AND + OR en una pasada) | ⚪ |
-| 3 | Escribir `tests/test_search_text_any.py` (`UT-SR-25.01`…`UT-SR-25.13`) y validar uno a uno | ⚪ |
-| 4 | Compuerta final: suite completa, cobertura de módulos tocados, verificación de líneas y diff, evidencia en `evidence/M01.md` y propuestas en `work/M01-proposals.md` | ⚪ |
+| 1 | Refactor previo: crear `src/mailquery/search_filters.py`, re-exportar en `src/mailquery/search.py` y verificar que `test_search.py` pasa sin regresiones | ✅ |
+| 2 | Implementar `Filters.text_any`, `text_any_terms`, `mode`/`cached_bodies`, `_content_flags`, `_scan_too_large` y `_scan_bodies` (AND + OR en una pasada) | ✅ |
+| 3 | Escribir `tests/test_search_text_any.py` (`UT-SR-25.01`…`UT-SR-25.13`) y validar uno a uno | ✅ |
+| 4 | Compuerta final: suite completa, cobertura de módulos tocados, verificación de líneas y diff, evidencia en `evidence/M01.md` y propuestas en `work/M01-proposals.md` | ✅ |
 
 ## Tests
 
 Grupo nuevo **`UT-SR-25`** (siguiente libre tras `UT-SR-24`) en `tests/test_search_text_any.py`:
 
 - `UT-SR-25.01` (P, AC-129): `--text-any` con dos patrones (`password`, `contrase`) devuelve mensajes con uno, otro o ambos en una sola pasada (`scan.mode == "text"`, `scan.messages_read` ≤ candidatos, contador de lecturas del loader ≤ 1 por candidato).
-- `UT-SR-25.02` (P, AC-129): subcadena, comodines `*`/`?`, sin anclar, insensible a mayúsculas/acentos (NFKD), A2 (caracteres invisibles) y A3 (cuerpo completo con citas y HTML visible, sin A4), igual que `--text`.
+- `UT-SR-25.02` (P, AC-129): subcadena, comodines `*`/`?`, sin anclar, insensible a mayúsculas/acentos (NFKD), A2 (caracteres invisibles) y HTML visible, con paridad exacta con `--text`; A3 por la misma ruta de cuerpo que `--text` (el texto citado lo cubre la suite de `--text`), sin A4.
 - `UT-SR-25.03` (P, AC-129): comportamiento idéntico sobre el doble de Outlook (Windows) en una sola pasada.
 - `UT-SR-25.04` (P, AC-129): comportamiento idéntico con un driver de plugin externo en una sola pasada.
 - `UT-SR-25.05` (P, AC-130): combinación `text=("admin.webcasts.com",)` + `text_any=("password", "contrase", "login")` exige todos los de `text` y al menos uno de `text_any`; descarta los que solo cumplen uno de los dos grupos.
@@ -132,3 +132,7 @@ La indicada en la sección «Evidencia» de `REGLAS.md`, más: conteo exacto de 
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-02 | 1 | `search_filters.py` creado y re-exportado; `tests.test_search` en solitario: 176 tests, OK. |
+| 2026-12-02 | 2 | `Filters.text_any`, `mode`/`cached_bodies` con AND+OR en una pasada y `_scan_too_large` unificado. |
+| 2026-12-02 | 3 | `tests/test_search_text_any.py` con `UT-SR-25.01`…`UT-SR-25.13`: 13 tests, OK. |
+| 2026-12-02 | 4 | Suite completa 2026 tests, OK (skipped=9), exit 0; cobertura `search.py` 94.3 % y `search_filters.py` 96.6 %; `git diff --check` OK; `search.py` 3393 líneas. |

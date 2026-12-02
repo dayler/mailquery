@@ -301,3 +301,25 @@ Requisitos: RF-96, RF-15, AC-124, AC-125, AC-128 · Archivo: `tests/test_search.
 | .06 | P | Con `[search].max_age = "none"` o `"NONE"`: `--since 10y` y `--since 2000-01-01` pasan. |
 | .07 | N | `--since foo` sigue dando `E_BAD_TIME` (exit 2) antes de leer `config.toml`. |
 | .08 | P | `search --text factura --since 2w` sin otro filtro no da `E_UNBOUNDED_SCAN` y sigue dando `E_SCAN_TOO_LARGE` (exit 4) si supera `[search].max_scan`. |
+
+#### UT-SR-25 — Filtro disyuntivo de cuerpo `text_any` en el núcleo de `search`
+
+Requisitos: RF-97, RF-09, RF-15, AC-129, AC-130, AC-131, AC-132 · Archivo: `tests/test_search_text_any.py`
+
+**Tabla: Casos de UT-SR-25**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `text_any=("password", "contrase")` devuelve mensajes con uno, otro o ambos en una sola pasada (`scan.mode == "text"`, cada candidato leído como mucho una vez). |
+| .02 | P | Subcadena, comodines `*`/`?`, sin anclar, insensible a mayúsculas y acentos (NFKD), A2 (invisibles) y HTML visible, con paridad exacta con `--text`; A3 por la misma ruta de cuerpo que `--text` (el texto citado lo cubre la suite de `--text`), sin A4. |
+| .03 | P | Comportamiento idéntico sobre el doble de Outlook (Windows) en una sola pasada. |
+| .04 | P | Comportamiento idéntico con un driver de plugin externo en una sola pasada. |
+| .05 | P | `text=("admin.webcasts.com",)` + `text_any=("password", "contrase", "login")` exige todos los de `text` y al menos uno de `text_any`; descarta los que solo cumplen uno de los dos grupos. |
+| .06 | P | Coherencia con `--count`, `--group-by` y deduplicación (se aplica antes de deduplicar, agrupar y contar). |
+| .07 | P | Coherencia con `--limit` y `--max-bytes` (corte sobre los ya filtrados, con `cached_bodies=True` evitando relectura al renderizar `snippet`/`body`). |
+| .08 | B | `text_any=("",)` / `("   ",)` / `("\u200b",)` se ignoran sin leer cuerpos (`scan.mode == "metadata"`, `scan.messages_read == 0`). |
+| .09 | B | `text_any=("", "login")` filtra por `"login"` (`scan.mode == "text"`). |
+| .10 | N | Mensaje con cuerpo `available=False` o `readable=False` no coincide con `text_any`. |
+| .11 | N | Candidatos > `[search].max_scan` con solo `text_any` ⇒ `E_SCAN_TOO_LARGE` (exit 4) nombrando `--text-any` y sin leer cuerpos (`opens_recipients` falso y verdadero). |
+| .12 | N | Candidatos > `[search].max_scan` combinando `text` + `text_any` (y `--to`/`--cc` cuando abren ítems) ⇒ `E_SCAN_TOO_LARGE` nombrando todas las banderas activas sin leer cuerpos. |
+| .13 | B | Mensajes descartados por `--not-from` o `--not-subject` no cuentan contra `max_scan` ni se leen sus cuerpos. |

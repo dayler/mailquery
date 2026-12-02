@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/search-text-any.md` (completa la implementación de la unidad junto con M01 y M03).
 - **Ola / lote:** 2 / 1. **Rama de lote:** `feature/search-text-any-batch-1`. **Rama de milestone:** `feature/search-text-any-m02`, creada desde el tip de la rama de lote (con M01 ya integrado).
-- **Commit base:** (entregado por el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de suite:** (entregada por el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `c8b93e1` (tip de `feature/search-text-any-batch-1`, con M01 ya integrado). **Línea base de suite:** `develop` daba `Ran 2013 tests` / `OK (skipped=8)`, exit 0 (log `/tmp/mailquery-plan-logs/search-text-any/baseline-suite.log`); el lote añade 13 casos `UT-SR-25` y 4 `DOC-27`, así que el total esperado es 2030, sin fallos conocidos. Los saltos de los smoke tests pueden variar entre 8 y 9 según el buzón local real; no es una regresión.
 - **Depende de:** M01 (`Filters.text_any` y motor de escaneo). **Usado por:** —.
 - **ACs:** AC-133 (CLI `E_USAGE`, esquema y llamadas MCP `text_any`, ayuda `search --help`).
 
@@ -70,10 +70,10 @@ Referencias al commit `4dcb1a4` (reubicar por nombre si la línea cambió):
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Refactor previo: crear `src/mailquery/cli_help.py`, re-exportar en `src/mailquery/cli.py` y verificar `test_cli.py` sin regresiones | ⚪ |
-| 2 | Añadir `--text-any` en `cli.py`, cablear `_build_filters()`, actualizar `_SEARCH_EPILOG` en `cli_help.py` y `SERVER_INSTRUCTIONS` en `mcp_server.py` | ⚪ |
-| 3 | Escribir `tests/test_mcp_text_any.py` (`UT-MCP-21.01`…`UT-MCP-21.05`) y validar uno a uno | ⚪ |
-| 4 | Compuerta final: suite completa, cobertura de módulos tocados, verificación de líneas y diff, evidencia en `evidence/M02.md` y propuestas en `work/M02-proposals.md` | ⚪ |
+| 1 | Refactor previo: crear `src/mailquery/cli_help.py`, re-exportar en `src/mailquery/cli.py` y verificar `test_cli.py` sin regresiones | ✅ |
+| 2 | Añadir `--text-any` en `cli.py`, cablear `_build_filters()`, actualizar `_SEARCH_EPILOG` en `cli_help.py` y `SERVER_INSTRUCTIONS` en `mcp_server.py` | ✅ |
+| 3 | Escribir `tests/test_mcp_text_any.py` (`UT-MCP-21.01`…`UT-MCP-21.05`) y validar uno a uno | ✅ |
+| 4 | Compuerta final: suite completa, cobertura de módulos tocados, verificación de líneas y diff, evidencia en `evidence/M02.md` y propuestas en `work/M02-proposals.md` | ✅ |
 
 ## Tests
 
@@ -123,3 +123,7 @@ La indicada en la sección «Evidencia» de `REGLAS.md`, más: conteo exacto de 
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-02 | 1 | `_SEARCH_EPILOG` extraído a `src/mailquery/cli_help.py` y re-exportado; `tests.test_cli` (202) OK. |
+| 2026-12-02 | 2 | `--text-any` en `search`, `--text` actualizado, `_build_filters()` cableado, ayuda y `SERVER_INSTRUCTIONS`; `tests.test_cli` y `tests.test_mcp_server` OK. |
+| 2026-12-02 | 3 | `tests/test_mcp_text_any.py` con `UT-MCP-21.01`…`21.05`; `-k ut_mcp_21` (5) OK. |
+| 2026-12-02 | 4 | Suite 2035 / `OK (skipped=9)`, cobertura 93.0 %, diff limpio; evidencia, propuestas y handoff cometidos. |

@@ -2905,7 +2905,7 @@ class ExclusionFiltersDocumentationTests(unittest.TestCase):
             "not_from",
             "not_subject",
             "matches any of its values",
-            "repeating a positive filter is AND",
+            "repeating a positive filter other than `--text-any` is AND",
             "exist only in `search`",
             "full domain or address pattern",
             "discards almost every sender",

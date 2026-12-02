@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import re
 import time
-import unicodedata
 import dataclasses
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
@@ -31,6 +30,19 @@ from mailquery.backends.base import ExcludedStoreError, MessageNotFound
 from mailquery.errors import MailqueryError
 from mailquery.plugins import wrap_driver
 from mailquery.plugins.api import call_optional_operation
+from mailquery.search_filters import (
+    _WILDCARD_SPLIT,
+    _content_flags,
+    _filter_terms,
+    _flag_names,
+    _fold,
+    _matches_all_terms,
+    _matches_any_term,
+    _not_subject_groups,
+    _scan_too_large,
+    matches,
+    wildcard_to_regex,
+)
 from mailquery.state import Cursor, EmittedUid
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -221,7 +233,6 @@ _RELATIVE_UNITS = {
     "y": 365 * 24 * 60 * 60,
 }
 _RELATIVE_PATTERN = re.compile(r"^(\d+)(min|h|d|w|mo|y)$")
-_WILDCARD_SPLIT = re.compile(r"([*?])")
 
 
 @dataclass(frozen=True)
@@ -230,6 +241,7 @@ class Filters:
 
     subject: tuple[str, ...] = ()
     text: tuple[str, ...] = ()
+    text_any: tuple[str, ...] = ()
     from_: tuple[str, ...] = ()
     to: tuple[str, ...] = ()
     cc: tuple[str, ...] = ()
@@ -272,7 +284,7 @@ class _DriverRun:
 
 
 # --------------------------------------------------------------------------- #
-# Time values and wildcards (pure helpers, exported)
+# Time values (pure helpers, exported)
 # --------------------------------------------------------------------------- #
 
 
@@ -309,44 +321,6 @@ def parse_relative_time(value: str, now: datetime | None = None) -> float:
     if parsed is None:
         raise _bad_time(value)
     return float(parsed.timestamp())
-
-
-def wildcard_to_regex(pattern: str) -> str:
-    """Translate ``*``/``?`` wildcards into a case-insensitive regex string.
-
-    Everything that is not a wildcard is escaped with :func:`re.escape`, so the
-    result can be fed to :func:`re.search` (with ``re.IGNORECASE``) without any
-    further quoting. Without wildcards the result is a plain escaped substring.
-    """
-    pieces: list[str] = []
-    for chunk in _WILDCARD_SPLIT.split("" if pattern is None else str(pattern)):
-        if chunk == "*":
-            pieces.append(".*")
-        elif chunk == "?":
-            pieces.append(".")
-        elif chunk:
-            pieces.append(re.escape(chunk))
-    return "".join(pieces)
-
-
-def matches(pattern: str, text: str) -> bool:
-    """Case-insensitive wildcard/substring match against untrusted text.
-
-    ``*`` matches any sequence and ``?`` any single character; a pattern
-    without wildcards is a plain substring. Both sides lose terminal escapes and
-    invisible characters before matching and are Unicode-normalized (NFKD,
-    combining marks removed, casefolded), so accented and unaccented spellings
-    of the same word match each other and an invisible character no longer
-    hides a match.
-    """
-    if pattern is None:
-        return True
-    raw_pattern = output.sanitize_text(str(pattern))
-    if not raw_pattern:
-        return True
-    expression = wildcard_to_regex(_fold(raw_pattern))
-    haystack = output.sanitize_text("" if text is None else str(text))
-    return re.search(expression, _fold(haystack), re.IGNORECASE) is not None
 
 
 # --------------------------------------------------------------------------- #
@@ -621,7 +595,7 @@ def run_search(
 
     ``fields`` extends the default row with the requested fields (``all``
     delivers the full row); the body is read only when the row delivers
-    ``snippet`` or ``body`` or when ``--text`` filters on it. ``url_mode``
+    ``snippet`` or ``body`` or when ``--text``/``--text-any`` filters on it. ``url_mode``
     renders the URLs of the content fields (``neutralize``, ``keep`` or
     ``strip``); the link and sender signals do not depend on it. A
     ``search`` without results of a read account carries the scope hint of
@@ -638,7 +612,9 @@ def run_search(
     runs = _driver_runs(_scopes_by_driver(resolved), pool)
 
     text_terms = _filter_terms(filters.text)
-    mode = "text" if text_terms else "metadata"
+    any_terms = _filter_terms(filters.text_any)
+    reads_bodies = bool(text_terms or any_terms)
+    mode = "text" if reads_bodies else "metadata"
     opens_recipients = {
         driver: _recipients_open_items(run.backend) for driver, run in runs.items()
     }
@@ -710,11 +686,11 @@ def run_search(
             if opens_recipients[run.driver]
             else ((), ())
         )
-        if text_terms:
+        if reads_bodies:
             rows, scan_warnings, scan_reads[run.driver] = _scan_bodies(
-                driver_backend, rows, text_terms, recipient_terms
+                driver_backend, rows, text_terms, recipient_terms, any_terms
             )
-            # A body read only to filter --text is not delivered.
+            # A body read only to filter --text or --text-any is not delivered.
             if loads_body:
                 warnings.extend(scan_warnings)
         elif any(recipient_terms):
@@ -746,7 +722,7 @@ def run_search(
             fields=delivered,
             limit=filters.limit,
             loads_body=loads_body,
-            cached_bodies=bool(text_terms),
+            cached_bodies=reads_bodies,
             url_mode=url_mode,
             keep_quoted=keep_quoted,
             mode=mode,
@@ -775,7 +751,7 @@ def run_search(
         recipients,
         fields=delivered,
         loads_body=loads_body,
-        cached_bodies=bool(text_terms),
+        cached_bodies=reads_bodies,
         url_mode=url_mode,
         keep_quoted=keep_quoted,
     )
@@ -1674,47 +1650,6 @@ def _items_opened(backend: "MailBackend") -> int | None:
     return None if opened is None else int(opened)
 
 
-def _content_flags(filters: Filters, opens_recipients: bool) -> tuple[str, ...]:
-    """Flags that force reading message content: ``--text``, and ``--to``/``--cc``
-    where the recipients are read from each item."""
-    flags: list[str] = []
-    if _filter_terms(filters.text):
-        flags.append("--text")
-    if opens_recipients:
-        if _filter_terms(filters.to):
-            flags.append("--to")
-        if _filter_terms(filters.cc):
-            flags.append("--cc")
-    return tuple(flags)
-
-
-def _flag_names(flags: Sequence[str]) -> str:
-    if len(flags) == 1:
-        return flags[0]
-    return ", ".join(flags[:-1]) + " and " + flags[-1]
-
-
-def _scan_too_large(
-    content_flags: Sequence[str], candidates: int, max_scan: int, opens_recipients: bool
-) -> MailqueryError:
-    """``E_SCAN_TOO_LARGE``; the hint lists only the filters that narrow."""
-    if not opens_recipients:
-        return MailqueryError(
-            "E_SCAN_TOO_LARGE",
-            f"--text would read {candidates} messages, above the configured "
-            f"maximum of {max_scan}",
-            "narrow the query with --since, --until, --from, --to, --cc or "
-            "--subject, or raise [search].max_scan (maximum 50000)",
-        )
-    return MailqueryError(
-        "E_SCAN_TOO_LARGE",
-        f"{_flag_names(content_flags)} would read {candidates} messages, above the "
-        f"configured maximum of {max_scan}",
-        "narrow the query with --since, --until, --from or --subject, or raise "
-        "[search].max_scan (maximum 50000)",
-    )
-
-
 def _recipient_lists(
     recipients: dict[Any, dict[str, list[dict]]], uid: Any
 ) -> tuple[list[dict], list[dict]]:
@@ -1834,12 +1769,16 @@ def _scan_bodies(
     rows: list[dict],
     terms: Sequence[str],
     recipient_terms: tuple[Sequence[str], Sequence[str]] = ((), ()),
+    any_terms: Sequence[str] = (),
 ) -> tuple[list[dict], list[str], int]:
-    """Bounded ``--text`` scan: read the candidate rows in order and match.
+    """Bounded ``--text``/``--text-any`` scan: read the candidate rows in order and match.
 
-    With ``recipient_terms`` (``--to``, ``--cc`` where they open each item),
-    each row's recipients are checked first and its body is read only if they
-    match, so the item is opened once.
+    Every candidate is read at most once. With ``recipient_terms`` (``--to``,
+    ``--cc`` where they open each item), each row's recipients are checked first
+    and its body is read only if they match, so the item is opened once. A row
+    matches when every term of ``terms`` (``--text``) and at least one term of
+    ``any_terms`` (``--text-any``) appear in its body; a body that is not
+    available or not readable matches neither.
     """
     matched: list[dict] = []
     warnings: list[str] = []
@@ -1858,6 +1797,8 @@ def _scan_bodies(
         if not body.available or not body.readable:
             continue
         if not _matches_all_terms(terms, body.text):
+            continue
+        if any_terms and not _matches_any_term(any_terms, body.text):
             continue
         matched_row = dict(row)
         matched_row["_body_text"] = body.text
@@ -3144,50 +3085,6 @@ def _effective_max_scan(config: "Config") -> int:
     return max(1, min(value, MAX_SCAN_HARD_LIMIT))
 
 
-def _filter_terms(values: Iterable[str], *, split: bool = False) -> tuple[str, ...]:
-    """Turn filter values into comparable terms.
-
-    Every value loses terminal escapes and invisible characters before it is
-    used as a pattern, so a value copied from the output matches the message
-    whose raw text carries those characters, and an empty value contributes
-    no term. With ``split`` (``--subject`` and ``--not-subject``) each value
-    is split on whitespace into AND terms, with or without wildcards. Without
-    it (``--text``, ``--from``, ``--to``, ``--cc`` and ``--not-from``) the
-    whole value is one pattern. Whether repeated values are ANDed or ORed is
-    decided by the caller.
-    """
-    terms: list[str] = []
-    for value in values or ():
-        if value is None:
-            continue
-        text = output.sanitize_text(str(value)).strip()
-        if not text:
-            continue
-        if split:
-            terms.extend(part for part in text.split() if part)
-        else:
-            terms.append(text)
-    return tuple(terms)
-
-
-def _matches_all_terms(terms: Sequence[str], text: str) -> bool:
-    return all(matches(term, text) for term in terms)
-
-
-def _not_subject_groups(values: Iterable[str]) -> tuple[tuple[str, ...], ...]:
-    """AND terms of every ``--not-subject`` value, each value kept apart.
-
-    A repeated value adds its own group, so a row is dropped when it matches
-    every term of any group. A value without terms contributes no group.
-    """
-    groups: list[tuple[str, ...]] = []
-    for value in values or ():
-        terms = _filter_terms((value,), split=True)
-        if terms:
-            groups.append(terms)
-    return tuple(groups)
-
-
 def _terms_match_any(terms: Sequence[str], texts: Sequence[str]) -> bool:
     pool = [text for text in texts if text is not None]
     if not pool:
@@ -3308,17 +3205,6 @@ def _ordered(
     ordered.sort(key=lambda _row: driver)
     ordered.sort(key=_date_key, reverse=descending)
     return ordered
-
-
-def _fold(text: str) -> str:
-    """Normalize text for accent- and case-insensitive matching."""
-    if not text:
-        return ""
-    decomposed = unicodedata.normalize("NFKD", text)
-    without_marks = "".join(
-        character for character in decomposed if not unicodedata.combining(character)
-    )
-    return without_marks.casefold()
 
 
 def _local_midnight(reference: datetime) -> datetime:

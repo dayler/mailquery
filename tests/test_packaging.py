@@ -618,5 +618,121 @@ class SearchMaxAgeDocumentationTests(unittest.TestCase):
         return problems
 
 
+class SearchTextAnyDocumentationTests(unittest.TestCase):
+    """DOC-27: the consumer documents describe the disjunctive body filter ``--text-any``."""
+
+    READMES = ("README.md", "README.es.md")
+
+    #: Claims the disjunctive body filter retires.
+    FORBIDDEN = (
+        re.compile(r"`--text`\s+is\s+the\s+only\s+(?:body\s+)?filter", re.IGNORECASE),
+        re.compile(
+            r"`--text`\s+es\s+el\s+único\s+(?:filtro\s+de\s+)?cuerpo", re.IGNORECASE
+        ),
+        re.compile(r"\brepeatable\s+flags\s+are\s+AND\b"),
+        re.compile(r"\bRepetir\s+un\s+flag\s+también\s+es\s+AND\b"),
+        re.compile(r"\bthere\s+is\s+no\s+OR\b", re.IGNORECASE),
+        re.compile(r"\bno\s+hay\s+OR\b", re.IGNORECASE),
+    )
+
+    #: Sentences that assert AND repetition of the positive filters.
+    AND_CLAIM = re.compile(
+        r"(?:positive filters?|filtros positivos)[^.!?]*\bAND\b", re.IGNORECASE
+    )
+
+    @staticmethod
+    def _skill() -> str:
+        """Text of the installed skill document."""
+        return (ROOT / "skills" / "mailquery" / "SKILL.md").read_text(encoding="utf-8")
+
+    def _documents(self) -> list[tuple[str, str]]:
+        """Name and text of the three consumer documents."""
+        return [(name, _readme(name)) for name in self.READMES] + [
+            ("skills/mailquery/SKILL.md", self._skill())
+        ]
+
+    @staticmethod
+    def _flat(text: str) -> str:
+        """Text with every run of whitespace collapsed to one space."""
+        return " ".join(text.split())
+
+    def test_doc_27_01_readmes_document_the_body_or_filter(self) -> None:
+        """DOC-27.01: both READMEs document --text-any (text_any in MCP), its OR semantics,
+        the AND combination with --text, max_scan and the anti-bloat guidance."""
+        shared = (
+            "`--text-any`",
+            "`text_any`",
+            "[search].max_scan",
+            "E_SCAN_TOO_LARGE",
+            "`--count`",
+            "`--group-by`",
+            "`show`",
+        )
+        english = (
+            "repeating `--text-any` is OR",
+            "combine with AND",
+            "do not raise `--limit`",
+        )
+        spanish = (
+            "repetir `--text-any` es OR",
+            "se combinan con AND",
+            "no subas `--limit`",
+        )
+        for name, extra in (("README.md", english), ("README.es.md", spanish)):
+            with self.subTest(name=name):
+                flat = self._flat(_readme(name))
+                for needle in shared + extra:
+                    self.assertIn(needle, flat, f"{name} lacks {needle!r}")
+
+    def test_doc_27_02_skill_documents_the_body_or_filter(self) -> None:
+        """DOC-27.02: the skill documents --text-any, text_any, the AND combination
+        with --text and the anti-bloat guidance."""
+        flat = self._flat(self._skill())
+        for needle in (
+            "`--text-any`",
+            "`text_any`",
+            "Repeated `--text-any` is OR",
+            "combine with AND",
+            "Do not raise `--limit`",
+            "`--count`",
+            "`--group-by`",
+            "`show`",
+        ):
+            self.assertIn(needle, flat, f"the skill lacks {needle!r}")
+
+    def test_doc_27_03_text_any_examples_include_since(self) -> None:
+        """DOC-27.03: every search example that uses --text-any in the READMEs and the skill also passes --since."""
+        for name, text in self._documents():
+            checked = 0
+            for line in text.splitlines():
+                stripped = line.strip()
+                if "mailquery search " not in stripped or "--text-any" not in stripped:
+                    continue
+                checked += 1
+                self.assertIn(
+                    "--since",
+                    stripped,
+                    f"{name}: --text-any example without --since: {stripped!r}",
+                )
+            self.assertGreater(checked, 0, f"{name}: no --text-any example found")
+
+    def test_doc_27_04_no_obsolete_body_filter_claims(self) -> None:
+        """DOC-27.04: no consumer document claims that --text is the only body filter
+        or that every positive filter repeats with AND without the --text-any exception."""
+        for name, text in self._documents():
+            flat = self._flat(text)
+            for pattern in self.FORBIDDEN:
+                match = pattern.search(flat)
+                self.assertIsNone(match, f"{name}: {match.group(0) if match else ''}")
+            for sentence in re.split(r"(?<=[.!?])\s+", flat):
+                if not self.AND_CLAIM.search(sentence):
+                    continue
+                self.assertIn(
+                    "`--text-any`",
+                    sentence,
+                    f"{name}: AND claim without the --text-any exception: {sentence!r}",
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

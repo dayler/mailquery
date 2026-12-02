@@ -169,14 +169,14 @@ Sin cambios
 
 | ID | Contrato | Archivo | Ancla | Qué cambia | Estado |
 |---|---|---|---|---|---|
-| RC-01 | Resumen de F3 | `01-resumen.md` | después de `` 12. **`--since` obligatorio `` | Añade el punto de `W_COSTLY_SCAN` y la agrupación homogénea de warnings repetidos en `warnings[]` (RF-99, RF-100). | pendiente |
-| RC-02 | Requisitos nuevos | `06-requisitos-funcionales.md` | después de RF-96 | Añade las filas de RF-99 (`W_COSTLY_SCAN`) y RF-100 (agrupación homogénea de warnings repetidos). | pendiente |
+| RC-01 | Resumen de F3 | `01-resumen.md` | después de `` 13. **`--text-any` (OR en cuerpo):** `` | Añade el punto de `W_COSTLY_SCAN` y la agrupación homogénea de warnings repetidos en `warnings[]` (RF-99, RF-100). | pendiente |
+| RC-02 | Requisitos nuevos | `06-requisitos-funcionales.md` | después de RF-97 | Añade las filas de RF-99 (`W_COSTLY_SCAN`) y RF-100 (agrupación homogénea de warnings repetidos). | pendiente |
 | RC-03 | Contrato de `warnings[]` en JSON | `12.05-1-contrato-json.md` | `` Sin `--group-by` ni `--count` `` | Indica que `warnings[]` agrupa códigos repetidos con el formato homogéneo de RF-100 y puede incluir `W_COSTLY_SCAN` en `search` (RF-99). | pendiente |
 | RC-04 | Ejemplos de contenido y salida | `12.05-3-ejemplos-contenido-salida.md` | `#### Ejemplos de contenido no confiable y de salida a medida` | Actualiza/añade ejemplo mostrando `W_COSTLY_SCAN` y warnings repetidos agrupados en `warnings[]` (RF-99, RF-100). | pendiente |
 | RC-05 | Catálogo y formato de warnings | `12.10-warnings.md` | `Los warnings son strings`; después de `` `W_ATTACHMENT_ACTIVE_CONTENT` `` | Documenta la regla homogénea de agrupación `W_CODE (<N>): <item_1>, ...` para `N >= 2` en todos los comandos (RF-100) y añade la fila de `W_COSTLY_SCAN` (RF-99). | pendiente |
 | RC-06 | Orden de warnings | `12.12-precedencia.md` | `6. ` | Documenta la posición de `W_COSTLY_SCAN` y que los códigos repetidos se agrupan en la posición de su primera aparición (RF-99, RF-100). | pendiente |
-| RC-07 | Criterios de aceptación nuevos | `20-criterios-aceptacion.md` | después de AC-128 | Añade `AC-140`…`AC-145`. | pendiente |
-| RC-08 | Cambios visibles de 3.0.0 | `22-versiones.md` | después de `` `--since` obligatorio `` | Añade la fila de `W_COSTLY_SCAN` en `search` y la agrupación homogénea de warnings repetidos en `3.0.0` (RF-99, RF-100). | pendiente |
+| RC-07 | Criterios de aceptación nuevos | `20-criterios-aceptacion.md` | después de AC-133 | Añade `AC-140`…`AC-145`. | pendiente |
+| RC-08 | Cambios visibles de 3.0.0 | `22-versiones.md` | después de `` Filtro disyuntivo de cuerpo `--text-any` `` | Añade la fila de `W_COSTLY_SCAN` en `search` y la agrupación homogénea de warnings repetidos en `3.0.0` (RF-99, RF-100). | pendiente |
 
 ## Documentos consumidores
 

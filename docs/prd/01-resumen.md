@@ -75,6 +75,7 @@ F3 hace que lo barato sea lo que sale por defecto y añade formas de pedir solo 
 10. **Cuerpo sin texto citado:** `show`, `search` y `new` entregan el cuerpo sin la conversación anterior que cada respuesta cita; cada cita quitada deja el marcador `[quoted text omitted: N chars]`, el campo `quoted_chars` dice cuántos caracteres se quitaron y `--keep-quoted` entrega el cuerpo completo (RF-91).
 11. **Filtros de exclusión en `search`:** `search` acepta `--not-from` y `--not-subject`, que descartan los mensajes por remitente o por asunto; se aplican con los filtros de metadatos, antes de `--limit`, `--group-by`, `--count` y `--max-bytes`, y los mensajes descartados no son candidatos de `--text` (RF-95).
 12. **`--since` obligatorio y tope de antigüedad:** `search` exige siempre `--since TIEMPO`, y `[search].max_age` limita cuánto puede retroceder `--since` y `--until`; superar el tope da `E_TIME_OUT_OF_RANGE` (RF-96).
+13. **`--text-any` (OR en cuerpo):** `search` acepta `--text-any PATRÓN`, repetible (OR sobre el cuerpo), combinable con `--text` (AND) en una sola pasada de lectura, para agrupar sinónimos o variantes idiomáticas en una sola llamada (RF-97).
 
 `new` y `search --unread` se mantienen (ADR-45).
 
