@@ -73,7 +73,7 @@ Referencias al commit `4dcb1a4` (reubicar por nombre si la línea cambió):
 | 1 | Refactor previo: crear `src/mailquery/cli_help.py`, re-exportar en `src/mailquery/cli.py` y verificar `test_cli.py` sin regresiones | ✅ |
 | 2 | Añadir `--text-any` en `cli.py`, cablear `_build_filters()`, actualizar `_SEARCH_EPILOG` en `cli_help.py` y `SERVER_INSTRUCTIONS` en `mcp_server.py` | ✅ |
 | 3 | Escribir `tests/test_mcp_text_any.py` (`UT-MCP-21.01`…`UT-MCP-21.05`) y validar uno a uno | ✅ |
-| 4 | Compuerta final: suite completa, cobertura de módulos tocados, verificación de líneas y diff, evidencia en `evidence/M02.md` y propuestas en `work/M02-proposals.md` | ⚪ |
+| 4 | Compuerta final: suite completa, cobertura de módulos tocados, verificación de líneas y diff, evidencia en `evidence/M02.md` y propuestas en `work/M02-proposals.md` | ✅ |
 
 ## Tests
 
@@ -123,3 +123,7 @@ La indicada en la sección «Evidencia» de `REGLAS.md`, más: conteo exacto de 
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-02 | 1 | `_SEARCH_EPILOG` extraído a `src/mailquery/cli_help.py` y re-exportado; `tests.test_cli` (202) OK. |
+| 2026-12-02 | 2 | `--text-any` en `search`, `--text` actualizado, `_build_filters()` cableado, ayuda y `SERVER_INSTRUCTIONS`; `tests.test_cli` y `tests.test_mcp_server` OK. |
+| 2026-12-02 | 3 | `tests/test_mcp_text_any.py` con `UT-MCP-21.01`…`21.05`; `-k ut_mcp_21` (5) OK. |
+| 2026-12-02 | 4 | Suite 2035 / `OK (skipped=9)`, cobertura 93.0 %, diff limpio; evidencia, propuestas y handoff cometidos. |
