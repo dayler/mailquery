@@ -1,0 +1,14 @@
+# Trazabilidad — warnings-costly-scan-grouping
+
+> Nota: los IDs `AC-x1`…`AC-x6` son marcadores del borrador de la unidad; se sustituirán por los IDs definitivos (`AC-129`…`AC-134` o los asignados al aprobar) al desbloquear D-01.
+
+**Tabla: AC → milestone → tests → estado**
+
+| AC | Parte | Milestone | Tests | Estado |
+|---|---|---|---|---|
+| AC-x1 | Emisión de `W_COSTLY_SCAN` en `search` plano, `--group-by` y `--count` (`messages_read >= 150` o `duration_ms >= 3000`, `mode == "text"`), formato, posición, negativos (`metadata`, bajo umbral, `new`/`show`/`attachment`/`mailboxes`/`doctor`) y paridad macOS/Windows/plugin | M01, M03 | `UT-OUT-05.09` (`tests/test_warnings.py`), `UT-SR-25.01`…`UT-SR-25.08` (`tests/test_warnings_search.py`) | ⚪ |
+| AC-x2 | Sin estado ni cooldown (dos corridas consecutivas emiten `W_COSTLY_SCAN` sin crear/modificar `state.json` ni historial en `~/.mailquery/`) y sin claves nuevas de configuración (`[search.hints]` ⇒ `E_CONFIG_INVALID`) | M03 | `UT-SR-25.09`, `UT-SR-25.10` (`tests/test_warnings_search.py`) | ⚪ |
+| AC-x3 | Agrupación homogénea en `search`, `new` y `show` para códigos repetidos `N >= 2` (`W_CODE (<N>): <item_1>, ...`), formato por código, orden de primera aparición, sin tope artificial, exclusión de elementos omitidos por `--limit` y formato individual preservado con `N == 1` | M01, M02, M05 | `UT-OUT-05.01`…`UT-OUT-05.07` (`tests/test_warnings.py`), `UT-OUT-06.01`…`UT-OUT-06.03` (`tests/test_warnings_integration.py`) | ⚪ |
+| AC-x4 | Agrupación en `attachment` (`W_ATTACHMENT_ACTIVE_CONTENT (<N>): <sanitized_name_1> (<motivo_1>), ...`) y en `mailboxes`/comandos con varios stores excluidos (`W_STORE_EXCLUDED (<N>): <store_1> (<reason_1>), ...`) | M01, M02, M05 | `UT-OUT-05.08`, `UT-OUT-05.09` (`tests/test_warnings.py`), `UT-OUT-06.04`, `UT-OUT-06.05` (`tests/test_warnings_integration.py`) | ⚪ |
+| AC-x5 | Interacción con `--max-bytes N` en `search` (plano y `--group-by`), `new` y `show`: agrupación solo sobre elementos entregados (mensajes o grupos omitidos excluidos), medición UTF-8 sobre la forma agrupada definitiva y conservación de `W_COSTLY_SCAN` | M02, M05 | `UT-OUT-06.06`…`UT-OUT-06.08`, `UT-OUT-06.10` (`tests/test_warnings_integration.py`) | ⚪ |
+| AC-x6 | Paridad en `--compact` y servidor MCP (`mailquery mcp serve`); documentación actualizada en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` sin textos obsoletos | M04, M05 | `DOC-27.01`…`DOC-27.03` (`tests/test_warnings_docs.py`), `UT-OUT-06.09` y `UT-MCP-21.01`…`UT-MCP-21.02` (`tests/test_warnings_integration.py`) | ⚪ |

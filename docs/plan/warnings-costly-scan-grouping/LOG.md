@@ -1,0 +1,15 @@
+# Registro de ejecución — warnings-costly-scan-grouping
+
+Se completa al cerrar cada milestone y lote, en cada relanzamiento y al validar o aprobar el plan.
+
+**Tabla: Registro de ejecución**
+
+| Fecha | Milestone o lote | Estado anterior → nuevo | Resultado de suite | Evidencia | HITL / notas |
+|---|---|---|---|---|---|
+| 2026-12-02 | Plan inicial | — → ⚪ (Fase 0 🔴) | Línea base `4dcb1a4`: 2.012 tests (fallos solo en `test_smoke.py` por Outlook cerrado; `doc_15` 13/13 OK) | — | Plan redactado; pendiente `--check`, `--approve` y desbloqueo de D-01 |
+| 2026-12-02 | Validación ronda 1 | sin validar → en corrección | — | Revisión independiente (`V-01`…`V-05`) | Corregidos 2 bloqueantes (`V-01` líneas de `search.py` 3.507 + helper en `warnings.py`; `V-02` división de M01 en M01+M02 y 2 lotes) y 3 no bloqueantes (`V-03` `--group-by --max-bytes` y `--limit`; `V-04` commit `4dcb1a4`; `V-05` regla `D-08` para `for uid`) |
+| 2026-12-02 | Validación ronda 2 | en corrección → `ready` | — | Re-validación independiente (`blocking: 0, non-blocking: 2, questions: 0`) | Corregidos 2 no bloqueantes (`M02-output-wiring.md` alcance y `RULES.md` `docs/tests/*`); plan `ready`, pendiente `--approve` y desbloqueo de D-01 en Fase 0 |
+| 2026-12-02 | Aprobación del plan | sin aprobar → aprobado | — | — | Aprobado por Ariel Salazar Hinojosa (2026-12-02); Fase 0 sigue 🔴 por D-01 (unidad en `borrador`) |
+| 2026-12-02 | Ajuste del plan (D-09) | aprobado → sin aprobar | — | — | Añadido incremento de versión alpha (`3.0.0a5` → `3.0.0a6` en `src/mailquery/__init__.py`) en M05; requiere nuevo `--approve` |
+| 2026-12-02 | Validación `--check` (rondas 3–4) | `ready` → `ready` | — | Revisión independiente (`blocking: 0, non-blocking: 2, questions: 0`) | Verificada actualización explícita de versión del PRD (`2.17` → `2.18`) en Fase 3 y pre-release (`3.0.0a5` → `3.0.0a6`) en M05; corregidos `V-01` (`test_tc_06_02` local), `V-02` (Fase 3/Puertas PRD), `V-03` (M05/Ola 4) y 2 no bloqueantes finales; pendiente `--approve` |
+| 2026-12-02 | Aprobación del plan | sin aprobar → aprobado | — | — | Aprobado por Ariel Salazar Hinojosa (2026-12-02); Fase 0 sigue 🔴 por D-01 (unidad en `borrador`) |

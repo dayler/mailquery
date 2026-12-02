@@ -1,0 +1,122 @@
+# M04 — Documentación de usuario, skill y pruebas `DOC-27`
+
+- **Especificación:** `docs/changes/warnings-costly-scan-grouping.md` (contribuye sin completarla solo).
+- **Ola / lote:** 4 / 2. **Rama de lote:** `feature/warnings-costly-scan-grouping-batch-2`. **Rama de milestone:** `feature/warnings-costly-scan-grouping-m04`, creada desde el tip de la rama de lote.
+- **Commit base:** (dado por el orquestador al lanzar; copiarlo aquí en el primer commit). **Línea base de suite:** (dada por el orquestador al lanzar, con fallos y saltos conocidos; copiarla aquí).
+- **Depende de:** M01 (contrato de agrupación fijado; lote 1 integrado). **Usado por:** — (completa la parte documental de AC-x6).
+- **ACs:** AC-x6 (documentación en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md`).
+
+## Objetivo
+
+Documentar `W_COSTLY_SCAN` y la agrupación homogénea de warnings repetidos en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md`, eliminar textos obsoletos (CL-06) y añadir `DOC-27` en `tests/test_warnings_docs.py`.
+
+## Alcance
+
+- Actualizar `README.md` (inglés) y `README.es.md` (español) con contenido equivalente en el mismo cambio (`CLAUDE.md`):
+  - En la sección de `search` (`--count` y `--max-bytes`) y en `## Body and warnings` / `## Cuerpo y warnings`:
+    - Documentar `W_COSTLY_SCAN` (disparo con `scan.mode == "text"` y `messages_read >= 150` o `duration_ms >= 3000`, en `search` plano, `--group-by` y `--count`, constantes fijas sin configuración ni cooldown ni estado en disco, posición tras warnings de alcance/`W_RESULTS_TRUNCATED` y antes de warnings de contenido, preservado con `--max-bytes`).
+    - Documentar la agrupación homogénea de warnings repetidos en toda la app: `N == 1` conserva `W_CODE: detail`; `N >= 2` colapsa en `W_CODE (<N>): <item_1>, <item_2>, ...` en la posición de primera aparición, sin tope fijo, con los ítems compactos por código (incluyendo `W_ATTACHMENT_ACTIVE_CONTENT` con `sanitized_name` y `W_STORE_EXCLUDED`).
+    - Eliminar/corregir afirmaciones obsoletas que digan que cada mensaje o adjunto emite siempre una entrada separada en `warnings[]` aunque el código se repita (CL-06), o que `--count` solo emite warnings de alcance (ahora también puede emitir `W_COSTLY_SCAN`).
+  - Mantener título en toda tabla añadida o modificada (`CLAUDE.md`).
+- Actualizar `skills/mailquery/SKILL.md` (inglés):
+  - Documentar `W_COSTLY_SCAN` y cómo debe reaccionar el agente (filtrar los resultados recibidos o usar `show UID` en lugar de repetir escaneos `--text`).
+  - Documentar el formato agrupado `W_CODE (<N>): <item_1>, ...` para `N >= 2` en `search`, `new`, `show`, `attachment` y `mailboxes`.
+  - Corregir cualquier frase obsoleta sobre `--count` o entradas separadas por mensaje.
+- Crear `tests/test_warnings_docs.py` (≤ 1.050 líneas) con el grupo `DOC-27` (`DOC-27.01`…`DOC-27.03`).
+
+## Fuera de alcance
+
+- Cambios en `src/` (M01, M02, M03, M05) o en `docs/prd/` (el PRD solo cambia al conciliar).
+- Pruebas de paridad `--compact` y servidor MCP (M05).
+- Edición directa de `docs/tests/*` o `docs/changes/*`.
+
+## Ámbito de escritura
+
+- `README.md`
+- `README.es.md`
+- `skills/mailquery/SKILL.md`
+- `tests/test_warnings_docs.py` (nuevo)
+- `docs/plan/warnings-costly-scan-grouping/M04-docs-and-skill.md`
+- `docs/plan/warnings-costly-scan-grouping/evidence/M04.md`
+- `docs/plan/warnings-costly-scan-grouping/work/M04-handoff.md`
+- `docs/plan/warnings-costly-scan-grouping/work/M04-proposals.md`
+
+## Especificación
+
+Rangos de `docs/changes/warnings-costly-scan-grouping.md` en commit `4dcb1a4`:
+
+- `## Requerimiento` — `RF-x1` y `RF-x2`: líneas 43–79.
+- `## Criterios de aceptación` — `AC-x6`: línea 144.
+- `## Documentos consumidores` y `CL-06`: líneas 181–203.
+
+## Puntos de entrada en el código
+
+En commit `4dcb1a4` (si la línea cambió, localizar por encabezado):
+
+- `README.md`: `--count` (líneas 691–696), `attachment` active content (líneas 1000–1006), `## Body and warnings` (líneas 1073–1135).
+- `README.es.md`: `--count` (líneas 705–711), `## Cuerpo y warnings` (líneas 1095–1157).
+- `skills/mailquery/SKILL.md`: `search`/`--count` (líneas 198–225), `attachment` (líneas 264–275), sección de warnings/seguridad (líneas 355–380).
+
+## Refactors previos
+
+Ninguno.
+
+## Decisiones aplicables
+
+- **D-04:** Escribir `DOC-27` en el archivo nuevo `tests/test_warnings_docs.py` para no hacer crecer archivos de test legados.
+
+## Fases
+
+**Tabla: Fases de M04**
+
+| Fase | Tareas | Estado |
+|---|---|---|
+| 1 | Actualizar `README.md` y `README.es.md` en paridad, revisando textos obsoletos (CL-06) | ⚪ |
+| 2 | Actualizar `skills/mailquery/SKILL.md` con `W_COSTLY_SCAN` y formato agrupado | ⚪ |
+| 3 | Crear `DOC-27.01`…`DOC-27.03` en `tests/test_warnings_docs.py` y ejecutar pruebas documentales y suite completa | ⚪ |
+| 4 | Redactar evidencia y propuestas | ⚪ |
+
+## Pruebas
+
+- Nuevo grupo **`DOC-27`** en `tests/test_warnings_docs.py` (siguiente ID libre de `DOC`, tras `DOC-26` en `docs/tests/docs-packaging.md`):
+  - `DOC-27.01`: `README.md` documenta `W_COSTLY_SCAN` (umbrales `150` y `3000` ms / `3 s`, `--group-by` y `--count`, sin estado ni configuración) y el formato agrupado `W_CODE (<N>):` para `N >= 2` (incluyendo `W_ATTACHMENT_ACTIVE_CONTENT` y `W_STORE_EXCLUDED`), sin afirmar que cada mensaje repetido emite siempre una entrada separada.
+  - `DOC-27.02`: `README.es.md` documenta el mismo contenido en español con paridad frente a `README.md`.
+  - `DOC-27.03`: `skills/mailquery/SKILL.md` documenta `W_COSTLY_SCAN` (recomendando filtrar resultados o usar `show`) y el formato agrupado `W_CODE (<N>):`.
+- Comando del grupo: `python -B -m unittest discover -s tests -t . -k doc_27`
+
+## Documentación
+
+`README.md`, `README.es.md`, `skills/mailquery/SKILL.md`.
+
+## Actualizaciones de la especificación
+
+Proponer en `work/M04-proposals.md`:
+
+- Marcar como `actualizado` en "Documentos consumidores": `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`.
+- Filas de `docs/tests/docs-packaging.md` (o nota de división si supera 300 líneas) para `DOC-27`.
+- Actualización de `docs/tests/acceptance-matrix.md` para `AC-x6` (parte documental).
+- Verificación de `CL-06` en los documentos consumidores editados.
+
+## Puertas
+
+- Grupo solo: `python -B -m unittest discover -s tests -t . -k doc_27` (exit 0).
+- Pruebas documentales existentes: `python -B -m unittest discover -s tests -t . -k test_doc_` (exit 0).
+- Suite completa en log (según `RULES.md`): cero fallos nuevos respecto a la línea base.
+- `git diff --check feature/warnings-costly-scan-grouping-batch-2...HEAD` sin salida.
+
+## Evidencia
+
+Los puntos de la sección "Evidencia" de `RULES.md`, más: lista de frases obsoletas buscadas y verificadas (CL-06) en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md`.
+
+## Definición de Hecho
+
+- `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` actualizados en paridad y sin textos obsoletos (CL-06).
+- `DOC-27.01`…`DOC-27.03` y pruebas `test_doc_*` existentes en verde.
+- Suite completa sin regresiones; evidencia en `evidence/M04.md` y propuestas en `work/M04-proposals.md` commiteadas.
+
+## Registro de progreso
+
+**Tabla: Registro de progreso de M04**
+
+| Fecha | Fase | Nota |
+|---|---|---|
