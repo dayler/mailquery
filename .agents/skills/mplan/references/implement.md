@@ -28,17 +28,18 @@ Stop and report, changing nothing, unless all hold:
 - No tags and no releases unless the user orders them.
 - Every milestone starts in a fresh subagent with no conversation context, even when run serially. If the orchestrator cannot launch one, it stops and asks the owner; never implements inline as a workaround, and never changes the launch protocol without the owner's approval.
 - `--merge on` is the merge order: verified verdict + green CI → merge, never ask. Ask only about plan contradictions.
-- The PR head carries no `[skip ci]`; confirm a CI run exists for the head SHA before waiting on it.
-- Orchestrator: long output to logs (≤ `output-lines` in chat); one blocking wait per external process, no polling; `edit`, never `sed`; no whole re-reads of files already in context.
-- Check each returned child with `scripts/session-telemetry.py --recent 10 --fail-on-alert` (effective limits); over either limit triggers the split rule before any relaunch.
+- The PR head carries no `[skip ci]`; every CI wait (on the PR and post-merge on `<BASE>`) runs as a single background call to `python3 scripts/watch-ci.py --sha <sha>` instead of multiple `gh run list`/`watch`/`rerun` calls.
+- Orchestrator: long output to logs (≤ `output-lines` in chat); one blocking wait per external process, no polling; dedicated edit tools (`edit` or harness equivalent), never `sed`; no whole re-reads of files already in context.
+- Verify each returned milestone with `python3 scripts/verify-milestone.py --worktree <path> --base <batch-branch> [--session <id>] [--suite-log <log>]` (and `scripts/session-telemetry.py --recent 10 --fail-on-alert` with effective limits when not checked via `--session`); over either limit triggers the split rule before any relaunch.
 - Full suite via `scripts/run-test.py suite`: once per milestone gate, once per batch close, once pre-merge; regressions use `run-test.py one`.
+- Context continuity: inside `/mplan --implement`, never pause for `/compact` or `handoff`; context containment relies on `scripts/watch-ci.py`, `scripts/verify-milestone.py`, delegating `prd-reconciler`, and harness auto-compaction as fallback.
 
 ## Execution
 
 1. **Follow the plan.** Run the phases, waves and batches in the order the master plan gives, with its launch protocol, branch names, gates, evidence and status-light rules. Keep the milestone table, traceability, execution log and `SPEC` tracking sections in step with the work.
-2. **Parallelize with worktrees.** Milestones of the same wave with disjoint write scopes run at the same time, one subagent and one git worktree each, outside the repository. Milestones with overlapping files run in sequence.
+2. **Parallelize with worktrees.** Milestones of the same wave with disjoint write scopes run at the same time, one subagent and one git worktree each, outside the repository, passing the worktree directly as the subagent's working directory (`cwd` or harness equivalent). Milestones with overlapping files run in sequence.
 3. **Test loop (each milestone, locally).** Run the milestone's unit tests and automated test cases one at a time. When one fails, fix it and re-run only that test, up to `test-retries` times, then go on to the next test; a failure never triggers a run of the whole suite. A test still failing after `test-retries` attempts is recorded with its output, the milestone goes 🔴 and the remaining tests still run. The full suite runs once, at the milestone gate, after every test of the milestone passes alone; a regression it shows is fixed with the same loop on the failing test.
-4. **Integrate.** Milestone into batch, batch into `UNIT_BRANCH`, and the single pull request from `UNIT_BRANCH` to `BASE`, as the plan's batch protocol says. Push only what passed its local gate. Use the CLI of the project's host (`gh`, `glab` or equivalent).
+4. **Integrate.** Verify each returned milestone with `scripts/verify-milestone.py` before merging it into the batch branch; then merge batch into `UNIT_BRANCH`, and maintain the single pull request from `UNIT_BRANCH` to `BASE`, as the plan's batch protocol says. Push only what passed its local gate. Use the CLI of the project's host (`gh`, `glab` or equivalent).
 5. **Blocked work.** A milestone that cannot be finished is marked 🔴 with the reason; milestones that depend on it are not launched; the rest continue. Contradictions or gaps in the plan are questions: with `--hitl on` ask the user and record the answer in the decisions file; with `--hitl off` write them to "Unresolved questions" and treat the affected milestones as blocked.
 
 ## Verification
@@ -50,7 +51,7 @@ If any milestone ended 🔴, skip the review: the implementation verdict is bloc
 
 ## Finish
 
-- **Verdict verified:** run the closing steps the project requires on `UNIT_BRANCH` (for example, reconciling the specification into the requirements document) and confirm the full CI matrix is green on the pull request. Then, with `--merge on`, merge the pull request into `BASE` and confirm `BASE` is green; with `--merge off`, leave the pull request open and report its URL.
+- **Verdict verified:** when the project requires reconciling `<SPEC>` into the PRD, delegate that reconciliation on `<UNIT_BRANCH>` to a fresh subagent using `assets/prd-reconciler-brief.md` (instead of editing `docs/prd/` inline). On return, check its telemetry and diff, update the shared plan files (`MASTER-PLAN.md` and execution log), run the final `suite` gate, push, and wait for the PR CI matrix with `python3 scripts/watch-ci.py --sha <pr-head-sha>`. Then, with `--merge on`, merge the pull request into `BASE` and confirm `BASE` is green with `python3 scripts/watch-ci.py --sha <merge-sha> --branch <BASE>`; with `--merge off`, leave the pull request open and report its URL.
 - **Verdict blocked:** no closing steps and no merge, with any value of `--merge`. Leave the pull request open, if one exists, and report its URL.
 - **Cleanup.** No merged branch stays behind, locally or on the remote: delete milestone and batch branches once merged, and `UNIT_BRANCH` once its pull request is merged. Remove every worktree and prune. Check with `git branch --merged` and its remote equivalent. Unmerged branches are kept and listed in the report.
 

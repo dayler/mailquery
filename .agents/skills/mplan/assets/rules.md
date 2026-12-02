@@ -28,6 +28,12 @@ Written only by the orchestrator; the subagent proposes changes in `work/M<NN>-p
 - **Diff check:** `git diff --check <batch-branch>...HEAD && git diff --stat <batch-branch>...HEAD`
 - **Test loop:** run milestone tests one at a time via `one`. On failure, fix and re-run only that test (up to `test-retries`); never run `suite` to debug a failure. Run `suite` once at the final gate; fix any regression with `one`.
 
+## Tool hygiene
+
+- Pass the worktree through the command's working-directory parameter (`workdir`/`cwd`) or run inside the assigned worktree `cwd`; never prefix every shell command with `cd <path> && ...`.
+- Use dedicated read, search, glob and edit tools (`read`, `grep`, `glob`, `edit` or harness equivalents) — in parallel when independent — instead of calling `grep`, `rg`, `sed`, `cat`, `head`, `tail`, `find` or `wc` through the shell.
+- Batch short git/status checks into one shell call (for example `git status --short && git diff --check <batch-branch>...HEAD && git diff --stat <batch-branch>...HEAD`).
+
 ## Evidence
 
 Written and committed by the subagent in `evidence/M<NN>.md` (and indexed in its ≤ `final-message-lines` final message), with shared-doc proposals in `work/M<NN>-proposals.md`:

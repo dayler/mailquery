@@ -25,7 +25,7 @@ mailquery/
 │   ├── security/threat-model.md    # anexo de seguridad
 │   ├── tests/                      # catálogo de pruebas por área
 │   └── recipes/                    # recetas/preceptos para el harness
-├── scripts/                        # install.sh, install.ps1, install.bat, install-agents.*
+├── scripts/                        # install.*, install-agents.*, run-test.py, session-telemetry.py, watch-ci.py, verify-milestone.py
 ├── skills/                         # skill del harness (mailquery/SKILL.md) e instaladores
 ├── src/mailquery/
 │   ├── __init__.py, __main__.py

@@ -152,3 +152,7 @@ Write the files in `PLAN_DIR`.
   - Proposed refactors.
   - Questions pending the user's decision, if any.
   - That the plan is not validated or approved yet, and the commands that check, approve and implement it.
+
+## Context handoff at human boundaries
+
+At human-in-the-loop boundaries — after `/mplan --approve` before starting `--implement`, between large batches of multi-batch plans, or after finishing a plan before starting the next — recommend starting a fresh session with `/handoff --continue "<next command>"` (or `/handoff` if the user wants to review before continuing) so the next phase begins with a compact context. Never pause for `/compact` or `handoff` in the middle of an autonomous `/mplan --implement` run.

@@ -6,6 +6,10 @@ Review the implementation of a plan against its specification. You are an indepe
 
 Read the specification, master plan, traceability file and project instructions under the reading limits (`whole-read-lines` / `range-lines`). Read the diff by file, not whole. Run tests via `scripts/run-test.py one` (or `suite` to a log, at most once).
 
+- Use dedicated read and search tools (`read`, `grep`, `glob` or harness equivalents) in parallel to inspect code, tests and docs; never invoke `grep`, `cat`, `sed`, `head`, `tail` or `wc` via the shell.
+- Group diffs by area (`git diff <BASE>...HEAD -- <paths>`) in a few calls instead of running one shell command per file.
+- Stay within `tool-call-budget` and `peak-context-tokens` by avoiding re-reads of files already read.
+
 ## Checks
 
 1. **AC implemented.** Every acceptance criterion, and every separately verifiable part of it, is implemented as the specification states, including fixed texts, values, ranges and error codes.
