@@ -13,7 +13,7 @@ tags: [cambio]
 
 ## Estado
 
-implementado
+conciliado (2026-12-02)
 
 ## Contexto
 
@@ -105,15 +105,15 @@ Sin cambios
 
 | ID | Contrato | Archivo | Ancla | Qué cambia | Estado |
 |---|---|---|---|---|---|
-| RC-01 | Resumen de F3 | `01-resumen.md` | después de `` 12. **`--since` obligatorio `` | Añade el punto 13 con `--text-any` (OR en cuerpo) para agrupar sinónimos en una sola llamada (RF-97). | implementado |
-| RC-02 | Referencia de `--text` a `--text-any` | `06-requisitos-funcionales.md` | RF-09 | Añade la referencia a RF-97 para el filtro disyuntivo `--text-any`. | implementado |
-| RC-03 | Protección de escaneo con `--text-any` | `06-requisitos-funcionales.md` | RF-15 | Incluye `--text-any` junto a `--text` en el límite `[search].max_scan`, `E_SCAN_TOO_LARGE` y `scan.mode = "text"`. | implementado |
-| RC-04 | Requisito nuevo de `--text-any` | `06-requisitos-funcionales.md` | después de RF-96 | Añade la fila de RF-97 en la tabla de requisitos funcionales. | implementado |
-| RC-05 | Opciones y términos de `search` | `12.02-search.md` | después de `` `--text PATRÓN` ``; `Términos:` | Añade `--text-any PATRÓN` a la tabla de opciones y documenta en `Términos:` su semántica OR y combinación con `--text` (RF-97). | implementado |
-| RC-06 | Ayuda de `search` | `12.07-ayuda.md` | `Cada subcomando añade sus secciones` | Añade la mención a `--text-any` y la pauta de agrupar sinónimos en una sola llamada en `mailquery search --help` (RF-97). | implementado |
-| RC-07 | Precedencia e interacciones de `--text-any` | `12.12-precedencia.md` | `3. `; `5. `; `8. ` | Incluye `--text-any` junto a `--text` en los puntos 3, 5 y 8 (cuerpo completo con A2/A3 y orden antes de deduplicación, `--group-by` y `--count`). | implementado |
-| RC-08 | Criterios de aceptación nuevos | `20-criterios-aceptacion.md` | después de AC-128 | Añade `AC-129`…`AC-133`. | implementado |
-| RC-09 | Cambios visibles de 3.0.0 | `22-versiones.md` | después de `` `--since` obligatorio `` | Añade la fila de `--text-any` en `search` (`text_any` en MCP) en la tabla de §22.4 (RF-97). | implementado |
+| RC-01 | Resumen de F3 | `01-resumen.md` | después de `` 12. **`--since` obligatorio `` | Añade el punto 13 con `--text-any` (OR en cuerpo) para agrupar sinónimos en una sola llamada (RF-97). | conciliado |
+| RC-02 | Referencia de `--text` a `--text-any` | `06-requisitos-funcionales.md` | RF-09 | Añade la referencia a RF-97 para el filtro disyuntivo `--text-any`. | conciliado |
+| RC-03 | Protección de escaneo con `--text-any` | `06-requisitos-funcionales.md` | RF-15 | Incluye `--text-any` junto a `--text` en el límite `[search].max_scan`, `E_SCAN_TOO_LARGE` y `scan.mode = "text"`. | conciliado |
+| RC-04 | Requisito nuevo de `--text-any` | `06-requisitos-funcionales.md` | después de RF-96 | Añade la fila de RF-97 en la tabla de requisitos funcionales. | conciliado |
+| RC-05 | Opciones y términos de `search` | `12.02-search.md` | después de `` `--text PATRÓN` ``; `Términos:` | Añade `--text-any PATRÓN` a la tabla de opciones y documenta en `Términos:` su semántica OR y combinación con `--text` (RF-97). | conciliado |
+| RC-06 | Ayuda de `search` | `12.07-ayuda.md` | `Cada subcomando añade sus secciones` | Añade la mención a `--text-any` y la pauta de agrupar sinónimos en una sola llamada en `mailquery search --help` (RF-97). | conciliado |
+| RC-07 | Precedencia e interacciones de `--text-any` | `12.12-precedencia.md` | `3. `; `5. `; `8. ` | Incluye `--text-any` junto a `--text` en los puntos 3, 5 y 8 (cuerpo completo con A2/A3 y orden antes de deduplicación, `--group-by` y `--count`). | conciliado |
+| RC-08 | Criterios de aceptación nuevos | `20-criterios-aceptacion.md` | después de AC-128 | Añade `AC-129`…`AC-133`. | conciliado |
+| RC-09 | Cambios visibles de 3.0.0 | `22-versiones.md` | después de `` `--since` obligatorio `` | Añade la fila de `--text-any` en `search` (`text_any` en MCP) en la tabla de §22.4 (RF-97). | conciliado |
 
 ## Documentos consumidores
 
@@ -132,14 +132,14 @@ Sin cambios
 
 | ID | Ítem | Cómo se verifica | Estado |
 |---|---|---|---|
-| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | pendiente |
-| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | pendiente |
-| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | pendiente |
-| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | pendiente |
+| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | cumplido |
+| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | cumplido |
+| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | cumplido |
+| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | cumplido |
 | CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | cumplido |
-| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: afirmaciones de que `--text` es el único filtro de cuerpo o de que los filtros de cuerpo en `search` solo admiten conjunción (`AND`) | Búsqueda de cada texto | pendiente |
+| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: afirmaciones de que `--text` es el único filtro de cuerpo o de que los filtros de cuerpo en `search` solo admiten conjunción (`AND`) | Búsqueda de cada texto | cumplido |
 | CL-07 | El defecto registrado está cerrado | Su entrada de `docs/KNOWN-DEFECTS.md` | no aplica |
-| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | pendiente |
+| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | cumplido |
 | CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | cumplido |
 
 ## Desviaciones aprobadas
