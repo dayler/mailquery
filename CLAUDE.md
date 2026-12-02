@@ -38,6 +38,22 @@ Example:
 # Good: Only a driver that can materialize attachments may continue.
 ```
 
+## Source code limits
+
+Going forward, every `*.py` file in the scopes below obeys these hard limits (total file lines, including comments, docstrings and blank lines):
+
+**Table: Python source limits**
+
+| Scope | File lines | Approved max | Line length | Nesting |
+|---|---|---|---|---|
+| `src/` | 800 | 1,050 | 120 chars | 4 levels |
+| `tests/` | 1,050 | 2,100 | 120 chars | 4 levels |
+
+- **New code:** must obey all limits; split by responsibility or flatten with early returns and helpers before reaching them.
+- **Legacy files over a limit:** must not grow or add new violations; put new code in a new module or extract code so the file does not grow.
+- **Nesting:** counts control-flow blocks inside a function (`if`/`for`/`while`/`try`/`with`/`match`).
+- **Exceptions & gaming:** only file-line limits may be raised (up to `Approved max`), with explicit per-file owner approval **before** editing. Never self-authorize, defer splitting, strip docstrings/type hints, minify, or pack statements onto one line.
+
 ## Plans and permanent documents
 
 Implementation plans, milestones, task lists and their evidence are temporary. They live only in `docs/plan/`, one directory per plan (`docs/plan/<plan-name>/`); plans that are open at the same time share no file. A plan is deleted only after the whole plan has been verified (its work, tests and evidence), a human reviewer has reviewed and approved it, and the change units it implements have been reconciled into the PRD. Until then, its directory stays in the repository: deleting it is an explicit final step, ordered by the owner, never automatic and never a side effect of the implementation finishing.

@@ -1,6 +1,6 @@
 # Defectos conocidos
 
-Estado: **35 defectos abiertos** (BUG-03 a BUG-39 menos BUG-04, cerrado el 2026-11-29: documentación, payload y desviaciones del código respecto del PRD), **1 defecto observado** (BUG-37, pendiente de evaluar si se aplica) y **5 observaciones registradas** (OBS-01 salida de errores, OBS-02 payload verboso, OBS-03 dónde se aplica `--limit`, OBS-04 test frágil con el id de corrida, OBS-05 test frágil por el home real compartido). Seguimiento de defectos que el dueño reconoce en el producto actual. Este documento no cambia el PRD: [PRD](prd/00-indice.md) describe el comportamiento actual y enlaza cada defecto como "Pendiente conocido".
+Estado: **36 defectos abiertos** (BUG-03 a BUG-40 menos BUG-04, cerrado el 2026-11-29: documentación, payload y desviaciones del código respecto del PRD), **1 defecto observado** (BUG-37, pendiente de evaluar si se aplica), **7 observaciones registradas** (OBS-01 salida de errores, OBS-02 payload verboso, OBS-03 dónde se aplica `--limit`, OBS-04 test frágil con el id de corrida, OBS-05 test frágil por el home real compartido, OBS-06 falta check automático de límites de código en gate/CI, OBS-07 auditoría y refactor de archivos grandes) y **1 propuesta registrada** (PROP-01 rendimiento de `--text` en Outlook). Seguimiento de defectos que el dueño reconoce en el producto actual. Este documento no cambia el PRD: [PRD](prd/00-indice.md) describe el comportamiento actual y enlaza cada defecto como "Pendiente conocido".
 
 **Tabla: Índice de defectos**
 
@@ -45,6 +45,7 @@ Estado: **35 defectos abiertos** (BUG-03 a BUG-39 menos BUG-04, cerrado el 2026-
 | BUG-37 | Las respuestas JSON incluyen propiedades nulas y colecciones vacías | Observado | 2026-11-18 |
 | BUG-38 | El error `E_CLIENT_TIMEOUT` del watchdog de Outlook sale indentado aun con `--compact` | Abierto | 2026-11-30 |
 | BUG-39 | `INTERFACES.md` y `ROADMAP.md` siguen citando el código retirado `E_UNBOUNDED_SCAN` | Abierto | 2026-12-01 |
+| BUG-40 | `--text` con `*` en los extremos: el `.*` del regex hace la coincidencia ~65 veces más lenta | Abierto | 2026-12-01 |
 
 ---
 
@@ -996,6 +997,60 @@ Cita `the headers`, que `search` nunca devuelve, y omite el extracto (`snippet`)
 **Impacto:** solo documental; la CLI, el MCP server y los tests ya usan `E_TIME_OUT_OF_RANGE`. Ningún consumidor programa contra `E_UNBOUNDED_SCAN`.
 
 **Remediación propuesta (no implementada):** reemplazar las cinco menciones por `E_TIME_OUT_OF_RANGE`/`max_age` donde corresponda, o por `E_SCAN_TOO_LARGE`/`max_scan` donde el texto se refiere al tope de escaneo (que sí sigue vivo).
+---
+
+## BUG-40 — `--text` con `*` en los extremos: el `.*` del regex hace la coincidencia ~65 veces más lenta
+
+**Registrado:** 2026-12-01, por decisión del dueño. Detectado en una tarea real (buscar en el INBOX correos de los últimos 2 meses con credenciales de `admin.webcasts.com`), al medir por qué cada `search --text` tardaba ~13 s.
+
+**Comportamiento esperado:** RF-08 y RF-09: `--text` es una búsqueda de subcadena con comodines. Un `*` al inicio o al final del patrón no cambia qué mensajes coinciden, así que tampoco debería cambiar el costo. El tiempo de una búsqueda de texto debe estar dominado por la lectura de los cuerpos, no por la coincidencia.
+
+**Comportamiento observado (2026-12-01, `mailquery` 3.0.0a5, Windows/Outlook, 644 candidatos, ~1,0 M caracteres de cuerpo):**
+
+```
+mailquery search --text "*admin.webcasts.com*" --since 2mo --limit 200   → ~13 s (duration_ms 12.6–13.0 s)
+```
+
+Perfil con `cProfile` de la misma búsqueda ejecutada desde el código fuente (15,7 s con el perfilador):
+
+| Fase | Tiempo | Detalle |
+|---|---|---|
+| `matches()` (`re.search`) | **8,5 s** | 644 llamadas; `re.Pattern.search` 8,06 s de tiempo propio |
+| Driver Outlook (`call_driver`) | 7,4 s | `_item_text` 4,5 s (de ellos `html_body_to_text` 3,1 s), `Invoke` COM 2,3 s, `_transport_headers` 1,1 s |
+
+Micro-benchmark de `matches()` sobre el mismo texto sintético (~64 k caracteres, líneas de ~1,6 k):
+
+| Patrón | ms por mensaje |
+|---|---|
+| `*admin.webcasts.com*` | 159,9 |
+| `admin.webcasts.com` | 2,4 |
+
+Las dos formas devuelven el mismo resultado. Más de la mitad del tiempo de la búsqueda se va en el comodín de los extremos, que no aporta nada. Los ejemplos del skill (`--text "*invoice*"`) y los agentes usan justo esa forma.
+
+**Causa:** `wildcard_to_regex` traduce cada `*` a `.*`, incluidos los de los extremos, y `matches()` usa `re.search` sin anclar. Con un `.*` al inicio, por cada posición de arranque el motor recorre hasta el fin de la línea y retrocede: el costo crece con el cuadrado del largo de cada línea. Los cuerpos HTML convertidos a texto tienen líneas largas.
+
+**Origen:** `src/mailquery/search.py:314-329` (`wildcard_to_regex`) y `332-349` (`matches`). Los consumidores de `matches()` son el filtro `--text` (`search.py:3174`, `_matches_all_terms`), los filtros de campos (`search.py:3195`) y `--not-from` (`search.py:1771`).
+
+**Impacto:** cada `search --text` con `*` en los extremos paga ~8 s de más sobre ~645 candidatos (2 meses de INBOX), y el exceso crece con el tamaño de los cuerpos. En la tarea que lo detectó, 8 búsquedas tardaron ~100 s, de los que ~55 s fueron coincidencia de patrón. También empuja a los agentes a buscar menos variantes de las que harían falta.
+
+**Relación con BUG-27:** BUG-27 (los comodines no cruzan saltos de línea) se corrige en la misma función. Agregar `re.DOTALL` sin quitar los `*` de los extremos convierte el costo cuadrático por línea en cuadrático sobre todo el cuerpo, así que las dos correcciones deben ir juntas.
+
+**Remediación propuesta (no implementada):**
+
+1. En `matches()`, quitar los `*` de los extremos del patrón antes de traducirlo: `re.search` ya busca en cualquier posición, así que el resultado no cambia.
+2. Para los `*` intermedios (`pago*factura`), no usar regex: partir el patrón en fragmentos literales y buscarlos en orden con `str.find`, cada uno desde el final del anterior. Así el costo es lineal, `*` cruza saltos de línea (cierra BUG-27) y `?` se resuelve con una comparación por posición en el fragmento.
+3. Opcional: compilar cada término una sola vez por búsqueda en lugar de una vez por candidato.
+
+**Criterios de aceptación propuestos:**
+
+| AC | Criterio verificable | Prueba |
+|----|----------------------|--------|
+| AC-40.1 | Para todo texto `t` y fragmento `x`, `matches("*x*", t) == matches("*x", t) == matches("x*", t) == matches("x", t)` | `UT-MATCH-…` parametrizado |
+| AC-40.2 | El patrón `*` solo y el patrón vacío coinciden con cualquier texto, igual que hoy | `UT-MATCH-…` |
+| AC-40.3 | `?` en los extremos sigue exigiendo un carácter: `matches("?x?", "x")` es `False` | `UT-MATCH-…` |
+| AC-40.4 | `matches("*x*", t)` con `t` de 100 k caracteres en una sola línea y sin `x` tarda menos de 10 ms | `UT-MATCH-…` de rendimiento |
+| AC-40.5 | Con la remediación 2, `matches("pago*factura", "pago\nfactura")` es `True` (cierra BUG-27) | `UT-MATCH-…` |
+| AC-40.6 | La búsqueda de la tarea de origen (644 candidatos) baja de ~13 s a ≤ 7 s sin cambiar `count` ni los uids devueltos | medición manual registrada en esta entrada |
 
 ---
 
@@ -1004,6 +1059,8 @@ Cita `the headers`, que `search` nunca devuelve, y omite el extracto (`snippet`)
 Observaciones que **no** son defectos —el comportamiento es intencional, o corregirlo cambia
 un contrato— pero que costaron contexto medible y esperan una decisión del dueño.
 
+**Tabla: Índice de observaciones**
+
 | ID | Título | Estado | Registrado |
 |----|--------|--------|------------|
 | OBS-01 | `stderr` repite el error que ya va en el JSON de `stdout` | Registrada, pendiente de decisión | 2026-11-16 |
@@ -1011,6 +1068,8 @@ un contrato— pero que costaron contexto medible y esperan una decisión del du
 | OBS-03 | `--limit` se aplica en el núcleo después de recibir todas las filas de cada driver; un plugin remoto no recibe el límite | Registrada, pendiente de verificación (prioridad baja) | 2026-11-18 |
 | OBS-04 | `UT-ATC-08.02` falla cuando el id de corrida del log contiene el literal que prohíbe | Registrada, pendiente de corrección | 2026-11-29 |
 | OBS-05 | `test_smoke` falla si otra suite escribe en el `~/.mailquery` real durante la corrida | Registrada, pendiente de decisión | 2026-11-29 |
+| OBS-06 | Falta check automático en gate/CI para los límites de código fuente (`CLAUDE.md`) | Registrada, pendiente de implementación | 2026-12-01 |
+| OBS-07 | Auditoría y refactor de archivos Python que superan los límites de `CLAUDE.md` | Registrada, pendiente de planificación | 2026-12-01 |
 
 ### OBS-01 — `stderr` repite el error que ya va en el JSON de `stdout`
 
@@ -1141,6 +1200,31 @@ del store. El argumento de privacidad es independiente del de tamaño.
 | AC-OBS-02.6 | `scan` solo aparece con `--stats` (si se aprueba el punto 7) | `UT-JSON-07` |
 | AC-OBS-02.7 | El cambio de contrato queda en `INTERFACES.md` y el PRD con nota de versión, y `pytest -k "FLD or DOC or JSON"` en verde | suite |
 
+### OBS-07 — Auditoría y refactor de archivos Python que superan los límites de `CLAUDE.md`
+
+**Registrado:** 2026-12-01, por decisión del dueño.
+
+**Observación:** Al incorporar `CLAUDE.md` (§`Source code limits`), existen **11 archivos en `src/`** sobre el tope de 800 líneas (5 por encima de 1.050) y **18 archivos en `tests/`** sobre el tope de 1.050 líneas (7 por encima de 2.100).
+
+**Tabla: Archivos que superan el límite duro (medido el 2026-12-01)**
+
+| Ámbito | Archivos sobre el límite | Principales casos (líneas) |
+|---|---|---|
+| `src/` (>800) | 11 | `search.py` (3.507), `cli.py` (3.423), `backends/outlook.py` (2.408), `output.py` (1.931), `config.py` (1.240), `backends/apple_mail.py` (1.026), `attachments/engine.py` (975), `emlx.py` (958), `backends/outlook_com.py` (892), `plugins/api.py` (876), `store.py` (855) |
+| `tests/` (>1.050) | 18 | `test_outlook.py` (7.780), `test_cli.py` (4.573), `test_search.py` (3.880), `test_integration.py` (2.928), `fakes/outlook.py` (2.580), `test_content_wiring.py` (2.174), `test_attachments.py` (2.130), `test_mcp_server.py` (1.989), `test_group_count.py` (1.833), `test_plugins.py` (1.802), `test_config.py` (1.699), `test_multidriver.py` (1.597), `fixtures/make_fixtures.py` (1.523), `test_fields.py` (1.483), `test_smoke.py` (1.317), `test_content.py` (1.210), `test_state.py` (1.176), `test_changes_structure.py` (1.057) |
+
+**Pendiente:** auditar estos archivos (código muerto, duplicación, longitud de línea >120 y anidamiento >4) y refactorizarlos por responsabilidad en módulos/subpaquetes más pequeños.
+
+**Relación con otras entradas:** complementa OBS-06 (check automático en gate/CI).
+
+### OBS-06 — Falta check automático en gate/CI para los límites de código fuente (`CLAUDE.md`)
+
+**Registrado:** 2026-12-01, por decisión del dueño.
+
+**Observación:** `CLAUDE.md` (§`Source code limits`) fija límites duros para archivos `*.py` en `src/` (`800` / `1.050` líneas) y `tests/` (`1.050` / `2.100` líneas), máximo `120` caracteres por línea y máximo `4` niveles de anidamiento. Mientras exista solo como regla textual, los agentes pueden incumplir límites numéricos por descuido (especialmente longitud de línea y conteo final de archivos).
+
+**Pendiente:** hace falta un check automático en el gate/CI (un script Python chico que valide líneas por archivo, 120 caracteres y profundidad AST sobre los archivos tocados en el diff).
+
 ### OBS-05 — `test_smoke` falla cuando otra suite escribe en el `~/.mailquery` real durante la corrida
 
 **Registrado:** 2026-11-29, durante la implementación de `filtros-de-exclusion` (ajeno a esa unidad).
@@ -1234,3 +1318,72 @@ límite al driver para que corte en el origen.
 
 **Relación:** propuesta descartada de exponer el total de una lista como campo `total`, porque
 dejaría de ser gratis con la opción 2.
+
+---
+
+## Propuestas registradas
+
+Ideas de mejora evaluadas y documentadas para no perderlas; no son defectos ni están comprometidas para implementación.
+
+**Tabla: Índice de propuestas**
+
+| ID | Título | Estado | Registrado |
+|----|--------|--------|------------|
+| PROP-01 | Optimización de rendimiento de `--text` en Outlook (propuesta 3) | Propuesta registrada (sin implementar) | 2026-12-01 |
+
+### PROP-01 — Optimización de rendimiento de `--text` en Outlook (propuesta 3)
+
+**Registrado:** 2026-12-01, por decisión del dueño. **Estado:** propuesta registrada, pendiente de cerrar BUG-40 y BUG-27 antes de evaluar implementación.
+
+**Alcance e impacto:**
+
+- Optimización exclusiva de **latencia** en `search --text` sobre Outlook clásico (Windows). **Ahorro directo de tokens: 0** (el JSON devuelto no cambia).
+- En Apple Mail (macOS), `search --text` ya tarda ~133 ms desde disco local, por lo que el Paso 2 no aporta valor relevante allí.
+
+**Tabla: Impacto estimado en latencia (Outlook clásico, ~500–644 candidatos)**
+
+| Etapa | 1ª corrida | 2ª+ corrida (misma ventana) | Ahorro de tokens |
+|-------|------------|-----------------------------|------------------|
+| Base actual (antes de BUG-40/BUG-27) | ~13 s | ~13 s | 0 |
+| Tras cerrar BUG-40 + BUG-27 | ~6–7 s | ~6–7 s | 0 |
+| + Paso 1 (sin caché) | ~4–5 s | ~4–5 s | 0 |
+| + Paso 2 (`cache_body_text` en SQLite) | ~4–5 s (+10–30 ms escritura) | ~1,5–2 s | 0 |
+
+**Orden de ejecución acordado (secuencial):**
+
+1. Cerrar BUG-40 y BUG-27 primero.
+2. Implementar **Paso 1** (coordinado con BUG-29) y medir en condiciones reales.
+3. Con números reales, decidir si vale la pena implementar **Paso 2**.
+
+**Paso 1 — Optimizaciones sin estado (prioridad inmediata si se decide abordar):**
+
+- Diferir `_transport_headers` (`PR_TRANSPORT_MESSAGE_HEADERS` + `HeaderParser`) y `_reply_evidence(item)` en `OutlookBackend.load_snippet` / `_load_body(row, details=False)` (`src/mailquery/backends/outlook.py`), ejecutándolos solo para los mensajes ganadores en `_build_messages` (`src/mailquery/search.py`) vía `load_headers`.
+- Saltar `_build_segments` durante el escaneo `--text` usando `_HtmlTextExtractor.text()` (`src/mailquery/output.py`), recomputando segmentos solo para los ganadores cuando se solicita `snippet` o `body`.
+
+**Paso 2 — Caché de cuerpos `cache_body_text` en `~/.mailquery/db/cache.db` (condicional a mediciones del Paso 1):**
+
+- **Propiedad y clave:** el núcleo gestiona `cache.db` para todos los drivers (sin SQLite en Apple Mail ni plugins). Clave `(driver, short_id, seq)` con `FOREIGN KEY (driver, short_id, seq) REFERENCES cache_native_ids (driver, short_id, seq) ON DELETE CASCADE`; antes de insertar, el núcleo asegura la existencia de la fila en `cache_native_ids`.
+- **Versionado de esquema:** política pre-release sin migraciones — subir `FORMAT_VERSION`, borrar y recrear `cache.db`.
+- **Esquema:**
+
+```sql
+CREATE TABLE cache_body_text (
+    driver TEXT NOT NULL,
+    short_id TEXT NOT NULL,
+    seq INTEGER NOT NULL,
+    cached_at INTEGER NOT NULL,      -- timestamp para caducidad por TTL
+    date_received INTEGER NOT NULL,  -- para poda por antigüedad
+    body_text TEXT NOT NULL,         -- texto sanitizado (truncado a MAX_CACHE_BODY_CHARS)
+    PRIMARY KEY (driver, short_id, seq),
+    FOREIGN KEY (driver, short_id, seq)
+        REFERENCES cache_native_ids (driver, short_id, seq)
+        ON DELETE CASCADE
+);
+CREATE INDEX cache_body_text_received ON cache_body_text (date_received);
+```
+
+- **Caducidad / invalidación:** TTL sobre `cached_at` (sin `LastModificationTime` ni cambios al protocolo de drivers); si expiró, se relee en vivo y se sobrescribe. Valor exacto del TTL (≥24 h, probablemente días/semanas) por evaluar y medir. Solo cachear mensajes con `readable=True` (nunca items solo-cabecera / `W_BODY_NOT_LOCAL`).
+- **Contenido y límite de tamaño (recomendado):** guardar `body_text` sanitizado (no `folded_text`; `_fold()` se aplica en memoria durante `--text`), truncado al guardar por encima de `MAX_CACHE_BODY_CHARS` (tope por definir, p. ej. 64 KB / 100 KB) para acotar memoria y disco.
+- **Métricas y configuración:** `scan.messages_read` conserva su semántica actual (lecturas en vivo al cliente); sin nuevos campos JSON. Configurable mediante `body_cache` en `config.toml`, habilitado (`true`) por defecto. Poda vía `mailquery cache prune --older-than <duración>` y reporte de tamaño en `doctor`.
+
+**Relación con otras entradas:** depende de BUG-40 y BUG-27; el Paso 1 se coordina con BUG-29.
