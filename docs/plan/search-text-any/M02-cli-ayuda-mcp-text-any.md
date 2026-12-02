@@ -71,7 +71,7 @@ Referencias al commit `4dcb1a4` (reubicar por nombre si la línea cambió):
 | Fase | Tareas | Estado |
 |---|---|---|
 | 1 | Refactor previo: crear `src/mailquery/cli_help.py`, re-exportar en `src/mailquery/cli.py` y verificar `test_cli.py` sin regresiones | ✅ |
-| 2 | Añadir `--text-any` en `cli.py`, cablear `_build_filters()`, actualizar `_SEARCH_EPILOG` en `cli_help.py` y `SERVER_INSTRUCTIONS` en `mcp_server.py` | ⚪ |
+| 2 | Añadir `--text-any` en `cli.py`, cablear `_build_filters()`, actualizar `_SEARCH_EPILOG` en `cli_help.py` y `SERVER_INSTRUCTIONS` en `mcp_server.py` | ✅ |
 | 3 | Escribir `tests/test_mcp_text_any.py` (`UT-MCP-21.01`…`UT-MCP-21.05`) y validar uno a uno | ⚪ |
 | 4 | Compuerta final: suite completa, cobertura de módulos tocados, verificación de líneas y diff, evidencia en `evidence/M02.md` y propuestas en `work/M02-proposals.md` | ⚪ |
 

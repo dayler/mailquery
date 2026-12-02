@@ -498,8 +498,17 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         metavar="PATTERN",
         help="body text filter: substring or wildcards; the whole value is one pattern; "
-        "repeatable (AND); expensive: reads every candidate body, and adding a value to "
-        "a search already run returns a subset of it, so filter that result instead",
+        "repeatable (AND); use --text-any for synonyms or variants in one call; "
+        "expensive: reads every candidate body, and adding a value to a search already "
+        "run returns a subset of it, so filter that result instead",
+    )
+    search_parser.add_argument(
+        "--text-any",
+        action="append",
+        metavar="PATTERN",
+        help="body text filter (OR): substring or wildcards; the whole value is one "
+        "pattern; repeatable (matches any value); use for synonyms in one call "
+        "instead of running separate searches",
     )
     search_parser.add_argument(
         "--from",
@@ -2251,6 +2260,7 @@ def _build_filters(
     return Filters(
         subject=tuple(args.subject or ()),
         text=tuple(args.text or ()),
+        text_any=tuple(args.text_any or ()),
         from_=tuple(args.from_ or ()),
         to=tuple(args.to or ()),
         cc=tuple(args.cc or ()),

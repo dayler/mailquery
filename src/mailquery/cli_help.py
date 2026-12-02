@@ -12,8 +12,12 @@ Matching:
   character; without wildcards the value is matched as a substring anywhere in
   the text. A pattern is not anchored: invoice* also matches "the invoice".
   --subject: words separated by spaces are AND terms, with or without wildcards.
-  --text, --from, --to and --cc: the whole value is one pattern, spaces included.
-  Repeating a positive filter is AND too.
+  --text, --text-any, --from, --to and --cc: the whole value is one pattern,
+  spaces included.
+  Repeating a positive filter is AND too, except --text-any: its values are OR and
+  a message matches when its body matches at least one of them. Combined with
+  --text, every --text value must also match (AND). Use --text-any to group
+  synonyms or variants in one call instead of separate searches.
   --not-from excludes messages whose sender name or address matches the value; the
   whole value is one pattern. --not-subject excludes messages whose subject matches
   every term of the value. Repeating an exclusion drops a message that matches any
@@ -24,6 +28,7 @@ Examples:
   mailquery search --since 2w --unread
   mailquery search --from "*@bank.com*" --since 2mo
   mailquery search --text "*invoice*" --since 1mo --has-attachments
+  mailquery search --since 2mo --text "*example.com*" --text-any password --text-any contrase
   mailquery search --since 6mo --subject factura --group-by domain,month --limit 1
   mailquery search --since 3mo --unread --count
   mailquery search --since 2w --not-from "*@jira.*" --not-subject statuspage
@@ -58,6 +63,10 @@ Notes:
   --max-bytes.
   --max-bytes caps the UTF-8 size of the response: the leading complete rows that
   fit are delivered and the hint says how to continue with --until.
+  Use --text-any to cover synonyms and spelling variants in one call: one scan
+  covers all of them. Keep --limit small in exploratory searches or use --count
+  or --group-by to size the result first, and call show once only a few
+  candidates are left instead of widening the scan.
   When search finds no messages, hint says how many folders and accounts were
   searched and how to widen the scope.
 """
