@@ -5,7 +5,7 @@
 ## Ramas y worktrees
 
 - Rama de milestone: `feature/search-text-any-m<NN>`, creada desde el tip de `feature/search-text-any-batch-1`, nunca desde `develop`.
-- Worktree: directorio hermano fuera del repositorio (`../wt-search-text-any-m<NN>`), uno por milestone activo, reiniciado al tip del lote.
+- Worktree: `.worktrees/m<NN>` dentro del checkout principal (excluido por `.git/info/exclude`; el sandbox de la sesión no permite escribir fuera del repositorio), uno por milestone activo, reiniciado al tip del lote. El subagente trabaja con ese worktree como directorio actual.
 - El subagente nunca hace merge, push ni abre PRs.
 
 ## Documentos compartidos

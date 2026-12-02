@@ -306,3 +306,16 @@ Requisitos: RF-96, AC-128 · Archivo: `tests/test_packaging.py`
 | .03 | P | `skills/mailquery/SKILL.md` documenta `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE` y la recomendación de preguntar al usuario antes de pasar de `3mo`, y no contiene `E_UNBOUNDED_SCAN`. |
 | .04 | P | Todos los ejemplos de `mailquery search` en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` incluyen `--since`. |
 | .05 | P | Ninguna tabla añadida o modificada carece de título (`**Table: ...**` / `**Tabla: ...**`). |
+
+#### DOC-27 — Documentación de `--text-any` y pauta anti-inflado de contexto
+
+Requisitos: RF-97, AC-133 · Archivo: `tests/test_packaging.py`
+
+**Tabla: Casos de DOC-27**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `README.md` y `README.es.md` documentan `--text-any` (`text_any` en MCP), su semántica OR y combinación AND con `--text`, su sujeción a `[search].max_scan` y la pauta anti-inflado (`--limit`, `--count`/`--group-by`, `show`). [pendiente] |
+| .02 | P | `skills/mailquery/SKILL.md` documenta `--text-any`, `text_any`, su combinación con `--text` y la pauta anti-inflado de contexto. [pendiente] |
+| .03 | P | Los ejemplos con `--text-any` en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` incluyen `--since` (coherente con DOC-26.04). [pendiente] |
+| .04 | N | Ninguno de los tres documentos afirma que `--text` es el único filtro de cuerpo ni que repetir cualquier filtro positivo sea siempre AND sin aclarar la excepción de `--text-any` (CL-06). [pendiente] |
