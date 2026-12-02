@@ -4,7 +4,7 @@
 - **Ola / lote:** 3 / 1. **Rama del lote:** `feature/search-matches-batch-1`. **Rama del milestone:** `feature/search-matches-m03`, creada desde el tip de la rama del lote.
 - **Commit base:** (entregado por el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (entregada por el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
 - **Depende de:** M02 (`--matches` en `cli.build_parser()` y `search`). **Usado por:** ninguno (corre en paralelo con M04).
-- **ACs:** AC-x6 (servidor MCP: `tools/list` y `tools/call`).
+- **ACs:** AC-139 (servidor MCP: `tools/list` y `tools/call`).
 
 ## Objetivo
 
@@ -34,7 +34,7 @@ Rangos de `docs/changes/search-matches.md` en commit `4dcb1a4`:
 
 - `## Requerimiento` / `### Requerimientos` (opción CLI y parámetro MCP): líneas 44–45.
 - `### Contrato de salida y ayuda` (descripción de `matches` en `tools/list`): líneas 81–84.
-- `## Criterios de aceptación` (`AC-x6`): línea 109.
+- `## Criterios de aceptación` (`AC-139`): línea 109.
 
 ## Puntos de entrada en el código
 
@@ -78,7 +78,7 @@ Ninguna (M04).
 
 ## Actualizaciones de spec
 
-En `work/M03-proposals.md`: proponer quitar la marca `[pendiente]` de `UT-MCP-21` en `docs/tests/mcp-server.md` (registrado en Fase 0), añadir `tests/test_mcp_matches.py` en la fila `UT-MCP` de `docs/tests/TEST-CATALOG.md` y actualizar `docs/tests/acceptance-matrix.md` para `AC-x6`.
+En `work/M03-proposals.md`: proponer quitar la marca `[pendiente]` de `UT-MCP-21` en `docs/tests/mcp-server.md` (registrado en Fase 0), añadir `tests/test_mcp_matches.py` en la fila `UT-MCP` de `docs/tests/TEST-CATALOG.md` y actualizar `docs/tests/acceptance-matrix.md` para `AC-139`.
 
 ## Gates
 

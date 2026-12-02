@@ -24,11 +24,11 @@ Ninguna.
 
 | Milestone | Estado | Depende de | ACs | Ola | Lote | Unidad que completa |
 |---|---|---|---|---|---|---|
-| [M01 — Módulo `warnings.py` y pruebas unitarias `UT-OUT-05`](M01-warnings-grouping.md) | ⚪ | — | AC-x1 (primitiva), AC-x3, AC-x4 (primitivas) | 1 | 1 | Contribuye a `warnings-costly-scan-grouping` |
-| [M02 — Conexión de agrupación en `output.py` y ajuste de tests legados](M02-output-wiring.md) | ⚪ | M01 | AC-x3, AC-x4, AC-x5 (conexión en sobre) | 2 | 1 | Contribuye a `warnings-costly-scan-grouping` |
-| [M03 — Emisión de `W_COSTLY_SCAN` en `search.py` y pruebas `UT-SR-25`](M03-costly-scan.md) | ⚪ | M01, M02 | AC-x1, AC-x2 | 3 | 1 | Contribuye a `warnings-costly-scan-grouping` |
-| [M04 — Documentación de usuario, skill y pruebas `DOC-27`](M04-docs-and-skill.md) | ⚪ | M01 | AC-x6 (documentación) | 4 | 2 | Contribuye a `warnings-costly-scan-grouping` |
-| [M05 — Integración de agrupación, `--max-bytes`, `--compact` y paridad MCP](M05-integration-and-mcp.md) | ⚪ | M02, M03 | AC-x3, AC-x4, AC-x5, AC-x6 (runtime/MCP) | 4 | 2 | Completa `warnings-costly-scan-grouping` (junto con M04) |
+| [M01 — Módulo `warnings.py` y pruebas unitarias `UT-OUT-05`](M01-warnings-grouping.md) | ⚪ | — | AC-140 (primitiva), AC-142, AC-143 (primitivas) | 1 | 1 | Contribuye a `warnings-costly-scan-grouping` |
+| [M02 — Conexión de agrupación en `output.py` y ajuste de tests legados](M02-output-wiring.md) | ⚪ | M01 | AC-142, AC-143, AC-144 (conexión en sobre) | 2 | 1 | Contribuye a `warnings-costly-scan-grouping` |
+| [M03 — Emisión de `W_COSTLY_SCAN` en `search.py` y pruebas `UT-SR-25`](M03-costly-scan.md) | ⚪ | M01, M02 | AC-140, AC-141 | 3 | 1 | Contribuye a `warnings-costly-scan-grouping` |
+| [M04 — Documentación de usuario, skill y pruebas `DOC-27`](M04-docs-and-skill.md) | ⚪ | M01 | AC-145 (documentación) | 4 | 2 | Contribuye a `warnings-costly-scan-grouping` |
+| [M05 — Integración de agrupación, `--max-bytes`, `--compact` y paridad MCP](M05-integration-and-mcp.md) | ⚪ | M02, M03 | AC-142, AC-143, AC-144, AC-145 (runtime/MCP) | 4 | 2 | Completa `warnings-costly-scan-grouping` (junto con M04) |
 
 ## Dependencias y olas
 
@@ -64,7 +64,7 @@ graph LR
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 0 Preparación | Especificación `aprobado` con IDs definitivos en `develop` (bloqueado por D-01: actualmente `borrador` sin aprobación en cabecera y con marcadores `RF-x1…RF-x2`, `AC-x1…AC-x6`); línea base tomada (`4dcb1a4`); ramas de unidad y lote creadas; prueba de infraestructura de subagentes | 🔴 |
+| 0 Preparación | Especificación `aprobado` con IDs definitivos (`RF-99…RF-100`, `AC-140…AC-145`) en `develop` (`D-01` resuelto); línea base tomada (`4dcb1a4`); ramas de unidad y lote creadas; prueba de infraestructura de subagentes | ⚪ |
 | 1 Implementación | Olas 1 a 4 (Lote 1: M01 → M02 → M03; Lote 2: M04 ∥ M05) | ⚪ |
 | 2 Integración | Lotes 1 y 2 cerrados, PR única a `develop`, matriz de CI en verde | ⚪ |
 | 3 Cierre | Actualización de `docs/tests/`, estado `implementado` en la unidad, comprobaciones de solo lectura y smoke del host, conciliación del PRD en la rama (`RC-01`…`RC-08`, Anexo D, incremento de versión del PRD `2.17` → `2.18` con `Fecha`, `Próximos IDs libres` y rangos de IDs en `docs/prd/00-indice.md`, fila `2.18` en `docs/prd/HISTORIAL.md`, cierre de `CL-01`…`CL-09` incluido `CL-08`, unidad en `conciliado (<fecha>)`, `doc_14` y `doc_15`) y merge según `--merge` | ⚪ |
@@ -95,7 +95,7 @@ graph LR
 
 - **Milestone:** suite local sin nuevos fallos respecto a la línea base (sin regresiones fuera de los smoke tests de Outlook si Outlook no está abierto en el host), casos del milestone en verde ejecutados solos, cobertura de módulos tocados ≥ 85 %, `git diff --check` limpio, límites de líneas de `CLAUDE.md` respetados (sin crecimiento en `output.py` ≤ 1.931, `search.py` ≤ 3.507 ni archivos de test legados > 1.050 líneas), evidencia en `evidence/M<NN>.md` y propuestas en `work/M<NN>-proposals.md` commiteadas.
 - **Lote:** matriz completa de CI en verde en el PR (15/15 jobs), diff acumulado dentro de los ámbitos de escritura declarados, integración `--no-ff`, URL de la corrida registrada en [`LOG.md`](LOG.md).
-- **Fase:** todos los ACs (`AC-x1`…`AC-x6`, o sus IDs definitivos tras aprobación) con evidencia verificada, documentación sin textos obsoletos (`CLAUDE.md` y CL-06), puertas de solo lectura (`test_readonly.py`) y `doc_14`/`doc_15` en verde, smoke tests del host ejecutados o saltados con motivo registrado, conciliación del PRD completa (`RC-01`…`RC-08`, Anexo D, versión del PRD `2.17` → `2.18` y `Próximos IDs libres` en `docs/prd/00-indice.md`, fila `2.18` en `docs/prd/HISTORIAL.md`, `CL-01`…`CL-09` incluido `CL-08`, unidad en `conciliado (<fecha>)`).
+- **Fase:** todos los ACs (`AC-140`…`AC-145`) con evidencia verificada, documentación sin textos obsoletos (`CLAUDE.md` y CL-06), puertas de solo lectura (`test_readonly.py`) y `doc_14`/`doc_15` en verde, smoke tests del host ejecutados o saltados con motivo registrado, conciliación del PRD completa (`RC-01`…`RC-08`, Anexo D, versión del PRD `2.17` → `2.18` y `Próximos IDs libres` en `docs/prd/00-indice.md`, fila `2.18` en `docs/prd/HISTORIAL.md`, `CL-01`…`CL-09` incluido `CL-08`, unidad en `conciliado (<fecha>)`).
 
 ## Protocolo de lanzamiento
 

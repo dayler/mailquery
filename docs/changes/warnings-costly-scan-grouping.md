@@ -8,12 +8,12 @@ tags: [cambio]
 **Tipo:** cambio
 **Base:** PRD 2.17
 **Fecha:** 2026-12-01
-**Aprobación:** —
+**Aprobación:** Ariel Salazar Hinojosa, 2026-12-02
 **Paquete:** 3.0.0 (mayor)
 
 ## Estado
 
-borrador
+aprobado
 
 ## Contexto
 
@@ -40,7 +40,7 @@ No quedan preguntas abiertas.
 
 ### Requerimientos
 
-**RF-x1. Aviso `W_COSTLY_SCAN` en búsquedas de cuerpo costosas.** Prioridad M.
+**RF-99. Aviso `W_COSTLY_SCAN` en búsquedas de cuerpo costosas.** Prioridad M.
 
 **Como** harness de agentes, **quiero** recibir un aviso explícito en `warnings[]` cuando una búsqueda de texto realiza un escaneo costoso de cuerpos, **para** filtrar los resultados recibidos o inspeccionar con `show` en lugar de repetir búsquedas costosas con variantes.
 
@@ -53,9 +53,9 @@ Condiciones:
 - **Interacción con `--max-bytes`.** `W_COSTLY_SCAN` forma parte de la respuesta medida por `--max-bytes` (RF-94) y no se elimina al cortar filas o grupos.
 - **Paridad.** El comportamiento es idéntico en macOS (Apple Mail), Windows (Outlook clásico) y plugins externos, sin cambios en el protocolo de drivers ni en el servidor MCP.
 
-Se comprueba con AC-x1, AC-x2 y AC-x6.
+Se comprueba con AC-140, AC-141 y AC-145.
 
-**RF-x2. Agrupación homogénea de warnings repetidos por código en toda la aplicación.** Prioridad M.
+**RF-100. Agrupación homogénea de warnings repetidos por código en toda la aplicación.** Prioridad M.
 
 **Como** harness de agentes, **quiero** que los warnings con el mismo código `W_*` dentro de una respuesta se agrupen en una sola línea compacta con formato homogéneo en todos los comandos, **para** reducir el consumo de tokens sin perder qué elemento concreto disparó cada aviso.
 
@@ -76,7 +76,7 @@ Condiciones:
 - **Errores sin cambio.** El diccionario y formato de errores (`E_*`, §12.6) no cambia: cada invocación fallida sigue emitiendo un único objeto `error` homogéneo (`code`, `message`, `hint`).
 - **Paridad.** El comportamiento es idéntico en macOS, Windows, plugins externos, CLI (normal y `--compact`) y servidor MCP.
 
-Se comprueba con AC-x3, AC-x4, AC-x5 y AC-x6.
+Se comprueba con AC-142, AC-143, AC-144 y AC-145.
 
 ### Contrato de salida
 
@@ -121,31 +121,31 @@ Ejemplo de respuesta de `mailquery search --since 2mo --text "webcasts"` que sup
 
 ### Elementos del PRD que cambian
 
-- **§1 (`01-resumen.md`):** añade en F3 el punto de `W_COSTLY_SCAN` y la agrupación homogénea de warnings repetidos (RF-x1, RF-x2).
-- **§6 (`06-requisitos-funcionales.md`):** añade **RF-x1** y **RF-x2** en la tabla de requisitos funcionales.
+- **§1 (`01-resumen.md`):** añade en F3 el punto de `W_COSTLY_SCAN` y la agrupación homogénea de warnings repetidos (RF-99, RF-100).
+- **§6 (`06-requisitos-funcionales.md`):** añade **RF-99** y **RF-100** en la tabla de requisitos funcionales.
 - **§12.5 (`12.05-1-contrato-json.md` y `12.05-3-ejemplos-contenido-salida.md`):** documenta que `warnings[]` agrupa códigos repetidos en toda la app y refleja el formato agrupado y `W_COSTLY_SCAN` en los ejemplos de contenido y salida.
 - **§12.10 (`12.10-warnings.md`):** añade `W_COSTLY_SCAN` al catálogo de warnings y documenta la regla homogénea de agrupación `W_CODE (<N>): <item_1>, ...` para todos los comandos cuando un código aparece `N >= 2` veces.
 - **§12.12 (`12.12-precedencia.md`):** actualiza el punto 6 con el orden de agrupación por primera aparición y la posición de `W_COSTLY_SCAN` antes de los warnings de contenido.
-- **§20 (`20-criterios-aceptacion.md`):** añade `AC-x1`…`AC-x6`.
+- **§20 (`20-criterios-aceptacion.md`):** añade `AC-140`…`AC-145`.
 - **§22 (`22-versiones.md`):** añade en §22.4 el cambio visible de `3.0.0` (`W_COSTLY_SCAN` y agrupación homogénea de warnings).
 
 ## Criterios de aceptación
 
-**AC-x1.** En macOS, en Windows y con un plugin, `search --since 2mo --text "foo"` emite `"W_COSTLY_SCAN: read <messages_read> bodies in <seconds> s; filter these results or use show UID instead of rescanning"` en `warnings[]` cuando `scan.messages_read >= 150` o `scan.duration_ms >= 3000`, tanto en `search` plano como con `--group-by` y `--count`. No se emite cuando `scan.mode == "metadata"` (incluso si `duration_ms >= 3000`), ni cuando `scan.mode == "text"` con `messages_read < 150` y `duration_ms < 3000`, ni en `new`, `show`, `attachment`, `mailboxes` o `doctor`.
+**AC-140.** En macOS, en Windows y con un plugin, `search --since 2mo --text "foo"` emite `"W_COSTLY_SCAN: read <messages_read> bodies in <seconds> s; filter these results or use show UID instead of rescanning"` en `warnings[]` cuando `scan.messages_read >= 150` o `scan.duration_ms >= 3000`, tanto en `search` plano como con `--group-by` y `--count`. No se emite cuando `scan.mode == "metadata"` (incluso si `duration_ms >= 3000`), ni cuando `scan.mode == "text"` con `messages_read < 150` y `duration_ms < 3000`, ni en `new`, `show`, `attachment`, `mailboxes` o `doctor`.
 
-**AC-x2.** Dos invocaciones consecutivas de `search --since 2mo --text "foo"` que superen el umbral emiten `W_COSTLY_SCAN` en ambas ejecuciones (sin cooldown) y no crean ni modifican `state.json` ni ningún archivo de historial en `~/.mailquery/`. No existe ninguna clave nueva en `config.toml` para `W_COSTLY_SCAN` (añadir `[search.hints]` da `E_CONFIG_INVALID`).
+**AC-141.** Dos invocaciones consecutivas de `search --since 2mo --text "foo"` que superen el umbral emiten `W_COSTLY_SCAN` en ambas ejecuciones (sin cooldown) y no crean ni modifican `state.json` ni ningún archivo de historial en `~/.mailquery/`. No existe ninguna clave nueva en `config.toml` para `W_COSTLY_SCAN` (añadir `[search.hints]` da `E_CONFIG_INVALID`).
 
-**AC-x3.** En `search`, `new` y `show`, cuando un mismo código de warning de mensaje aparece en `N >= 2` mensajes entregados (por ejemplo, `W_SENDER_AUTH_FAILED` en 3 mensajes y `W_EXTERNAL_LINKS` en 2 mensajes), `warnings[]` contiene una única entrada por código con la forma `"W_SENDER_AUTH_FAILED (3): <uid1> (<r1>), <uid2> (<r2>), <uid3> (<r3>)"` y `"W_EXTERNAL_LINKS (2): <uid1> (<n1>), <uid2> (<n2>)"`, en el orden de su primera aparición y sin tope fijo de ítems; cuando un código aparece solo en 1 mensaje, conserva su formato individual completo (`"W_REPLY_TO_MISMATCH: reply-to domain differs from the sender domain in <uid>"`).
+**AC-142.** En `search`, `new` y `show`, cuando un mismo código de warning de mensaje aparece en `N >= 2` mensajes entregados (por ejemplo, `W_SENDER_AUTH_FAILED` en 3 mensajes y `W_EXTERNAL_LINKS` en 2 mensajes), `warnings[]` contiene una única entrada por código con la forma `"W_SENDER_AUTH_FAILED (3): <uid1> (<r1>), <uid2> (<r2>), <uid3> (<r3>)"` y `"W_EXTERNAL_LINKS (2): <uid1> (<n1>), <uid2> (<n2>)"`, en el orden de su primera aparición y sin tope fijo de ítems; cuando un código aparece solo en 1 mensaje, conserva su formato individual completo (`"W_REPLY_TO_MISMATCH: reply-to domain differs from the sender domain in <uid>"`).
 
-**AC-x4.** En `attachment` con 2 o más adjuntos que disparan `W_ATTACHMENT_ACTIVE_CONTENT`, `warnings[]` emite una sola entrada `"W_ATTACHMENT_ACTIVE_CONTENT (<N>): <sanitized_name_1> (<motivo_1>), ..."`. En `mailboxes` (o en cualquier comando con múltiples stores excluidos), 2 o más `W_STORE_EXCLUDED` se agrupan en `"W_STORE_EXCLUDED (<N>): <store_1> (<reason_1>), ..."`.
+**AC-143.** En `attachment` con 2 o más adjuntos que disparan `W_ATTACHMENT_ACTIVE_CONTENT`, `warnings[]` emite una sola entrada `"W_ATTACHMENT_ACTIVE_CONTENT (<N>): <sanitized_name_1> (<motivo_1>), ..."`. En `mailboxes` (o en cualquier comando con múltiples stores excluidos), 2 o más `W_STORE_EXCLUDED` se agrupan en `"W_STORE_EXCLUDED (<N>): <store_1> (<reason_1>), ..."`.
 
-**AC-x5.** Con `search --max-bytes N`, `new --max-bytes N` y `show --max-bytes N`, la agrupación de warnings se calcula exclusivamente sobre los elementos efectivamente entregados (los mensajes o grupos omitidos no suman a `<N>` ni aparecen en la lista de ítems), el tamaño en bytes UTF-8 medido por `--max-bytes` incluye la forma agrupada definitiva de `warnings[]` y `W_COSTLY_SCAN` se conserva cuando aplica.
+**AC-144.** Con `search --max-bytes N`, `new --max-bytes N` y `show --max-bytes N`, la agrupación de warnings se calcula exclusivamente sobre los elementos efectivamente entregados (los mensajes o grupos omitidos no suman a `<N>` ni aparecen en la lista de ítems), el tamaño en bytes UTF-8 medido por `--max-bytes` incluye la forma agrupada definitiva de `warnings[]` y `W_COSTLY_SCAN` se conserva cuando aplica.
 
-**AC-x6.** En `mailquery --compact` y a través del servidor MCP (`mailquery mcp serve`), la salida parseada de `warnings[]` con `W_COSTLY_SCAN` y warnings agrupados es idéntica a la CLI estándar. `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` documentan `W_COSTLY_SCAN` y el formato agrupado de warnings.
+**AC-145.** En `mailquery --compact` y a través del servidor MCP (`mailquery mcp serve`), la salida parseada de `warnings[]` con `W_COSTLY_SCAN` y warnings agrupados es idéntica a la CLI estándar. `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` documentan `W_COSTLY_SCAN` y el formato agrupado de warnings.
 
 ## IDs
 
-- Crea: RF-x1…RF-x2, AC-x1…AC-x6
+- Crea: RF-99…RF-100, AC-140…AC-145
 - Elimina: —
 
 ## Dependencias
@@ -169,14 +169,14 @@ Sin cambios
 
 | ID | Contrato | Archivo | Ancla | Qué cambia | Estado |
 |---|---|---|---|---|---|
-| RC-01 | Resumen de F3 | `01-resumen.md` | después de `` 12. **`--since` obligatorio `` | Añade el punto de `W_COSTLY_SCAN` y la agrupación homogénea de warnings repetidos en `warnings[]` (RF-x1, RF-x2). | pendiente |
-| RC-02 | Requisitos nuevos | `06-requisitos-funcionales.md` | después de RF-96 | Añade las filas de RF-x1 (`W_COSTLY_SCAN`) y RF-x2 (agrupación homogénea de warnings repetidos). | pendiente |
-| RC-03 | Contrato de `warnings[]` en JSON | `12.05-1-contrato-json.md` | `` Sin `--group-by` ni `--count` `` | Indica que `warnings[]` agrupa códigos repetidos con el formato homogéneo de RF-x2 y puede incluir `W_COSTLY_SCAN` en `search` (RF-x1). | pendiente |
-| RC-04 | Ejemplos de contenido y salida | `12.05-3-ejemplos-contenido-salida.md` | `#### Ejemplos de contenido no confiable y de salida a medida` | Actualiza/añade ejemplo mostrando `W_COSTLY_SCAN` y warnings repetidos agrupados en `warnings[]` (RF-x1, RF-x2). | pendiente |
-| RC-05 | Catálogo y formato de warnings | `12.10-warnings.md` | `Los warnings son strings`; después de `` `W_ATTACHMENT_ACTIVE_CONTENT` `` | Documenta la regla homogénea de agrupación `W_CODE (<N>): <item_1>, ...` para `N >= 2` en todos los comandos (RF-x2) y añade la fila de `W_COSTLY_SCAN` (RF-x1). | pendiente |
-| RC-06 | Orden de warnings | `12.12-precedencia.md` | `6. ` | Documenta la posición de `W_COSTLY_SCAN` y que los códigos repetidos se agrupan en la posición de su primera aparición (RF-x1, RF-x2). | pendiente |
-| RC-07 | Criterios de aceptación nuevos | `20-criterios-aceptacion.md` | después de AC-128 | Añade `AC-x1`…`AC-x6`. | pendiente |
-| RC-08 | Cambios visibles de 3.0.0 | `22-versiones.md` | después de `` `--since` obligatorio `` | Añade la fila de `W_COSTLY_SCAN` en `search` y la agrupación homogénea de warnings repetidos en `3.0.0` (RF-x1, RF-x2). | pendiente |
+| RC-01 | Resumen de F3 | `01-resumen.md` | después de `` 12. **`--since` obligatorio `` | Añade el punto de `W_COSTLY_SCAN` y la agrupación homogénea de warnings repetidos en `warnings[]` (RF-99, RF-100). | pendiente |
+| RC-02 | Requisitos nuevos | `06-requisitos-funcionales.md` | después de RF-96 | Añade las filas de RF-99 (`W_COSTLY_SCAN`) y RF-100 (agrupación homogénea de warnings repetidos). | pendiente |
+| RC-03 | Contrato de `warnings[]` en JSON | `12.05-1-contrato-json.md` | `` Sin `--group-by` ni `--count` `` | Indica que `warnings[]` agrupa códigos repetidos con el formato homogéneo de RF-100 y puede incluir `W_COSTLY_SCAN` en `search` (RF-99). | pendiente |
+| RC-04 | Ejemplos de contenido y salida | `12.05-3-ejemplos-contenido-salida.md` | `#### Ejemplos de contenido no confiable y de salida a medida` | Actualiza/añade ejemplo mostrando `W_COSTLY_SCAN` y warnings repetidos agrupados en `warnings[]` (RF-99, RF-100). | pendiente |
+| RC-05 | Catálogo y formato de warnings | `12.10-warnings.md` | `Los warnings son strings`; después de `` `W_ATTACHMENT_ACTIVE_CONTENT` `` | Documenta la regla homogénea de agrupación `W_CODE (<N>): <item_1>, ...` para `N >= 2` en todos los comandos (RF-100) y añade la fila de `W_COSTLY_SCAN` (RF-99). | pendiente |
+| RC-06 | Orden de warnings | `12.12-precedencia.md` | `6. ` | Documenta la posición de `W_COSTLY_SCAN` y que los códigos repetidos se agrupan en la posición de su primera aparición (RF-99, RF-100). | pendiente |
+| RC-07 | Criterios de aceptación nuevos | `20-criterios-aceptacion.md` | después de AC-128 | Añade `AC-140`…`AC-145`. | pendiente |
+| RC-08 | Cambios visibles de 3.0.0 | `22-versiones.md` | después de `` `--since` obligatorio `` | Añade la fila de `W_COSTLY_SCAN` en `search` y la agrupación homogénea de warnings repetidos en `3.0.0` (RF-99, RF-100). | pendiente |
 
 ## Documentos consumidores
 

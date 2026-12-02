@@ -8,12 +8,12 @@ tags: [cambio]
 **Tipo:** funcionalidad
 **Base:** PRD 2.17
 **Fecha:** 2026-12-01
-**Aprobación:** —
+**Aprobación:** Ariel Salazar Hinojosa, 2026-12-02
 **Paquete:** 3.0.0 (menor)
 
 ## Estado
 
-borrador
+aprobado
 
 ## Contexto
 
@@ -35,7 +35,7 @@ No quedan preguntas abiertas.
 
 ### Requerimientos
 
-**RF-x1. Contexto de coincidencia `--matches` en `search`.** Prioridad M.
+**RF-98. Contexto de coincidencia `--matches` en `search`.** Prioridad M.
 
 **Como** harness de agentes, **quiero** recibir junto a cada resultado de `search --text` un recorte del texto que rodea cada coincidencia y su conteo de apariciones, **para** identificar de inmediato por qué coincidió cada correo sin abrir cada mensaje con `show` ni repetir búsquedas de cuerpo.
 
@@ -53,7 +53,7 @@ Condiciones:
 - **Sin lecturas adicionales.** Reutiliza el cuerpo y los segmentos de cita ya cargados durante el escaneo de `--text`; el cálculo de ventanas y `hits` se ejecuta únicamente sobre las filas efectivamente entregadas (tras deduplicación, `--limit` o límite por grupo).
 - **Plataformas y plugins.** Se implementa en el núcleo (`search.py` y `output.py`), con comportamiento idéntico en macOS (Apple Mail), Windows (Outlook clásico) y plugins externos, sin cambios en el protocolo de drivers.
 
-Se comprueba con AC-x1, AC-x2, AC-x3, AC-x4, AC-x5 y AC-x6.
+Se comprueba con AC-134, AC-135, AC-136, AC-137, AC-138 y AC-139.
 
 ### Contrato de salida y ayuda
 
@@ -85,32 +85,32 @@ Texto de ayuda de `--matches` en `mailquery search --help` (y descripción del p
 
 ### Elementos del PRD que cambian
 
-- **§1 (`01-resumen.md`):** añade en F3 el punto de `--matches` en `search` (RF-x1).
-- **§6 (`06-requisitos-funcionales.md`):** añade **RF-x1** en la tabla de requisitos funcionales.
+- **§1 (`01-resumen.md`):** añade en F3 el punto de `--matches` en `search` (RF-98).
+- **§6 (`06-requisitos-funcionales.md`):** añade **RF-98** en la tabla de requisitos funcionales.
 - **§12.2 (`12.02-search.md`):** añade `--matches` en la tabla de opciones de `search`.
 - **§12.5 (`12.05-1-contrato-json.md` y `12.05-6-ejemplos-matches.md`):** documenta la clave `matches[]` en filas de `search --matches` y añade el ejemplo de salida JSON.
 - **§12.7 (`12.07-ayuda.md`):** refleja que `mailquery search --help` documenta `--matches`.
 - **§12.12 (`12.12-precedencia.md`):** incluye `--matches` en los puntos 3 (construcción de `matches[].text` con A4 y señales A5 sobre texto citado), 7 (validación previa de `--matches` sin `--text` y con `--count`) y 9 (entrega de contenido del cuerpo).
-- **§20 (`20-criterios-aceptacion.md`):** añade `AC-x1`…`AC-x6`.
+- **§20 (`20-criterios-aceptacion.md`):** añade `AC-134`…`AC-139`.
 - **§22 (`22-versiones.md`):** añade en §22.4 el cambio visible de `3.0.0` (`--matches` en `search` y `matches` en MCP).
 
 ## Criterios de aceptación
 
-**AC-x1.** En macOS, en Windows y con un plugin, `search --since 2mo --text "admin.webcasts.com" --matches` devuelve en cada fila de `messages[]` el campo `matches` (al final de la fila) con un elemento por cada `--text` efectivo (`pattern`, `in`, `text`, `hits`), sin leer cuerpos adicionales respecto al mismo `search --text` sin `--matches`. Con varios `--text`, `matches[]` conserva su orden y cada entrada tiene su propia ventana y conteo `hits`.
+**AC-134.** En macOS, en Windows y con un plugin, `search --since 2mo --text "admin.webcasts.com" --matches` devuelve en cada fila de `messages[]` el campo `matches` (al final de la fila) con un elemento por cada `--text` efectivo (`pattern`, `in`, `text`, `hits`), sin leer cuerpos adicionales respecto al mismo `search --text` sin `--matches`. Con varios `--text`, `matches[]` conserva su orden y cada entrada tiene su propia ventana y conteo `hits`.
 
-**AC-x2.** Un patrón con comodines envolventes (`--text "*admin.webcasts.com*" --matches`) o comodines internos (`--text "portal*webcasts" --matches`) centra la ventana en la coincidencia real (~80 caracteres antes y ~120 después, en una sola línea, cortando en límites de palabra con `…` en los extremos omitidos) y reporta en `hits` el número exacto de apariciones no solapadas en el cuerpo completo, incluso cuando el texto contiene acentos, caracteres combinantes o secuencias cuya longitud cambia bajo NFKD/`casefold` (`ß`, `ﬁ`).
+**AC-135.** Un patrón con comodines envolventes (`--text "*admin.webcasts.com*" --matches`) o comodines internos (`--text "portal*webcasts" --matches`) centra la ventana en la coincidencia real (~80 caracteres antes y ~120 después, en una sola línea, cortando en límites de palabra con `…` en los extremos omitidos) y reporta en `hits` el número exacto de apariciones no solapadas en el cuerpo completo, incluso cuando el texto contiene acentos, caracteres combinantes o secuencias cuya longitud cambia bajo NFKD/`casefold` (`ß`, `ﬁ`).
 
-**AC-x3.** En una respuesta donde el patrón solo aparece en el historial citado que `strip_quoted_text` omite, `matches[0].in` vale `"quoted"` y `matches[0].text` muestra el contexto de esa coincidencia; en texto propio o en un mensaje reenviado (`FW:`) donde `strip_quoted_text` conserva el cuerpo íntegro, `matches[0].in` vale `"body"`. El resultado de `matches` es el mismo con o sin `--keep-quoted`.
+**AC-136.** En una respuesta donde el patrón solo aparece en el historial citado que `strip_quoted_text` omite, `matches[0].in` vale `"quoted"` y `matches[0].text` muestra el contexto de esa coincidencia; en texto propio o en un mensaje reenviado (`FW:`) donde `strip_quoted_text` conserva el cuerpo íntegro, `matches[0].in` vale `"body"`. El resultado de `matches` es el mismo con o sin `--keep-quoted`.
 
-**AC-x4.** Las URLs dentro de `matches[].text` respetan `--strip-links` y `[content].url_display` (`neutralize` por defecto, `keep`, `strip`) y no se parten a la mitad en los bordes de la ventana. Pedir `--matches` activa `W_HIDDEN_CONTENT` cuando el cuerpo tiene contenido oculto y emite los warnings de enlaces (A5) por URLs presentes en las ventanas entregadas, incluidas las que provienen de texto citado.
+**AC-137.** Las URLs dentro de `matches[].text` respetan `--strip-links` y `[content].url_display` (`neutralize` por defecto, `keep`, `strip`) y no se parten a la mitad en los bordes de la ventana. Pedir `--matches` activa `W_HIDDEN_CONTENT` cuando el cuerpo tiene contenido oculto y emite los warnings de enlaces (A5) por URLs presentes en las ventanas entregadas, incluidas las que provienen de texto citado.
 
-**AC-x5.** `search --since 1w --matches` (sin `--text`), `search --since 1w --text "" --matches` (solo patrones vacíos o invisibles) y `search --since 1w --text foo --matches --count` fallan con `E_USAGE` (exit 2) en la validación previa, sin abrir el store. Pasar `--matches` a `new`, `show`, `attachment`, `mailboxes` o `doctor` falla con `E_USAGE` (exit 2). `--fields match` o `--fields matches` falla con `E_USAGE` (exit 2), y `search --since 1w --fields all` no incluye `matches`.
+**AC-138.** `search --since 1w --matches` (sin `--text`), `search --since 1w --text "" --matches` (solo patrones vacíos o invisibles) y `search --since 1w --text foo --matches --count` fallan con `E_USAGE` (exit 2) en la validación previa, sin abrir el store. Pasar `--matches` a `new`, `show`, `attachment`, `mailboxes` o `doctor` falla con `E_USAGE` (exit 2). `--fields match` o `--fields matches` falla con `E_USAGE` (exit 2), y `search --since 1w --fields all` no incluye `matches`.
 
-**AC-x6.** `--matches` funciona junto con `--group-by` (añadiendo `matches` a cada fila de `groups[].messages[]`) y respeta `--max-bytes`. En `tools/list` del servidor MCP, `search` expone `matches` de tipo `boolean` y ninguna otra herramienta lo expone; `tools/call` a `search` con `{"since": "2mo", "text": ["admin.webcasts.com"], "matches": true}` equivale a `mailquery search --since=2mo --text=admin.webcasts.com --matches`. `search --help`, `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` documentan `--matches` (`matches` en MCP) y su uso para evitar `show` por fila o búsquedas repetidas.
+**AC-139.** `--matches` funciona junto con `--group-by` (añadiendo `matches` a cada fila de `groups[].messages[]`) y respeta `--max-bytes`. En `tools/list` del servidor MCP, `search` expone `matches` de tipo `boolean` y ninguna otra herramienta lo expone; `tools/call` a `search` con `{"since": "2mo", "text": ["admin.webcasts.com"], "matches": true}` equivale a `mailquery search --since=2mo --text=admin.webcasts.com --matches`. `search --help`, `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` documentan `--matches` (`matches` en MCP) y su uso para evitar `show` por fila o búsquedas repetidas.
 
 ## IDs
 
-- Crea: RF-x1, AC-x1…AC-x6
+- Crea: RF-98, AC-134…AC-139
 - Elimina: —
 
 ## Dependencias
@@ -133,15 +133,15 @@ Sin cambios
 
 | ID | Contrato | Archivo | Ancla | Qué cambia | Estado |
 |---|---|---|---|---|---|
-| RC-01 | Resumen de F3 | `01-resumen.md` | después de `` 12. **`--since` obligatorio `` | Añade el punto de `--matches` en `search` para obtener contexto y conteo de cada coincidencia de `--text` (RF-x1). | pendiente |
-| RC-02 | Requisito nuevo de `--matches` | `06-requisitos-funcionales.md` | después de RF-96 | Añade la fila de RF-x1 en la tabla de requisitos funcionales. | pendiente |
-| RC-03 | Opción `--matches` en `search` | `12.02-search.md` | después de `` `--keep-quoted` `` | Añade `--matches` en la tabla de opciones de `search` (RF-x1). | pendiente |
-| RC-04 | Campo `matches[]` en el contrato JSON | `12.05-1-contrato-json.md` | después de `Diferencias de valor por plataforma:` | Documenta el campo `matches[]` (`pattern`, `in`, `text`, `hits`) cuando se usa `search --matches` (RF-x1). | pendiente |
-| RC-05 | Ejemplo JSON de `search --matches` | `12.05-6-ejemplos-matches.md` (nuevo) | — | Añade el ejemplo completo de respuesta de `mailquery search --text ... --matches` y su enlace en `00-indice.md` (RF-x1). | pendiente |
-| RC-06 | Ayuda de `search` | `12.07-ayuda.md` | `Cada subcomando añade sus secciones` | Refleja que `mailquery search --help` documenta `--matches` y su uso junto a `--text` (RF-x1). | pendiente |
+| RC-01 | Resumen de F3 | `01-resumen.md` | después de `` 12. **`--since` obligatorio `` | Añade el punto de `--matches` en `search` para obtener contexto y conteo de cada coincidencia de `--text` (RF-98). | pendiente |
+| RC-02 | Requisito nuevo de `--matches` | `06-requisitos-funcionales.md` | después de RF-96 | Añade la fila de RF-98 en la tabla de requisitos funcionales. | pendiente |
+| RC-03 | Opción `--matches` en `search` | `12.02-search.md` | después de `` `--keep-quoted` `` | Añade `--matches` en la tabla de opciones de `search` (RF-98). | pendiente |
+| RC-04 | Campo `matches[]` en el contrato JSON | `12.05-1-contrato-json.md` | después de `Diferencias de valor por plataforma:` | Documenta el campo `matches[]` (`pattern`, `in`, `text`, `hits`) cuando se usa `search --matches` (RF-98). | pendiente |
+| RC-05 | Ejemplo JSON de `search --matches` | `12.05-6-ejemplos-matches.md` (nuevo) | — | Añade el ejemplo completo de respuesta de `mailquery search --text ... --matches` y su enlace en `00-indice.md` (RF-98). | pendiente |
+| RC-06 | Ayuda de `search` | `12.07-ayuda.md` | `Cada subcomando añade sus secciones` | Refleja que `mailquery search --help` documenta `--matches` y su uso junto a `--text` (RF-98). | pendiente |
 | RC-07 | Precedencia e interacciones de `--matches` | `12.12-precedencia.md` | `3. `; `7. `; `9. ` | Incluye `--matches` en el flujo de cuerpo/A4/A5 (punto 3), en la validación previa de combinaciones inválidas (punto 7) y en la entrega de contenido (punto 9). | pendiente |
-| RC-08 | Criterios de aceptación nuevos | `20-criterios-aceptacion.md` | después de AC-128 | Añade `AC-x1`…`AC-x6`. | pendiente |
-| RC-09 | Cambios visibles de 3.0.0 | `22-versiones.md` | después de `` `--since` obligatorio `` | Añade la fila de `--matches` en `search` (`matches` en MCP) en la tabla de §22.4 (RF-x1). | pendiente |
+| RC-08 | Criterios de aceptación nuevos | `20-criterios-aceptacion.md` | después de AC-128 | Añade `AC-134`…`AC-139`. | pendiente |
+| RC-09 | Cambios visibles de 3.0.0 | `22-versiones.md` | después de `` `--since` obligatorio `` | Añade la fila de `--matches` en `search` (`matches` en MCP) en la tabla de §22.4 (RF-98). | pendiente |
 
 ## Documentos consumidores
 

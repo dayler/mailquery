@@ -1,13 +1,13 @@
 # Plan — Contexto de coincidencia `--matches` en `search`
 
-- **Spec:** `docs/changes/search-matches.md` (estado `borrador`, IDs provisionales `RF-x1`, `AC-x1…AC-x6`, paquete `3.0.0 (menor)`).
+- **Spec:** `docs/changes/search-matches.md` (estado `aprobado`, IDs `RF-98`, `AC-134…AC-139`, paquete `3.0.0 (menor)`).
 - **Rama de unidad:** `feature/search-matches`, creada desde `develop`.
 - **Archivos del plan:** reglas de subagentes en [RULES.md](RULES.md); trazabilidad en [TRACEABILITY.md](TRACEABILITY.md); decisiones, riesgos y respuestas del dueño en [DECISIONS.md](DECISIONS.md); registro de ejecución en [LOG.md](LOG.md); evidencia en `evidence/M<NN>.md`; notas de relevo y propuestas en `work/`.
 
 ## Validación
 
-- **Veredicto del plan:** bloqueado (fecha 2026-12-02, revisiones ejecutadas 2: 1 inicial + 1 revalidación; 1 bloqueante externo: `D-01`, `SPEC` en estado `borrador` sin aprobación ni IDs definitivos)
-- **Aprobación:** no aprobado
+- **Veredicto del plan:** listo (fecha 2026-12-02, revisiones ejecutadas 2: 1 inicial + 1 revalidación; `D-01` resuelto al aprobar `SPEC` con IDs definitivos `RF-98`, `AC-134…AC-139`, sin corrida adicional de `--check` por orden del dueño)
+- **Aprobación:** aprobado por Ariel Salazar Hinojosa (2026-12-02)
 - **Veredicto de la implementación:** no verificado (fecha —, revisiones ejecutadas —)
 
 ## Preguntas sin resolver
@@ -24,10 +24,10 @@ Ninguna.
 
 | Milestone | Estado | Depende de | Unidad | ACs | Ola | Lote |
 |---|---|---|---|---|---|---|
-| [M01 — Motor de contexto de coincidencia (`matches.py`) y rangos de cita (`output.py`)](M01-matches-engine.md) | ⚪ | — | contribuye a `search-matches` | AC-x2, AC-x3 (clasificación), AC-x4 (URLs en ventana) | 1 | 1 |
-| [M02 — Integración de `--matches` en CLI y núcleo de `search`](M02-cli-search-matches.md) | ⚪ | M01 | contribuye a `search-matches` | AC-x1, AC-x2, AC-x3, AC-x4, AC-x5, AC-x6 (`--group-by` y `--max-bytes`) | 2 | 1 |
-| [M03 — Verificación del parámetro `matches` en el servidor MCP](M03-mcp-matches.md) | ⚪ | M02 | contribuye a `search-matches` | AC-x6 (MCP) | 3 | 1 |
-| [M04 — Documentación (`README.md`, `README.es.md`, `SKILL.md`) y verificación documental](M04-docs-matches.md) | ⚪ | M02 | completa `search-matches` (con M01–M03) | AC-x6 (ayuda y documentación) | 3 | 1 |
+| [M01 — Motor de contexto de coincidencia (`matches.py`) y rangos de cita (`output.py`)](M01-matches-engine.md) | ⚪ | — | contribuye a `search-matches` | AC-135, AC-136 (clasificación), AC-137 (URLs en ventana) | 1 | 1 |
+| [M02 — Integración de `--matches` en CLI y núcleo de `search`](M02-cli-search-matches.md) | ⚪ | M01 | contribuye a `search-matches` | AC-134, AC-135, AC-136, AC-137, AC-138, AC-139 (`--group-by` y `--max-bytes`) | 2 | 1 |
+| [M03 — Verificación del parámetro `matches` en el servidor MCP](M03-mcp-matches.md) | ⚪ | M02 | contribuye a `search-matches` | AC-139 (MCP) | 3 | 1 |
+| [M04 — Documentación (`README.md`, `README.es.md`, `SKILL.md`) y verificación documental](M04-docs-matches.md) | ⚪ | M02 | completa `search-matches` (con M01–M03) | AC-139 (ayuda y documentación) | 3 | 1 |
 
 ## Dependencias y olas
 
@@ -58,7 +58,7 @@ graph LR
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 0 Preparación | `SPEC` aprobada con IDs definitivos en `develop` (`D-01`), sonda de infraestructura de subagentes, línea base de la suite tomada, ramas `feature/search-matches` y `feature/search-matches-batch-1` creadas, definiciones `[pendiente]` en `docs/tests/` | 🔴 (`SPEC` en estado `borrador`, sin aprobación ni IDs definitivos; ver `D-01`) |
+| 0 Preparación | `SPEC` aprobada con IDs definitivos en `develop` (`D-01` resuelto), sonda de infraestructura de subagentes, línea base de la suite tomada, ramas `feature/search-matches` y `feature/search-matches-batch-1` creadas, definiciones `[pendiente]` en `docs/tests/` | ⚪ |
 | 1 Implementación | Olas 1 a 3 (M01 → M02 → M03 ∥ M04) | ⚪ |
 | 2 Integración | Lote 1 cerrado en `feature/search-matches`, PR único a `develop`, matriz de CI en verde | ⚪ |
 | 3 Cierre | Propuestas aplicadas (incluidas filas `UT-SR`/`UT-MCP` de `TEST-CATALOG.md` y transición de `RC-01`…`RC-09` a `implementado`), `SPEC` en estado `implementado` y conciliada en el commit final de la rama, verificación independiente de implementación, merge según `--merge` | ⚪ |
@@ -87,7 +87,7 @@ graph LR
 
 - **Milestone:** suite local sin nuevos fallos respecto a la línea base, grupos del milestone en verde en solitario, cobertura de módulos tocados ≥ 85 %, archivos legados (`output.py`, `search.py`, `cli.py`) sin crecimiento de líneas, `git diff --check` limpio, `evidence/M<NN>.md` y `work/M<NN>-proposals.md` comprometidos, luces y propuestas consistentes.
 - **Lote:** diff acumulado dentro de los ámbitos de escritura, integración `--no-ff`, matriz completa de CI en verde en el PR único, URL de la corrida registrada en [LOG.md](LOG.md).
-- **Fase:** todos los ACs (`AC-x1…AC-x6`) con evidencia, documentación libre de textos obsoletos (CL-06), `test_readonly.py` en verde, documentos consumidores y secciones de seguimiento de `SPEC` actualizados, telemetría de cada subagente verificada con `scripts/session-telemetry.py`.
+- **Fase:** todos los ACs (`AC-134…AC-139`) con evidencia, documentación libre de textos obsoletos (CL-06), `test_readonly.py` en verde, documentos consumidores y secciones de seguimiento de `SPEC` actualizados, telemetría de cada subagente verificada con `scripts/session-telemetry.py`.
 
 ## Protocolo de lanzamiento
 

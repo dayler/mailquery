@@ -2,9 +2,11 @@
 
 ## Decisiones abiertas
 
-- **D-01 (bloquea fase 0).** `docs/changes/search-matches.md` está en estado `borrador`, con `Aprobación: —` y marcadores provisionales (`RF-x1`, `AC-x1…AC-x6`). Según `docs/changes/PROTOCOLO.md`, una unidad solo puede implementarse cuando el dueño la aprueba, reserva sus IDs definitivos y la integra en `develop`. Antes de abrir la rama de unidad y lanzar M01 debe aprobarse la unidad y sustituirse los marcadores `RF-x1`/`AC-x1…AC-x6` en la unidad y en las referencias de tests.
+Ninguna.
 
 ## Decisiones aplicadas
+
+- **D-01 (resuelto 2026-12-02).** `docs/changes/search-matches.md` aprobada por Ariel Salazar Hinojosa (2026-12-02) con IDs definitivos `RF-98`, `AC-134…AC-139` sustituidos en la unidad y en los archivos del plan.
 
 - **D-02.** Toda la lógica nueva de localización, mapeo de índices normalizados→saneados, conteo de `hits`, ventana de contexto y clasificación `in` vive en el módulo nuevo `src/mailquery/matches.py` (≤ 800 líneas, ≤ 120 caracteres, ≤ 4 niveles de anidamiento) para cumplir los límites de `CLAUDE.md` y mantener el núcleo desacoplado.
 - **D-03.** Los archivos legados por encima del límite de 800 líneas totales (`output.py`: 1.931, `search.py`: 3.507, `cli.py`: 3.423 en commit `4dcb1a4`) no crecen:
@@ -24,4 +26,4 @@
 
 ## Respuestas del dueño
 
-Ninguna todavía.
+- **2026-12-02 — Aprobación de unidad y plan:** Ariel Salazar Hinojosa aprueba `docs/changes/search-matches.md` (`RF-98`, `AC-134…AC-139`) y el plan `docs/plan/search-matches/` sin corrida adicional de `--check`.

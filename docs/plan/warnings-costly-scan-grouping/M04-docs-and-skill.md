@@ -3,8 +3,8 @@
 - **Especificación:** `docs/changes/warnings-costly-scan-grouping.md` (contribuye sin completarla solo).
 - **Ola / lote:** 4 / 2. **Rama de lote:** `feature/warnings-costly-scan-grouping-batch-2`. **Rama de milestone:** `feature/warnings-costly-scan-grouping-m04`, creada desde el tip de la rama de lote.
 - **Commit base:** (dado por el orquestador al lanzar; copiarlo aquí en el primer commit). **Línea base de suite:** (dada por el orquestador al lanzar, con fallos y saltos conocidos; copiarla aquí).
-- **Depende de:** M01 (contrato de agrupación fijado; lote 1 integrado). **Usado por:** — (completa la parte documental de AC-x6).
-- **ACs:** AC-x6 (documentación en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md`).
+- **Depende de:** M01 (contrato de agrupación fijado; lote 1 integrado). **Usado por:** — (completa la parte documental de AC-145).
+- **ACs:** AC-145 (documentación en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md`).
 
 ## Objetivo
 
@@ -45,8 +45,8 @@ Documentar `W_COSTLY_SCAN` y la agrupación homogénea de warnings repetidos en 
 
 Rangos de `docs/changes/warnings-costly-scan-grouping.md` en commit `4dcb1a4`:
 
-- `## Requerimiento` — `RF-x1` y `RF-x2`: líneas 43–79.
-- `## Criterios de aceptación` — `AC-x6`: línea 144.
+- `## Requerimiento` — `RF-99` y `RF-100`: líneas 43–79.
+- `## Criterios de aceptación` — `AC-145`: línea 144.
 - `## Documentos consumidores` y `CL-06`: líneas 181–203.
 
 ## Puntos de entrada en el código
@@ -94,7 +94,7 @@ Proponer en `work/M04-proposals.md`:
 
 - Marcar como `actualizado` en "Documentos consumidores": `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`.
 - Filas de `docs/tests/docs-packaging.md` (o nota de división si supera 300 líneas) para `DOC-27`.
-- Actualización de `docs/tests/acceptance-matrix.md` para `AC-x6` (parte documental).
+- Actualización de `docs/tests/acceptance-matrix.md` para `AC-145` (parte documental).
 - Verificación de `CL-06` en los documentos consumidores editados.
 
 ## Puertas

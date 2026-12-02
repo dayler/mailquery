@@ -4,11 +4,11 @@
 - **Ola / lote:** 3 / 1. **Rama de lote:** `feature/warnings-costly-scan-grouping-batch-1`. **Rama de milestone:** `feature/warnings-costly-scan-grouping-m03`, creada desde el tip de la rama de lote.
 - **Commit base:** (dado por el orquestador al lanzar; copiarlo aquí en el primer commit). **Línea base de suite:** (dada por el orquestador al lanzar, con fallos y saltos conocidos; copiarla aquí).
 - **Depende de:** M01 (usa `assemble_search_warnings`, `COSTLY_SCAN_MIN_READS`, `COSTLY_SCAN_MIN_DURATION_MS` de `src/mailquery/warnings.py`), M02 (agrupación conectada en `output.py`). **Usado por:** M05.
-- **ACs:** AC-x1 (emisión, umbrales, formato, posición, negativos y paridad macOS/Windows/plugin), AC-x2 (sin cooldown, sin estado en `~/.mailquery/`, `[search.hints]` ⇒ `E_CONFIG_INVALID`).
+- **ACs:** AC-140 (emisión, umbrales, formato, posición, negativos y paridad macOS/Windows/plugin), AC-141 (sin cooldown, sin estado en `~/.mailquery/`, `[search.hints]` ⇒ `E_CONFIG_INVALID`).
 
 ## Objetivo
 
-Conectar `assemble_search_warnings()` en las tres variantes de `search` (`search` plano, `--group-by` y `--count`) dentro de `src/mailquery/search.py` sin aumentar el número total de líneas del archivo, y cubrir AC-x1 y AC-x2 con `UT-SR-25`.
+Conectar `assemble_search_warnings()` en las tres variantes de `search` (`search` plano, `--group-by` y `--count`) dentro de `src/mailquery/search.py` sin aumentar el número total de líneas del archivo, y cubrir AC-140 y AC-141 con `UT-SR-25`.
 
 ## Alcance
 
@@ -25,7 +25,7 @@ Conectar `assemble_search_warnings()` en las tres variantes de `search` (`search
 ## Fuera de alcance
 
 - Cambios en `src/mailquery/warnings.py` (M01) o `src/mailquery/output.py` (M02).
-- Cambios en `config.py`, `state.py`, `cli.py`, `mcp_server.py` o drivers (RF-x1 no añade claves de config, estado ni cambios de protocolo).
+- Cambios en `config.py`, `state.py`, `cli.py`, `mcp_server.py` o drivers (RF-99 no añade claves de config, estado ni cambios de protocolo).
 - Documentación `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` (M04).
 - Pruebas punta a punta de agrupación multi-comando, `--max-bytes` agrupado, `--compact` y MCP (M05).
 
@@ -42,9 +42,9 @@ Conectar `assemble_search_warnings()` en las tres variantes de `search` (`search
 
 Rangos de `docs/changes/warnings-costly-scan-grouping.md` en commit `4dcb1a4`:
 
-- `## Requerimiento` — `RF-x1`: líneas 43–56.
+- `## Requerimiento` — `RF-99`: líneas 43–56.
 - `### Contrato de salida`: líneas 81–120.
-- `## Criterios de aceptación` — `AC-x1`, `AC-x2`: líneas 134–136.
+- `## Criterios de aceptación` — `AC-140`, `AC-141`: líneas 134–136.
 
 ## Puntos de entrada en el código
 
@@ -98,7 +98,7 @@ Ninguna (cubierta en M04).
 Proponer en `work/M03-proposals.md`:
 
 - Filas de `docs/tests/search.md` (o nota sobre partición al superar 300 líneas según `TEST-CATALOG.md`) para `UT-SR-25`.
-- Actualización de `docs/tests/acceptance-matrix.md` para `AC-x1` y `AC-x2`.
+- Actualización de `docs/tests/acceptance-matrix.md` para `AC-140` y `AC-141`.
 - Estado de filas RC-01, RC-02, RC-05, RC-06, RC-07, RC-08 en la parte de `W_COSTLY_SCAN`.
 
 ## Puertas
@@ -115,7 +115,7 @@ Los puntos de la sección "Evidencia" de `RULES.md`, más: conteo exacto de lín
 
 ## Definición de Hecho
 
-- `W_COSTLY_SCAN` emitido en `search` plano, `--group-by` y `--count` bajo los umbrales y posición de RF-x1, sin crecer `search.py` (≤ 3.507 líneas).
+- `W_COSTLY_SCAN` emitido en `search` plano, `--group-by` y `--count` bajo los umbrales y posición de RF-99, sin crecer `search.py` (≤ 3.507 líneas).
 - `UT-SR-25.01`…`UT-SR-25.10` en verde y suite completa sin regresiones.
 - Evidencia en `evidence/M03.md` y propuestas en `work/M03-proposals.md` commiteadas.
 

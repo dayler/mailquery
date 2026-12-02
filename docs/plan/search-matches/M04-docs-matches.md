@@ -4,7 +4,7 @@
 - **Ola / lote:** 3 / 1. **Rama del lote:** `feature/search-matches-batch-1`. **Rama del milestone:** `feature/search-matches-m04`, creada desde el tip de la rama del lote.
 - **Commit base:** (entregado por el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (entregada por el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
 - **Depende de:** M02 (`--matches` y ayuda de `search --help` implementados). **Usado por:** ninguno (corre en paralelo con M03).
-- **ACs:** AC-x6 (`search --help`, `README.md`, `README.es.md` y `skills/mailquery/SKILL.md`).
+- **ACs:** AC-139 (`search --help`, `README.md`, `README.es.md` y `skills/mailquery/SKILL.md`).
 
 ## Objetivo
 
@@ -42,7 +42,7 @@ Documentar `--matches` (y `matches` en MCP) en `README.md`, `README.es.md` y `sk
 Rangos de `docs/changes/search-matches.md` en commit `4dcb1a4`:
 
 - `### Contrato de salida y ayuda`: líneas 58–85.
-- `## Criterios de aceptación` (`AC-x6`): línea 109.
+- `## Criterios de aceptación` (`AC-139`): línea 109.
 - `## Documentos consumidores` y `## Checklist de conciliación` (`CL-06`): líneas 146–172.
 
 ## Puntos de entrada en el código y documentación
@@ -90,7 +90,7 @@ Comando unitario: `tests.test_packaging`.
 
 ## Actualizaciones de spec
 
-En `work/M04-proposals.md`: proponer quitar la marca `[pendiente]` de `DOC-27` en `docs/tests/docs-packaging.md` (registrado en Fase 0), actualizar `docs/tests/acceptance-matrix.md` (`AC-x6`), marcar como `actualizado` `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` en "Documentos consumidores" de `docs/changes/search-matches.md`, y aportar la verificación de `CL-06`.
+En `work/M04-proposals.md`: proponer quitar la marca `[pendiente]` de `DOC-27` en `docs/tests/docs-packaging.md` (registrado en Fase 0), actualizar `docs/tests/acceptance-matrix.md` (`AC-139`), marcar como `actualizado` `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` en "Documentos consumidores" de `docs/changes/search-matches.md`, y aportar la verificación de `CL-06`.
 
 ## Gates
 

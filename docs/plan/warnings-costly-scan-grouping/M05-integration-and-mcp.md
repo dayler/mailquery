@@ -4,7 +4,7 @@
 - **Ola / lote:** 4 / 2. **Rama de lote:** `feature/warnings-costly-scan-grouping-batch-2`. **Rama de milestone:** `feature/warnings-costly-scan-grouping-m05`, creada desde el tip de la rama de lote.
 - **Commit base:** (dado por el orquestador al lanzar; copiarlo aquí en el primer commit). **Línea base de suite:** (dada por el orquestador al lanzar, con fallos y saltos conocidos; copiarla aquí).
 - **Depende de:** M02 (agrupación en `build_success_envelope()`), M03 (emisión de `W_COSTLY_SCAN` en `search.py`). **Usado por:** —.
-- **ACs:** AC-x3 (extremo a extremo en `search`/`new`/`show`, incluido `--limit`), AC-x4 (extremo a extremo en `attachment` y `mailboxes`), AC-x5 (`--max-bytes N` en `search` plano y `--group-by`, `new` y `show`), AC-x6 (paridad en `--compact` y servidor MCP `mailquery mcp serve`).
+- **ACs:** AC-142 (extremo a extremo en `search`/`new`/`show`, incluido `--limit`), AC-143 (extremo a extremo en `attachment` y `mailboxes`), AC-144 (`--max-bytes N` en `search` plano y `--group-by`, `new` y `show`), AC-145 (paridad en `--compact` y servidor MCP `mailquery mcp serve`).
 
 ## Objetivo
 
@@ -45,7 +45,7 @@ Verificar de punta a punta mediante CLI y servidor MCP la agrupación homogénea
 Rangos de `docs/changes/warnings-costly-scan-grouping.md` en commit `4dcb1a4`:
 
 - `### Contrato de salida`: líneas 81–120.
-- `## Criterios de aceptación` — `AC-x3`, `AC-x4`, `AC-x5`, `AC-x6`: líneas 138–144.
+- `## Criterios de aceptación` — `AC-142`, `AC-143`, `AC-144`, `AC-145`: líneas 138–144.
 
 ## Puntos de entrada en el código
 
@@ -82,7 +82,7 @@ Ninguno.
 
 - Nuevo grupo **`UT-OUT-06`** en `tests/test_warnings_integration.py` (siguiente ID libre de `UT-OUT`, tras `UT-OUT-05` de M01):
   - `UT-OUT-06.01`: `search` E2E con 3 mensajes `W_SENDER_AUTH_FAILED`, 2 mensajes `W_EXTERNAL_LINKS` y 1 mensaje `W_REPLY_TO_MISMATCH` ⇒ `warnings[]` agrupado en orden de primera aparición y `N == 1` sin agrupar; con `--limit` menor, los mensajes omitidos no suman a `<N>` ni aparecen en los ítems.
-  - `UT-OUT-06.02`: `new` E2E con `N >= 2` warnings de mensaje repetidos ⇒ agrupados con formato RF-x2.
+  - `UT-OUT-06.02`: `new` E2E con `N >= 2` warnings de mensaje repetidos ⇒ agrupados con formato RF-100.
   - `UT-OUT-06.03`: `show` con varios `uid` y `N >= 2` warnings de mensaje/cuerpo repetidos (incluidas formas `for uid` de D-08) ⇒ agrupados; si se corta por tope de 60.000 caracteres, los omitidos no aparecen en los ítems.
   - `UT-OUT-06.04`: `attachment` E2E con 2+ adjuntos con contenido activo ⇒ una entrada `W_ATTACHMENT_ACTIVE_CONTENT (<N>): <sanitized_name_1> (<motivo_1>), ...`.
   - `UT-OUT-06.05`: `mailboxes` (y `search`) E2E con 2+ stores excluidos ⇒ una entrada `W_STORE_EXCLUDED (<N>): <store_1> (<reason_1>), ...`.
@@ -106,7 +106,7 @@ Ninguna (cubierta en M04).
 
 Proponer en `work/M05-proposals.md`:
 
-- Filas de `docs/tests/log-output.md` (`UT-OUT-06`), `docs/tests/mcp-server.md` (`UT-MCP-21`) y `docs/tests/acceptance-matrix.md` (`AC-x3`…`AC-x6`).
+- Filas de `docs/tests/log-output.md` (`UT-OUT-06`), `docs/tests/mcp-server.md` (`UT-MCP-21`) y `docs/tests/acceptance-matrix.md` (`AC-142`…`AC-145`).
 - Propuesta de estado `implementado` en la tabla de conciliación (`RC-01`…`RC-08`) y en los documentos consumidores restantes (`docs/tests/TEST-CATALOG.md`, `docs/tests/acceptance-matrix.md`, `docs/tests/search.md`, `docs/tests/log-output.md` — señalando D-02 respecto a `docs/tests/output.md`).
 
 ## Puertas

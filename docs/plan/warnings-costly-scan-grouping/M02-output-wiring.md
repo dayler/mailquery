@@ -4,7 +4,7 @@
 - **Ola / lote:** 2 / 1. **Rama de lote:** `feature/warnings-costly-scan-grouping-batch-1`. **Rama de milestone:** `feature/warnings-costly-scan-grouping-m02`, creada desde el tip de la rama de lote.
 - **Commit base:** (dado por el orquestador al lanzar; copiarlo aquí en el primer commit). **Línea base de suite:** (dada por el orquestador al lanzar, con fallos y saltos conocidos; copiarla aquí).
 - **Depende de:** M01 (usa `group_warnings` de `src/mailquery/warnings.py`). **Usado por:** M03, M05.
-- **ACs:** AC-x3 (punto único en `build_success_envelope()`), AC-x4 (paso de `attachments` al agrupador), AC-x5 (agrupación aplicada antes de serializar/medir `--max-bytes`).
+- **ACs:** AC-142 (punto único en `build_success_envelope()`), AC-143 (paso de `attachments` al agrupador), AC-144 (agrupación aplicada antes de serializar/medir `--max-bytes`).
 
 ## Objetivo
 
@@ -39,8 +39,8 @@ Conectar `group_warnings()` dentro de `build_success_envelope()` en `src/mailque
 
 Rangos de `docs/changes/warnings-costly-scan-grouping.md` en commit `4dcb1a4`:
 
-- `## Requerimiento` — `RF-x2` (punto único en `build_success_envelope()` y orden respecto a A2 y `--max-bytes`): líneas 58–79.
-- `## Criterios de aceptación` — `AC-x3`, `AC-x4`, `AC-x5`: líneas 138–142.
+- `## Requerimiento` — `RF-100` (punto único en `build_success_envelope()` y orden respecto a A2 y `--max-bytes`): líneas 58–79.
+- `## Criterios de aceptación` — `AC-142`, `AC-143`, `AC-144`: líneas 138–142.
 
 ## Puntos de entrada en el código
 

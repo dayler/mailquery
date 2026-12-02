@@ -4,7 +4,7 @@
 - **Ola / lote:** 1 / 1. **Rama del lote:** `feature/search-matches-batch-1`. **Rama del milestone:** `feature/search-matches-m01`, creada desde el tip de la rama del lote.
 - **Commit base:** (entregado por el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (entregada por el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
 - **Depende de:** ninguno. **Usado por:** M02.
-- **ACs:** AC-x2 (comodines, mapeo NFKD/`casefold`, ventana ~80/~120, `hits`), AC-x3 (clasificación `in: "body" | "quoted"` alineada con `strip_quoted_text`), AC-x4 (modos de URL y bordes sin partir URLs en `matches[].text`).
+- **ACs:** AC-135 (comodines, mapeo NFKD/`casefold`, ventana ~80/~120, `hits`), AC-136 (clasificación `in: "body" | "quoted"` alineada con `strip_quoted_text`), AC-137 (modos de URL y bordes sin partir URLs en `matches[].text`).
 
 ## Objetivo
 
@@ -40,8 +40,8 @@ Implementar el módulo puro `src/mailquery/matches.py` con localización de coin
 
 Rangos de `docs/changes/search-matches.md` en commit `4dcb1a4`:
 
-- `## Requerimiento` / `### Requerimientos` (`RF-x1`, condiciones de elementos, localización/comodines/mapeo, ventana, clasificación `in`, URLs A4/A5): líneas 34–56.
-- `## Criterios de aceptación` (`AC-x2`, `AC-x3`, `AC-x4`): líneas 97–106.
+- `## Requerimiento` / `### Requerimientos` (`RF-98`, condiciones de elementos, localización/comodines/mapeo, ventana, clasificación `in`, URLs A4/A5): líneas 34–56.
+- `## Criterios de aceptación` (`AC-135`, `AC-136`, `AC-137`): líneas 97–106.
 - `## Decisiones`: líneas 120–125.
 
 ## Puntos de entrada en el código
@@ -99,7 +99,7 @@ Ninguna (la documentación se actualiza en M04).
 
 ## Actualizaciones de spec
 
-En `work/M01-proposals.md`: proponer quitar la marca `[pendiente]` de `UT-SR-25` en `docs/tests/search.md` (registrado en Fase 0), añadir `tests/test_matches_engine.py` en la fila `UT-SR` de `docs/tests/TEST-CATALOG.md` y actualizar `docs/tests/acceptance-matrix.md` para `AC-x2`, `AC-x3` y `AC-x4`.
+En `work/M01-proposals.md`: proponer quitar la marca `[pendiente]` de `UT-SR-25` en `docs/tests/search.md` (registrado en Fase 0), añadir `tests/test_matches_engine.py` en la fila `UT-SR` de `docs/tests/TEST-CATALOG.md` y actualizar `docs/tests/acceptance-matrix.md` para `AC-135`, `AC-136` y `AC-137`.
 
 ## Gates
 

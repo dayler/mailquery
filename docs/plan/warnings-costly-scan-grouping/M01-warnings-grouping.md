@@ -4,7 +4,7 @@
 - **Ola / lote:** 1 / 1. **Rama de lote:** `feature/warnings-costly-scan-grouping-batch-1`. **Rama de milestone:** `feature/warnings-costly-scan-grouping-m01`, creada desde el tip de la rama de lote.
 - **Commit base:** (dado por el orquestador al lanzar; copiarlo aquí en el primer commit). **Línea base de suite:** (dada por el orquestador al lanzar, con fallos y saltos conocidos; copiarla aquí).
 - **Depende de:** —. **Usado por:** M02, M03, M04.
-- **ACs:** AC-x1 (primitiva `costly_scan_warning` y `assemble_search_warnings`), AC-x3 (primitivas de agrupación por código), AC-x4 (extractores de `W_ATTACHMENT_ACTIVE_CONTENT` y `W_STORE_EXCLUDED`).
+- **ACs:** AC-140 (primitiva `costly_scan_warning` y `assemble_search_warnings`), AC-142 (primitivas de agrupación por código), AC-143 (extractores de `W_ATTACHMENT_ACTIVE_CONTENT` y `W_STORE_EXCLUDED`).
 
 ## Objetivo
 
@@ -19,7 +19,7 @@ Crear el módulo autocontenido `src/mailquery/warnings.py` con las primitivas de
   - Función `group_warnings(warnings: Sequence[str], *, attachments: Sequence[Mapping[str, Any]] | None = None) -> list[str]`:
     - Si un código `W_*` aparece `N == 1` vez, conserva su texto exacto sin cambios.
     - Si aparece `N >= 2` veces, colapsa todas sus entradas en la posición de su primera aparición como `W_CODE (<N>): <item_1>, <item_2>, ..., <item_N>` sin tope fijo de ítems.
-    - Extractores compactos por código según RF-x2 (`W_SENDER_AUTH_FAILED`, `W_EXTERNAL_LINKS`, `W_SCRIPT_LINK`, `W_LONG_URL`, `W_NON_ASCII_DOMAIN`, `W_HIDDEN_CONTENT`, `W_REPLY_TO_MISMATCH`, `W_HTML_NO_TEXT`, `W_ATTACHMENTS_UNAVAILABLE`, `W_BODY_NOT_LOCAL`, `W_EMLX_MISSING`, `W_BODY_UNREADABLE`, `W_EMLX_CORRUPT`, `W_ATTACHMENT_ACTIVE_CONTENT` resolviendo `sanitized_name` desde `attachments` por `index`, `W_STORE_EXCLUDED`, y respaldo `<detalle>` para cualquier otro código repetido).
+    - Extractores compactos por código según RF-100 (`W_SENDER_AUTH_FAILED`, `W_EXTERNAL_LINKS`, `W_SCRIPT_LINK`, `W_LONG_URL`, `W_NON_ASCII_DOMAIN`, `W_HIDDEN_CONTENT`, `W_REPLY_TO_MISMATCH`, `W_HTML_NO_TEXT`, `W_ATTACHMENTS_UNAVAILABLE`, `W_BODY_NOT_LOCAL`, `W_EMLX_MISSING`, `W_BODY_UNREADABLE`, `W_EMLX_CORRUPT`, `W_ATTACHMENT_ACTIVE_CONTENT` resolviendo `sanitized_name` desde `attachments` por `index`, `W_STORE_EXCLUDED`, y respaldo `<detalle>` para cualquier otro código repetido).
     - Para `W_BODY_UNREADABLE` y `W_EMLX_CORRUPT`, aplicar la regla `D-08` (`... in <uid>` y `... for uid <uid>...`).
   - Helper `warning_code(warning: Any) -> str` que extrae el código `W_*` tanto de formas individuales (`W_CODE: ...`) como agrupadas (`W_CODE (N): ...`).
 - Crear `tests/test_warnings.py` (≤ 1.050 líneas) con el grupo `UT-OUT-05` (`UT-OUT-05.01`…`UT-OUT-05.09`).
@@ -45,10 +45,10 @@ Crear el módulo autocontenido `src/mailquery/warnings.py` con las primitivas de
 
 Rangos de `docs/changes/warnings-costly-scan-grouping.md` en commit `4dcb1a4`:
 
-- `## Requerimiento` — `RF-x1`: líneas 43–56.
-- `## Requerimiento` — `RF-x2`: líneas 58–79.
+- `## Requerimiento` — `RF-99`: líneas 43–56.
+- `## Requerimiento` — `RF-100`: líneas 58–79.
 - `### Contrato de salida`: líneas 81–120.
-- `## Criterios de aceptación` — `AC-x3`, `AC-x4`: líneas 138–140.
+- `## Criterios de aceptación` — `AC-142`, `AC-143`: líneas 138–140.
 
 ## Puntos de entrada en el código
 
@@ -105,7 +105,7 @@ Ninguna (cubierta en M04).
 Proponer en `work/M01-proposals.md`:
 
 - Filas de `docs/tests/log-output.md` para `UT-OUT-05`.
-- Actualización de `docs/tests/acceptance-matrix.md` para `AC-x3` y `AC-x4` (parte unitaria).
+- Actualización de `docs/tests/acceptance-matrix.md` para `AC-142` y `AC-143` (parte unitaria).
 
 ## Puertas
 
