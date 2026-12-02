@@ -57,8 +57,8 @@ graph LR
 |---|---|---|
 | 0 Preparación | Commit en `develop` de `docs/changes/search-text-any.md` aprobada (`RF-97`, `AC-129`…`AC-133`), sonda de infraestructura, línea base de suite, creación de `feature/search-text-any` y `feature/search-text-any-batch-1`, entradas `[pendiente]` en `docs/tests/` | 🟢 |
 | 1 Implementación | Olas 1 y 2 (M01, M03, M02) | 🟢 |
-| 2 Integración | Cierre de Lote 1 en `feature/search-text-any`, PR único a `develop`, matriz CI verde | 🟡 |
-| 3 Cierre | Estado `implementado` en `docs/changes/search-text-any.md`, conciliación del PRD (`docs(prd): reconcile search-text-any`) en la rama de unidad, verificación independiente, merge según `--merge` | 🟡 |
+| 2 Integración | Cierre de Lote 1 en `feature/search-text-any`, PR único a `develop`, matriz CI verde | 🟢 |
+| 3 Cierre | Estado `implementado` en `docs/changes/search-text-any.md`, conciliación del PRD (`docs(prd): reconcile search-text-any`) en la rama de unidad, verificación independiente, merge según `--merge` | 🟢 |
 
 ## Lotes e integración
 
