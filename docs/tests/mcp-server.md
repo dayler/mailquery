@@ -286,8 +286,8 @@ Requisitos: RF-97, RF-85, AC-133 · Archivo: `tests/test_mcp_text_any.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | N | `new --text-any x`, `show --text-any x <uid>`, `attachment <uid> --all --text-any x`, `mailboxes --text-any x` y `doctor --text-any x` ⇒ `E_USAGE` (exit 2). [pendiente] |
-| .02 | P | En `tools/list`, `search` expone `text_any` opcional (`array` de `string`) con el texto literal de `--text-any` y la descripción de `text` lo referencia; ninguna otra herramienta lo expone y pasarlo a `new` en `tools/call` da `E_USAGE`. [pendiente] |
-| .03 | P | `build_argv` y `tools/call` con `{"since": "2mo", "text": ["admin.webcasts.com"], "text_any": ["password", "contrase"]}` generan `--since=2mo`, `--text=admin.webcasts.com`, `--text-any=password` y `--text-any=contrase`, equivalentes a la CLI; un `text_any` que no es lista de cadenas ⇒ `E_USAGE`. [pendiente] |
-| .04 | P | Invocación real por `cli.main` de `search --since 2mo --text ... --text-any ...` devuelve el JSON esperado en una sola pasada (`scan.mode == "text"`). [pendiente] |
-| .05 | P | `search --help` contiene el texto literal de `--text-any`, el ejemplo combinado con `--since` y la nota anti-inflado (`--limit`/`--count`/`--group-by`, `show`); `initialize` incluye la guía de `text_any` en `instructions`. [pendiente] |
+| .01 | N | `new --text-any x`, `show --text-any x <uid>`, `attachment <uid> --all --text-any x`, `mailboxes --text-any x` y `doctor --text-any x` ⇒ `E_USAGE` (exit 2). |
+| .02 | P | En `tools/list`, `search` expone `text_any` opcional (`array` de `string`) con el texto literal de `--text-any` y la descripción de `text` lo referencia; ninguna otra herramienta lo expone y pasarlo a `new` en `tools/call` da `E_USAGE`. |
+| .03 | P | `build_argv` y `tools/call` con `{"since": "2mo", "text": ["admin.webcasts.com"], "text_any": ["password", "contrase"]}` generan `--since=2mo`, `--text=admin.webcasts.com`, `--text-any=password` y `--text-any=contrase`, equivalentes a la CLI; un `text_any` que no es lista de cadenas ⇒ `E_USAGE`. |
+| .04 | P | Invocación real por `cli.main` de `search --since 2mo --text ... --text-any ...` devuelve el JSON esperado en una sola pasada (`scan.mode == "text"`). |
+| .05 | P | `search --help` contiene el texto literal de `--text-any`, el ejemplo combinado con `--since` y la nota anti-inflado (`--limit`/`--count`/`--group-by`, `show`); `initialize` incluye la guía de `text_any` en `instructions`. |

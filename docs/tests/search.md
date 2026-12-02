@@ -310,16 +310,16 @@ Requisitos: RF-97, RF-09, RF-15, AC-129, AC-130, AC-131, AC-132 · Archivo: `tes
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `text_any=("password", "contrase")` devuelve mensajes con uno, otro o ambos en una sola pasada (`scan.mode == "text"`, cada candidato leído como mucho una vez). [pendiente] |
-| .02 | P | Subcadena, comodines `*`/`?`, sin anclar, insensible a mayúsculas y acentos (NFKD), A2 y A3 (cuerpo completo con citas y HTML visible, sin A4), igual que `--text`. [pendiente] |
-| .03 | P | Comportamiento idéntico sobre el doble de Outlook (Windows) en una sola pasada. [pendiente] |
-| .04 | P | Comportamiento idéntico con un driver de plugin externo en una sola pasada. [pendiente] |
-| .05 | P | `text=("admin.webcasts.com",)` + `text_any=("password", "contrase", "login")` exige todos los de `text` y al menos uno de `text_any`; descarta los que solo cumplen uno de los dos grupos. [pendiente] |
-| .06 | P | Coherencia con `--count`, `--group-by` y deduplicación (se aplica antes de deduplicar, agrupar y contar). [pendiente] |
-| .07 | P | Coherencia con `--limit` y `--max-bytes` (corte sobre los ya filtrados, con `cached_bodies=True` evitando relectura al renderizar `snippet`/`body`). [pendiente] |
-| .08 | B | `text_any=("",)` / `("   ",)` / `("\u200b",)` se ignoran sin leer cuerpos (`scan.mode == "metadata"`, `scan.messages_read == 0`). [pendiente] |
-| .09 | B | `text_any=("", "login")` filtra por `"login"` (`scan.mode == "text"`). [pendiente] |
-| .10 | N | Mensaje con cuerpo `available=False` o `readable=False` no coincide con `text_any`. [pendiente] |
-| .11 | N | Candidatos > `[search].max_scan` con solo `text_any` ⇒ `E_SCAN_TOO_LARGE` (exit 4) nombrando `--text-any` y sin leer cuerpos (`opens_recipients` falso y verdadero). [pendiente] |
-| .12 | N | Candidatos > `[search].max_scan` combinando `text` + `text_any` (y `--to`/`--cc` cuando abren ítems) ⇒ `E_SCAN_TOO_LARGE` nombrando todas las banderas activas sin leer cuerpos. [pendiente] |
-| .13 | B | Mensajes descartados por `--not-from` o `--not-subject` no cuentan contra `max_scan` ni se leen sus cuerpos. [pendiente] |
+| .01 | P | `text_any=("password", "contrase")` devuelve mensajes con uno, otro o ambos en una sola pasada (`scan.mode == "text"`, cada candidato leído como mucho una vez). |
+| .02 | P | Subcadena, comodines `*`/`?`, sin anclar, insensible a mayúsculas y acentos (NFKD), A2 y A3 (cuerpo completo con citas y HTML visible, sin A4), igual que `--text`. |
+| .03 | P | Comportamiento idéntico sobre el doble de Outlook (Windows) en una sola pasada. |
+| .04 | P | Comportamiento idéntico con un driver de plugin externo en una sola pasada. |
+| .05 | P | `text=("admin.webcasts.com",)` + `text_any=("password", "contrase", "login")` exige todos los de `text` y al menos uno de `text_any`; descarta los que solo cumplen uno de los dos grupos. |
+| .06 | P | Coherencia con `--count`, `--group-by` y deduplicación (se aplica antes de deduplicar, agrupar y contar). |
+| .07 | P | Coherencia con `--limit` y `--max-bytes` (corte sobre los ya filtrados, con `cached_bodies=True` evitando relectura al renderizar `snippet`/`body`). |
+| .08 | B | `text_any=("",)` / `("   ",)` / `("\u200b",)` se ignoran sin leer cuerpos (`scan.mode == "metadata"`, `scan.messages_read == 0`). |
+| .09 | B | `text_any=("", "login")` filtra por `"login"` (`scan.mode == "text"`). |
+| .10 | N | Mensaje con cuerpo `available=False` o `readable=False` no coincide con `text_any`. |
+| .11 | N | Candidatos > `[search].max_scan` con solo `text_any` ⇒ `E_SCAN_TOO_LARGE` (exit 4) nombrando `--text-any` y sin leer cuerpos (`opens_recipients` falso y verdadero). |
+| .12 | N | Candidatos > `[search].max_scan` combinando `text` + `text_any` (y `--to`/`--cc` cuando abren ítems) ⇒ `E_SCAN_TOO_LARGE` nombrando todas las banderas activas sin leer cuerpos. |
+| .13 | B | Mensajes descartados por `--not-from` o `--not-subject` no cuentan contra `max_scan` ni se leen sus cuerpos. |

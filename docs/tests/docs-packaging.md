@@ -290,7 +290,7 @@ Requisitos: RF-73, RF-95 · Archivo: `tests/test_integration.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `README.md` y `README.es.md` documentan `--not-from`, `--not-subject`, `not_from` y `not_subject`, su semántica de repetición, que solo existen en `search` y la recomendación de patrones de dominio o de dirección completos. |
-| .02 | P | `skills/mailquery/SKILL.md` documenta `--not-from`, `--not-subject`, `not_from` y `not_subject`, su repetición, que solo existen en `search` y la recomendación de patrones completos. |
+| .02 | P | `skills/mailquery/SKILL.md` documenta `--not-from`, `--not-subject`, `not_from` y `not_subject`, su repetición (AND salvo `--text-any`, cuya repetición es OR), que solo existen en `search` y la recomendación de patrones completos. |
 | .03 | N | No quedan los textos obsoletos de CL-06 en los documentos consumidores, con espacios normalizados: `Repetir un flag también es AND` y `repeatable flags are AND`. |
 
 #### DOC-26 — Documentación de `--since` obligatorio y de `[search].max_age`
@@ -315,7 +315,7 @@ Requisitos: RF-97, AC-133 · Archivo: `tests/test_packaging.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `README.md` y `README.es.md` documentan `--text-any` (`text_any` en MCP), su semántica OR y combinación AND con `--text`, su sujeción a `[search].max_scan` y la pauta anti-inflado (`--limit`, `--count`/`--group-by`, `show`). [pendiente] |
-| .02 | P | `skills/mailquery/SKILL.md` documenta `--text-any`, `text_any`, su combinación con `--text` y la pauta anti-inflado de contexto. [pendiente] |
-| .03 | P | Los ejemplos con `--text-any` en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` incluyen `--since` (coherente con DOC-26.04). [pendiente] |
-| .04 | N | Ninguno de los tres documentos afirma que `--text` es el único filtro de cuerpo ni que repetir cualquier filtro positivo sea siempre AND sin aclarar la excepción de `--text-any` (CL-06). [pendiente] |
+| .01 | P | `README.md` y `README.es.md` documentan `--text-any` (`text_any` en MCP), su semántica OR y combinación AND con `--text`, su sujeción a `[search].max_scan` y la pauta anti-inflado (`--limit`, `--count`/`--group-by`, `show`). |
+| .02 | P | `skills/mailquery/SKILL.md` documenta `--text-any`, `text_any`, su combinación con `--text` y la pauta anti-inflado de contexto. |
+| .03 | P | Los ejemplos con `--text-any` en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` incluyen `--since` (coherente con DOC-26.04). |
+| .04 | N | Ninguno de los tres documentos afirma que `--text` es el único filtro de cuerpo ni que repetir cualquier filtro positivo sea siempre AND sin aclarar la excepción de `--text-any` (CL-06). |

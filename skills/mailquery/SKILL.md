@@ -95,16 +95,21 @@ If the tools are not available, use the CLI exactly as described here.
 | `mailquery attachment UID (--index N \| --all) [--force]` | recover the attachments of one message |
 | `mailquery mcp serve` | serve the read commands as MCP tools over stdin and stdout |
 
-Search filters (`search -h`): `--subject`, `--text`, `--from`, `--to`, `--cc`,
-`--not-from`, `--not-subject`, `--since`, `--until`, `--unread`, `--flagged`,
-`--has-attachments`, `--include-mailbox`, `--limit N`, `--group-by KEYS`,
-`--count` and `--max-bytes N`. Patterns are
+Search filters (`search -h`): `--subject`, `--text`, `--text-any`, `--from`,
+`--to`, `--cc`, `--not-from`, `--not-subject`, `--since`, `--until`, `--unread`,
+`--flagged`, `--has-attachments`, `--include-mailbox`, `--limit N`,
+`--group-by KEYS`, `--count` and `--max-bytes N`. Patterns are
 case-insensitive; `*` and `?` are wildcards, otherwise substring.
-`--not-from` and `--not-subject` discard messages instead of keeping them
+`--text` and `--text-any` match the body: repeating `--text` is AND, while
+repeating `--text-any` is OR (a message matches any of its values), and both
+options combine with AND. The MCP `search` tool takes them as the `text` and
+`text_any` array parameters. `--not-from` and `--not-subject` discard messages
+instead of keeping them
 (sender name or address, and subject) and exist only in `search`; in MCP they
 are the `not_from` and `not_subject` array parameters. Repeating either drops a
-message that matches any of its values, while repeating a positive filter is
-AND. Use a full domain or address pattern (`*@jira.*`, `*hubspot*`), not a short
+message that matches any of its values, while repeating a positive filter other
+than `--text-any` is AND. Use a full domain or address pattern (`*@jira.*`,
+`*hubspot*`), not a short
 one such as `--not-from a`, which discards almost every sender. Exclusions do
 not narrow the window: `--since` remains mandatory, and on Windows
 `--to`/`--cc` still do not narrow it.
@@ -132,10 +137,10 @@ each message carries the minimal row `uid, subject, from, date_received,
 body_text, body_truncated, quoted_chars, attachments`, and `body_truncated` and
 `quoted_chars` always come with `body_text`. The body warnings
 and `W_HIDDEN_CONTENT` only appear when the body is delivered; the sender
-warnings appear with or without `--fields`. `--text` (and on Windows
-`--to`/`--cc`) reads bodies, so keep its window small: above
-`[search].max_scan` candidates the search fails with `E_SCAN_TOO_LARGE`
-(exit 4).
+warnings appear with or without `--fields`. `--text` and `--text-any` (and on
+Windows `--to`/`--cc`) read bodies in a single pass, so keep their window
+small: above `[search].max_scan` candidates the search fails with
+`E_SCAN_TOO_LARGE` (exit 4), naming `--text-any` when it is one of the filters.
 
 The field lists differ per command; the description of the `fields` parameter of
 each MCP tool and the `--fields` line of `<command> --help` carry them:
@@ -250,9 +255,14 @@ shown by `mailquery mailboxes` (or the name/URL shown by `--fields name,url`).
   results locally, or `show` the candidates (one call for several uids), before
   searching again.
 - Repeated `--text` is AND: adding a term to a search already run only returns a
-  subset of it, so filter that result instead of scanning again.
-- Separate searches are fine for alternative terms (there is no OR), different
-  anchors or date ranges, or broadening after an empty result.
+  subset of it, so filter that result instead of scanning again. Repeated
+  `--text-any` is OR: group synonyms or language variants (`password`,
+  `contrase`, `login`) in one call instead of a search per term.
+- Do not raise `--limit` to explore: size the query with `--count`, summarize it
+  with `--group-by`, or narrow it with `--text` and `--text-any`. Read the
+  candidates with `show` once only a few remain.
+- Separate searches are fine for different anchors or date ranges, or
+  broadening after an empty result.
 - Use `--fields snippet` to triage without `show`, and `--count` to size a query
   first.
 
@@ -289,6 +299,7 @@ shown by `mailquery mailboxes` (or the name/URL shown by `--fields name,url`).
 mailquery search --since 1w --unread
 mailquery search --from "*@bank.com*" --since 2mo --has-attachments
 mailquery search --text "*invoice*" --since 1mo
+mailquery search --since 2mo --text "*example.com*" --text-any password --text-any contrase
 mailquery search --subject invoice --since 6mo --group-by domain,month --limit 1
 mailquery search --since 2w --include-mailbox Sent --group-by thread --limit 1 --fields mailbox
 mailquery search --since 3mo --unread --count
