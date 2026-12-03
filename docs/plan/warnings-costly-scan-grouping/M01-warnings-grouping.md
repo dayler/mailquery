@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/warnings-costly-scan-grouping.md` (contribuye sin completarla solo).
 - **Ola / lote:** 1 / 1. **Rama de lote:** `feature/warnings-costly-scan-grouping-batch-1`. **Rama de milestone:** `feature/warnings-costly-scan-grouping-m01`, creada desde el tip de la rama de lote.
-- **Commit base:** (dado por el orquestador al lanzar; copiarlo aquí en el primer commit). **Línea base de suite:** (dada por el orquestador al lanzar, con fallos y saltos conocidos; copiarla aquí).
+- **Commit base:** `fb1b5ac`. **Línea base de suite:** a `cc41094`: `Ran 2108 tests`, `FAILED (failures=14, errors=2, skipped=10)`; los 16 fallos/errores están en `tests/test_smoke.py` (`E_PERMISSION`, macOS sin Full Disk Access); 0 fallos fuera de `test_smoke.py`.
 - **Depende de:** —. **Usado por:** M02, M03, M04.
 - **ACs:** AC-140 (primitiva `costly_scan_warning` y `assemble_search_warnings`), AC-142 (primitivas de agrupación por código), AC-143 (extractores de `W_ATTACHMENT_ACTIVE_CONTENT` y `W_STORE_EXCLUDED`).
 
