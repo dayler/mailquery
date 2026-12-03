@@ -449,10 +449,8 @@ class AttachmentActiveContentWarningTests(AttachmentTestBase):
         self.assertEqual(
             payload["warnings"],
             [
-                "W_ATTACHMENT_ACTIVE_CONTENT: attachment 1 contains pdf-javascript "
-                f"in {self.UID}",
-                "W_ATTACHMENT_ACTIVE_CONTENT: attachment 2 contains archive-executable "
-                f"in {self.UID}",
+                "W_ATTACHMENT_ACTIVE_CONTENT (2): 01_factura.pdf (pdf-javascript), "
+                "02_docs.zip (archive-executable)"
             ],
         )
         self.assertEqual(payload["count"], 2)
@@ -473,22 +471,19 @@ class AttachmentActiveContentWarningTests(AttachmentTestBase):
         )
         self.assertEqual(
             [warning.split(": ", 1)[1] for warning in payload["warnings"]],
-            [
-                f"attachment 1 contains pdf-javascript in {self.UID}",
-                f"attachment 2 contains archive-executable in {self.UID}",
-            ],
+            ["01_factura.pdf (pdf-javascript), 02_docs.zip (archive-executable)"],
         )
 
     def test_ut_act_05_03_no_file_names_and_no_warning_without_markers(self) -> None:
-        """UT-ACT-05.03: the detail carries no file names; a clean attachment warns nothing."""
+        """UT-ACT-05.03: the grouped detail names the sanitized attachments; a clean attachment warns nothing."""
         backend = self._active_backend()
         _code, stdout, _stderr = self.run_attachment(
             ["attachment", self.UID, "--all"], backend
         )
         warnings = self.json_object(stdout)["warnings"]
-        for forbidden in ("factura.pdf", "docs.zip", "factura", "docs"):
-            with self.subTest(forbidden=forbidden):
-                self.assertNotIn(forbidden, "\n".join(warnings))
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("01_factura.pdf (pdf-javascript)", warnings[0])
+        self.assertIn("02_docs.zip (archive-executable)", warnings[0])
 
         clean = b"%PDF-1.7\n1 0 obj << /Type /Catalog >> endobj\n"
         clean_backend = self.attachment_backend(

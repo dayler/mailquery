@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/warnings-costly-scan-grouping.md` (contribuye sin completarla solo).
 - **Ola / lote:** 2 / 1. **Rama de lote:** `feature/warnings-costly-scan-grouping-batch-1`. **Rama de milestone:** `feature/warnings-costly-scan-grouping-m02`, creada desde el tip de la rama de lote.
-- **Commit base:** (dado por el orquestador al lanzar; copiarlo aquí en el primer commit). **Línea base de suite:** (dada por el orquestador al lanzar, con fallos y saltos conocidos; copiarla aquí).
+- **Commit base:** `721efba`. **Línea base de suite:** `Ran 2126 tests`, `FAILED (failures=14, errors=2, skipped=10)`; los 16 fallos/errores están en `tests/test_smoke.py` (`E_PERMISSION`, macOS sin Full Disk Access); 0 fallos fuera de `test_smoke.py`. El grupo `ut_out_05` pasa 18/18. M01 ya está fusionado en esta rama: `src/mailquery/warnings.py` aporta `group_warnings(warnings, *, attachments=None)`.
 - **Depende de:** M01 (usa `group_warnings` de `src/mailquery/warnings.py`). **Usado por:** M03, M05.
 - **ACs:** AC-142 (punto único en `build_success_envelope()`), AC-143 (paso de `attachments` al agrupador), AC-144 (agrupación aplicada antes de serializar/medir `--max-bytes`).
 
@@ -65,9 +65,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Conectar `group_warnings()` en `build_success_envelope()` (`src/mailquery/output.py`) sin incrementar líneas | ⚪ |
-| 2 | Ejecutar tests de salida, contenido activo y contenido no confiable; actualizar aserciones legadas rotas por agrupación dentro del ámbito de escritura | ⚪ |
-| 3 | Correr suite completa, verificar conteos de líneas y cobertura de `output.py`, redactar evidencia y propuestas | ⚪ |
+| 1 | Conectar `group_warnings()` en `build_success_envelope()` (`src/mailquery/output.py`) sin incrementar líneas | ✅ |
+| 2 | Ejecutar tests de salida, contenido activo y contenido no confiable; actualizar aserciones legadas rotas por agrupación dentro del ámbito de escritura | ✅ |
+| 3 | Correr suite completa, verificar conteos de líneas y cobertura de `output.py`, redactar evidencia y propuestas | 🟡 (fallo fuera de alcance) |
 
 ## Pruebas
 
@@ -110,3 +110,7 @@ Los puntos de la sección "Evidencia" de `RULES.md`, más: tabla con conteo exac
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-03 | 1 | `group_warnings` conectado tras `sanitize_text` con `attachments=merged.get("attachments")`; `output.py` 1915 → 1915 líneas. |
+| 2026-12-03 | 2 | Aserciones legadas actualizadas en los cuatro archivos del ámbito que fallaban; grupos dirigidos en verde. |
+| 2026-12-03 | 3 | Suite 2126 tests; único fallo nuevo `UT-MD-09.02` en `tests/test_multidriver.py`, fuera de alcance; cobertura 96.1 % / 100 %. |
+| 2026-12-03 | Integración (orquestador) | Corregido `tests/test_multidriver.py::UT-MD-09.02` (fuera del ámbito del subagente) para aceptar la forma agrupada `W_EMLX_MISSING (2): graph:P1, ...` y la individual; el archivo pasa de 1597 a 1596 líneas (no crece). Las propuestas de catálogo (`work/M02-proposals.md`) se aplican en la conciliación de la Fase 3. |
