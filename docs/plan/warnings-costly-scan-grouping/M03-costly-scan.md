@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/warnings-costly-scan-grouping.md` (contribuye sin completarla solo).
 - **Ola / lote:** 3 / 1. **Rama de lote:** `feature/warnings-costly-scan-grouping-batch-1`. **Rama de milestone:** `feature/warnings-costly-scan-grouping-m03`, creada desde el tip de la rama de lote.
-- **Commit base:** (dado por el orquestador al lanzar; copiarlo aquí en el primer commit). **Línea base de suite:** (dada por el orquestador al lanzar, con fallos y saltos conocidos; copiarla aquí).
+- **Commit base:** `6da1e83`. **Línea base de suite:** `Ran 2126 tests`, `FAILED (failures=14, errors=2, skipped=10)`; los 16 fallos/errores están en `tests/test_smoke.py` (`E_PERMISSION`, macOS sin Full Disk Access), 0 fallos fuera de `test_smoke.py`.
 - **Depende de:** M01 (usa `assemble_search_warnings`, `COSTLY_SCAN_MIN_READS`, `COSTLY_SCAN_MIN_DURATION_MS` de `src/mailquery/warnings.py`), M02 (agrupación conectada en `output.py`). **Usado por:** M05.
 - **ACs:** AC-140 (emisión, umbrales, formato, posición, negativos y paridad macOS/Windows/plugin), AC-141 (sin cooldown, sin estado en `~/.mailquery/`, `[search.hints]` ⇒ `E_CONFIG_INVALID`).
 
