@@ -18,6 +18,7 @@ from email.utils import getaddresses
 from functools import lru_cache
 from html.parser import HTMLParser
 from typing import Any, NamedTuple
+
 from mailquery.warnings import group_warnings
 
 # Fixed product values.
