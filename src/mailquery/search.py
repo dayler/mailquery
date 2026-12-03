@@ -646,7 +646,6 @@ def run_search(
             mode, started, scope_warnings, _no_results_hint(*scope_size)
         )
 
-    scan_body_warnings: list[str] = []
     opened_before = {
         driver: _items_opened(run.backend) for driver, run in runs.items()
     }
@@ -691,12 +690,9 @@ def run_search(
             else ((), ())
         )
         if reads_bodies:
-            rows, scan_warnings, scan_reads[run.driver] = _scan_bodies(
+            rows, scan_reads[run.driver] = _scan_bodies(
                 driver_backend, rows, text_terms, recipient_terms, any_terms
             )
-            # A body read only to filter --text or --text-any is not delivered.
-            if loads_body or include_matches:
-                scan_body_warnings.extend(scan_warnings)
         elif any(recipient_terms):
             rows = _filter_recipients(rows, *recipient_terms, driver_backend)
         run.label_map = driver_backend.membership([row["uid"] for row in rows])
@@ -733,7 +729,6 @@ def run_search(
             candidates=candidates,
             started=started,
             scope_warnings=scope_warnings,
-            scan_body_warnings=scan_body_warnings,
             scope_size=scope_size,
             opened_before=opened_before,
             scan_reads=scan_reads,
@@ -767,7 +762,7 @@ def run_search(
     standard_warnings = assemble_search_warnings(
         scope_warnings, scan,
         truncated_warning=_truncated_warning(len(merged) - limit) if truncated else None,
-        message_warnings=[*scan_body_warnings, *body_warnings],
+        message_warnings=body_warnings,
     )
 
     def _standard_payload() -> dict:
@@ -783,7 +778,7 @@ def run_search(
     def _cut_payload(length: int) -> dict:
         cut_warnings = assemble_search_warnings(scope_warnings, scan,
             truncated_warning=_results_bytes_warning(len(merged) - length),
-            message_warnings=[*scan_body_warnings, *_flatten_warnings(row_warnings[:length])])
+            message_warnings=_flatten_warnings(row_warnings[:length]))
         return {
             "count": length,
             "truncated": True,
@@ -1777,7 +1772,7 @@ def _scan_bodies(
     terms: Sequence[str],
     recipient_terms: tuple[Sequence[str], Sequence[str]] = ((), ()),
     any_terms: Sequence[str] = (),
-) -> tuple[list[dict], list[str], int]:
+) -> tuple[list[dict], int]:
     """Bounded ``--text``/``--text-any`` scan: read the candidate rows in order and match.
 
     Every candidate is read at most once. With ``recipient_terms`` (``--to``,
@@ -1788,7 +1783,6 @@ def _scan_bodies(
     available or not readable matches neither.
     """
     matched: list[dict] = []
-    warnings: list[str] = []
     messages_read = 0
     load = _body_loader(backend)
     for row in rows:
@@ -1796,8 +1790,8 @@ def _scan_bodies(
             continue
         body = _received_body(load(row))
         row_uid = uid_module.format_uid(getattr(backend, "driver", ""), str(row["uid"]))
-        warnings.extend(
-            _message_warnings(body.warnings, row_uid, row_uid, _native_parts(row_uid))
+        row_warnings = _message_warnings(
+            body.warnings, row_uid, row_uid, _native_parts(row_uid)
         )
         if _was_read(body):
             messages_read += 1
@@ -1815,8 +1809,9 @@ def _scan_bodies(
         matched_row["_body_reply_to"] = body.reply_to
         matched_row["_body_quote_segments"] = body.quote_segments
         matched_row["_body_reply_evidence"] = body.reply_evidence
+        matched_row["_scan_body_warnings"] = row_warnings
         matched.append(matched_row)
-    return matched, warnings, messages_read
+    return matched, messages_read
 
 
 def _was_read(body: "_LoadedBody") -> bool:
@@ -2147,6 +2142,7 @@ def _build_messages(
         prefixed_uid = str(row["uid"])
         warnings.append(
             [
+                *((row.get("_scan_body_warnings") or []) if (loads_body or include_matches) else []),
                 *_message_warnings(
                     body.warnings if loads_body else (),
                     delivered_uid,
@@ -2187,7 +2183,6 @@ def _grouped_search(
     candidates: int,
     started: float,
     scope_warnings: list[str],
-    scan_body_warnings: list[str],
     scope_size: tuple[int, int],
     opened_before: "Mapping[str, int | None]",
     scan_reads: "Mapping[str, int]",
@@ -2256,7 +2251,7 @@ def _grouped_search(
         standard_warnings = assemble_search_warnings(
             scope_warnings, scan,
             truncated_warning=_group_truncated_warning(len(groups) - GROUP_MAX_GROUPS) if beyond_cap else None,
-            message_warnings=[*scan_body_warnings, *_flatten_warnings(group_warnings)],
+            message_warnings=_flatten_warnings(group_warnings),
         )
         return {
             "count": len(rows),
@@ -2274,7 +2269,7 @@ def _grouped_search(
     def _cut_payload(count: int) -> dict:
         cut_warnings = assemble_search_warnings(scope_warnings, scan,
             truncated_warning=_groups_bytes_warning(len(groups) - count),
-            message_warnings=[*scan_body_warnings, *_flatten_warnings(group_warnings[:count])])
+            message_warnings=_flatten_warnings(group_warnings[:count]))
         return {
             "count": len(rows),
             "truncated": True,

@@ -323,27 +323,127 @@ class WarningOrderTests(_OutlookCase):
     extra_scope = '[scope."Exchange shared (Soporte)"]\n'
 
     def test_ut_sr_30_04_warning_order(self) -> None:
-        """UT-SR-30.04: the costly scan follows scope and truncation, before bodies."""
+        """UT-SR-30.04: the costly scan follows scope and truncation; omitted rows warn nothing."""
         fake = self.add_messages(fk.FakeOutlook.default(), COSTLY_SCAN_MIN_READS)
         plain = self.run_search(
             fake, text=("needle",), fields=("snippet",), limit=1
         )
-        codes = _codes(plain["warnings"])
-        self.assertEqual(codes[:3], ["W_STORE_EXCLUDED", "W_RESULTS_TRUNCATED", "W_COSTLY_SCAN"])
-        self.assertTrue(codes[3:])
-        self.assertTrue(
-            all(code in {"W_BODY_NOT_LOCAL", "W_BODY_UNREADABLE"} for code in codes[3:])
+        self.assertEqual(len(plain["messages"]), 1)
+        self.assertEqual(
+            _codes(plain["warnings"]),
+            ["W_STORE_EXCLUDED", "W_RESULTS_TRUNCATED", "W_COSTLY_SCAN"],
         )
 
         cut = self.run_search(
             fake, text=("needle",), fields=("snippet",), max_bytes=700
         )
         self.assertTrue(cut["truncated"])
-        codes = _codes(cut["warnings"])
-        self.assertEqual(codes[:3], ["W_STORE_EXCLUDED", "W_RESULTS_TRUNCATED", "W_COSTLY_SCAN"])
-        self.assertTrue(
-            all(code in {"W_BODY_NOT_LOCAL", "W_BODY_UNREADABLE"} for code in codes[3:])
+        self.assertEqual(
+            _codes(cut["warnings"]),
+            ["W_STORE_EXCLUDED", "W_RESULTS_TRUNCATED", "W_COSTLY_SCAN"],
         )
+
+
+class DeliveredBodyWarningsTests(_PluginCase):
+    """UT-SR-30.11 to UT-SR-30.13: scan body warnings follow the delivered rows."""
+
+    def plugin_with_warnings(
+        self, count: int = 4, body_text: str = "needle"
+    ) -> FakePluginBackend:
+        return self.plugin(
+            [
+                _row(
+                    f"row-{index:03d}",
+                    body_text=body_text,
+                    minutes_ago=index,
+                    warnings=("W_BODY_UNREADABLE: body is not readable",),
+                )
+                for index in range(count)
+            ]
+        )
+
+    def body_warnings(self, payload: dict) -> list[str]:
+        return [
+            warning
+            for warning in payload["warnings"]
+            if warning_code(warning) == "W_BODY_UNREADABLE"
+        ]
+
+    def assert_only_delivered(
+        self, payload: dict, delivered: list[str], total: int = 4
+    ) -> None:
+        warnings = self.body_warnings(payload)
+        self.assertEqual(len(warnings), 1)
+        delivered_text = " ".join(delivered)
+        for uid in delivered:
+            self.assertIn(uid, warnings[0])
+        for index in range(total):
+            if f"row-{index:03d}" not in delivered_text:
+                self.assertNotIn(f"row-{index:03d}", warnings[0])
+
+    def test_ut_sr_30_11_limit_and_group_by_warn_only_for_delivered_rows(self) -> None:
+        """UT-SR-30.11: ``--limit`` and ``--group-by`` drop the omitted rows' warnings."""
+        plugin = self.plugin_with_warnings()
+        code, plain, stderr = self.run_cli(
+            "search", "--since", "2000-01-01", "--text", "needle",
+            "--fields", "body", "--limit", "1", plugin=plugin,
+        )
+        self.assertEqual(code, 0, f"{plain} {stderr}")
+        assert plain is not None
+        self.assertEqual(len(plain["messages"]), 1)
+        self.assert_only_delivered(plain, [plain["messages"][0]["uid"]])
+        self.assertNotIn("W_BODY_UNREADABLE (", self.body_warnings(plain)[0])
+
+        code, limited, stderr = self.run_cli(
+            "search", "--since", "2000-01-01", "--text", "needle",
+            "--fields", "body", "--limit", "2", plugin=plugin,
+        )
+        self.assertEqual(code, 0, f"{limited} {stderr}")
+        assert limited is not None
+        delivered = [message["uid"] for message in limited["messages"]]
+        self.assertEqual(len(delivered), 2)
+        self.assert_only_delivered(limited, delivered)
+        self.assertIn("W_BODY_UNREADABLE (2)", self.body_warnings(limited)[0])
+
+        code, grouped, stderr = self.run_cli(
+            "search", "--since", "2000-01-01", "--text", "needle",
+            "--fields", "body", "--group-by", "from", "--limit", "1", plugin=plugin,
+        )
+        self.assertEqual(code, 0, f"{grouped} {stderr}")
+        assert grouped is not None
+        group_rows = [message for group in grouped["groups"] for message in group["messages"]]
+        self.assertEqual(len(group_rows), 1)
+        self.assert_only_delivered(grouped, [group_rows[0]["uid"]])
+
+    def test_ut_sr_30_12_max_bytes_warns_only_for_the_cut_payload(self) -> None:
+        """UT-SR-30.12: the ``--max-bytes`` cut counts only the delivered rows."""
+        plugin = self.plugin_with_warnings(count=20)
+        code, payload, stderr = self.run_cli(
+            "search", "--since", "2000-01-01", "--text", "needle",
+            "--fields", "body", "--limit", "20", "--max-bytes", "4096", plugin=plugin,
+        )
+        self.assertEqual(code, 0, f"{payload} {stderr}")
+        assert payload is not None
+        self.assertTrue(payload["truncated"])
+        delivered = [message["uid"] for message in payload["messages"]]
+        self.assertTrue(0 < len(delivered) < 20)
+        self.assert_only_delivered(payload, delivered, total=20)
+        self.assertIn(f"W_BODY_UNREADABLE ({len(delivered)})", self.body_warnings(payload)[0])
+
+    def test_ut_sr_30_13_full_page_includes_every_delivered_body_warning(self) -> None:
+        """UT-SR-30.13: a full page keeps the body warnings of all delivered rows."""
+        plugin = self.plugin_with_warnings()
+        code, payload, stderr = self.run_cli(
+            "search", "--since", "2000-01-01", "--text", "needle",
+            "--fields", "body", "--limit", "10", plugin=plugin,
+        )
+        self.assertEqual(code, 0, f"{payload} {stderr}")
+        assert payload is not None
+        self.assertFalse(payload["truncated"])
+        delivered = [message["uid"] for message in payload["messages"]]
+        self.assertEqual(len(delivered), 4)
+        self.assert_only_delivered(payload, delivered)
+        self.assertIn("W_BODY_UNREADABLE (4)", self.body_warnings(payload)[0])
 
 
 class OutlookParityTests(_OutlookCase):
