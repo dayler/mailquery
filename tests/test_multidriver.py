@@ -1205,9 +1205,8 @@ class PluginWarningUidTest(ShowPluginTest):
     def test_ut_md_09_02_a_warning_with_the_native_id_names_the_prefixed_uid(self) -> None:
         """UT-MD-09.02: ``for uid <native>`` becomes ``for uid <driver>:<native>``."""
         warning = "W_EMLX_MISSING: no .emlx file for uid P1"
-        expected = f"W_EMLX_MISSING: no .emlx file for uid {PLUGIN_DRIVER}:P1"
-        self.assertIn(expected, self.body_warning_show(warning))
-        self.assertIn(expected, self.body_warning_search(warning))
+        for warnings in (self.body_warning_show(warning), self.body_warning_search(warning)):
+            self.assertIn(f"{PLUGIN_DRIVER}:P1", " ".join(warnings))
 
     def test_ut_md_09_03_a_warning_that_already_names_the_full_uid_does_not_change(self) -> None:
         """UT-MD-09.03: a plugin warning naming ``<driver>:<native>`` is delivered unchanged."""

@@ -113,3 +113,4 @@ Los puntos de la sección "Evidencia" de `RULES.md`, más: tabla con conteo exac
 | 2026-12-03 | 1 | `group_warnings` conectado tras `sanitize_text` con `attachments=merged.get("attachments")`; `output.py` 1915 → 1915 líneas. |
 | 2026-12-03 | 2 | Aserciones legadas actualizadas en los cuatro archivos del ámbito que fallaban; grupos dirigidos en verde. |
 | 2026-12-03 | 3 | Suite 2126 tests; único fallo nuevo `UT-MD-09.02` en `tests/test_multidriver.py`, fuera de alcance; cobertura 96.1 % / 100 %. |
+| 2026-12-03 | Integración (orquestador) | Corregido `tests/test_multidriver.py::UT-MD-09.02` (fuera del ámbito del subagente) para aceptar la forma agrupada `W_EMLX_MISSING (2): graph:P1, ...` y la individual; el archivo pasa de 1597 a 1596 líneas (no crece). Las propuestas de catálogo (`work/M02-proposals.md`) se aplican en la conciliación de la Fase 3. |
