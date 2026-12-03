@@ -1,0 +1,107 @@
+"""Usage validation of the CLI options that runs before the home exists.
+
+Each helper checks one group of options that argparse cannot decide on its own
+and returns the values the command needs. An invalid combination raises
+``E_USAGE`` before the config is read and before any store, mail client or
+driver is opened.
+"""
+
+from __future__ import annotations
+
+import argparse
+
+from mailquery.errors import MailqueryError
+from mailquery.search import GROUP_KEYS, GROUP_MAX_KEYS, GROUP_MAX_LIMIT
+from mailquery.search_filters import _filter_terms
+
+#: Grouping keys of ``search --group-by``, in the order its error hint lists them.
+_SEARCH_GROUP_KEYS_TEXT = ", ".join(GROUP_KEYS)
+
+
+def _grouping_selection(
+    args: argparse.Namespace,
+) -> tuple[tuple[str, ...], bool]:
+    """Validate ``--group-by``, ``--count`` and their ``--limit`` range.
+
+    Returns the grouping keys in the requested order, without duplicates, and
+    whether the command only counts messages. Every ``--group-by`` value is
+    split on commas, the spaces around each key are stripped and the keys are
+    compared case-sensitively. An unknown or empty key, a repeated key, more
+    than two keys, ``--count`` combined with another output option and a
+    ``--limit`` outside 0 to 50 with ``--group-by`` are ``E_USAGE``.
+    """
+    keys: list[str] = []
+    for value in getattr(args, "group_by", None) or ():
+        for item in str(value).split(","):
+            key = item.strip()
+            if key not in GROUP_KEYS:
+                raise MailqueryError(
+                    "E_USAGE",
+                    f"unknown key '{key}' in --group-by",
+                    f"valid keys: {_SEARCH_GROUP_KEYS_TEXT}; at most two",
+                    "invalid --group-by value",
+                )
+            if key in keys:
+                raise MailqueryError(
+                    "E_USAGE",
+                    f"duplicate key '{key}' in --group-by",
+                    f"valid keys: {_SEARCH_GROUP_KEYS_TEXT}; at most two",
+                    "invalid --group-by value",
+                )
+            keys.append(key)
+    if len(keys) > GROUP_MAX_KEYS:
+        raise MailqueryError(
+            "E_USAGE",
+            "--group-by accepts at most two keys",
+            f"valid keys: {_SEARCH_GROUP_KEYS_TEXT}; at most two",
+            "invalid --group-by value",
+        )
+    only_count = bool(getattr(args, "count", False))
+    limit = getattr(args, "limit", None)
+    max_bytes = getattr(args, "max_bytes", None)
+    if only_count and (
+        getattr(args, "fields", None) is not None
+        or keys
+        or limit is not None
+        or max_bytes is not None
+    ):
+        raise MailqueryError(
+            "E_USAGE",
+            "--count cannot be combined with --fields, --group-by, --limit or "
+            "--max-bytes",
+            "use --count alone, or drop it to list the messages",
+            "invalid --count combination",
+        )
+    if keys and limit is not None and not 0 <= int(limit) <= GROUP_MAX_LIMIT:
+        raise MailqueryError(
+            "E_USAGE",
+            f"invalid --limit {int(limit)} with --group-by: expected 0 to 50",
+            "use --limit between 0 and 50 messages per group",
+            "invalid --limit value",
+        )
+    return tuple(keys), only_count
+
+
+def _matches_selection(args: argparse.Namespace) -> bool:
+    """Validate ``--matches`` and return whether it is active.
+
+    ``--matches`` requires at least one effective ``--text`` pattern and cannot
+    be combined with ``--count``; either violation is ``E_USAGE``.
+    """
+    if not bool(getattr(args, "matches", False)):
+        return False
+    if bool(getattr(args, "count", False)):
+        raise MailqueryError(
+            "E_USAGE",
+            "--matches cannot be combined with --count",
+            "use --matches alone, or drop --count to list the messages",
+            "invalid --matches combination",
+        )
+    if not _filter_terms(getattr(args, "text", None) or ()):
+        raise MailqueryError(
+            "E_USAGE",
+            "--matches requires at least one --text pattern",
+            "add a non-empty --text value, or drop --matches",
+            "invalid --matches combination",
+        )
+    return True

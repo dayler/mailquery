@@ -382,7 +382,8 @@ url_display = "neutralize"     # neutralize | keep | strip (default neutralize)
 ```
 
 `url_display` decide cómo se muestran las URLs en el asunto, los nombres de
-remitente y destinatarios, `headers`, `body_text` y `snippet`: `neutralize` las
+remitente y destinatarios, `headers`, `body_text`, `snippet` y las ventanas de
+contexto de `matches[].text`: `neutralize` las
 deja legibles pero inertes (`hxxps://`, `[:]`, `www[.]`, `[\\]`, dominios no
 ASCII en punycode y URLs de más de 2.048 caracteres acortadas a 256 más
 `…[+N characters]`), `keep` conserva el texto exacto (el comportamiento de
@@ -605,9 +606,11 @@ Filtros: `--subject`, `--text`, `--text-any`, `--from`, `--to`, `--cc`,
 `--max-bytes N` (el tope de la respuesta, ver abajo).
 `--fields` añade campos a la fila por defecto (ver
 abajo). `--group-by` agrupa los resultados y `--count` devuelve solo cuántos
-mensajes cumplen los filtros (ver abajo). `--strip-links` sustituye cada URL
-del asunto, los nombres, el extracto y el cuerpo devueltos por
-`[link omitted]`, por encima de `[content].url_display`. Los patrones son
+mensajes cumplen los filtros (ver abajo). `--matches` añade el contexto de cada
+coincidencia de `--text` a cada fila (ver abajo). `--strip-links` sustituye cada
+URL del asunto, los nombres, el extracto, el cuerpo y las ventanas de contexto
+de coincidencias devueltos por `[link omitted]`, por encima de
+`[content].url_display`. Los patrones son
 subcadenas con comodines `*` y `?`, sin distinguir mayúsculas ni acentos; en
 `--subject`, los términos separados por espacios son AND. Fechas: ISO 8601 o
 relativas (`30min`, `24h`, `7d`, `1w`, `1mo`, `1y`, `now`, `today`,
@@ -631,6 +634,50 @@ mensajes que coinciden con `*example.com*` y con al menos uno de los otros dos.
 Cada valor es un patrón completo, espacios incluidos; un valor vacío se ignora.
 La herramienta MCP `search` los recibe como los parámetros de tipo array `text`
 y `text_any`.
+
+**Contexto de coincidencias (`--matches`).** `--matches` añade la clave
+`matches` al final de cada fila entregada de `messages[]`, y de cada fila de
+`groups[].messages[]` con `--group-by`: un objeto por cada valor efectivo de
+`--text`, en el orden en que se pasaron, con las claves `pattern` (el patrón
+saneado), `in` (`"body"` o `"quoted"`), `text` (una ventana de contexto de una
+sola línea de hasta 80 caracteres antes de la primera coincidencia y hasta 120
+después, cortada en límites de palabra cuando es posible y con `…` donde se
+omitió texto) y `hits` (el número total de coincidencias no solapadas en el
+cuerpo completo, siempre al menos 1). `in` vale `"quoted"` cuando la
+coincidencia empieza en un tramo que el recorte de texto citado omitiría sin
+`--keep-quoted`, y `"body"` en caso contrario, así que un mensaje reenviado cuyo
+cuerpo se conserva íntegro cuenta como `"body"`; `matches` es igual con o sin
+`--keep-quoted`, que nunca cambia qué mensajes coinciden. La ventana aplica el
+modo de URL activo (`--strip-links`, `[content].url_display` o `neutralize`) y
+nunca parte una URL. Requiere al menos un patrón `--text` no vacío (si no,
+`E_USAGE`, exit 2) y no se puede combinar con `--count` (`E_USAGE`, exit 2); no
+es un valor de `--fields`, y `--fields all` no lo incluye. Pedir `--matches`
+entrega contenido del cuerpo para `W_HIDDEN_CONTENT`, los warnings de enlaces
+cubren también las ventanas tomadas de texto citado, y los bytes de `matches[]`
+cuentan en el presupuesto de `--max-bytes`.
+
+Usa `--matches` junto con `--text` para ver en la misma llamada por qué coincidió
+cada mensaje, en lugar de un `show` por fila o de repetir búsquedas de cuerpo.
+Fila de `mailquery search --text "*admin.webcasts.com*" --since 2mo --matches`:
+
+```json
+{
+  "uid": "outlook:4qf9p5qvyv",
+  "subject": "RV: Tu nombre de usuario de administrador de Webcast - Producción",
+  "from": {"name": "Sarah", "address": "sarah@example.com"},
+  "date_received": "2026-11-15T10:12:00-04:00",
+  "is_read": true,
+  "has_attachments": false,
+  "matches": [
+    {
+      "pattern": "*admin.webcasts.com*",
+      "in": "body",
+      "text": "…entrar en cualquier momento para empezar a crear presentaciones. Portal de administración: hxxps://admin.webcasts.com/admin/ Usuario: asalazar…",
+      "hits": 1
+    }
+  ]
+}
+```
 
 **Filtros de exclusión.** `search` también acepta `--not-from` y
 `--not-subject`, que descartan mensajes en lugar de conservarlos: el primero
@@ -1081,7 +1128,11 @@ llamada sin él falla en la validación de esquema con `E_USAGE`, y un `since` o
 `until` anterior a `[search].max_age` falla con `E_TIME_OUT_OF_RANGE` (exit 4). `doctor`
 se ejecuta siempre con `--json`; `json` no es un parámetro. La llamada
 `{"since": "1w", "unread": true, "fields": ["snippet"]}` de `search` es
-exactamente `mailquery search --since=1w --unread --fields=snippet`. La
+exactamente `mailquery search --since=1w --unread --fields=snippet`. `search`
+también recibe el parámetro booleano `matches`, que es `--matches` de la CLI:
+`{"since": "2mo", "text": ["admin.webcasts.com"], "matches": true}` de `search`
+es exactamente `mailquery search --since=2mo --text=admin.webcasts.com --matches`.
+La
 descripción de cada parámetro es la línea de ayuda de su opción, así que la de
 `fields` lista los campos válidos de su comando.
 
@@ -1125,8 +1176,9 @@ ocultos (`hidden`, `display:none`, `visibility:hidden`, `mso-hide:all`,
 `W_HTML_NO_TEXT` en lugar de recurrir al texto plano alternativo.
 
 Los warnings del estado del cuerpo y `W_HIDDEN_CONTENT` solo aparecen cuando se
-entrega el cuerpo: con `--fields snippet` o `--fields body` en `search`/`new`, y
-con `body_text`, `body_truncated`, `partial`, `readable` o `source` en `show`.
+entrega el cuerpo: en `search` con `--fields snippet`, `--fields body` o
+`--matches`, en `new` con `--fields snippet` o `--fields body`, y en `show` con
+`body_text`, `body_truncated`, `partial`, `readable` o `source`.
 `--text` y `--text-any` por sí solos leen el cuerpo para filtrar pero no entregan
 ningún warning del cuerpo. Los avisos del remitente (`W_SENDER_AUTH_FAILED`,
 `W_REPLY_TO_MISMATCH`) salen siempre, y los conteos de enlaces cubren solo los

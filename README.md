@@ -377,7 +377,8 @@ url_display = "neutralize"     # neutralize | keep | strip (default neutralize)
 ```
 
 `url_display` decides how URLs are shown in the subject, the sender and
-recipient names, `headers`, `body_text` and `snippet`: `neutralize` makes them
+recipient names, `headers`, `body_text`, `snippet` and the context windows of
+`matches[].text`: `neutralize` makes them
 readable but inert (`hxxps://`, `[:]`, `www[.]`, `[\\]`, non-ASCII domains in
 punycode and URLs longer than 2,048 characters shortened to 256 characters plus
 `…[+N characters]`), `keep` leaves the exact text (the 2.0.x behavior) and
@@ -592,8 +593,10 @@ Filters: `--subject`, `--text`, `--text-any`, `--from`, `--to`, `--cc`,
 `--max-bytes N` (the response cap, see below).
 `--fields` adds fields to the default row (see below).
 `--group-by` groups the results and `--count` returns only how many messages
-match (see below). `--strip-links` replaces every URL of the returned subject,
-names, snippet and body with `[link omitted]`, over `[content].url_display`.
+match (see below). `--matches` adds the context of every `--text` match to each
+row (see below). `--strip-links` replaces every URL of the returned subject,
+names, snippet, body and match context windows with `[link omitted]`, over
+`[content].url_display`.
 Patterns are substrings with the wildcards `*` and `?`,
 case- and accent-insensitive; in `--subject`, space-separated terms are AND.
 Dates: ISO 8601 or relative (`30min`, `24h`, `7d`, `1w`, `1mo`, `1y`, `now`,
@@ -616,6 +619,49 @@ combine with AND, so
 messages that match `*example.com*` and at least one of the two others. Each
 value is one whole pattern, spaces included; an empty value is ignored. The MCP
 `search` tool takes them as the `text` and `text_any` array parameters.
+
+**Match context (`--matches`).** `--matches` adds the key `matches` at the end of
+every delivered row of `messages[]`, and of every row of `groups[].messages[]`
+with `--group-by`: one object per effective `--text` value, in the order they
+were passed, with the keys `pattern` (the sanitized pattern), `in` (`"body"` or
+`"quoted"`), `text` (a single-line context window of up to 80 characters before
+the first match and up to 120 after it, cut at word boundaries where possible
+and with `…` where text was omitted) and `hits` (the total number of
+non-overlapping matches in the whole body, always at least 1). `in` is
+`"quoted"` when the match starts in text that quoted-text stripping would omit
+without `--keep-quoted`, and `"body"` otherwise, so a forwarded message whose
+body is kept whole counts as `"body"`; `matches` is the same with or without
+`--keep-quoted`, which never changes which messages match. The window applies
+the active URL mode (`--strip-links`, `[content].url_display` or `neutralize`)
+and never splits a URL. It requires at least one non-empty `--text` pattern
+(otherwise `E_USAGE`, exit 2) and cannot be combined with `--count` (`E_USAGE`,
+exit 2); it is not a value of `--fields`, and `--fields all` does not include
+it. Asking for `--matches` delivers body content for `W_HIDDEN_CONTENT`, the
+link warnings also cover the windows taken from quoted text, and the bytes of
+`matches[]` count in the `--max-bytes` budget.
+
+Use `--matches` together with `--text` to see why each message matched in the
+same call, instead of one `show` per row or repeated body searches. A row of
+`mailquery search --text "*admin.webcasts.com*" --since 2mo --matches`:
+
+```json
+{
+  "uid": "outlook:4qf9p5qvyv",
+  "subject": "FW: Your Webcast Administrator Username - Production",
+  "from": {"name": "Sarah", "address": "sarah@example.com"},
+  "date_received": "2026-11-15T10:12:00-04:00",
+  "is_read": true,
+  "has_attachments": false,
+  "matches": [
+    {
+      "pattern": "*admin.webcasts.com*",
+      "in": "body",
+      "text": "…login at any time to begin creating presentations. Administrative portal: hxxps://admin.webcasts.com/admin/ Username: asalazar…",
+      "hits": 1
+    }
+  ]
+}
+```
 
 **Exclusion filters.** `search` also takes `--not-from` and `--not-subject`,
 which discard messages instead of keeping them: the first matches the sender
@@ -1059,7 +1105,11 @@ call without it fails at schema validation with `E_USAGE`, and a `since` or
 `until` older than `[search].max_age` fails with `E_TIME_OUT_OF_RANGE` (exit 4).
 `doctor` always runs with `--json`; `json` is not a parameter. The call
 `{"since": "1w", "unread": true, "fields": ["snippet"]}` on `search` is exactly
-`mailquery search --since=1w --unread --fields=snippet`. The description of
+`mailquery search --since=1w --unread --fields=snippet`. `search` also takes the
+boolean `matches` parameter, which is `--matches` of the CLI:
+`{"since": "2mo", "text": ["admin.webcasts.com"], "matches": true}` on `search`
+is exactly `mailquery search --since=2mo --text=admin.webcasts.com --matches`.
+The description of
 each parameter is the help line of its option, so the description of `fields`
 lists the valid fields of its command.
 
@@ -1102,8 +1152,9 @@ elements (`hidden`, `display:none`, `visibility:hidden`, `mso-hide:all`,
 and `W_HTML_NO_TEXT` instead of falling back to the plain-text alternative.
 
 The warnings of the body state and `W_HIDDEN_CONTENT` appear only when the body
-is delivered: with `--fields snippet` or `--fields body` in `search`/`new`, and
-with `body_text`, `body_truncated`, `partial`, `readable` or `source` in `show`.
+is delivered: in `search` with `--fields snippet`, `--fields body` or
+`--matches`, in `new` with `--fields snippet` or `--fields body`, and in `show`
+with `body_text`, `body_truncated`, `partial`, `readable` or `source`.
 `--text` and `--text-any` alone read the body to filter but deliver no body
 warning. The sender
 warnings (`W_SENDER_AUTH_FAILED`, `W_REPLY_TO_MISMATCH`) always appear, and the

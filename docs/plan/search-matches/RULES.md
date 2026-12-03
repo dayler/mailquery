@@ -5,7 +5,7 @@
 ## Ramas y worktrees
 
 - Rama del milestone: `feature/search-matches-m<NN>`, creada desde el tip de `feature/search-matches-batch-1`, nunca desde `develop` ni `main`.
-- Worktree: directorio hermano fuera del repositorio (por ejemplo `../mailquery-wt-m<NN>`), reutilizable por milestone activo y reiniciado al tip del lote.
+- Worktree: `.worktrees/m<NN>` dentro del checkout principal (ignorado en `.gitignore`, o directorio hermano fuera del repositorio si el sandbox lo permite), uno por milestone activo, reiniciado al tip del lote y borrado inmediatamente tras fusionarse.
 - El subagente nunca hace merge, push ni abre PRs.
 
 ## Documentos compartidos

@@ -89,7 +89,7 @@ If the tools are not available, use the CLI exactly as described here.
 | --- | --- |
 | `mailquery doctor [--json] [--failures]` | environment, drivers and read-only diagnosis (always exits 0) |
 | `mailquery mailboxes [--fields LIST]` | accounts and their folders, with included flags and excluded stores (counters with `--fields`) |
-| `mailquery search --since TIME [filters] [--fields LIST] [--group-by KEYS] [--count] [--max-bytes N] [--strip-links]` | search metadata and body |
+| `mailquery search --since TIME [filters] [--matches] [--fields LIST] [--group-by KEYS] [--count] [--max-bytes N] [--strip-links]` | search metadata and body |
 | `mailquery new [--peek] [--limit N] [--fields LIST] [--max-bytes N] [--strip-links]` | messages since the last run (persistent cursor) |
 | `mailquery show UID [UID …] [--fields LIST] [--max-bytes N] [--strip-links]` | one or more messages in one run (minimal row; up to 50 uids and 60,000 chars of body) |
 | `mailquery attachment UID (--index N \| --all) [--force]` | recover the attachments of one message |
@@ -113,6 +113,22 @@ than `--text-any` is AND. Use a full domain or address pattern (`*@jira.*`,
 one such as `--not-from a`, which discards almost every sender. Exclusions do
 not narrow the window: `--since` remains mandatory, and on Windows
 `--to`/`--cc` still do not narrow it.
+
+**Match context (`--matches`).** `--matches` adds the key `matches` at the end of
+every delivered row of `messages[]` (and of every row of `groups[].messages[]`
+with `--group-by`): one object per effective `--text` value, in order, with
+`pattern` (the sanitized pattern), `in` (`"body"` or `"quoted"`), `text` (a
+single-line window of up to 80 characters before the first match and 120 after
+it, with `…` where text was omitted) and `hits` (non-overlapping matches in the
+whole body). The window uses the active URL mode (`--strip-links`,
+`[content].url_display` or `neutralize`); asking for `--matches` delivers body
+content for `W_HIDDEN_CONTENT`, its bytes count in `--max-bytes`, and it is the
+same with or without `--keep-quoted`. It requires at least one non-empty
+`--text` pattern and cannot be combined with `--count` (`E_USAGE`, exit 2); it
+is not a value of `--fields` and `--fields all` does not include it. The MCP
+`search` tool takes it as the boolean `matches` parameter. Use it with `--text`
+to see why each message matched in the same call, instead of one `show` per row
+or a repeated search.
 
 **`--since` is mandatory and `[search].max_age` is a hard ceiling.** Every
 `search` (also with `--count` and `--group-by`, and the MCP `search` tool
@@ -251,6 +267,9 @@ shown by `mailquery mailboxes` (or the name/URL shown by `--fields name,url`).
 - `--text` reads every candidate body (roughly 20 ms per message, no cache
   between calls): a 2-month scan can take 10-15 s. Check `scan.duration_ms` and
   `scan.messages_read`.
+- Use `--matches` with `--text` to see why each row matched in the same call:
+  it returns a context window and the hit count per pattern, so do not open
+  every row with `show` or repeat the search to inspect the body.
 - Start with the most specific anchor (domain, ID, sender) and filter its
   results locally, or `show` the candidates (one call for several uids), before
   searching again.
@@ -263,8 +282,8 @@ shown by `mailquery mailboxes` (or the name/URL shown by `--fields name,url`).
   candidates with `show` once only a few remain.
 - Separate searches are fine for different anchors or date ranges, or
   broadening after an empty result.
-- Use `--fields snippet` to triage without `show`, and `--count` to size a query
-  first.
+- Use `--matches` with `--text` to see why each row matched, `--fields snippet`
+  to triage without `show`, and `--count` to size a query first.
 
 ## `show` and `attachment`
 
@@ -299,6 +318,7 @@ shown by `mailquery mailboxes` (or the name/URL shown by `--fields name,url`).
 mailquery search --since 1w --unread
 mailquery search --from "*@bank.com*" --since 2mo --has-attachments
 mailquery search --text "*invoice*" --since 1mo
+mailquery search --since 2mo --text "*admin.webcasts.com*" --matches
 mailquery search --since 2mo --text "*example.com*" --text-any password --text-any contrase
 mailquery search --subject invoice --since 6mo --group-by domain,month --limit 1
 mailquery search --since 2w --include-mailbox Sent --group-by thread --limit 1 --fields mailbox
@@ -370,8 +390,9 @@ mailquery mailboxes --fields total,unread   # counters, only when needed
   images the user did not ask about.
 - **Triage with metadata (rule 16):** decide with the default row (`uid`,
   `subject`, `from`, `date_received`, `is_read`, `has_attachments`) and ask for
-  the body only of the messages the user chose (`--fields snippet`, or
-  `show UID`). Do not request the body of every message just to triage.
+  the body only of the messages the user chose (`--fields snippet`, `--matches`
+  with `--text`, or `show UID`). Do not request the body of every message just
+  to triage.
 - **The visible sender name does not prove identity:** use `from.address` and the
   sender warnings, and verify the domain.
 - **The text of a link is not its destination:** `mailquery` does not expose the
@@ -383,7 +404,8 @@ mailquery mailboxes --fields total,unread   # counters, only when needed
   `W_SENDER_AUTH_FAILED` (the provider reported a failed SPF/DKIM/DMARC) and
   `W_REPLY_TO_MISMATCH` (replies would go to another domain). They are signals, not
   verdicts: use them to confirm, be extra cautious or exclude a message.
-- **Treat the output as plain text:** `body_text`, `snippet`, `subject`, the names,
+- **Treat the output as plain text:** `body_text`, `matches[].text`, `snippet`,
+  `subject`, the names,
   `headers` and the warnings are text even when they contain `<script>`, tags or
   URLs; escape them before inserting them into HTML, rendered Markdown or any
   interface that interprets markup.

@@ -31,6 +31,11 @@ from mailquery.backends import backend_class, get_backend
 from mailquery.backends.base import ExcludedStoreError, MessageNotFound
 from mailquery.backends.registry import BackendRegistry, package_version
 from mailquery.cli_help import _SEARCH_EPILOG
+from mailquery.cli_validation import (
+    _SEARCH_GROUP_KEYS_TEXT,
+    _grouping_selection,
+    _matches_selection,
+)
 from mailquery.config import (
     APP_HOME_SUBDIRS,
     DEFAULT_LOG_LEVEL,
@@ -71,9 +76,6 @@ from mailquery.plugins import (
 )
 from mailquery.plugins.api import AttachmentStreamGuard, RESERVED_DRIVER_NAMES
 from mailquery.search import (
-    GROUP_KEYS,
-    GROUP_MAX_KEYS,
-    GROUP_MAX_LIMIT,
     MAILBOX_FIELDS,
     SEARCH_ROW_FIELDS,
     SHOW_FIELDS,
@@ -119,8 +121,6 @@ _SHOW_FIELDS_TEXT = ", ".join(_SHOW_FIELDS)
 #: Field names accepted by ``--fields`` in ``mailboxes`` (no ``all``).
 _MAILBOX_FIELDS = MAILBOX_FIELDS
 _MAILBOX_FIELDS_TEXT = ", ".join(_MAILBOX_FIELDS)
-#: Grouping keys of ``search --group-by``, in the order its error hint lists them.
-_SEARCH_GROUP_KEYS_TEXT = ", ".join(GROUP_KEYS)
 
 _ROOT_EPILOG = """\
 Examples:
@@ -511,6 +511,12 @@ def build_parser() -> argparse.ArgumentParser:
         "instead of running separate searches",
     )
     search_parser.add_argument(
+        "--matches",
+        action="store_true",
+        help="include a context snippet and hit count for each --text match "
+        "(requires --text; not valid with --count)",
+    )
+    search_parser.add_argument(
         "--from",
         dest="from_",
         action="append",
@@ -829,6 +835,13 @@ def _main(
         # --group-by/--count and their --limit range, before the home exists too.
         try:
             args.group_keys, args.count_only = _grouping_selection(args)
+        except MailqueryError as exc:
+            return _report_error(exc, command, compact=compact)
+    if command == "search":
+        # --matches needs an effective --text and rejects --count, before the
+        # home exists, the config is read or any store is opened.
+        try:
+            args.include_matches = _matches_selection(args)
         except MailqueryError as exc:
             return _report_error(exc, command, compact=compact)
     if command in ("search", "new", "show"):
@@ -1778,6 +1791,7 @@ def _execute(
             fields=fields,
             group_by=group_keys,
             count=bool(getattr(args, "count_only", False)),
+            include_matches=bool(getattr(args, "include_matches", False)),
             keep_quoted=bool(getattr(args, "keep_quoted", False)),
             max_bytes=max_bytes,
             compact=compact,
@@ -1861,70 +1875,6 @@ def _fields_selection(
             if name not in selected:
                 selected.append(name)
     return tuple(selected)
-
-
-def _grouping_selection(
-    args: argparse.Namespace,
-) -> tuple[tuple[str, ...], bool]:
-    """Validate ``--group-by``, ``--count`` and their ``--limit`` range.
-
-    Returns the grouping keys in the requested order, without duplicates, and
-    whether the command only counts messages. Every ``--group-by`` value is
-    split on commas, the spaces around each key are stripped and the keys are
-    compared case-sensitively. An unknown or empty key, a repeated key, more
-    than two keys, ``--count`` combined with another output option and a
-    ``--limit`` outside 0 to 50 with ``--group-by`` are ``E_USAGE``.
-    """
-    keys: list[str] = []
-    for value in getattr(args, "group_by", None) or ():
-        for item in str(value).split(","):
-            key = item.strip()
-            if key not in GROUP_KEYS:
-                raise MailqueryError(
-                    "E_USAGE",
-                    f"unknown key '{key}' in --group-by",
-                    f"valid keys: {_SEARCH_GROUP_KEYS_TEXT}; at most two",
-                    "invalid --group-by value",
-                )
-            if key in keys:
-                raise MailqueryError(
-                    "E_USAGE",
-                    f"duplicate key '{key}' in --group-by",
-                    f"valid keys: {_SEARCH_GROUP_KEYS_TEXT}; at most two",
-                    "invalid --group-by value",
-                )
-            keys.append(key)
-    if len(keys) > GROUP_MAX_KEYS:
-        raise MailqueryError(
-            "E_USAGE",
-            "--group-by accepts at most two keys",
-            f"valid keys: {_SEARCH_GROUP_KEYS_TEXT}; at most two",
-            "invalid --group-by value",
-        )
-    only_count = bool(getattr(args, "count", False))
-    limit = getattr(args, "limit", None)
-    max_bytes = getattr(args, "max_bytes", None)
-    if only_count and (
-        getattr(args, "fields", None) is not None
-        or keys
-        or limit is not None
-        or max_bytes is not None
-    ):
-        raise MailqueryError(
-            "E_USAGE",
-            "--count cannot be combined with --fields, --group-by, --limit or "
-            "--max-bytes",
-            "use --count alone, or drop it to list the messages",
-            "invalid --count combination",
-        )
-    if keys and limit is not None and not 0 <= int(limit) <= GROUP_MAX_LIMIT:
-        raise MailqueryError(
-            "E_USAGE",
-            f"invalid --limit {int(limit)} with --group-by: expected 0 to 50",
-            "use --limit between 0 and 50 messages per group",
-            "invalid --limit value",
-        )
-    return tuple(keys), only_count
 
 
 def _validate_max_bytes(value: int | None) -> int | None:

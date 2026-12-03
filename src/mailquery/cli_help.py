@@ -28,6 +28,7 @@ Examples:
   mailquery search --since 2w --unread
   mailquery search --from "*@bank.com*" --since 2mo
   mailquery search --text "*invoice*" --since 1mo --has-attachments
+  mailquery search --since 2mo --text "*admin.webcasts.com*" --matches
   mailquery search --since 2mo --text "*example.com*" --text-any password --text-any contrase
   mailquery search --since 6mo --subject factura --group-by domain,month --limit 1
   mailquery search --since 3mo --unread --count
@@ -63,6 +64,10 @@ Notes:
   --max-bytes.
   --max-bytes caps the UTF-8 size of the response: the leading complete rows that
   fit are delivered and the hint says how to continue with --until.
+  --matches adds a context snippet and a hit count for every --text pattern to
+  each delivered row, so a row explains why it matched in the same call
+  instead of one show per row or a repeated search; it requires --text and
+  cannot be combined with --count.
   Use --text-any to cover synonyms and spelling variants in one call: one scan
   covers all of them. Keep --limit small in exploratory searches or use --count
   or --group-by to size the result first, and call show once only a few

@@ -8,28 +8,19 @@ re-exports them, so the public names stay available from that module.
 
 from __future__ import annotations
 
-import re
-import unicodedata
 from typing import TYPE_CHECKING, Iterable, Sequence
 
+from mailquery import matches as matching
 from mailquery import output
 from mailquery.errors import MailqueryError
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from mailquery.search import Filters
 
-_WILDCARD_SPLIT = re.compile(r"([*?])")
-
 
 def _fold(text: str) -> str:
     """Normalize text for accent- and case-insensitive matching."""
-    if not text:
-        return ""
-    decomposed = unicodedata.normalize("NFKD", text)
-    without_marks = "".join(
-        character for character in decomposed if not unicodedata.combining(character)
-    )
-    return without_marks.casefold()
+    return matching.fold_text(text)
 
 
 def wildcard_to_regex(pattern: str) -> str:
@@ -39,15 +30,7 @@ def wildcard_to_regex(pattern: str) -> str:
     result can be fed to :func:`re.search` (with ``re.IGNORECASE``) without any
     further quoting. Without wildcards the result is a plain escaped substring.
     """
-    pieces: list[str] = []
-    for chunk in _WILDCARD_SPLIT.split("" if pattern is None else str(pattern)):
-        if chunk == "*":
-            pieces.append(".*")
-        elif chunk == "?":
-            pieces.append(".")
-        elif chunk:
-            pieces.append(re.escape(chunk))
-    return "".join(pieces)
+    return matching.wildcard_to_regex(pattern)
 
 
 def matches(pattern: str, text: str) -> bool:
@@ -60,14 +43,7 @@ def matches(pattern: str, text: str) -> bool:
     of the same word match each other and an invisible character no longer
     hides a match.
     """
-    if pattern is None:
-        return True
-    raw_pattern = output.sanitize_text(str(pattern))
-    if not raw_pattern:
-        return True
-    expression = wildcard_to_regex(_fold(raw_pattern))
-    haystack = output.sanitize_text("" if text is None else str(text))
-    return re.search(expression, _fold(haystack), re.IGNORECASE) is not None
+    return matching.matches(pattern, text)
 
 
 def _filter_terms(values: Iterable[str], *, split: bool = False) -> tuple[str, ...]:

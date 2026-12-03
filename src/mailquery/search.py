@@ -28,10 +28,10 @@ from mailquery.attachments import classify_name
 from mailquery.attachments.cache import cached_path as attachment_cached_path
 from mailquery.backends.base import ExcludedStoreError, MessageNotFound
 from mailquery.errors import MailqueryError
+from mailquery.matches import body_snippet as _body_snippet, build_matches, stripped_body
 from mailquery.plugins import wrap_driver
 from mailquery.plugins.api import call_optional_operation
 from mailquery.search_filters import (
-    _WILDCARD_SPLIT,
     _content_flags,
     _filter_terms,
     _flag_names,
@@ -568,6 +568,7 @@ def run_search(
     group_by: Sequence[str] | None = None,
     count: bool = False,
     keep_quoted: bool = False,
+    include_matches: bool = False,
     max_bytes: int | None = None,
     compact: bool = False,
     generated_at: str | None = None,
@@ -600,6 +601,8 @@ def run_search(
     ``strip``); the link and sender signals do not depend on it. A
     ``search`` without results of a read account carries the scope hint of
     :func:`_no_results_hint`; ``count`` returns only scope warnings.
+    ``include_matches`` adds the ``matches`` list of every delivered row, built
+    from the body already read by the ``--text`` scan.
     """
     started = time.perf_counter()
     delivered = search_row_fields(fields)
@@ -691,7 +694,7 @@ def run_search(
                 driver_backend, rows, text_terms, recipient_terms, any_terms
             )
             # A body read only to filter --text or --text-any is not delivered.
-            if loads_body:
+            if loads_body or include_matches:
                 warnings.extend(scan_warnings)
         elif any(recipient_terms):
             rows = _filter_recipients(rows, *recipient_terms, driver_backend)
@@ -725,6 +728,8 @@ def run_search(
             cached_bodies=reads_bodies,
             url_mode=url_mode,
             keep_quoted=keep_quoted,
+            include_matches=include_matches,
+            patterns=text_terms,
             mode=mode,
             candidates=candidates,
             started=started,
@@ -754,6 +759,8 @@ def run_search(
         cached_bodies=reads_bodies,
         url_mode=url_mode,
         keep_quoted=keep_quoted,
+        include_matches=include_matches,
+        patterns=text_terms,
     )
     messages_read = _counted_reads(runs, opened_before, scan_reads, reads)
     scan = _scan_dict(mode, candidates, messages_read, started)
@@ -1160,7 +1167,7 @@ def run_show(
     body_text = ""
     body_truncated = False
     if reads_body and body.readable:
-        rendered = _rendered_body(fields.body_text, url_mode)
+        rendered = output.render_urls(fields.body_text, url_mode)
         body_text, body_truncated = output.truncate_body(
             rendered, output.SHOW_BODY_MAX_CHARS
         )
@@ -1918,36 +1925,6 @@ class _ContentFields(NamedTuple):
     reply_mismatch: bool
 
 
-def _stripped_body(
-    row: dict,
-    body: "_LoadedBody",
-    *,
-    keep_quoted: bool,
-    internal: bool,
-) -> tuple[str, int]:
-    """Body text of one message without its quoted text, and the characters removed.
-
-    A native driver reports the segments and the reply evidence it found while
-    converting its body; for any other driver the quote marks are read from the
-    plain text of the body it delivers and only the subject can prove a reply.
-    """
-    if not body.readable:
-        return "", 0
-    if internal and body.quote_segments:
-        segments = body.quote_segments
-        evidence = body.reply_evidence
-    else:
-        segments = output.plain_text_quotes(body.text)
-        evidence = False
-    stripped = output.strip_quoted_text(
-        segments,
-        reply_evidence=evidence,
-        subject=str(row.get("subject") or ""),
-        keep_quoted=keep_quoted,
-    )
-    return stripped.text, stripped.quoted_chars
-
-
 def _content_fields(
     row: dict,
     to_list: list[dict],
@@ -1957,6 +1934,7 @@ def _content_fields(
     *,
     keep_quoted: bool = False,
     internal: bool = False,
+    include_matches: bool = False, match_texts: Sequence[str] = (),
 ) -> _ContentFields:
     """Sanitize the content fields and count the signals of one message.
 
@@ -1965,13 +1943,15 @@ def _content_fields(
     fields this response delivers, plus the addresses of the delivered sender
     and recipient fields, before the URL display mode is applied and before the
     snippet or the body truncation. An unreadable body contributes no text.
+    ``include_matches`` delivers body content and adds ``match_texts``, the raw
+    context windows of the matches, to the link signal counts.
     """
     subject = output.sanitize_text(str(row.get("subject") or ""))
     sender_name = output.sanitize_text(str(row.get("sender_name") or ""))
     to_list = _sanitized_recipients(to_list)
     cc_list = _sanitized_recipients(cc_list)
-    body_text, quoted_chars = _stripped_body(
-        row, body, keep_quoted=keep_quoted, internal=internal
+    body_text, quoted_chars = stripped_body(
+        str(row.get("subject") or ""), body, keep_quoted=keep_quoted, internal=internal
     )
     texts: list[str] = []
     if "subject" in delivered:
@@ -1982,9 +1962,9 @@ def _content_fields(
         texts.extend(str(entry.get("name") or "") for entry in to_list)
     if "cc" in delivered:
         texts.extend(str(entry.get("name") or "") for entry in cc_list)
-    delivers_body = bool(_BODY_DELIVERED_FIELDS & set(delivered))
+    delivers_body = bool(_BODY_DELIVERED_FIELDS & set(delivered)) or include_matches
     if delivers_body:
-        texts.append(body_text)
+        texts.extend((body_text, *match_texts))
     addresses: list[str] = []
     if "from" in delivered:
         addresses.append(str(row.get("sender_address") or ""))
@@ -2065,11 +2045,6 @@ def _content_warnings(uid: str, fields: _ContentFields) -> list[str]:
     )
 
 
-def _rendered_body(body_text: str, url_mode: str) -> str:
-    """The body text with its URLs rendered in ``url_mode``."""
-    return output.render_urls(body_text, url_mode) if body_text else ""
-
-
 def _rendered_recipients(entries: Iterable[dict], url_mode: str) -> list[dict]:
     """Copies of the recipient rows with the names rendered in ``url_mode``."""
     rendered: list[dict] = []
@@ -2091,6 +2066,8 @@ def _build_messages(
     cached_bodies: bool,
     url_mode: str,
     keep_quoted: bool = False,
+    include_matches: bool = False,
+    patterns: Sequence[str] = (),
 ) -> tuple[list[dict], list[str], "dict[str, int]", list[list[str]]]:
     """Build the merged page, reading only the returned page of each driver.
 
@@ -2106,6 +2083,8 @@ def _build_messages(
     it with the ``items_opened`` hook of a driver that opens items instead of
     bodies (Outlook). The fourth value keeps the warnings of every row, in row
     order, so a caller that drops rows also drops their warnings.
+    ``include_matches`` adds the ``matches`` objects of every delivered row,
+    built from the body already loaded for it.
     """
     messages: list[dict] = []
     warnings: list[list[str]] = []
@@ -2131,6 +2110,16 @@ def _build_messages(
             body, header_read = _headers_body(run.backend, row)
             if header_read:
                 messages_read[driver] += 1
+        entries: list[dict] = []
+        match_windows: list[str] = []
+        if include_matches:
+            entries, match_windows = build_matches(
+                patterns, body.text, body.quote_segments,
+                reply_evidence=body.reply_evidence,
+                subject=str(row.get("subject") or ""),
+                url_mode=url_mode,
+                internal=driver in _INTERNAL_DRIVERS,
+            )
         fields_content = _content_fields(
             row,
             to_list,
@@ -2139,6 +2128,8 @@ def _build_messages(
             fields,
             keep_quoted=keep_quoted,
             internal=driver in _INTERNAL_DRIVERS,
+            include_matches=include_matches,
+            match_texts=match_windows,
         )
         message = _message_payload(
             run.accounts,
@@ -2149,6 +2140,8 @@ def _build_messages(
             fields_content,
             url_mode,
             fields,
+            include_matches=include_matches,
+            matches=entries,
         )
         delivered_uid = str(message["uid"])
         prefixed_uid = str(row["uid"])
@@ -2188,6 +2181,8 @@ def _grouped_search(
     cached_bodies: bool,
     url_mode: str,
     keep_quoted: bool = False,
+    include_matches: bool = False,
+    patterns: Sequence[str] = (),
     mode: str,
     candidates: int,
     started: float,
@@ -2207,7 +2202,8 @@ def _grouped_search(
     ``mailbox`` keys are not repeated in the rows. A row of a group is built
     like a row of ``search``, so its warnings follow the delivered fields. Only
     the emitted rows are read. More than :data:`GROUP_MAX_GROUPS` groups
-    truncate the response and add the group warning and hint.
+    truncate the response and add the group warning and hint. ``include_matches``
+    adds the ``matches`` list of every delivered row.
     """
     groups = _build_groups(rows, runs, keys)
     beyond_cap = len(groups) > GROUP_MAX_GROUPS
@@ -2234,6 +2230,8 @@ def _grouped_search(
             cached_bodies=cached_bodies,
             url_mode=url_mode,
             keep_quoted=keep_quoted,
+            include_matches=include_matches,
+            patterns=patterns,
         )
         group_warnings.append(warnings_of_group)
         for driver, reads_count in group_reads.items():
@@ -2637,11 +2635,14 @@ def _message_payload(
     fields: _ContentFields,
     url_mode: str,
     delivered: Sequence[str],
+    *,
+    include_matches: bool = False, matches: Sequence[dict] = (),
 ) -> dict:
     """The ``search``/``new`` row of one message, with the delivered fields only.
 
     ``duplicate_count`` is computed for every row (the dedupe already needs it)
-    even when it is not delivered.
+    even when it is not delivered. ``matches`` is appended after the delivered
+    fields when ``include_matches`` is set.
     """
     message = _message_metadata(accounts, row, mailbox, driver, fields, url_mode)
     message["duplicate_count"] = int(row.get("duplicate_count", 1))
@@ -2651,7 +2652,10 @@ def _message_payload(
         message["body"] = _body_payload(
             body, fields.body_text, url_mode, fields.quoted_chars
         )
-    return _ordered_fields(message, delivered)
+    ordered = _ordered_fields(message, delivered)
+    if include_matches:
+        ordered["matches"] = list(matches)
+    return ordered
 
 
 def _format_conversation_id(driver: str, value: Any) -> str | None:
@@ -2933,11 +2937,6 @@ def _headers_body(backend: "MailBackend", row: dict) -> tuple[_LoadedBody, bool]
     return body, read
 
 
-def _body_snippet(body_text: str, url_mode: str) -> str:
-    """One-line snippet of the body text, after rendering its URLs in ``url_mode``."""
-    return output.make_snippet(_rendered_body(body_text, url_mode))
-
-
 def _body_payload(
     body: "_LoadedBody",
     body_text: str,
@@ -2958,7 +2957,7 @@ def _snippet_truncated(body_text: str, url_mode: str) -> bool:
     """Whether the one-line body exceeds the snippet length after rendering URLs."""
     if not body_text:
         return False
-    rendered = _rendered_body(body_text, url_mode)
+    rendered = output.render_urls(body_text, url_mode)
     single_line = " ".join(rendered.split())
     return len(single_line) > output.SNIPPET_CHARS
 
