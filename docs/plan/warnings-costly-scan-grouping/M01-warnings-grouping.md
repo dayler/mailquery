@@ -43,7 +43,7 @@ Crear el módulo autocontenido `src/mailquery/warnings.py` con las primitivas de
 
 ## Especificación
 
-Rangos de `docs/changes/warnings-costly-scan-grouping.md` en commit `4dcb1a4`:
+Rangos de `docs/changes/warnings-costly-scan-grouping.md` en commit `930a488`:
 
 - `## Requerimiento` — `RF-99`: líneas 43–56.
 - `## Requerimiento` — `RF-100`: líneas 58–79.
@@ -52,12 +52,12 @@ Rangos de `docs/changes/warnings-costly-scan-grouping.md` en commit `4dcb1a4`:
 
 ## Puntos de entrada en el código
 
-En commit `4dcb1a4` (solo lectura, para alinear extractores con los textos emitidos):
+En commit `930a488` (solo lectura, para alinear extractores con los textos emitidos):
 
-- `src/mailquery/output.py`: constantes `W_*` y `content_warnings` (líneas 1776–1822).
+- `src/mailquery/output.py`: constantes `W_*` (líneas 1756–1768) y `content_warnings` (líneas 1773–1808).
 - `src/mailquery/attachments/__init__.py`: `W_ATTACHMENT_ACTIVE_CONTENT` (líneas 103–105).
-- `src/mailquery/cli.py`: construcción de `attachments` y `warnings` en `_run_attachment` (líneas 2186–2212).
-- `src/mailquery/search.py`: `_message_warning_uid` (líneas 2076–2100), `_store_excluded_warning` (líneas 2843–2845).
+- `src/mailquery/cli.py`: `_run_attachment` (líneas 2003–2118; construcción de `attachments` y `warnings` en su tramo final).
+- `src/mailquery/search.py`: `_message_warning_uid` (líneas 1997–2023), `_store_excluded_warning` (líneas 2788–2792).
 - `src/mailquery/backends/apple_mail.py` (líneas 953–985), `src/mailquery/backends/outlook.py` (líneas 143–148, 1302–1316, 2363), `src/mailquery/emlx.py` (líneas 135–190, 502).
 
 ## Refactors previos
