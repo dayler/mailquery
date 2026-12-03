@@ -18,11 +18,11 @@ Requisitos: RF-99, RF-100, AC-142, AC-143, AC-144, AC-145 · Archivo: `tests/tes
 | .03 | P | `show` con varios uid: `W_BODY_UNREADABLE` agrupa formas `for uid` y `in <uid>`; `N == 1` conserva el formato individual; al cortarse por 60.000 caracteres, el mensaje omitido no aparece en `warnings[]` ni en los ítems. |
 | .04 | P | `attachment --all`: `N >= 2` adjuntos con contenido activo ⇒ `W_ATTACHMENT_ACTIVE_CONTENT (<N>): <sanitized_name_1> (<motivo_1>), ...`. |
 | .05 | P | `mailboxes` y `search` con `N >= 2` stores excluidos ⇒ `W_STORE_EXCLUDED (<N>): <store_1> (<reason_1>), ...`; `W_NO_ACCOUNTS` precede al grupo cuando todo el alcance está excluido. |
-| .06 | P | `search --text --max-bytes N` plano: los mensajes omitidos no suman a `<N>` ni aparecen en la lista; tamaño UTF-8 real ≤ `N`; `W_COSTLY_SCAN` se conserva. (Pendiente: Parte B.) |
-| .07 | P | `new --max-bytes N`: solo los entregados entran en el grupo; tamaño UTF-8 real ≤ `N`. (Pendiente: Parte B.) |
-| .08 | P | `show --max-bytes N`: solo los mensajes de `messages[]` entran en el grupo; tamaño UTF-8 real ≤ `N`. (Pendiente: Parte B.) |
-| .09 | P | `mailquery --compact` parsea la misma lista `warnings[]` que la CLI estándar con `W_COSTLY_SCAN` y warnings agrupados. (Pendiente: Parte B.) |
-| .10 | P | `search --text --group-by from --max-bytes N`: los grupos omitidos no suman a `<N>` ni aportan ítems; tamaño UTF-8 real ≤ `N`; `W_COSTLY_SCAN` se conserva. (Pendiente: Parte B.) |
+| .06 | P | `search --text --max-bytes N` plano: los mensajes omitidos no suman a `<N>` ni aparecen en la lista; tamaño UTF-8 real ≤ `N`; `W_COSTLY_SCAN` se conserva.  |
+| .07 | P | `new --max-bytes N`: solo los entregados entran en el grupo; tamaño UTF-8 real ≤ `N`.  |
+| .08 | P | `show --max-bytes N`: solo los mensajes de `messages[]` entran en el grupo; tamaño UTF-8 real ≤ `N`.  |
+| .09 | P | `mailquery --compact` parsea la misma lista `warnings[]` que la CLI estándar con `W_COSTLY_SCAN` y warnings agrupados.  |
+| .10 | P | `search --text --group-by from --max-bytes N`: los grupos omitidos no suman a `<N>` ni aportan ítems; tamaño UTF-8 real ≤ `N`; `W_COSTLY_SCAN` se conserva.  |
 ```
 
 ## `docs/tests/mcp-server.md`
@@ -57,5 +57,5 @@ Requisitos: RF-99, RF-100, AC-145 · Archivo: `tests/test_warnings_integration.p
 
 ## `docs/changes/warnings-costly-scan-grouping.md`
 
-- No cambiar estados de `RC-01`…`RC-08` todavía: la unidad no se completa hasta que la Parte B cierre `AC-144`/`AC-145`, la versión y la suite. Al reconciliar, pasar a `implementado`.
-- Nota de D-02: el test de paridad `--compact`/MCP de la Parte B debe señalar que `docs/tests/output.md` no es el documento de `--compact`; la referencia correcta es `docs/tests/log-output.md`.
+- La Parte B cerró `AC-144`/`AC-145` (`UT-OUT-06.06–.10`, `UT-MCP-23.01–.02`), incrementó `__version__` a `"3.0.0a6"` y ejecutó las puertas finales. Al reconciliar (con M04 y los documentos consumidores), pasar `RC-01`…`RC-08` a `implementado`.
+- Nota de D-02: el test de paridad `--compact`/MCP ya implementado señala que `docs/tests/output.md` no es el documento de `--compact`; la referencia correcta es `docs/tests/log-output.md`.

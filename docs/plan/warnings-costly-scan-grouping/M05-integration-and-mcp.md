@@ -80,10 +80,10 @@ Este milestone se ejecuta en dos partes secuenciales en el mismo worktree y rama
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Implementar `UT-OUT-06.01`…`UT-OUT-06.05` (agrupación E2E en `search` con `--limit`, `new`, `show`, `attachment`, `mailboxes`) | ⚪ |
-| 2 | Implementar `UT-OUT-06.06`…`UT-OUT-06.10` (`--max-bytes` en `search` plano y `--group-by`, `new`, `show` y paridad `--compact`) | ⚪ |
-| 3 | Implementar `UT-MCP-23.01`…`UT-MCP-23.02` (paridad de `warnings[]` en servidor MCP) e incrementar `__version__` a `3.0.0a6` en `src/mailquery/__init__.py` | ⚪ |
-| 4 | Ejecutar `test_packaging.py`, `test_readonly.py`, suite completa, redactar evidencia y propuestas | ⚪ |
+| 1 | Implementar `UT-OUT-06.01`…`UT-OUT-06.05` (agrupación E2E en `search` con `--limit`, `new`, `show`, `attachment`, `mailboxes`) | ✅ |
+| 2 | Implementar `UT-OUT-06.06`…`UT-OUT-06.10` (`--max-bytes` en `search` plano y `--group-by`, `new`, `show` y paridad `--compact`) | ✅ |
+| 3 | Implementar `UT-MCP-23.01`…`UT-MCP-23.02` (paridad de `warnings[]` en servidor MCP) e incrementar `__version__` a `3.0.0a6` en `src/mailquery/__init__.py` | ✅ |
+| 4 | Ejecutar `test_packaging.py`, `test_readonly.py`, suite completa, redactar evidencia y propuestas | ✅ |
 
 ## Pruebas
 
@@ -143,3 +143,5 @@ Los puntos de la sección "Evidencia" de `RULES.md`, más: salida de `tests/test
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-03 | A | Creado `tests/test_warnings_integration.py` con `UT-OUT-06.01`…`.05`; `-k ut_out_06` en verde (`Ran 5 tests`). Commit `5a480ad`. |
+| 2026-12-03 | B | `UT-OUT-06.06`…`.10` y `UT-MCP-23.01`…`.02` en verde (`Ran 10 tests`, `Ran 2 tests`); `__version__` a `3.0.0a6`; empaquetado, solo lectura, suite (2148 pruebas, mismos 16 fallos de `test_smoke`) y cobertura (94,4 %). |
