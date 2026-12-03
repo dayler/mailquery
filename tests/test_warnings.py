@@ -175,6 +175,56 @@ class GroupWarningsTests(unittest.TestCase):
             ],
         )
 
+    def test_ut_out_05_07_malformed_details_fall_back_to_their_detail(self) -> None:
+        warnings = [
+            "W_SENDER_AUTH_FAILED: broken",
+            "W_EXTERNAL_LINKS: many links in outlook:a1",
+            "W_REPLY_TO_MISMATCH: broken",
+            "W_EMLX_MISSING: broken",
+            "W_BODY_UNREADABLE: broken",
+            "W_ATTACHMENT_ACTIVE_CONTENT: broken",
+            "W_STORE_EXCLUDED: broken",
+        ]
+        warnings.extend(warnings)
+        self.assertEqual(
+            group_warnings(warnings),
+            [
+                "W_SENDER_AUTH_FAILED (2): broken, broken",
+                "W_EXTERNAL_LINKS (2): many links in outlook:a1, "
+                "many links in outlook:a1",
+                "W_REPLY_TO_MISMATCH (2): broken, broken",
+                "W_EMLX_MISSING (2): broken, broken",
+                "W_BODY_UNREADABLE (2): broken, broken",
+                "W_ATTACHMENT_ACTIVE_CONTENT (2): broken, broken",
+                "W_STORE_EXCLUDED (2): broken, broken",
+            ],
+        )
+
+    def test_ut_out_05_07_attachment_lookup_skips_unusable_entries(self) -> None:
+        warnings = [
+            "W_ATTACHMENT_ACTIVE_CONTENT: attachment 0 contains executable in outlook:a1",
+            "W_ATTACHMENT_ACTIVE_CONTENT: attachment 0 contains macro in outlook:a1",
+        ]
+        attachments = [
+            "not-a-mapping",
+            {"index": None, "sanitized_name": "ignored.pdf"},
+            {"index": 0, "sanitized_name": "real.pdf"},
+        ]
+        self.assertEqual(
+            group_warnings(warnings, attachments=attachments),
+            [
+                "W_ATTACHMENT_ACTIVE_CONTENT (2): real.pdf (executable), "
+                "real.pdf (macro)"
+            ],
+        )
+        self.assertEqual(
+            group_warnings(warnings),
+            [
+                "W_ATTACHMENT_ACTIVE_CONTENT (2): attachment 0 (executable), "
+                "attachment 0 (macro)"
+            ],
+        )
+
     def test_ut_out_05_07_warning_code_reads_individual_and_grouped_forms(self) -> None:
         self.assertEqual(
             warning_code("W_EXTERNAL_LINKS: 2 external link(s) in outlook:a1"),
