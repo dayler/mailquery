@@ -2,7 +2,7 @@
 
 - **Spec:** `docs/changes/search-matches.md` (contribuye sin completarla solo).
 - **Ola / lote:** 3 / 1. **Rama del lote:** `feature/search-matches-batch-1`. **Rama del milestone:** `feature/search-matches-m03`, creada desde el tip de la rama del lote.
-- **Commit base:** (entregado por el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (entregada por el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `a8addfb` (tip de `feature/search-matches-batch-1`). **Línea base de la suite:** `Ran 2086 tests`, `OK (skipped=8)`, exit 0 (`/tmp/mailquery-plan-logs/search-matches/m02-cov.log`); sin fallos conocidos, 8 saltos conocidos y el conteo de saltos SMOKE puede variar ±1.
 - **Depende de:** M02 (`--matches` en `cli.build_parser()` y `search`). **Usado por:** ninguno (corre en paralelo con M04).
 - **ACs:** AC-139 (servidor MCP: `tools/list` y `tools/call`).
 
@@ -38,9 +38,9 @@ Rangos de `docs/changes/search-matches.md` en commit `527b0e1`:
 
 ## Puntos de entrada en el código
 
-Commit `527b0e1` (solo lectura):
+Tip del lote (solo lectura; localiza por nombre si alguna línea se movió):
 
-- `src/mailquery/mcp_server.py`: `tool_definitions` (L116), `build_argv` (L131), `_tool_definition` (L222), `_parameter_schema` (L287), `serve` (L101).
+- `src/mailquery/mcp_server.py` (598 líneas): `serve` (L105), `tool_definitions` (L120), `build_argv` (L135), `_tool_definition` (L226), `_parameter_schema` (L291).
 - `tests/test_mcp_server.py`: helpers de servidor stdio y pruebas `test_ut_mcp_19_*` / `test_ut_mcp_20_*` (buscar con búsqueda acotada por nombre de método).
 
 ## Refactors previos
@@ -57,8 +57,8 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Escribir y pasar `UT-MCP-22.01`…`UT-MCP-22.05` en `tests/test_mcp_matches.py` | ⚪ |
-| 2 | Ejecutar suite completa, cobertura de `mcp_server.py` y escribir evidencia y propuestas | ⚪ |
+| 1 | Escribir y pasar `UT-MCP-22.01`…`UT-MCP-22.05` en `tests/test_mcp_matches.py` | 🟢 |
+| 2 | Ejecutar suite completa, cobertura de `mcp_server.py` y escribir evidencia y propuestas | 🟢 |
 
 ## Tests
 
@@ -104,3 +104,5 @@ La de `RULES.md`, confirmando además que `tests/test_mcp_server.py` no fue modi
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-02 | 1 | `tests/test_mcp_matches.py` (5 tests, `UT-MCP-22.01`–`.05`) en verde; `matches` se deriva automáticamente de `search_parser` en `tools/list` y `build_argv`, sin discrepancia en `mcp_server.py`. |
+| 2026-12-02 | 2 | Suite `Ran 2092`, `OK (skipped=9)`, exit 0; cobertura de `mcp_server.py` 93.8 %; evidencia y propuestas escritas. Sin cambios en `src/` ni en `tests/test_mcp_server.py`. |

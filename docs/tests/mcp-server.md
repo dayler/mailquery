@@ -300,8 +300,8 @@ Requisitos: RF-98, RF-85, AC-139 · Archivo: `tests/test_mcp_matches.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] `tools/list` expone `matches` en `search.inputSchema.properties` (`type: "boolean"`, no requerido, `description` literal de `--matches`); ninguna otra herramienta lo expone. |
-| .02 | P | [pendiente] `build_argv("search", {"since": "2mo", "text": [...], "matches": True})` equivale a `mailquery search --since=2mo --text=... --matches`. |
-| .03 | P | [pendiente] `build_argv` con `matches: False` omite `--matches`. |
-| .04 | N | [pendiente] `matches: "yes"` ⇒ `E_USAGE` (tipo incorrecto); `matches: True` en `new`/`show` ⇒ `E_USAGE` (parámetro desconocido). |
-| .05 | P | [pendiente] `tools/call` a `search` con `matches: true` + `text` devuelve `matches[]` en JSON compacto; `matches: true` sin `text` devuelve `E_USAGE`. |
+| .01 | P | `tools/list` expone `matches` en `search.inputSchema.properties` (`type: "boolean"`, no requerido, `description` literal de `--matches`); ninguna otra herramienta lo expone. |
+| .02 | P | `build_argv("search", {"since": "2mo", "text": [...], "matches": True})` equivale a `mailquery search --since=2mo --text=... --matches`. |
+| .03 | P | `build_argv` con `matches: False` omite `--matches`. |
+| .04 | N | `matches: "yes"` ⇒ `E_USAGE` (tipo incorrecto); `matches: True` en `new`/`show` ⇒ `E_USAGE` (parámetro desconocido). |
+| .05 | P | `tools/call` a `search` con `matches: true` + `text` devuelve `matches[]` en JSON compacto; `matches: true` sin `text` devuelve `E_USAGE`. |

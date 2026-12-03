@@ -332,21 +332,21 @@ Requisitos: RF-98, AC-135, AC-136, AC-137 · Archivo: `tests/test_matches_engine
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] Coincidencia simple; orden exacto de claves `("pattern", "in", "text", "hits")`; `pattern` saneado con A2. |
-| .02 | P | [pendiente] Comodines envolventes (`*admin.webcasts.com*`) centran la ventana en la coincidencia real sin absorber la línea. |
-| .03 | P | [pendiente] Comodines internos (`portal*webcasts`, `?`) no codiciosos (`*?`) y `hits` exactos no solapados. |
-| .04 | B | [pendiente] Mapeo de índices con acentos, combinantes y expansiones NFKD/`casefold` (`ß`, `ﬁ`) ubica la ventana en el original saneado y cuenta `hits` exactos. |
-| .05 | B | [pendiente] Ventana ~80 antes / ~120 después, una línea, espacios colapsados, límites de palabra sin recortar la coincidencia, `…` solo en extremos omitidos. |
-| .06 | P | [pendiente] Múltiples patrones preservan orden, cada uno con su ventana y `hits`. |
-| .07 | B | [pendiente] Patrón solo de comodines (`*`, `**`) termina determinista con `hits: 1` sin bucle infinito. |
-| .08 | B | [pendiente] Caracteres invisibles (A2) en texto y patrón no impiden localizar la coincidencia. |
-| .09 | P | [pendiente] `in: "quoted"` cuando la primera coincidencia cae en un tramo omitido por `strip_quoted_text`. |
-| .10 | P | [pendiente] `in: "body"` en texto propio aunque también aparezca en cita posterior. |
-| .11 | P | [pendiente] `in: "body"` en reenviado (`FW:`/`Fwd:`) o con marca de reenvío que `strip_quoted_text` conserva íntegro. |
-| .12 | P | [pendiente] `in: "body"`/`"quoted"` en texto plano de driver externo (`internal=False`). |
-| .13 | P | [pendiente] Modos de URL `neutralize`/`keep`/`strip` en `matches[].text` y textos crudos previos a A4 para señales A5. |
-| .14 | B | [pendiente] URL que cruza el borde izquierdo o derecho de la ventana no se parte. |
-| .15 | P | [pendiente] Regresión de `output.strip_quoted_text`, `make_snippet` y `truncate_body` tras la extracción preservando comportamiento. |
+| .01 | P | Coincidencia simple; orden exacto de claves `("pattern", "in", "text", "hits")`; `pattern` saneado con A2. |
+| .02 | P | Comodines envolventes (`*admin.webcasts.com*`) centran la ventana en la coincidencia real sin absorber la línea. |
+| .03 | P | Comodines internos (`portal*webcasts`, `?`) no codiciosos (`*?`) y `hits` exactos no solapados. |
+| .04 | B | Mapeo de índices con acentos, combinantes y expansiones NFKD/`casefold` (`ß`, `ﬁ`) ubica la ventana en el original saneado y cuenta `hits` exactos. |
+| .05 | B | Ventana ~80 antes / ~120 después, una línea, espacios colapsados, límites de palabra sin recortar la coincidencia, `…` solo en extremos omitidos. |
+| .06 | P | Múltiples patrones preservan orden, cada uno con su ventana y `hits`. |
+| .07 | B | Patrón solo de comodines (`*`, `**`) termina determinista con `hits: 1` sin bucle infinito. |
+| .08 | B | Caracteres invisibles (A2) en texto y patrón no impiden localizar la coincidencia. |
+| .09 | P | `in: "quoted"` cuando la primera coincidencia cae en un tramo omitido por `strip_quoted_text`. |
+| .10 | P | `in: "body"` en texto propio aunque también aparezca en cita posterior. |
+| .11 | P | `in: "body"` en reenviado (`FW:`/`Fwd:`) o con marca de reenvío que `strip_quoted_text` conserva íntegro. |
+| .12 | P | `in: "body"`/`"quoted"` en texto plano de driver externo (`internal=False`). |
+| .13 | P | Modos de URL `neutralize`/`keep`/`strip` en `matches[].text` y textos crudos previos a A4 para señales A5. |
+| .14 | B | URL que cruza el borde izquierdo o derecho de la ventana no se parte. |
+| .15 | P | Regresión de `output.strip_quoted_text`, `make_snippet` y `truncate_body` tras la extracción preservando comportamiento. |
 
 #### UT-SR-27 — `--matches` en `search` extremo a extremo (macOS, Windows, plugin)
 
@@ -356,14 +356,14 @@ Requisitos: RF-98, AC-134, AC-135, AC-136 · Archivo: `tests/test_search_matches
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] Apple Mail: `search --text ... --matches` devuelve `matches` al final de cada fila con `pattern`, `in`, `text`, `hits`. |
-| .02 | P | [pendiente] Outlook (doble): mismo contrato y formato de `matches[]`. |
-| .03 | P | [pendiente] Plugin externo (doble): mismo contrato sin cambios en el protocolo de drivers. |
-| .04 | P | [pendiente] Múltiples `--text` preservan orden; valores vacíos o invisibles se ignoran y `matches[]` solo contiene patrones efectivos. |
-| .05 | P | [pendiente] `scan.messages_read` idéntico con y sin `--matches`; no calcula ventanas sobre filas excluidas por `--limit`. |
-| .06 | N | [pendiente] Sin `--matches`, la clave `matches` no aparece en las filas. |
-| .07 | P | [pendiente] Comodines (`*...*`, `a*b`) y NFKD/`casefold` (`ß`, `ﬁ`, acentos) extremo a extremo. |
-| .08 | P | [pendiente] Coincidencia solo en cita ⇒ `in: "quoted"`; texto propio o reenviado `FW:` ⇒ `in: "body"`; idéntico con y sin `--keep-quoted`. |
+| .01 | P | Apple Mail: `search --text ... --matches` devuelve `matches` al final de cada fila con `pattern`, `in`, `text`, `hits`. |
+| .02 | P | Outlook (doble): mismo contrato y formato de `matches[]`. |
+| .03 | P | Plugin externo (doble): mismo contrato sin cambios en el protocolo de drivers. |
+| .04 | P | Múltiples `--text` preservan orden; valores vacíos o invisibles se ignoran y `matches[]` solo contiene patrones efectivos. |
+| .05 | P | `scan.messages_read` idéntico con y sin `--matches`; no calcula ventanas sobre filas excluidas por `--limit`. |
+| .06 | N | Sin `--matches`, la clave `matches` no aparece en las filas. |
+| .07 | P | Comodines (`*...*`, `a*b`) y NFKD/`casefold` (`ß`, `ﬁ`, acentos) extremo a extremo. |
+| .08 | P | Coincidencia solo en cita ⇒ `in: "quoted"`; texto propio o reenviado `FW:` ⇒ `in: "body"`; idéntico con y sin `--keep-quoted`. |
 
 #### UT-SR-28 — URLs, seguridad y combinación de `--matches` en `search`
 
@@ -373,12 +373,12 @@ Requisitos: RF-98, AC-137, AC-139 · Archivo: `tests/test_search_matches.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] URLs en `matches[].text` respetan `neutralize` (defecto), `keep`, `strip`/`--strip-links`, sin partir URLs en los bordes. |
-| .02 | P | [pendiente] HTML con contenido oculto + `--matches` emite `W_HIDDEN_CONTENT` aunque no se pida `snippet`/`body`. |
-| .03 | P | [pendiente] URL en texto citado dentro de `matches[].text` dispara las señales de enlaces (A5) sin `--keep-quoted`. |
-| .04 | P | [pendiente] `--matches` preserva el orden de resultados y no altera qué mensajes coinciden. |
-| .05 | P | [pendiente] `--group-by` + `--matches` añade `matches` a cada fila de `groups[].messages[]`. |
-| .06 | B | [pendiente] `--max-bytes` contabiliza el tamaño UTF-8 de `matches[]` y recorta filas completas antes de exceder el presupuesto. |
+| .01 | P | URLs en `matches[].text` respetan `neutralize` (defecto), `keep`, `strip`/`--strip-links`, sin partir URLs en los bordes. |
+| .02 | P | HTML con contenido oculto + `--matches` emite `W_HIDDEN_CONTENT` aunque no se pida `snippet`/`body`. |
+| .03 | P | URL en texto citado dentro de `matches[].text` dispara las señales de enlaces (A5) sin `--keep-quoted`. |
+| .04 | P | `--matches` preserva el orden de resultados y no altera qué mensajes coinciden. |
+| .05 | P | `--group-by` + `--matches` añade `matches` a cada fila de `groups[].messages[]`. |
+| .06 | B | `--max-bytes` contabiliza el tamaño UTF-8 de `matches[]` y recorta filas completas antes de exceder el presupuesto. |
 
 #### UT-SR-29 — Validación previa de `--matches` (`E_USAGE`)
 
@@ -388,10 +388,10 @@ Requisitos: RF-98, AC-138 · Archivo: `tests/test_search_matches.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | N | [pendiente] `search --since 1w --matches` sin `--text` ⇒ `E_USAGE` (exit 2) sin abrir store ni crear home. |
-| .02 | N | [pendiente] `--text ""` o `--text "\\u200b"` con `--matches` ⇒ `E_USAGE` (exit 2) sin abrir store. |
-| .03 | N | [pendiente] `--text foo --matches --count` ⇒ `E_USAGE` (exit 2) sin abrir store. |
-| .04 | N | [pendiente] `--matches` en `new`, `show`, `attachment`, `mailboxes` y `doctor` ⇒ `E_USAGE` (exit 2). |
-| .05 | N | [pendiente] `--fields match` y `--fields matches` ⇒ `E_USAGE` (exit 2). |
-| .06 | N | [pendiente] `search --fields all` (con `--text` sin `--matches`) no incluye la clave `matches`. |
-| .07 | P | [pendiente] `search --help` incluye `--matches` con el texto literal del contrato. |
+| .01 | N | `search --since 1w --matches` sin `--text` ⇒ `E_USAGE` (exit 2) sin abrir store ni crear home. |
+| .02 | N | `--text ""` o `--text "\\u200b"` con `--matches` ⇒ `E_USAGE` (exit 2) sin abrir store. |
+| .03 | N | `--text foo --matches --count` ⇒ `E_USAGE` (exit 2) sin abrir store. |
+| .04 | N | `--matches` en `new`, `show`, `attachment`, `mailboxes` y `doctor` ⇒ `E_USAGE` (exit 2). |
+| .05 | N | `--fields match` y `--fields matches` ⇒ `E_USAGE` (exit 2). |
+| .06 | N | `search --fields all` (con `--text` sin `--matches`) no incluye la clave `matches`. |
+| .07 | P | `search --help` incluye `--matches` con el texto literal del contrato. |

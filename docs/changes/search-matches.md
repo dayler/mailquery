@@ -145,14 +145,14 @@ Sin cambios
 
 ## Documentos consumidores
 
-- `README.md`: pendiente
-- `README.es.md`: pendiente
-- `skills/mailquery/SKILL.md`: pendiente
-- `docs/tests/TEST-CATALOG.md`: pendiente
-- `docs/tests/acceptance-matrix.md`: pendiente
-- `docs/tests/search.md`: pendiente
-- `docs/tests/mcp-server.md`: pendiente
-- `docs/tests/docs-packaging.md`: pendiente
+- `README.md`: actualizado
+- `README.es.md`: actualizado
+- `skills/mailquery/SKILL.md`: actualizado
+- `docs/tests/TEST-CATALOG.md`: actualizado
+- `docs/tests/acceptance-matrix.md`: actualizado
+- `docs/tests/search.md`: actualizado
+- `docs/tests/mcp-server.md`: actualizado
+- `docs/tests/docs-packaging.md`: actualizado
 
 ## Checklist de conciliación
 

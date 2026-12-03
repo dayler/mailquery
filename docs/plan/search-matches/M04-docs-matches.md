@@ -2,7 +2,7 @@
 
 - **Spec:** `docs/changes/search-matches.md` (completa la implementación de la unidad junto con M01–M03).
 - **Ola / lote:** 3 / 1. **Rama del lote:** `feature/search-matches-batch-1`. **Rama del milestone:** `feature/search-matches-m04`, creada desde el tip de la rama del lote.
-- **Commit base:** (entregado por el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (entregada por el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `a8addfb` (tip de `feature/search-matches-batch-1`). **Línea base de la suite:** 2086 tests, OK (skipped=8), exit 0, log `/tmp/mailquery-plan-logs/search-matches/m02-cov.log`; sin fallos conocidos (el conteo de saltos SMOKE puede variar ±1).
 - **Depende de:** M02 (`--matches` y ayuda de `search --help` implementados). **Usado por:** ninguno (corre en paralelo con M03).
 - **ACs:** AC-139 (`search --help`, `README.md`, `README.es.md` y `skills/mailquery/SKILL.md`).
 
@@ -69,9 +69,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Actualizar `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` y comprobar ausencia de textos obsoletos (CL-06) | ⚪ |
-| 2 | Escribir y pasar `DOC-28.01`…`DOC-28.04` en `tests/test_packaging.py` y verificar `DOC-01`…`DOC-05` | ⚪ |
-| 3 | Ejecutar suite completa y escribir evidencia y propuestas | ⚪ |
+| 1 | Actualizar `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` y comprobar ausencia de textos obsoletos (CL-06) | ✅ |
+| 2 | Escribir y pasar `DOC-28.01`…`DOC-28.04` en `tests/test_packaging.py` y verificar `DOC-01`…`DOC-05` | ✅ |
+| 3 | Ejecutar suite completa y escribir evidencia y propuestas | ✅ |
 
 ## Tests
 
@@ -117,3 +117,6 @@ La de `RULES.md`, más resultado de búsqueda de textos obsoletos de CL-06 en `R
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-02 | 1 | README.md, README.es.md y SKILL.md actualizados con `--matches`; CL-06 verificado en documentos consumidores |
+| 2026-12-02 | 2 | DOC-28.01–DOC-28.04 en verde; `tests.test_packaging` 36 tests OK (skipped=1); `tests.test_integration -k test_doc_` 44 OK |
+| 2026-12-02 | 3 | Suite completa: 2090 tests, OK (skipped=9), exit 0; evidencia y propuestas escritas |
