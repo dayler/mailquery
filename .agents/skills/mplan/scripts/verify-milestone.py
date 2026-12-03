@@ -16,43 +16,15 @@ import fnmatch
 import json
 import os
 import re
-import shutil
+import shlex
 import subprocess
 import sys
 from typing import Any
 
-MAX_LINE_LENGTH = 120
-MAX_NESTING = 4
-SCOPE_LINE_LIMITS = {
-    "src/": 800,
-    "scripts/": 800,
-    "tests/": 1050,
-}
 RAN_RE = re.compile(r"^Ran \d+ tests? in ")
 STATUS_RE = re.compile(r"^(OK|FAILED)(\s+\(.*\))?$")
 FAIL_RE = re.compile(r"^(FAIL|ERROR): .+")
 MAX_PLAIN_LINES = 40
-
-
-def resolve_telemetry_bucket(worktree: str | None = None) -> str:
-    override = os.environ.get("DSH_TELEMETRY_BUCKET", "").strip()
-    if override:
-        return os.path.expanduser(override)
-    base_cmd = ["git", "-C", worktree] if worktree else ["git"]
-    common = run_cmd(base_cmd + ["rev-parse", "--path-format=absolute", "--git-common-dir"])
-    root = ""
-    if common.returncode == 0:
-        common_dir = common.stdout.strip()
-        if common_dir and os.path.basename(common_dir) == ".git":
-            root = os.path.dirname(common_dir)
-    if not root:
-        top = run_cmd(base_cmd + ["rev-parse", "--show-toplevel"])
-        if top.returncode == 0 and top.stdout.strip():
-            root = top.stdout.strip()
-    if not root:
-        root = os.path.abspath(worktree or os.getcwd())
-    slug = re.sub(r"[\\/:]+", "-", os.path.abspath(root)).strip("-")
-    return os.path.expanduser(os.path.join("~/.dsh/sessions", f"--{slug}--"))
 
 CONTROL_NODES = (
     ast.If,
@@ -73,11 +45,28 @@ def run_cmd(cmd: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
 
-def scope_limit_for(rel_path: str) -> int | None:
+def parse_scope_limits(raw_items: list[str]) -> tuple[dict[str, int], str | None]:
+    limits: dict[str, int] = {}
+    for item in raw_items:
+        if "=" not in item:
+            return {}, f"invalid --scope-limit {item!r}: expected PREFIX=INT"
+        prefix, val_str = item.rsplit("=", 1)
+        prefix = prefix.replace("\\", "/").strip()
+        try:
+            limit = int(val_str.strip())
+        except ValueError:
+            return {}, f"invalid --scope-limit {item!r}: line limit must be an integer"
+        if not prefix or limit <= 0:
+            return {}, f"invalid --scope-limit {item!r}: prefix must be non-empty and limit > 0"
+        limits[prefix] = limit
+    return limits, None
+
+
+def scope_limit_for(rel_path: str, scope_limits: dict[str, int]) -> int | None:
     norm = rel_path.replace("\\", "/")
     if not norm.endswith(".py"):
         return None
-    for prefix, limit in SCOPE_LINE_LIMITS.items():
+    for prefix, limit in scope_limits.items():
         if norm.startswith(prefix):
             return limit
     return None
@@ -117,9 +106,9 @@ def _max_nesting_in_control(node: ast.AST, depth: int) -> int:
     return best
 
 
-def measure_python_source(source: str) -> dict[str, int]:
+def measure_python_source(source: str, max_line_length: int | None) -> dict[str, int]:
     lines = source.splitlines()
-    long_lines = sum(1 for line in lines if len(line) > MAX_LINE_LENGTH)
+    long_lines = sum(1 for line in lines if max_line_length is not None and len(line) > max_line_length)
     max_nesting = 0
     try:
         tree = ast.parse(source)
@@ -133,25 +122,35 @@ def measure_python_source(source: str) -> dict[str, int]:
     return {"lines": len(lines), "long_lines": long_lines, "max_nesting": max_nesting}
 
 
-def check_python_limits(worktree: str, base: str) -> tuple[list[dict[str, Any]], list[str]]:
+def check_python_limits(
+    worktree: str,
+    base: str,
+    scope_limits: dict[str, int],
+    max_line_length: int | None,
+    max_nesting: int | None,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    if not scope_limits and max_line_length is None and max_nesting is None:
+        return [], []
     proc = run_cmd(["git", "-C", worktree, "diff", "--name-only", "--diff-filter=ACMR", f"{base}...HEAD"])
     if proc.returncode != 0:
         return [], [f"git diff --name-only failed: {proc.stderr.strip()}"]
     checked: list[dict[str, Any]] = []
     alerts: list[str] = []
     for rel_path in [line.strip() for line in proc.stdout.splitlines() if line.strip()]:
-        line_limit = scope_limit_for(rel_path)
-        if line_limit is None:
+        if not rel_path.replace("\\", "/").endswith(".py"):
+            continue
+        line_limit = scope_limit_for(rel_path, scope_limits)
+        if scope_limits and line_limit is None and max_line_length is None and max_nesting is None:
             continue
         abs_path = os.path.join(worktree, rel_path)
         if not os.path.isfile(abs_path):
             continue
         with open(abs_path, "r", encoding="utf-8", errors="replace") as fh:
-            cur = measure_python_source(fh.read())
+            cur = measure_python_source(fh.read(), max_line_length)
         base_proc = run_cmd(["git", "-C", worktree, "show", f"{base}:{rel_path}"])
         is_new = base_proc.returncode != 0
-        base_m = None if is_new else measure_python_source(base_proc.stdout)
-        violations = evaluate_file_limits(rel_path, line_limit, cur, base_m)
+        base_m = None if is_new else measure_python_source(base_proc.stdout, max_line_length)
+        violations = evaluate_file_limits(rel_path, line_limit, max_line_length, max_nesting, cur, base_m)
         checked.append({"path": rel_path, "is_new": is_new, **cur, "violations": violations})
         alerts.extend(violations)
     return checked, alerts
@@ -159,26 +158,28 @@ def check_python_limits(worktree: str, base: str) -> tuple[list[dict[str, Any]],
 
 def evaluate_file_limits(
     rel_path: str,
-    line_limit: int,
+    line_limit: int | None,
+    max_line_length: int | None,
+    max_nesting: int | None,
     cur: dict[str, int],
     base: dict[str, int] | None,
 ) -> list[str]:
     violations: list[str] = []
     if base is None:
-        if cur["lines"] > line_limit:
+        if line_limit is not None and cur["lines"] > line_limit:
             violations.append(f"{rel_path}: {cur['lines']} lines exceeds limit {line_limit}")
-        if cur["long_lines"] > 0:
-            violations.append(f"{rel_path}: {cur['long_lines']} line(s) exceed {MAX_LINE_LENGTH} chars")
-        if cur["max_nesting"] > MAX_NESTING:
-            violations.append(f"{rel_path}: nesting depth {cur['max_nesting']} exceeds limit {MAX_NESTING}")
+        if max_line_length is not None and cur["long_lines"] > 0:
+            violations.append(f"{rel_path}: {cur['long_lines']} line(s) exceed {max_line_length} chars")
+        if max_nesting is not None and cur["max_nesting"] > max_nesting:
+            violations.append(f"{rel_path}: nesting depth {cur['max_nesting']} exceeds limit {max_nesting}")
         return violations
 
-    if cur["lines"] > line_limit and cur["lines"] > base["lines"]:
+    if line_limit is not None and cur["lines"] > line_limit and cur["lines"] > base["lines"]:
         violations.append(f"{rel_path}: legacy file grew over limit ({base['lines']} -> {cur['lines']} > {line_limit})")
-    if cur["long_lines"] > base["long_lines"]:
+    if max_line_length is not None and cur["long_lines"] > base["long_lines"]:
         added = cur["long_lines"] - base["long_lines"]
-        violations.append(f"{rel_path}: added {added} line(s) over {MAX_LINE_LENGTH} chars")
-    if cur["max_nesting"] > MAX_NESTING and cur["max_nesting"] > base["max_nesting"]:
+        violations.append(f"{rel_path}: added {added} line(s) over {max_line_length} chars")
+    if max_nesting is not None and cur["max_nesting"] > max_nesting and cur["max_nesting"] > base["max_nesting"]:
         violations.append(
             f"{rel_path}: nesting depth increased over limit ({base['max_nesting']} -> {cur['max_nesting']})"
         )
@@ -239,29 +240,35 @@ def check_telemetry(
     call_limit: int,
     context_limit: int,
     worktree: str | None = None,
+    telemetry_cmd: str | None = None,
 ) -> tuple[dict[str, Any], list[str], list[str]]:
-    bucket = resolve_telemetry_bucket(worktree)
-    if shutil.which("zstd") is None or not os.path.isdir(bucket):
-        warn = "telemetry skipped: zstd or DSH session bucket unavailable"
-        return {"skipped": True, "reason": warn}, [], [warn]
+    if telemetry_cmd:
+        base_cmd = shlex.split(telemetry_cmd)
+    else:
+        script_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "session-telemetry.py")
+        if not os.path.isfile(script_path):
+            warn = "telemetry skipped: session-telemetry.py unavailable"
+            return {"skipped": True, "reason": warn}, [], [warn]
+        base_cmd = [sys.executable, script_path]
 
-    script_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "session-telemetry.py")
-    cmd = [
-        sys.executable, script_path,
+    cmd = base_cmd + [
         "--session", session_q,
         "--call-limit", str(call_limit),
         "--context-limit", str(context_limit),
         "--json",
-        bucket,
     ]
-    proc = run_cmd(cmd)
+    proc = subprocess.run(cmd, cwd=worktree, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     if proc.returncode != 0:
-        warn = f"telemetry skipped: session-telemetry.py exited {proc.returncode}"
+        warn = f"telemetry skipped: telemetry command exited {proc.returncode}"
         return {"skipped": True, "reason": warn}, [], [warn]
     try:
         data = json.loads(proc.stdout or "{}")
     except json.JSONDecodeError:
-        return {"skipped": False, "matched": 0}, ["telemetry: invalid JSON from session-telemetry.py"], []
+        return {"skipped": False, "matched": 0}, ["telemetry: invalid JSON from telemetry command"], []
+
+    if data.get("skipped"):
+        warn = str(data.get("reason") or "telemetry skipped: no harness session data available")
+        return {"skipped": True, "reason": warn}, [], [warn]
 
     sessions = data.get("sessions") or []
     if not sessions:
@@ -343,6 +350,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--call-limit", type=int, default=100, help="Max LLM calls before telemetry ALERT.")
     parser.add_argument("--context-limit", type=int, default=150_000, help="Max peak context tokens before ALERT.")
     parser.add_argument(
+        "--scope-limit",
+        action="append",
+        default=[],
+        help="Repeatable Python file line limit as PREFIX=INT (e.g. src/=800).",
+    )
+    parser.add_argument("--max-line-length", type=int, default=None, help="Optional max Python line length.")
+    parser.add_argument("--max-nesting", type=int, default=None, help="Optional max Python control-flow nesting.")
+    parser.add_argument(
+        "--telemetry-cmd",
+        default=None,
+        help="Optional telemetry command override (default: sibling session-telemetry.py).",
+    )
+    parser.add_argument(
         "--allowed-path",
         action="append",
         default=[],
@@ -361,6 +381,17 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     worktree = os.path.abspath(args.worktree)
+
+    scope_limits, scope_err = parse_scope_limits(args.scope_limit)
+    if scope_err:
+        print(f"error: {scope_err}", file=sys.stderr)
+        return 2
+    if args.max_line_length is not None and args.max_line_length <= 0:
+        print("error: --max-line-length must be > 0", file=sys.stderr)
+        return 2
+    if args.max_nesting is not None and args.max_nesting <= 0:
+        print("error: --max-nesting must be > 0", file=sys.stderr)
+        return 2
 
     if not os.path.isdir(worktree):
         print(f"error: worktree directory does not exist: {worktree}", file=sys.stderr)
@@ -394,7 +425,9 @@ def main(argv: list[str] | None = None) -> int:
     stat_lines = [line.strip() for line in stat_proc.stdout.splitlines() if line.strip()]
     diff_stat_summary = stat_lines[-1] if stat_lines else ""
 
-    python_files, py_alerts = check_python_limits(worktree, args.base)
+    python_files, py_alerts = check_python_limits(
+        worktree, args.base, scope_limits, args.max_line_length, args.max_nesting,
+    )
     functional_alerts.extend(py_alerts)
 
     scope_alerts = check_allowed_paths(worktree, args.base, args.allowed_path)
@@ -409,7 +442,11 @@ def main(argv: list[str] | None = None) -> int:
     telemetry_status = "none"
     if args.session:
         telemetry_info, telem_alerts, telem_warns = check_telemetry(
-            args.session, args.call_limit, args.context_limit, worktree=worktree,
+            args.session,
+            args.call_limit,
+            args.context_limit,
+            worktree=worktree,
+            telemetry_cmd=args.telemetry_cmd,
         )
         warnings.extend(telem_warns)
         if telemetry_info.get("skipped"):

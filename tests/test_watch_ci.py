@@ -1,4 +1,4 @@
-"""Unit tests for scripts/watch-ci.py."""
+"""Unit tests for .agents/skills/mplan/scripts/ci-watch-gh.py."""
 import importlib.util
 import io
 import json
@@ -8,7 +8,9 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
-SCRIPT_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "scripts", "watch-ci.py"))
+SCRIPT_PATH = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", ".agents", "skills", "mplan", "scripts", "ci-watch-gh.py")
+)
 
 
 def load_module():

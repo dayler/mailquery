@@ -62,7 +62,7 @@ Ranges of `<SPEC>` at commit `<reference commit>` (heading and lines):
 
 ## Gates
 
-<bounded commands: milestone module via `run-test.py one`, final `suite` + `cov` to logs, and one consolidated closing check (`verify-milestone.py` or `git status --short && git diff --check && git diff --stat`)>
+<bounded commands: milestone module via `tests.one`, final `tests.suite` + `tests.cov` to logs, and one consolidated closing check (`verify` from `.agents/mplan.json` or `git status --short && git diff --check && git diff --stat`)>
 
 ## Evidence
 

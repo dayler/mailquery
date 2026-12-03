@@ -5,6 +5,11 @@ Discovers the matching run, blocks via `gh run watch`, and automatically
 re-runs failed jobs when all non-passing jobs were cancelled without any
 failed step (such as runner queue timeouts).
 
+Requirements:
+  - Python >= 3.10
+  - `git` on PATH (used when resolving `--branch` to a commit SHA)
+  - Authenticated `gh` CLI on PATH (GitHub Actions)
+
 Exit codes:
   0  Run concluded with success.
   1  Real job failure or retry limit exhausted.
@@ -221,7 +226,10 @@ def emit_result(payload: dict[str, Any], as_json: bool) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Watch a GitHub Actions run and re-run recoverable cancelled jobs.",
+        description=(
+            "Watch a GitHub Actions run and re-run recoverable cancelled jobs. "
+            "Requires `git` and an authenticated `gh` CLI on PATH."
+        ),
     )
     parser.add_argument("--sha", default=None, help="Commit SHA or prefix (>=7 hex chars) to watch.")
     parser.add_argument("--branch", default=None, help="Branch to resolve SHA or list runs from.")

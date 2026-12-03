@@ -1,6 +1,6 @@
 ---
 name: postmortem
-description: "Run an execution post-mortem over DSH session telemetry (calls, input/cache/output tokens, peak context, models, wall time, frequency, tool payload breakdown, root causes and mechanical action plan). STRICTLY manual: invoke ONLY when the user explicitly requests `/postmortem` or asks for a session/execution post-mortem; never run automatically after a plan or session."
+description: "Run an execution post-mortem over agent session telemetry (calls, input/cache/output tokens, peak context, models, wall time, frequency, tool payload breakdown, root causes and mechanical action plan). STRICTLY manual: invoke ONLY when the user explicitly requests `/postmortem` or asks for a session/execution post-mortem; never run automatically after a plan or session."
 ---
 
 # postmortem: execution telemetry analysis
@@ -9,8 +9,8 @@ Run ONLY on explicit user request (`/postmortem [session-id-or-prefix] [--recent
 
 ## Procedure
 
-1. **Collect telemetry.** Run `python3 scripts/session-telemetry.py --tree --json [--parent <id> | --recent <N>]` against the workspace session bucket (default `~/.dsh/sessions/--Users-dayler-dev-github-mailquery--`, or the active workspace bucket). Check scheduled tasks (`schedule_list`) to classify frequency (`one-off` vs `recurring/scheduled/looping`).
-2. **Inspect outliers.** For any session exceeding limits (`calls > 100` or `peak > 150k`), measure tool-call distribution, tool-result payload sizes, repeated file reads, full-suite launches and blocking waits directly from its `session.v4.jsonl.zstd` archive. Never guess.
+1. **Collect telemetry.** Run the telemetry command configured in `.agents/mplan.json` (default: `python3 .agents/skills/mplan/scripts/session-telemetry.py --harness auto --tree --json [--parent <id> | --recent <N>]`). Check the harness's scheduled-tasks tool, if available, to classify frequency (`one-off` vs `recurring/scheduled/looping`).
+2. **Inspect outliers.** For any session exceeding limits (`calls > 100` or `peak > 150k`), measure tool-call distribution, tool-result payload sizes, repeated file reads, full-suite launches and blocking waits directly from the session's underlying log file. Never guess.
 3. **Report in the user's language**, with titled tables (`**Tabla:**` / `**Table:**`):
    - **Run summary:** plan/run name, root + subagent count, delegation depth, model(s), frequency, wall time vs active time, total LLM calls, prompt total (input + cache read + cache write), output tokens, peak context.
    - **Per-session breakdown:** every root and subagent with calls, input, cache read, output, peak, duration, model and limit verdict (`ok` / `ALERT`).

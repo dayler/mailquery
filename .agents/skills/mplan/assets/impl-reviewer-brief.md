@@ -9,10 +9,10 @@ Review the implementation of a plan against its specification. You are an indepe
 
 - Start with `git diff --stat <BASE>...HEAD` and `<PLAN_DIR>/evidence/`; never dump full diffs without path filters.
 - Read the specification, master plan, traceability file and project instructions under the reading limits (`whole-read-lines` / `range-lines`).
-- For large new files (`> whole-read-lines`), read in bounded ranges with `read(offset, limit)` and do not re-read them through `git diff`.
+- For large new files (`> whole-read-lines`), read in bounded ranges with your file-read tool (`read(offset, limit)` or harness equivalent) and do not re-read them through `git diff`.
 - Use dedicated read and search tools (`read`, `grep`, `glob` or harness equivalents) in parallel to inspect code, tests and docs; never invoke `grep`, `cat`, `sed`, `head`, `tail` or `wc` via the shell.
 - Group diffs by area (`git diff <BASE>...HEAD -- <paths>`) in a few calls instead of running one shell command per file.
-- Batch new test execution into 1–2 `python3 scripts/run-test.py one ...` calls instead of one shell call per test case. Trust the final batch `suite` log when its recorded commit matches `HEAD` instead of re-running the full suite unnecessarily; in `Pass B`, never run `suite`.
+- Batch new test execution into 1–2 single-target test calls (`tests.one` from `.agents/mplan.json` / `RULES.md`) instead of one shell call per test case. Trust the final batch `suite` log when its recorded commit matches `HEAD` instead of re-running the full suite unnecessarily; in `Pass B`, never run `suite`.
 - Stay within `tool-call-budget` and `peak-context-tokens` by avoiding re-reads of files already read.
 
 ## Checks

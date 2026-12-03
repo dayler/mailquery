@@ -5,11 +5,12 @@ description: Write the implementation plan for a specification file (change unit
 
 # mplan: implementation plan
 
+- `/mplan --init [--hitl on|off]`: initialize `.agents/mplan.json` (and, if needed, the project's bounded test runner and reconciliation brief). Read `references/init.md`. Runs automatically on the first operational `/mplan` command whenever `.agents/mplan.json` is missing (never on `--help`/`-h`).
 - `/mplan <spec-file> [plan-dir] [--no-check] [--review-rounds N] [--hitl on|off]`: write the implementation plan for a specification (the rest of this file), then automatically run `--check` (reading `references/check.md`) unless `--no-check` is passed explicitly.
 - `/mplan --check [plan-file-or-dir] [--review-rounds N] [--hitl on|off]`: validate a written plan. Read `references/check.md` and follow it instead of the planning steps below.
 - `/mplan --approve [plan-file-or-dir]`: record the owner's approval of a validated plan. Read the "Approval" section of `references/check.md`.
 - `/mplan --implement [plan-file-or-dir] [--merge on|off] [--test-retries N] [--review-rounds N] [--hitl on|off]`: implement a validated and approved plan. Read `references/implement.md` and follow it instead of the planning steps below.
-- `/mplan --help` (also `-h` or `help`): print the help text below, in the user's language, and do nothing else.
+- `/mplan --help` (also `-h` or `help`): print the help text below, in the user's language, and do nothing else (never triggers `--init`).
 
 Writing and checking a plan only plan: no code, test or product documentation changes. Only `--implement` changes them.
 
@@ -17,6 +18,13 @@ Writing and checking a plan only plan: no code, test or product documentation ch
 
 ```
 mplan: implementation plans for a specification
+
+/mplan --init [--hitl on|off]
+    Initialize .agents/mplan.json for this repository (auto-runs on first
+    operational /mplan call if .agents/mplan.json is missing). Generates a
+    bounded test runner wrapper and optional reconciliation brief if needed.
+    --hitl     on: confirm detected defaults interactively (default)
+               off: apply auto-detected defaults without prompting
 
 /mplan <spec-file> [plan-dir] [--no-check] [--review-rounds N] [--hitl on|off]
     Write the plan: master plan, one brief per milestone, waves, batches,
@@ -129,12 +137,12 @@ Waves decide execution order and parallelism; batches decide how work is integra
 1. **Batches.** Group milestones in batches of 3-4 (1 only when strictly necessary), ordered by dependency and area. Each batch has an integration branch created from `UNIT_BRANCH` and merged back with `--no-ff` when it closes. A batch opens only after the previous one is integrated.
 2. **Branches and worktrees.** A milestone branch starts from the tip of its batch branch, never from `BASE`. One reusable worktree per active milestone, reset to the batch tip; none per attempt. Parallel milestones of a wave each use an isolated worktree and disjoint write scopes; overlapping files force sequential execution.
 3. **Milestone integration.** When the milestone's local gate is green, the orchestrator merges it into the batch branch with `--no-ff`. No per-milestone PR, no waiting for CI. A milestone does not close with a red local suite, documentation debt or missing evidence.
-4. **Single PR.** One PR from `UNIT_BRANCH` to `BASE`. Intermediate batches of multi-batch plans may push and update the PR for early CI signal; for single-batch plans and the final batch of multi-batch plans, run independent verification, fixes and PRD reconciliation locally on `UNIT_BRANCH` before pushing and opening/updating the PR. It merges only with the full matrix green, keeping CI runs to 1 per batch plus 1 post-merge on `BASE`.
+4. **Single PR.** One PR from `UNIT_BRANCH` to `BASE`. Intermediate batches of multi-batch plans may push and update the PR for early CI signal; for single-batch plans and the final batch of multi-batch plans, run independent verification, fixes and specification reconciliation (when `reconcile_brief` is configured in `.agents/mplan.json`) locally on `UNIT_BRANCH` before pushing and opening/updating the PR. It merges only with the full matrix green, keeping CI runs to 1 per batch plus 1 post-merge on `BASE`.
 5. **CI only on the PR.** The full matrix runs on the PR with `concurrency: cancel-in-progress` and a `timeout-minutes` fitted to the suite; pushes to milestone or batch branches do not trigger it. State the expected jobs and runs and compare them with a PR-per-milestone scenario. If the existing workflow already behaves this way, say so and plan no change.
 6. **Evidence.** `PLAN_DIR/evidence/M<NN>.md`, written and committed by the subagent on its milestone branch and verified by the orchestrator, with the content of the evidence skeleton. Evidence plus the milestone commits replace the per-milestone PR and CI.
 7. **Gates.**
    - Milestone: local suite with no new failures against the baseline, milestone cases green alone, evidence written, status lights and `SPEC` tracking sections updated and consistent.
-   - Batch: cumulative diff inside the write scopes, `--no-ff` integration; intermediate batches run CI on the PR and record the run URL in the execution log, while single-batch plans and the final batch run verification and PRD reconciliation locally before the final PR push and CI matrix.
+   - Batch: cumulative diff inside the write scopes, `--no-ff` integration; intermediate batches run CI on the PR and record the run URL in the execution log, while single-batch plans and the final batch run verification and specification reconciliation (when configured) locally before the final PR push and CI matrix.
    - Phase: every AC with evidence, documentation free of stale references, read-only gates and host smoke tests green or skipped with a reason, `SPEC` tracking sections updated.
 8. **Status ownership.** Only the orchestrator writes the master plan and `SPEC`. The subagent updates the phase lights of its own milestone file and proposes the transition; the orchestrator syncs the milestone table, traceability matrix and execution log when each milestone and batch closes.
 9. **Defects and gaps.** A defect found after closing returns the milestone to 🟡 and is logged. Contradictions or gaps go back to the orchestrator before any improvisation; the HITL answer is recorded in the plan.
@@ -158,4 +166,4 @@ Write the files in `PLAN_DIR`.
 
 ## Context handoff at human boundaries
 
-At human-in-the-loop boundaries — after `/mplan --approve` before starting `--implement`, between large batches of multi-batch plans, or after finishing a plan before starting the next — recommend starting a fresh session with `/handoff --continue "<next command>"` (or `/handoff` if the user wants to review before continuing) so the next phase begins with a compact context. Never pause for `/compact` or `handoff` in the middle of an autonomous `/mplan --implement` run.
+At human-in-the-loop boundaries — after `/mplan --approve` before starting `--implement`, between large batches of multi-batch plans, or after finishing a plan before starting the next — recommend starting a fresh session with a handoff (e.g. `/handoff --continue "<next command>"` or `/handoff`) so the next phase begins with a compact context. Never pause for manual context compaction or handoff in the middle of an autonomous `/mplan --implement` run.

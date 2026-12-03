@@ -22,17 +22,17 @@ Written only by the orchestrator; the subagent proposes changes in `work/M<NN>-p
 
 ## Command forms and test loop
 
-- **Single test / group (primary dev & fix loop):** `python3 scripts/run-test.py one <module.Class.test | discover -s tests -t . -k <pattern>>`
-- **Full suite (final milestone gate only):** `python3 scripts/run-test.py suite <log-dir>/m<NN>-suite.log`
-- **Coverage (final gate):** `python3 scripts/run-test.py cov <log-dir>/m<NN>-cov.log --include="<paths>"`
+- **Single test / group (primary dev & fix loop):** `<tests.one from .agents/mplan.json>`
+- **Full suite (final milestone gate only):** `<tests.suite from .agents/mplan.json>` (log at `<log-dir>/m<NN>-suite.log`)
+- **Coverage (final gate, if configured):** `<tests.cov from .agents/mplan.json>` (log at `<log-dir>/m<NN>-cov.log`)
 - **Diff check:** `git diff --check <batch-branch>...HEAD && git diff --stat <batch-branch>...HEAD`
-- **Test loop:** run the milestone's test module or class first via `python3 scripts/run-test.py one <tests.test_module>` (one shell call), and drop to a single test case only when debugging a failure (fix and re-run only that test up to `test-retries`; never run `suite` to debug a failure). Run `suite` once at the final gate; fix any regression with `one`.
+- **Test loop:** run the milestone's test module or class first via `tests.one` (one shell call), and drop to a single test case only when debugging a failure (fix and re-run only that test up to `test-retries`; never run `suite` to debug a failure). Run `suite` once at the final gate; fix any regression with `tests.one`.
 
 ## Tool hygiene
 
 - Pass the worktree through the command's working-directory parameter (`workdir`/`cwd`) or run inside the assigned worktree `cwd`; never prefix every shell command with `cd <path> && ...`.
 - Use dedicated read, search, glob and edit tools (`read`, `grep`, `glob`, `edit` or harness equivalents) — in parallel when independent — instead of calling `grep`, `rg`, `sed`, `cat`, `head`, `tail`, `find` or `wc` through the shell.
-- Consolidate closing checks (touched Python line counts, `git status --short`, `git diff --check`, `git diff --stat`) into a single shell call (`python3 scripts/verify-milestone.py` or one `&&`-chained command). Exceeding ~40 shell calls usually indicates insufficient batching.
+- Consolidate closing checks (touched source line counts, `git status --short`, `git diff --check`, `git diff --stat`) into a single shell call (`verify` from `.agents/mplan.json`, default `python3 .agents/skills/mplan/scripts/verify-milestone.py`, or one `&&`-chained command). Exceeding ~40 shell calls usually indicates insufficient batching.
 
 ## Evidence
 
