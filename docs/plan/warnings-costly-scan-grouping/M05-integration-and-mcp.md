@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/warnings-costly-scan-grouping.md` (completa la verificación funcional y de paridad de la unidad junto con M04).
 - **Ola / lote:** 4 / 2. **Rama de lote:** `feature/warnings-costly-scan-grouping-batch-2`. **Rama de milestone:** `feature/warnings-costly-scan-grouping-m05`, creada desde el tip de la rama de lote.
-- **Commit base:** (dado por el orquestador al lanzar; copiarlo aquí en el primer commit). **Línea base de suite:** (dada por el orquestador al lanzar, con fallos y saltos conocidos; copiarla aquí).
+- **Commit base:** `09a428d`. **Línea base de suite:** `Ran 2136 tests`, `FAILED (failures=14, errors=2, skipped=10)`; los 16 fallos/errores están todos en `tests/test_smoke.py` (`E_PERMISSION`, macOS sin Full Disk Access); 0 fallos fuera de `test_smoke.py`. M01-M03 ya están fusionados: `build_success_envelope()` agrupa warnings y `search` emite `W_COSTLY_SCAN` en todas las variantes.
 - **Depende de:** M02 (agrupación en `build_success_envelope()`), M03 (emisión de `W_COSTLY_SCAN` en `search.py`). **Usado por:** —.
 - **ACs:** AC-142 (extremo a extremo en `search`/`new`/`show`, incluido `--limit`), AC-143 (extremo a extremo en `attachment` y `mailboxes`), AC-144 (`--max-bytes N` en `search` plano y `--group-by`, `new` y `show`), AC-145 (paridad en `--compact` y servidor MCP `mailquery mcp serve`).
 
