@@ -766,9 +766,24 @@ grupo sin fechas y un grupo con alguna clave `null` van después. Como máximo s
 devuelven 50 grupos: si hay más, `truncated` es `true`, se emite
 `W_RESULTS_TRUNCATED` y `hint` dice cuántos grupos quedaron fuera. `--count`
 devuelve solo `ok`, `command`, `generated_at`, `content_notice`, `count`, `hint`,
-`warnings` y `scan`: el total tras deduplicar y sin el límite de 200, con solo
-los warnings de alcance. No se admite con `--fields`, `--group-by`, `--limit` ni
-`--max-bytes`, y `new` tampoco lo acepta.
+`warnings` y `scan`: el total tras deduplicar y sin el límite de 200. Su
+`warnings[]` lleva los warnings de la llamada y, cuando el escaneo de cuerpo
+supera los umbrales de abajo, `W_COSTLY_SCAN`. No se admite con `--fields`,
+`--group-by`, `--limit` ni `--max-bytes`, y `new` tampoco lo acepta.
+
+**Escaneos de cuerpo costosos (`W_COSTLY_SCAN`).** Una búsqueda que lee cuerpos
+(`scan.mode` vale `"text"`) añade `W_COSTLY_SCAN` a `warnings[]` cuando lee al
+menos **150** mensajes o tarda al menos **3000 ms** (3 s) en escanear. Se aplica
+a una búsqueda plana, a `--group-by` y a `--count`, digan lo que digan
+`--since`, `--until`, `--limit` o `--max-bytes`; una búsqueda de metadatos nunca
+lo emite y los demás comandos tampoco. El aviso dice `W_COSTLY_SCAN: read
+<messages_read> bodies in <seconds> s; filter these results or use show UID
+instead of rescanning`, con la duración en segundos con un decimal. Va después
+de los warnings de alcance y `W_RESULTS_TRUNCATED` y antes de los warnings de
+mensaje y de contenido. Los umbrales son constantes fijas: no hay clave de
+configuración, no hay cooldown y `search` no lee ni escribe estado en
+`~/.mailquery` por este aviso. `W_COSTLY_SCAN` forma parte de la respuesta
+medida por `--max-bytes` y se conserva cuando se cortan filas o grupos.
 
 **Tope de bytes.** `--max-bytes N` acota el tamaño UTF-8 de la respuesta JSON,
 medido sobre el texto exacto que se escribe en stdout (incluido el LF final,
@@ -1084,13 +1099,15 @@ mailquery attachment apple_mail:83301 --index 2 --force
 - **Tope:** cada adjunto tiene el tope `[attachments].timeout_seconds` (60 s por
   defecto). Al vencer, el comando falla con `E_CLIENT_TIMEOUT` (exit 3) y sin
   archivos nuevos, también cuando un plugin externo deja de entregar bytes.
-- **Contenido activo:** `W_ATTACHMENT_ACTIVE_CONTENT` avisa, uno por adjunto
-  entregado y tipo, cuando sus bytes contienen una acción JavaScript o `/Launch`
-  de PDF (`pdf-javascript`), una macro de Office (`office-macros`) o un ZIP con
-  una entrada ejecutable (`archive-executable`). El archivo se entrega igual y
-  el exit sigue siendo 0; el aviso solo lleva el índice, el tipo y el uid del
-  mensaje (`W_ATTACHMENT_ACTIVE_CONTENT: attachment <index> contains <type> in
-  <uid>`). Es una señal, no un bloqueo, y no sustituye al bloqueo por nombre y contenido.
+- **Contenido activo:** `W_ATTACHMENT_ACTIVE_CONTENT` avisa cuando los bytes de
+  un adjunto entregado contienen una acción JavaScript o `/Launch` de PDF
+  (`pdf-javascript`), una macro de Office (`office-macros`) o un ZIP con una
+  entrada ejecutable (`archive-executable`). El archivo se entrega igual y el
+  exit sigue siendo 0. Una sola ocurrencia es una señal con el índice, el tipo y
+  el uid del mensaje (`W_ATTACHMENT_ACTIVE_CONTENT: attachment <index> contains
+  <type> in <uid>`); dos o más se convierten en una sola línea agrupada con el
+  nombre saneado de cada adjunto (ver Warnings agrupados). Es una señal, no un
+  bloqueo, y no sustituye al bloqueo por nombre y contenido.
 - **Limpieza:** la caché de adjuntos es best-effort y no es estado de la
   aplicación, a diferencia de la caché de ids nativos. No hay purga al arrancar:
   usa un cron/limpieza externa si hace falta. La app tolera borrados
@@ -1209,6 +1226,25 @@ nativa sola. Los warnings de la llamada (`W_NO_ACCOUNTS`, `W_STORE_EXCLUDED`,
 ningún uid. En `show`, los warnings de la llamada van primero, una sola vez,
 seguidos de los de cada mensaje entregado en el orden de `messages[]`.
 
+**Warnings agrupados.** Dentro de una misma respuesta, los warnings que
+comparten un código `W_*` se agrupan antes de serializar, con la misma regla en
+`search`, `new`, `show`, `attachment` y `mailboxes`, también con `--compact` y a
+través del servidor MCP. Un código que aparece exactamente una vez conserva su
+forma individual `W_CODE: detalle`. Un código que aparece `N >= 2` veces se
+colapsa en una sola línea `W_CODE (<N>): <item_1>, <item_2>, …`, en la posición
+de su primera aparición y con todos los ítems entregados, sin tope fijo. Los
+ítems son compactos: `W_SENDER_AUTH_FAILED` usa `<uid> (<resultados>)`;
+`W_EXTERNAL_LINKS`, `W_SCRIPT_LINK`, `W_LONG_URL`, `W_NON_ASCII_DOMAIN` y
+`W_HIDDEN_CONTENT` usan `<uid> (<n>)`; `W_REPLY_TO_MISMATCH`, `W_HTML_NO_TEXT`,
+`W_ATTACHMENTS_UNAVAILABLE`, `W_BODY_NOT_LOCAL` y `W_EMLX_MISSING` usan `<uid>`;
+`W_BODY_UNREADABLE` y `W_EMLX_CORRUPT` usan `<uid> (<motivo>)`;
+`W_ATTACHMENT_ACTIVE_CONTENT` usa `<sanitized_name> (<motivo>)`;
+`W_STORE_EXCLUDED` usa `<store> (<motivo>)`; cualquier otro código repetido usa
+su detalle. Solo cuentan los ítems realmente entregados (tras `--limit` y
+`--max-bytes`, y en `show` solo los mensajes de `messages[]`), así que un
+warning agrupado nunca nombra un mensaje o grupo omitido. Los errores (`E_*`)
+conservan su objeto `code`, `message` y `hint` y no se agrupan.
+
 `search`, `new` y `show` añaden además los warnings de contenido no confiable,
 por mensaje, en este orden y después de los warnings de cuerpo del mismo mensaje:
 
@@ -1226,8 +1262,8 @@ Los detalles nunca contienen la URL, el dominio, la dirección ni el texto del
 mensaje; los conteos no dependen del modo de visualización de URLs, y las
 señales del remitente aparecen aunque no se entregue `from`. `mailboxes` y
 `doctor` nunca emiten estos warnings; `attachment` solo emite
-`W_ATTACHMENT_ACTIVE_CONTENT`, uno por adjunto entregado y tipo detectado, en el
-orden de `attachments[]`. Las URLs se muestran según
+`W_ATTACHMENT_ACTIVE_CONTENT`, en el orden de `attachments[]` y siguiendo la
+regla de agrupación de arriba. Las URLs se muestran según
 `[content]` (neutralizadas por defecto):
 
 | Texto | `neutralize` (default) | `strip` |
