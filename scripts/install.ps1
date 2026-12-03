@@ -21,6 +21,20 @@
     that 'mailquery -v' reports 'backend outlook'; otherwise it prints the
     problem with the hint 'pipx reinstall mailquery' and exits with a non-zero code.
 
+    On Windows, a running 'mailquery' process (commonly 'mailquery mcp serve'
+    hosted by an MCP client such as Claude Code or Antigravity) locks
+    ~/.local/bin/mailquery.exe and the pipx venv. Even in an Administrator
+    shell, deleting or overwriting the locked executable fails with
+    'Access to the path ... is denied', and pipx reports 'Failed to delete
+    ...\pipx\trash\...' or 'symlink missing or pointing to unexpected location'.
+    To resolve it:
+      1. Close the MCP clients (or disable the mailquery MCP server).
+      2. Stop remaining processes and remove the stale binary and trash entry:
+           Stop-Process -Name mailquery -Force -ErrorAction SilentlyContinue
+           Remove-Item -Force "$HOME\.local\bin\mailquery.exe" -ErrorAction SilentlyContinue
+           Remove-Item -Recurse -Force "$env:LOCALAPPDATA\pipx\pipx\trash\*mailquery*" -ErrorAction SilentlyContinue
+      3. Re-run .\scripts\install.ps1.
+
 .PARAMETER DryRun
     Print the plan without executing or writing anything.
 
@@ -76,6 +90,7 @@ $ConfigFile = Join-Path $ConfigDir "config.toml"
 $IsWindowsHost = ($env:OS -eq "Windows_NT")
 $script:PythonExe = if ($Python) { $Python } elseif (Get-Command py -ErrorAction SilentlyContinue) { "py" } else { "python" }
 $ConfigCreated = $false
+$script:LockedFileDetected = $false
 
 function Write-Log {
     param([string]$Message)
@@ -88,6 +103,22 @@ function Write-Fail {
     exit 1
 }
 
+function Write-LockedFileHint {
+    # Print recovery steps when pipx cannot replace a locked binary or venv on Windows.
+    $pids = @(Get-Process -Name mailquery -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
+    Write-Host ""
+    Write-Host "hint: 'mailquery.exe' or its pipx venv appears locked by a running process (commonly 'mailquery mcp serve' in an MCP client such as Claude Code or Antigravity)." -ForegroundColor Yellow
+    if ($pids.Count -gt 0) {
+        Write-Host ("  running mailquery PIDs: " + ($pids -join ", ")) -ForegroundColor Yellow
+    }
+    Write-Host "  1. Close any MCP client running 'mailquery mcp serve' (or disable the mailquery MCP server)." -ForegroundColor Yellow
+    Write-Host "  2. Stop remaining processes and remove the stale binary and trash entry:" -ForegroundColor Yellow
+    Write-Host '       Stop-Process -Name mailquery -Force -ErrorAction SilentlyContinue' -ForegroundColor Yellow
+    Write-Host '       Remove-Item -Force "$HOME\.local\bin\mailquery.exe" -ErrorAction SilentlyContinue' -ForegroundColor Yellow
+    Write-Host '       Remove-Item -Recurse -Force "$env:LOCALAPPDATA\pipx\pipx\trash\*mailquery*" -ErrorAction SilentlyContinue' -ForegroundColor Yellow
+    Write-Host "  3. Re-run: .\scripts\install.ps1" -ForegroundColor Yellow
+}
+
 function Invoke-Step {
     param([string]$Display, [scriptblock]$Action)
     Write-Verbose "running: $Display"
@@ -95,19 +126,43 @@ function Invoke-Step {
 }
 
 function Invoke-Pipx {
-    param([string[]]$Arguments)
+    param(
+        [string[]]$Arguments,
+        [switch]$Quiet
+    )
     $display = "pipx " + ($Arguments -join " ")
     Invoke-Step -Display $display -Action {
-        if (Get-Command pipx -ErrorAction SilentlyContinue) {
-            & pipx @Arguments
-        } else {
-            & $script:PythonExe -m pipx @Arguments
+        $prevUtf8 = $env:PYTHONUTF8
+        $prevPref = $ErrorActionPreference
+        $env:PYTHONUTF8 = "1"
+        $ErrorActionPreference = "Continue"
+        try {
+            if (Get-Command pipx -ErrorAction SilentlyContinue) {
+                $lines = & pipx @Arguments 2>&1
+            } else {
+                $lines = & $script:PythonExe -m pipx @Arguments 2>&1
+            }
+            $exitCode = $LASTEXITCODE
+            $text = ($lines | ForEach-Object { "$_" }) -join "`n"
+            if ($text -and -not $Quiet) {
+                Write-Host $text
+            }
+            if ($text -match "Failed to delete|symlink missing or pointing to unexpected location|File exists at .*mailquery\.exe|Access is denied|WinError (5|32)") {
+                $script:LockedFileDetected = $true
+            }
+            $global:LASTEXITCODE = $exitCode
+        } finally {
+            $env:PYTHONUTF8 = $prevUtf8
+            $ErrorActionPreference = $prevPref
         }
     }
 }
 
 function Get-PipxVenvPython {
     # Interpreter of the venv pipx created for mailquery, or $null when unknown.
+    # Native stderr must not raise under $ErrorActionPreference = "Stop" in PowerShell 5.1.
+    $prevPref = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
     try {
         if (Get-Command pipx -ErrorAction SilentlyContinue) {
             $venvs = (& pipx environment --value PIPX_LOCAL_VENVS 2>$null | Select-Object -First 1)
@@ -116,6 +171,8 @@ function Get-PipxVenvPython {
         }
     } catch {
         return $null
+    } finally {
+        $ErrorActionPreference = $prevPref
     }
     if (-not $venvs) { return $null }
     $venvPython = Join-Path (Join-Path (Join-Path "$venvs".Trim() "mailquery") "Scripts") "python.exe"
@@ -124,6 +181,9 @@ function Get-PipxVenvPython {
 }
 
 function Test-MailqueryInstalled {
+    # Native stderr must not raise under $ErrorActionPreference = "Stop" in PowerShell 5.1.
+    $prevPref = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
     try {
         if (Get-Command pipx -ErrorAction SilentlyContinue) {
             $output = & pipx list 2>$null
@@ -132,6 +192,8 @@ function Test-MailqueryInstalled {
         }
     } catch {
         return $false
+    } finally {
+        $ErrorActionPreference = $prevPref
     }
     return (($output -join "`n") -match "package mailquery ")
 }
@@ -189,6 +251,9 @@ if ($DryRun) {
 if ($Uninstall) {
     if (Test-MailqueryInstalled) {
         Invoke-Pipx @("uninstall", "mailquery")
+        if ($script:LockedFileDetected) {
+            Write-LockedFileHint
+        }
     } else {
         Write-Log "mailquery is not installed with pipx; nothing to uninstall."
     }
@@ -210,11 +275,9 @@ if (-not (Get-Command pipx -ErrorAction SilentlyContinue)) {
     if ($LASTEXITCODE -ne 0) {
         Write-Fail "could not install pipx"
     }
-    Invoke-Step -Display "$($script:PythonExe) -m pipx ensurepath" -Action {
-        & $script:PythonExe -m pipx ensurepath | Out-Null
-    }
+    Invoke-Pipx @("ensurepath") -Quiet
 } else {
-    Invoke-Step -Display "pipx ensurepath" -Action { & pipx ensurepath | Out-Null }
+    Invoke-Pipx @("ensurepath") -Quiet
 }
 
 $spec = if ($FromGit) { $GitSpec } else { $RepoRoot }
@@ -232,7 +295,13 @@ if (Test-MailqueryInstalled) {
     }
 }
 if ($LASTEXITCODE -ne 0) {
+    if ($script:LockedFileDetected) {
+        Write-LockedFileHint
+    }
     Write-Fail "pipx failed; review the output above"
+}
+if ($script:LockedFileDetected) {
+    Write-LockedFileHint
 }
 
 $mailquery = Get-Command mailquery -ErrorAction SilentlyContinue

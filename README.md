@@ -78,7 +78,10 @@ timestamped `config.toml.bak-<YYYYMMDDHHMMSS>` backup), `--python`/`-Python`,
 When it finishes,
 `install.ps1` checks that `pywin32` imports from the `pipx` venv and that
 `mailquery -v` shows `backend outlook`; if it fails, it points to
-`pipx reinstall mailquery` and exits with a non-zero code.
+`pipx reinstall mailquery` and exits with a non-zero code. On Windows, close
+any MCP client running `mailquery mcp serve` before reinstalling: a running
+process locks `mailquery.exe` and the `pipx` venv (see
+[Troubleshooting](#troubleshooting)).
 
 **Backend plugins** are separate packages registered in the
 `mailquery.backends` entry point group. Install one explicitly into the same
@@ -1393,6 +1396,7 @@ recovered files.
 |---------|-------|------------|
 | `mailquery: command not found` / `pipx: command not found` | The `pipx` directory is not on the session `PATH` | `pipx ensurepath` and open a new terminal |
 | The command uses another Python or fails with `ModuleNotFoundError` | `pipx` installed the app with another interpreter | `pipx list`; `pipx reinstall --python <python> mailquery` |
+| `Failed to delete ...\pipx\trash\...`, `symlink missing or pointing to unexpected location`, or `Access to the path ... is denied` on `mailquery.exe` (Windows) | A running `mailquery` process (typically `mailquery mcp serve` hosted by an MCP client such as Claude Code or Antigravity) locks `mailquery.exe` and the `pipx` venv, preventing `pipx` or `Remove-Item` from replacing them even as Administrator | Close the MCP clients (or disable the `mailquery` MCP server), then run `Stop-Process -Name mailquery -Force -ErrorAction SilentlyContinue`, `Remove-Item -Force "$HOME\.local\bin\mailquery.exe"`, `Remove-Item -Recurse -Force "$env:LOCALAPPDATA\pipx\pipx\trash\*mailquery*"` and `.\scripts\install.ps1` |
 | `count: 0` and `W_NO_ACCOUNTS` | No declared accounts | Declare an account in `config.toml` (see `mailquery mailboxes`) |
 | `count: 0` with no warnings | Date range, pattern or folder | Check `--since`/`--until`, try a shorter pattern and check `included` in `mailboxes`; the `hint` says how many folders and accounts were searched, and `mailquery mailboxes` or `--include-mailbox` widen the scope; `new` does not emit history: use `search` |
 | `W_STORE_EXCLUDED` (Windows) | The declared account is an excluded store (shared, online, network path…) | See the reason in `mailboxes` → `excluded_stores` |

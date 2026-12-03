@@ -281,6 +281,8 @@ class InstallPs1FinalCheckTest(unittest.TestCase):
         (cls.bin / "pipx.cmd").write_text(
             "@echo off\r\n"
             'echo pipx %*>>"%MQ_FAKE_LOG%"\r\n'
+            'if defined MQ_FAKE_STDERR echo %MQ_FAKE_STDERR% 1>&2\r\n'
+            'if "%~1"=="list" if defined MQ_FAKE_LIST echo %MQ_FAKE_LIST%\r\n'
             'if "%~1"=="environment" echo %MQ_FAKE_VENVS%\r\n'
             "exit /b 0\r\n",
             encoding="ascii",
@@ -299,7 +301,15 @@ class InstallPs1FinalCheckTest(unittest.TestCase):
     def _site_packages_stub(self) -> Path:
         return self.venv / "Lib" / "site-packages" / "win32com"
 
-    def _run(self, *, win32com_ok: bool, version: str, version_rc: int = 0):
+    def _run(
+        self,
+        *,
+        win32com_ok: bool,
+        version: str,
+        version_rc: int = 0,
+        pipx_stderr: str = "",
+        pipx_list: str = "",
+    ):
         stub = self._site_packages_stub()
         shutil.rmtree(stub, ignore_errors=True)
         if win32com_ok:
@@ -314,6 +324,10 @@ class InstallPs1FinalCheckTest(unittest.TestCase):
         env["MQ_FAKE_VENVS"] = str(self.venvs)
         env["MQ_FAKE_VERSION"] = version
         env["MQ_FAKE_VERSION_RC"] = str(version_rc)
+        if pipx_stderr:
+            env["MQ_FAKE_STDERR"] = pipx_stderr
+        if pipx_list:
+            env["MQ_FAKE_LIST"] = pipx_list
         assert PWSH is not None
         result = subprocess.run(
             [PWSH, "-NoProfile", "-NonInteractive", "-File", str(INSTALL_PS1)],
@@ -367,6 +381,23 @@ class InstallPs1FinalCheckTest(unittest.TestCase):
         self.assertIn(os.environ.get("USERNAME", ""), acl.stdout)
         self.assertIn("mailquery --help", calls)
         self.assertIn("mailquery doctor", calls)
+        self.assertNotIn("Stop-Process -Name mailquery", output)
+
+    def test_ut_ins_01_04_pipx_stderr_warning_does_not_break_detection(self) -> None:
+        """UT-INS-01.04: stderr warnings from pipx do not break detection and print the lock hint."""
+        result, _home, calls = self._run(
+            win32com_ok=True,
+            version=self.GOOD_VERSION,
+            pipx_stderr="Failed to delete trash entry. You may need to delete it manually.",
+            pipx_list=f"package mailquery {mailquery.__version__}, installed using Python 3.14.7",
+        )
+        output = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, output)
+        self.assertIn("pipx reinstall mailquery", calls)
+        self.assertIn("check: win32com importable;", output)
+        self.assertIn("mailquery mcp serve", output)
+        self.assertIn("Stop-Process -Name mailquery", output)
+        self.assertIn("Remove-Item -Force", output)
 
 
 # --------------------------------------------------------------------------- #

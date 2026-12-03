@@ -80,7 +80,10 @@ una copia `config.toml.bak-<AAAAMMDDhhmmss>`), `--python`/`-Python`,
 Al terminar,
 `install.ps1` comprueba que `pywin32` se importa desde el venv de `pipx` y que
 `mailquery -v` muestra `backend outlook`; si falla, indica
-`pipx reinstall mailquery` y termina con un código distinto de 0.
+`pipx reinstall mailquery` y termina con un código distinto de 0. En Windows,
+cierra cualquier cliente MCP que esté ejecutando `mailquery mcp serve` antes de
+reinstalar: un proceso activo bloquea `mailquery.exe` y el venv de `pipx` (ver
+[Problemas típicos](#problemas-típicos)).
 
 **Los plugins de backend** son paquetes separados registrados en el grupo de
 entry points `mailquery.backends`. Instala uno explícitamente en el mismo
@@ -1421,6 +1424,7 @@ abren ni ejecutan los archivos recuperados.
 |---------|-------|-----------|
 | `mailquery: command not found` / `pipx: command not found` | El directorio de `pipx` no está en el `PATH` de la sesión | `pipx ensurepath` y abre una terminal nueva |
 | El comando usa otro Python o falla con `ModuleNotFoundError` | `pipx` instaló la app con otro intérprete | `pipx list`; `pipx reinstall --python <python> mailquery` |
+| `Failed to delete ...\pipx\trash\...`, `symlink missing or pointing to unexpected location` o `Access to the path ... is denied` en `mailquery.exe` (Windows) | Un proceso `mailquery` en ejecución (normalmente `mailquery mcp serve` lanzado por un cliente MCP como Claude Code o Antigravity) bloquea `mailquery.exe` y el venv de `pipx`, impidiendo que `pipx` o `Remove-Item` los reemplacen incluso como Administrador | Cierra los clientes MCP (o desactiva el servidor MCP de `mailquery`), luego ejecuta `Stop-Process -Name mailquery -Force -ErrorAction SilentlyContinue`, `Remove-Item -Force "$HOME\.local\bin\mailquery.exe"`, `Remove-Item -Recurse -Force "$env:LOCALAPPDATA\pipx\pipx\trash\*mailquery*"` y `.\scripts\install.ps1` |
 | `count: 0` y `W_NO_ACCOUNTS` | No hay cuentas declaradas | Declara una cuenta en `config.toml` (ver `mailquery mailboxes`) |
 | `count: 0` sin warnings | Rango de fechas, patrón o carpeta | Revisa `--since`/`--until`, prueba un patrón más corto y mira `included` en `mailboxes`; el `hint` dice cuántas carpetas y cuentas se buscaron, y `mailquery mailboxes` o `--include-mailbox` amplían el alcance; `new` no emite histórico: usa `search` |
 | `W_STORE_EXCLUDED` (Windows) | La cuenta declarada es un store excluido (compartido, online, ruta de red…) | Mira el motivo en `mailboxes` → `excluded_stores` |
