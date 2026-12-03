@@ -19,6 +19,8 @@ Ninguna.
 
 - **D-07 (resuelto 2026-12-02, orquestador).** La unidad `search-text-any` se integró en `develop` después de redactar este plan y ocupó los IDs que los briefs reservaban como libres (`UT-SR-25`, `UT-MCP-21`, `DOC-27`). Los grupos de este plan se renumeran al siguiente ID libre: M01 `UT-SR-25`→`UT-SR-26`; M02 `UT-SR-26/27/28`→`UT-SR-27/28/29`; M03 `UT-MCP-21`→`UT-MCP-22`; M04 `DOC-27`→`DOC-28`. Los topes de archivos legados se rebasan al tip actual (`527b0e1`): `search.py` 3.393, `cli.py` 3.378, `output.py` 1.931, `tests/test_packaging.py` 738. Los rangos de líneas citados en los briefs son orientativos; cada subagente localiza por nombre o encabezado.
 
+- **D-08 (resuelto 2026-12-02, orquestador).** El brief de M02 citaba `wildcard_to_regex`/`matches`/`_fold` en `search.py` y `_SEARCH_EPILOG` en `cli.py`; en el tip del lote viven en `search_filters.py` (L35/L53/L24) y `cli_help.py` (L9). M02 unifica las primitivas delegando `search_filters.py` a `matches.py`, compensa el cableado de `include_matches` con otra extracción pura de `search.py` (saldo ≤ 0, ≤ 3.393) y edita el epílogo en `cli_help.py`. Ámbito de escritura de M02 ampliado con `search_filters.py` y `cli_help.py`; brief actualizado en el lote.
+
 ## Riesgos
 
 - **R-01. Desalineación entre índices NFKD/`casefold` y texto original saneado.** Caracteres como `ß` (1→2 en `casefold`), `ﬁ` (1→2 en NFKD) o combinaciones con diacríticos cambian la longitud entre el texto original y el plegado. Mitigación: construir un mapa carácter-a-carácter (`norm_to_orig`) durante el plegado en `matches.py` y cubrir todos esos casos explícitamente en `UT-SR-26`.
