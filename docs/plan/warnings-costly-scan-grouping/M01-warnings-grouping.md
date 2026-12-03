@@ -78,9 +78,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Implementar `src/mailquery/warnings.py` (`costly_scan_warning`, `assemble_search_warnings`, `group_warnings`, extractores y `warning_code`) | ⚪ |
-| 2 | Implementar `UT-OUT-05.01`…`UT-OUT-05.09` en `tests/test_warnings.py` y ejecutar caso por caso | ⚪ |
-| 3 | Correr suite completa, medir cobertura de `warnings.py`, redactar evidencia y propuestas | ⚪ |
+| 1 | Implementar `src/mailquery/warnings.py` (`costly_scan_warning`, `assemble_search_warnings`, `group_warnings`, extractores y `warning_code`) | ✅ |
+| 2 | Implementar `UT-OUT-05.01`…`UT-OUT-05.09` en `tests/test_warnings.py` y ejecutar caso por caso | ✅ |
+| 3 | Correr suite completa, medir cobertura de `warnings.py`, redactar evidencia y propuestas | ✅ |
 
 ## Pruebas
 
@@ -130,3 +130,4 @@ Los puntos de la sección "Evidencia" de `RULES.md`, más: conteo exacto de lín
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-03 | 3 | M01 completa: `UT-OUT-05` con 18 tests en verde, suite de 2126 tests con los 16 fallos conocidos de `test_smoke.py`, cobertura 100 % de `warnings.py`. |
