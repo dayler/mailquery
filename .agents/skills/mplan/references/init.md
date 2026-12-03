@@ -26,7 +26,7 @@ Configure `.agents/mplan.json` and, when needed, the project's bounded test runn
      - `suite <log-path>` — redirects full suite output to `<log-path>` and prints only `exit=<code>`, `log=<path>`, summary line, and failing test lines.
      - `cov <log-path> --include=<paths>` *(optional)* — runs coverage to `<log-path>` and prints bounded report.
      Validate the wrapper by running one real test before keeping it.
-   - **Reconciliation brief (only if enabled):** copy `assets/reconciler-brief.md` to the project path chosen (e.g. `docs/prd/reconciler-brief.md`) and fill in its placeholders (`<TARGET_DOCS>`, `<PROTOCOL_DOC>`, `<RELATED_OPEN_SPECS>`, `<STATUS_VALUE>`, `<STRUCTURAL_GATES>`). If reconciliation is not needed, omit `reconcile_brief`.
+   - **Reconciliation brief (only if enabled):** copy `assets/reconciler-brief.md` to the project path chosen (e.g. `.agents/reconciler-brief.md`) and fill in its placeholders (`<TARGET_DOCS>`, `<PROTOCOL_DOC>`, `<RELATED_OPEN_SPECS>`, `<STATUS_VALUE>`, `<STRUCTURAL_GATES>`). If reconciliation is not needed, omit `reconcile_brief`.
    - **`.agents/mplan.json`:** write only the minimal keys needed for this repository (keep defaults out unless customized; see `README.md`).
 
 4. **Verify and report.**

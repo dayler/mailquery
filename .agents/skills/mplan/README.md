@@ -35,7 +35,7 @@ Run `/mplan --init` (or any operational `/mplan` command on a repository without
   "verify": "python3 .agents/skills/mplan/scripts/verify-milestone.py --scope-limit src/=800 --scope-limit scripts/=800 --scope-limit tests/=1050 --max-line-length 120 --max-nesting 4",
   "ci_watch": "python3 .agents/skills/mplan/scripts/ci-watch-gh.py --sha {sha}",
   "telemetry": "python3 .agents/skills/mplan/scripts/session-telemetry.py --harness auto",
-  "reconcile_brief": "docs/prd/reconciler-brief.md"
+  "reconcile_brief": ".agents/reconciler-brief.md"
 }
 ```
 
@@ -66,7 +66,7 @@ All bundled scripts live in `.agents/skills/mplan/scripts/` and use only the Pyt
 Some repositories maintain living specification documents (such as a PRD, architecture index, or API contract) that must be updated once a change unit is implemented and verified.
 
 1. Start from the generic template at `.agents/skills/mplan/assets/reconciler-brief.md` (or let `/mplan --init` generate it interactively).
-2. Save the project-specific copy inside your repository (for example `docs/prd/reconciler-brief.md`).
+2. Save the project-specific copy inside your repository (for example `.agents/reconciler-brief.md`).
 3. Replace all placeholders:
    - `<TARGET_DOCS>`: files the reconciler may edit (e.g. `docs/prd/*.md`).
    - `<PROTOCOL_DOC>`: document defining how changes are reconciled.

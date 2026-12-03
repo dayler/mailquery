@@ -8,5 +8,5 @@
   "verify": "python3 .agents/skills/mplan/scripts/verify-milestone.py --scope-limit src/=800 --scope-limit scripts/=800 --scope-limit tests/=1050 --max-line-length 120 --max-nesting 4",
   "ci_watch": "python3 .agents/skills/mplan/scripts/ci-watch-gh.py --sha {sha}",
   "telemetry": "python3 .agents/skills/mplan/scripts/session-telemetry.py --harness auto",
-  "reconcile_brief": "docs/prd/reconciler-brief.md"
+  "reconcile_brief": ".agents/reconciler-brief.md"
 }
