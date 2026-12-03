@@ -24,7 +24,7 @@ Ninguna.
 
 | Milestone | Estado | Depende de | ACs | Ola | Lote | Unidad que completa |
 |---|---|---|---|---|---|---|
-| [M01 — Módulo `warnings.py` y pruebas unitarias `UT-OUT-05`](M01-warnings-grouping.md) | 🟡 | — | AC-140 (primitiva), AC-142, AC-143 (primitivas) | 1 | 1 | Contribuye a `warnings-costly-scan-grouping` |
+| [M01 — Módulo `warnings.py` y pruebas unitarias `UT-OUT-05`](M01-warnings-grouping.md) | 🟢 | — | AC-140 (primitiva), AC-142, AC-143 (primitivas) | 1 | 1 | Contribuye a `warnings-costly-scan-grouping` |
 | [M02 — Conexión de agrupación en `output.py` y ajuste de tests legados](M02-output-wiring.md) | ⚪ | M01 | AC-142, AC-143, AC-144 (conexión en sobre) | 2 | 1 | Contribuye a `warnings-costly-scan-grouping` |
 | [M03 — Emisión de `W_COSTLY_SCAN` en `search.py` y pruebas `UT-SR-30`](M03-costly-scan.md) | ⚪ | M01, M02 | AC-140, AC-141 | 3 | 1 | Contribuye a `warnings-costly-scan-grouping` |
 | [M04 — Documentación de usuario, skill y pruebas `DOC-29`](M04-docs-and-skill.md) | ⚪ | M01 | AC-145 (documentación) | 4 | 2 | Contribuye a `warnings-costly-scan-grouping` |
