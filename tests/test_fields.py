@@ -873,7 +873,7 @@ class DeliveredWarningsTests(_AppleCase):
         text_full = self.run_ok(
             "search", "--text", "Signed", "--since", "1d", "--fields", "snippet"
         )
-        self.assertIn("W_BODY_UNREADABLE", _warning_codes(text_full["warnings"]))
+        self.assertNotIn("W_BODY_UNREADABLE", _warning_codes(text_full["warnings"]))
 
     def test_ut_fld_05_05_attachments_unavailable_only_with_attachments(self) -> None:
         """UT-FLD-05.05: ``W_ATTACHMENTS_UNAVAILABLE`` only when ``show`` delivers attachments."""

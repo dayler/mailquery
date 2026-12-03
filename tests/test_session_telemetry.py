@@ -39,10 +39,11 @@ class TestSessionTelemetry(unittest.TestCase):
 
     def test_dsh_bucket_name_and_env_override(self) -> None:
         dsh = self.mod.ADAPTERS["dsh"]
-        self.assertEqual(
-            dsh.bucket_name_for_path("/Users/dayler/dev/github/mailquery"),
-            "--Users-dayler-dev-github-mailquery--",
-        )
+        with mock.patch("os.path.abspath", side_effect=lambda value: value):
+            self.assertEqual(
+                dsh.bucket_name_for_path("/Users/dayler/dev/github/mailquery"),
+                "--Users-dayler-dev-github-mailquery--",
+            )
         with mock.patch.dict(os.environ, {"AGENT_TELEMETRY_BUCKET": "/tmp/custom-bucket"}, clear=False):
             self.assertEqual(dsh.default_bucket("/any/repo"), "/tmp/custom-bucket")
 
@@ -65,10 +66,11 @@ class TestSessionTelemetry(unittest.TestCase):
 
     def test_claude_adapter_parses_jsonl_and_deduplicates_message_ids(self) -> None:
         claude = self.mod.ADAPTERS["claude"]
-        self.assertEqual(
-            claude.bucket_name_for_path("/Users/dayler/dev/github/mailquery"),
-            "-Users-dayler-dev-github-mailquery",
-        )
+        with mock.patch("os.path.abspath", side_effect=lambda value: value):
+            self.assertEqual(
+                claude.bucket_name_for_path("/Users/dayler/dev/github/mailquery"),
+                "-Users-dayler-dev-github-mailquery",
+            )
         with tempfile.TemporaryDirectory() as tmp:
             log = os.path.join(tmp, "sess-1.jsonl")
             records = [
@@ -229,13 +231,14 @@ class TestSessionTelemetry(unittest.TestCase):
         self.assertEqual(payload["sessions"], [])
 
     def test_auto_detection_prefers_most_recent_mtime(self) -> None:
+        existing = tempfile.gettempdir()
         fake_claude = mock.MagicMock()
-        fake_claude.default_bucket.return_value = "/tmp"
-        fake_claude.list_sessions.return_value = [("/tmp/new.jsonl", 200.0)]
+        fake_claude.default_bucket.return_value = existing
+        fake_claude.list_sessions.return_value = [(os.path.join(existing, "new.jsonl"), 200.0)]
 
         fake_dsh = mock.MagicMock()
-        fake_dsh.default_bucket.return_value = "/tmp"
-        fake_dsh.list_sessions.return_value = [("/tmp/old", 100.0)]
+        fake_dsh.default_bucket.return_value = existing
+        fake_dsh.list_sessions.return_value = [(os.path.join(existing, "old"), 100.0)]
 
         with mock.patch.dict(os.environ, {}, clear=True), \
              mock.patch.object(self.mod, "ADAPTERS", {"dsh": fake_dsh, "claude": fake_claude}):
@@ -243,7 +246,7 @@ class TestSessionTelemetry(unittest.TestCase):
 
         self.assertIsNone(reason)
         self.assertEqual(name, "claude")
-        self.assertEqual(paths, ["/tmp/new.jsonl"])
+        self.assertEqual(paths, [os.path.join(existing, "new.jsonl")])
 
     def test_compute_summary_and_tree_output(self) -> None:
         rows = [

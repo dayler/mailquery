@@ -207,7 +207,7 @@ Requisitos: AC-91 · Archivo: `tests/test_search.py`
 | .07 | B | `show <n>` con el uid legado: los warnings nombran `apple_mail:<n>`. |
 | .08 | B | Un warning de driver que nombra `uid 831430` en el mensaje `83143` no se reescribe como ese uid: conserva su texto y termina en ` in apple_mail:83143`. |
 | .09 | N | Los warnings de la llamada (`W_ACCOUNT_LABELS_UNAVAILABLE` sin `Accounts4.sqlite`, `W_NO_ACCOUNTS`) no llevan uid; los de contenido (`W_EXTERNAL_LINKS … in apple_mail:<uid>`) no cambian. |
-| .10 | P | `search --text <término> --fields snippet` cuyo escaneo lee un `.emlx` corrupto de una fila que no coincide: el `W_EMLX_CORRUPT` entregado nombra `apple_mail:<uid>` de esa fila. |
+| .10 | P | `search --text <término> --fields snippet` cuyo escaneo lee un `.emlx` corrupto de una fila que no coincide: la fila no se entrega y no se emite `W_EMLX_CORRUPT`; los avisos de uid de filas entregadas se cubren en `UT-SR-30.11`. |
 
 #### UT-SR-20 — Corte de citas en `show`, `search` y `new`
 
@@ -395,3 +395,28 @@ Requisitos: RF-98, AC-138 · Archivo: `tests/test_search_matches.py`
 | .05 | N | `--fields match` y `--fields matches` ⇒ `E_USAGE` (exit 2). |
 | .06 | N | `search --fields all` (con `--text` sin `--matches`) no incluye la clave `matches`. |
 | .07 | P | `search --help` incluye `--matches` con el texto literal del contrato. |
+
+#### UT-SR-30 — Aviso `W_COSTLY_SCAN` en las variantes de `search`
+
+Requisitos: RF-99, RF-100, AC-140, AC-141, AC-142, AC-144 · Archivo: `tests/test_warnings_search.py`
+
+**Tabla: Casos de UT-SR-30**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | B | `search --text` plano con 150 cuerpos leídos emite `W_COSTLY_SCAN` con el texto exacto; con 149 lecturas y menos de 3000 ms no lo emite. |
+| .02 | B | `duration_ms >= 3000` emite el aviso con los segundos redondeados a un decimal; con 2999 ms no lo emite. |
+| .03 | P | `--group-by` y `--count` emiten el aviso al superar cualquiera de los dos umbrales. |
+| .04 | B | Orden `scope_warnings` → `W_RESULTS_TRUNCATED` → `W_COSTLY_SCAN` → warnings de cuerpo, también con `--fields snippet` y `--max-bytes`. |
+| .05 | N | `scan.mode == "metadata"` con duración sobre el umbral no emite el aviso. |
+| .06 | N | `new`, `show`, `attachment`, `mailboxes` y `doctor` no emiten el aviso. |
+| .07 | P | Paridad con Outlook en `search --text` sobre el umbral. |
+| .08 | P | Paridad con un plugin externo en `search --text` sobre el umbral. |
+| .09 | P | Dos invocaciones consecutivas emiten el aviso en ambas y no crean ni modifican estado ni historial en `~/.mailquery/`. |
+| .10 | N | Añadir `[search.hints]` a `config.toml` falla con `E_CONFIG_INVALID` (exit 2). |
+| .11 | P | Con `--text ... --fields body --limit 1`, solo la fila entregada aporta body-warnings; las omitidas no aparecen. |
+| .12 | P | Con `--max-bytes`, solo las filas entregadas aportan body-warnings. |
+| .13 | P | Con `--group-by` y `--max-bytes`, los grupos/filas omitidos no aportan body-warnings. |
+| .14 | P | Una página completa conserva los body-warnings de todas las filas entregadas, sin suprimir ninguno. |
+
+[partición pendiente] Este archivo supera 300 líneas; se recomienda separar los grupos de filtros y coincidencias en un área propia.

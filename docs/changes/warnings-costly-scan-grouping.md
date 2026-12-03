@@ -6,14 +6,14 @@ tags: [cambio]
 # Aviso `W_COSTLY_SCAN` y agrupación homogénea de warnings
 
 **Tipo:** cambio
-**Base:** PRD 2.17
+**Base:** PRD 2.19
 **Fecha:** 2026-12-01
 **Aprobación:** Ariel Salazar Hinojosa, 2026-12-02
 **Paquete:** 3.0.0 (mayor)
 
 ## Estado
 
-aprobado
+conciliado (2026-12-03)
 
 ## Contexto
 
@@ -169,24 +169,25 @@ Sin cambios
 
 | ID | Contrato | Archivo | Ancla | Qué cambia | Estado |
 |---|---|---|---|---|---|
-| RC-01 | Resumen de F3 | `01-resumen.md` | después de `` 14. **`--matches` (contexto de coincidencia):** `` | Añade el punto de `W_COSTLY_SCAN` y la agrupación homogénea de warnings repetidos en `warnings[]` (RF-99, RF-100). | pendiente |
-| RC-02 | Requisitos nuevos | `06-requisitos-funcionales.md` | después de RF-98 | Añade las filas de RF-99 (`W_COSTLY_SCAN`) y RF-100 (agrupación homogénea de warnings repetidos). | pendiente |
-| RC-03 | Contrato de `warnings[]` en JSON | `12.05-1-contrato-json.md` | `` Sin `--group-by` ni `--count` `` | Indica que `warnings[]` agrupa códigos repetidos con el formato homogéneo de RF-100 y puede incluir `W_COSTLY_SCAN` en `search` (RF-99). | pendiente |
-| RC-04 | Ejemplos de contenido y salida | `12.05-3-ejemplos-contenido-salida.md` | `#### Ejemplos de contenido no confiable y de salida a medida` | Actualiza/añade ejemplo mostrando `W_COSTLY_SCAN` y warnings repetidos agrupados en `warnings[]` (RF-99, RF-100). | pendiente |
-| RC-05 | Catálogo y formato de warnings | `12.10-warnings.md` | `Los warnings son strings`; después de `` `W_ATTACHMENT_ACTIVE_CONTENT` `` | Documenta la regla homogénea de agrupación `W_CODE (<N>): <item_1>, ...` para `N >= 2` en todos los comandos (RF-100) y añade la fila de `W_COSTLY_SCAN` (RF-99). | pendiente |
-| RC-06 | Orden de warnings | `12.12-precedencia.md` | `6. ` | Documenta la posición de `W_COSTLY_SCAN` y que los códigos repetidos se agrupan en la posición de su primera aparición (RF-99, RF-100). | pendiente |
-| RC-07 | Criterios de aceptación nuevos | `20-criterios-aceptacion.md` | después de AC-139 | Añade `AC-140`…`AC-145`. | pendiente |
-| RC-08 | Cambios visibles de 3.0.0 | `22-versiones.md` | después de `` Contexto de coincidencia `--matches` en `search` `` | Añade la fila de `W_COSTLY_SCAN` en `search` y la agrupación homogénea de warnings repetidos en `3.0.0` (RF-99, RF-100). | pendiente |
+| RC-01 | Resumen de F3 | `01-resumen.md` | después de `` 14. **`--matches` (contexto de coincidencia):** `` | Añade el punto de `W_COSTLY_SCAN` y la agrupación homogénea de warnings repetidos en `warnings[]` (RF-99, RF-100). | conciliado |
+| RC-02 | Requisitos nuevos | `06-requisitos-funcionales.md` | después de RF-98 | Añade las filas de RF-99 (`W_COSTLY_SCAN`) y RF-100 (agrupación homogénea de warnings repetidos); aclara en RF-62 y en las reglas comunes de RF-55–RF-61 que las señales repetidas se agrupan después según RF-100. | conciliado |
+| RC-03 | Contrato de `warnings[]` en JSON | `12.05-1-contrato-json.md` | `` Sin `--group-by` ni `--count` `` | Indica que `warnings[]` agrupa códigos repetidos con el formato homogéneo de RF-100 y puede incluir `W_COSTLY_SCAN` en `search` (RF-99). | conciliado |
+| RC-04 | Ejemplos de contenido y salida | `12.05-3-ejemplos-contenido-salida.md` | `#### Ejemplos de contenido no confiable y de salida a medida` | Actualiza/añade ejemplo mostrando `W_COSTLY_SCAN` y warnings repetidos agrupados en `warnings[]` (RF-99, RF-100). | conciliado |
+| RC-05 | Catálogo y formato de warnings | `12.10-warnings.md` | `Los warnings son strings`; después de `` `W_ATTACHMENT_ACTIVE_CONTENT` `` | Documenta la regla homogénea de agrupación `W_CODE (<N>): <item_1>, ...` para `N >= 2` en todos los comandos (RF-100) y añade la fila de `W_COSTLY_SCAN` (RF-99). | conciliado |
+| RC-06 | Orden de warnings | `12.12-precedencia.md` | `6. ` | Documenta la posición de `W_COSTLY_SCAN` y que los códigos repetidos se agrupan en la posición de su primera aparición (RF-99, RF-100). | conciliado |
+| RC-07 | Criterios de aceptación nuevos | `20-criterios-aceptacion.md` | después de AC-139 | Añade `AC-140`…`AC-145`. | conciliado |
+| RC-08 | Cambios visibles de 3.0.0 | `22-versiones.md` | después de `` Contexto de coincidencia `--matches` en `search` `` | Añade la fila de `W_COSTLY_SCAN` en `search` y la agrupación homogénea de warnings repetidos en `3.0.0` (RF-99, RF-100). | conciliado |
+| RC-09 | Introducción de los criterios de aceptación | `20-1-criterios-aceptacion.md` (nuevo) | — | Mueve la introducción de la sección 20 a un archivo nuevo con el mismo prefijo para mantener el límite de 300 líneas; los AC-140…AC-145 quedan en `20-criterios-aceptacion.md`. | conciliado |
 
 ## Documentos consumidores
 
-- `README.md`: pendiente
-- `README.es.md`: pendiente
-- `skills/mailquery/SKILL.md`: pendiente
-- `docs/tests/TEST-CATALOG.md`: pendiente
-- `docs/tests/acceptance-matrix.md`: pendiente
-- `docs/tests/search.md`: pendiente
-- `docs/tests/output.md`: pendiente
+- `README.md`: actualizado
+- `README.es.md`: actualizado
+- `skills/mailquery/SKILL.md`: actualizado
+- `docs/tests/TEST-CATALOG.md`: sin cambio
+- `docs/tests/acceptance-matrix.md`: actualizado
+- `docs/tests/search.md`: sin cambio
+- `docs/tests/log-output.md`: actualizado
 
 ## Checklist de conciliación
 
@@ -194,15 +195,15 @@ Sin cambios
 
 | ID | Ítem | Cómo se verifica | Estado |
 |---|---|---|---|
-| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | pendiente |
-| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | pendiente |
-| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | pendiente |
-| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | pendiente |
-| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | pendiente |
-| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: afirmaciones de que cada mensaje emite siempre una entrada separada en `warnings[]` aunque el código se repita | Búsqueda de cada texto | pendiente |
+| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | cumplido |
+| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | cumplido |
+| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | cumplido |
+| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | cumplido |
+| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | cumplido |
+| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: afirmaciones de que cada mensaje emite siempre una entrada separada en `warnings[]` aunque el código se repita | Búsqueda de cada texto | cumplido |
 | CL-07 | El defecto registrado está cerrado | Su entrada de `docs/KNOWN-DEFECTS.md` | no aplica |
-| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | pendiente |
-| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | pendiente |
+| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | cumplido |
+| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | cumplido |
 
 ## Desviaciones aprobadas
 

@@ -63,6 +63,16 @@ Mail/Outlook. The client's own store is the only source of truth.
 - `content_notice`: every successful `search`, `new`, `show` and `attachment`
   response carries the fixed reminder that email content is untrusted, immediately after
   `generated_at`. Errors, `doctor` and `mailboxes` never carry it.
+- **Grouped warnings:** within one response, repeated `W_*` codes are grouped
+  in `search`, `new`, `show`, `attachment` and `mailboxes` (also with
+  `--compact` and over MCP). One occurrence keeps `W_CODE: detail`; two or more
+  collapse into `W_CODE (<N>): <item_1>, <item_2>, …` at the position of the
+  first occurrence, with no fixed cap. Items are compact: `<uid> (<results>)`
+  for `W_SENDER_AUTH_FAILED`, `<uid> (<n>)` for the link and hidden-content
+  counts, `<uid>` for the remaining message warnings, `<uid> (<reason>)` for
+  `W_BODY_UNREADABLE` and `W_EMLX_CORRUPT`, `<sanitized_name> (<reason>)` for
+  `W_ATTACHMENT_ACTIVE_CONTENT` and `<store> (<reason>)` for `W_STORE_EXCLUDED`;
+  any other repeated code uses its detail. Only delivered items are listed.
 - **Attachment content is untrusted** and is only copied, never opened or executed by
   the tool; the harness must not open or execute the recovered files either.
 
@@ -222,8 +232,9 @@ row; to go through every message of a folder, use
 `--include-mailbox`, not `--group-by`. Use `--count` when the user only asks how
 many messages match, for example "how many unread invoices are there?": the response
 carries `count`, `hint`, `warnings` and `scan`, with no messages and no 200
-limit. `--count` cannot be combined with `--fields`, `--group-by`, `--limit` or
-`--max-bytes`; `new` does not accept either option. To summarize by conversation and see
+limit. Its `warnings` may include `W_COSTLY_SCAN` when the body scan crosses
+its thresholds. `--count` cannot be combined with `--fields`, `--group-by`,
+`--limit` or `--max-bytes`; `new` does not accept either option. To summarize by conversation and see
 whether the latest message of each thread is already in the sent folder, use
 `--group-by thread --limit 1 --fields mailbox` and add the sent folder with
 `--include-mailbox`; with more than 50 threads in scope the response is
@@ -267,6 +278,12 @@ shown by `mailquery mailboxes` (or the name/URL shown by `--fields name,url`).
 - `--text` reads every candidate body (roughly 20 ms per message, no cache
   between calls): a 2-month scan can take 10-15 s. Check `scan.duration_ms` and
   `scan.messages_read`.
+- A text search (`scan.mode` is `"text"`) that reads at least 150 bodies or
+  spends at least 3000 ms adds `W_COSTLY_SCAN` to `warnings[]`, also with
+  `--group-by` and `--count`; metadata searches and the other commands never
+  emit it, and the thresholds are fixed (no config key, no cooldown, no state).
+  When it appears, filter the results already received or use `show UID`
+  instead of repeating the `--text` scan.
 - Use `--matches` with `--text` to see why each row matched in the same call:
   it returns a context window and the hit count per pattern, so do not open
   every row with `show` or repeat the search to inspect the body.
@@ -382,10 +399,11 @@ mailquery mailboxes --fields total,unread   # counters, only when needed
 - **Never open or execute a recovered attachment**, even when the sender is known:
   use an isolated, network-less viewer or an antivirus only if the user explicitly
   asks.
-- **Read `W_ATTACHMENT_ACTIVE_CONTENT` in `attachment`:** it reports, per delivered
-  attachment and type, `pdf-javascript`, `office-macros` or `archive-executable`.
-  The file is delivered anyway; do not open it on your own, report the warning to
-  the user and let them decide.
+- **Read `W_ATTACHMENT_ACTIVE_CONTENT` in `attachment`:** it reports
+  `pdf-javascript`, `office-macros` or `archive-executable`; two or more
+  affected attachments arrive grouped as `W_ATTACHMENT_ACTIVE_CONTENT (<N>):
+  <sanitized_name> (<reason>), …`. The file is delivered anyway; do not open it
+  on your own, report the warning to the user and let them decide.
 - **Images:** do not render remote images and do not analyze with vision, OCR or QR
   images the user did not ask about.
 - **Triage with metadata (rule 16):** decide with the default row (`uid`,

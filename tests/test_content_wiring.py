@@ -1610,6 +1610,7 @@ class SenderSignalTests(_AppleCase):
         """UT-CW-11.01: both sender warnings, after the link signals, in search, new and show."""
         uid = prefixed_uid(UID_BODY_SENDER_HEADERS)
         auth = f"W_SENDER_AUTH_FAILED: spf=pass dkim=none dmarc=fail in {uid}"
+        auth_item = f"{uid} (spf=pass dkim=none dmarc=fail)"
         reply = (
             "W_REPLY_TO_MISMATCH: reply-to domain differs from the sender domain "
             f"in {uid}"
@@ -1633,18 +1634,16 @@ class SenderSignalTests(_AppleCase):
                 self.assertEqual(payload["warnings"].count(reply), 1)
 
         new = self.run_ok(["new", "--peek"])
-        self.assertIn(auth, new["warnings"])
+        grouped_auth = next(
+            warning
+            for warning in new["warnings"]
+            if warning.startswith("W_SENDER_AUTH_FAILED")
+        )
+        self.assertIn(auth_item, grouped_auth)
         self.assertIn(reply, new["warnings"])
-        target_codes = _warning_codes(
-            [warning for warning in new["warnings"] if warning.endswith(uid)]
-        )
+        codes = [code.split(" (", 1)[0] for code in _warning_codes(new["warnings"])]
         self.assertLess(
-            target_codes.index("W_EXTERNAL_LINKS"),
-            target_codes.index("W_SENDER_AUTH_FAILED"),
-        )
-        self.assertLess(
-            target_codes.index("W_SENDER_AUTH_FAILED"),
-            target_codes.index("W_REPLY_TO_MISMATCH"),
+            codes.index("W_SENDER_AUTH_FAILED"), codes.index("W_REPLY_TO_MISMATCH")
         )
 
         home = self._outlook_home()

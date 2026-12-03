@@ -749,9 +749,24 @@ At most 50 groups are returned: beyond that `truncated` is `true`,
 `W_RESULTS_TRUNCATED` is emitted and `hint` says how many groups were left out.
 `--count` returns only `ok`, `command`, `generated_at`, `content_notice`,
 `count`, `hint`, `warnings` and `scan`: the total after deduplication and
-without the 200 limit, with only scope warnings. It cannot be combined with
-`--fields`, `--group-by`, `--limit` or `--max-bytes`, and `new` does not accept
-it either.
+without the 200 limit. Its `warnings[]` carries the warnings of the call and,
+when the body scan crosses the thresholds below, `W_COSTLY_SCAN`. It cannot be
+combined with `--fields`, `--group-by`, `--limit` or `--max-bytes`, and `new`
+does not accept it either.
+
+**Costly body scans (`W_COSTLY_SCAN`).** A search that reads bodies (`scan.mode`
+is `"text"`) adds `W_COSTLY_SCAN` to `warnings[]` when it reads at least **150**
+messages or spends at least **3000 ms** (3 s) scanning. It applies to a plain
+search, to `--group-by` and to `--count`, whatever `--since`, `--until`,
+`--limit` or `--max-bytes` say; a metadata search never emits it and neither do
+the other commands. The warning reads `W_COSTLY_SCAN: read <messages_read>
+bodies in <seconds> s; filter these results or use show UID instead of
+rescanning`, with the duration in seconds to one decimal. It comes after the
+scope warnings and `W_RESULTS_TRUNCATED` and before the message and content
+warnings. The thresholds are fixed constants: there is no configuration key, no
+cooldown, and `search` reads or writes no state in `~/.mailquery` for this
+warning. `W_COSTLY_SCAN` is part of the response measured by `--max-bytes` and
+survives when rows or groups are cut.
 
 **Byte cap.** `--max-bytes N` caps the UTF-8 size of the JSON response, measured
 on the exact text written to stdout (final LF included, indented by default or
@@ -1063,13 +1078,15 @@ mailquery attachment apple_mail:83301 --index 2 --force
 - **Timeout:** each attachment has the `[attachments].timeout_seconds` budget
   (60 s by default). When it expires the command fails with `E_CLIENT_TIMEOUT`
   (exit 3) and no new file, also when an external plugin stops delivering bytes.
-- **Active content:** `W_ATTACHMENT_ACTIVE_CONTENT` warns, one per delivered
-  attachment and type, when its bytes contain a PDF JavaScript or `/Launch`
-  action (`pdf-javascript`), an Office macro (`office-macros`) or a ZIP with an
+- **Active content:** `W_ATTACHMENT_ACTIVE_CONTENT` warns when the bytes of a
+  delivered attachment contain a PDF JavaScript or `/Launch` action
+  (`pdf-javascript`), an Office macro (`office-macros`) or a ZIP with an
   executable entry (`archive-executable`). The file is still delivered and the
-  exit code stays 0; the warning carries only the index, the type and the
-  message uid (`W_ATTACHMENT_ACTIVE_CONTENT: attachment <index> contains <type>
-  in <uid>`). It is a signal, not a block, and it does not replace the name and content blocking.
+  exit code stays 0. A single occurrence is a signal with the index, the type
+  and the message uid (`W_ATTACHMENT_ACTIVE_CONTENT: attachment <index>
+  contains <type> in <uid>`); two or more become one grouped line with the
+  sanitized name of each attachment (see Grouped warnings). It is a signal, not
+  a block, and it does not replace the name and content blocking.
 - **Cleanup:** the attachment cache is best-effort and not application state,
   unlike the native id cache. There is no purge on start: use an external
   cron/cleanup if needed. The app tolerates concurrent deletions.
@@ -1185,6 +1202,25 @@ name `uid <uid>` instead of the bare native part. The warnings of the call
 come first, once, followed by the warnings of each delivered message in the
 order of `messages[]`.
 
+**Grouped warnings.** Within one response, warnings that share a `W_*` code are
+grouped before serialization, with the same rule in `search`, `new`, `show`,
+`attachment` and `mailboxes`, also with `--compact` and through the MCP server.
+A code that appears exactly once keeps its individual form `W_CODE: detail`. A
+code that appears `N >= 2` times collapses into a single line `W_CODE (<N>):
+<item_1>, <item_2>, …`, kept at the position of its first occurrence and
+listing every delivered item with no fixed cap. Items are compact:
+`W_SENDER_AUTH_FAILED` uses `<uid> (<results>)`; `W_EXTERNAL_LINKS`,
+`W_SCRIPT_LINK`, `W_LONG_URL`, `W_NON_ASCII_DOMAIN` and `W_HIDDEN_CONTENT` use
+`<uid> (<n>)`; `W_REPLY_TO_MISMATCH`, `W_HTML_NO_TEXT`,
+`W_ATTACHMENTS_UNAVAILABLE`, `W_BODY_NOT_LOCAL` and `W_EMLX_MISSING` use
+`<uid>`; `W_BODY_UNREADABLE` and `W_EMLX_CORRUPT` use `<uid> (<reason>)`;
+`W_ATTACHMENT_ACTIVE_CONTENT` uses `<sanitized_name> (<reason>)`;
+`W_STORE_EXCLUDED` uses `<store> (<reason>)`; any other repeated code uses its
+detail. Only the items actually delivered count (after `--limit` and
+`--max-bytes`, and in `show` only the messages of `messages[]`), so a grouped
+warning never names an omitted message or group. Errors (`E_*`) keep their
+`code`, `message` and `hint` object and are not grouped.
+
 `search`, `new` and `show` also add the untrusted-content warnings, per message,
 in this order and after the body warnings of the same message:
 
@@ -1201,9 +1237,9 @@ in this order and after the body warnings of the same message:
 The details never contain the URL, the domain, the address or message text; the
 counts do not depend on the URL display mode, and the sender signals appear even
 when `from` is not delivered. `mailboxes` and `doctor` never emit these
-warnings; `attachment` only emits `W_ATTACHMENT_ACTIVE_CONTENT`, one per
-delivered attachment and detected type, in `attachments[]` order. URLs are
-shown as in `[content]` (neutralized by default):
+warnings; `attachment` emits only `W_ATTACHMENT_ACTIVE_CONTENT`, in
+`attachments[]` order and following the grouping rule above. URLs are shown as
+in `[content]` (neutralized by default):
 
 | Text | `neutralize` (default) | `strip` |
 |---|---|---|

@@ -319,7 +319,7 @@ class TextAnyInteractionTest(_SearchCase):
         counter = _BodyReadCounter(self.backend)
         with counter:
             cut = self.run_apple(
-                self.filters(text_any=("invoice", "attached")), max_bytes=2500
+                self.filters(text_any=("invoice", "attached")), max_bytes=1500
             )
         self.assertEqual(cut["count"], 1)
         self.assertTrue(cut["truncated"])

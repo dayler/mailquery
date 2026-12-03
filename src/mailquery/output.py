@@ -19,6 +19,8 @@ from functools import lru_cache
 from html.parser import HTMLParser
 from typing import Any, NamedTuple
 
+from mailquery.warnings import group_warnings
+
 # Fixed product values.
 SNIPPET_CHARS = 200
 SHOW_BODY_MAX_CHARS = 20_000
@@ -1859,7 +1861,7 @@ _CONTENT_NOTICE_COMMANDS = frozenset({"search", "new", "show", "attachment"})
 def build_success_envelope(
     command: str, payload: dict, *, generated_at: str | None = None
 ) -> dict:
-    """Wrap a command payload with the success keys, the notice and sanitized warnings.
+    """Wrap a command payload with the success keys, the notice and sanitized, grouped warnings.
 
     ``generated_at`` defaults to :func:`now_iso`; a caller that measures the
     serialized envelope passes the same value it later writes, so the measured
@@ -1879,10 +1881,8 @@ def build_success_envelope(
         if key in _PAYLOAD_RESERVED_KEYS:
             continue
         merged[key] = value
-    merged.setdefault("warnings", [])
-    merged["warnings"] = [
-        sanitize_text(str(warning)) for warning in (merged.get("warnings") or ())
-    ]
+    warnings = [sanitize_text(str(warning)) for warning in (merged.get("warnings") or ())]
+    merged["warnings"] = group_warnings(warnings, attachments=merged.get("attachments"))
     return merged
 
 

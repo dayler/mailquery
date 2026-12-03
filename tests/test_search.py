@@ -915,8 +915,8 @@ class SearchTextTest(SearchFixtureTest):
             "Please find the invoice attached.",
             result["messages"][0]["snippet"],
         )
-        self.assertIn("W_EMLX_MISSING", warning_codes(result["warnings"]))
-        self.assertIn("W_EMLX_CORRUPT", warning_codes(result["warnings"]))
+        self.assertNotIn("W_EMLX_MISSING", warning_codes(result["warnings"]))
+        self.assertNotIn("W_EMLX_CORRUPT", warning_codes(result["warnings"]))
 
     def test_text_wildcards_and_phrases(self) -> None:
         self.assertEqual(
@@ -2430,8 +2430,8 @@ class MessageWarningUidTest(ExtendedSearchFixtureTest):
                 self.assertNotIn("uid ", warning)
                 self.assertNotIn("apple_mail:", warning)
 
-    def test_ut_sr_18_10_a_text_scan_warning_names_the_uid_of_its_row(self) -> None:
-        """UT-SR-18.10: a body read only to filter --text still names the uid of its row."""
+    def test_ut_sr_18_10_a_text_scan_does_not_warn_for_a_non_matching_row(self) -> None:
+        """UT-SR-18.10: a body read only to filter --text does not warn for a non-matching row."""
         fx, store, labels, config = self.isolated()
         target = None
         for mailbox in store.mailboxes:
@@ -2446,10 +2446,8 @@ class MessageWarningUidTest(ExtendedSearchFixtureTest):
             search.Filters(text=("no-such-term",)),
             fields=("snippet",),
         )
-        corrupt = [w for w in found["warnings"] if w.startswith("W_EMLX_CORRUPT")]
-        self.assertTrue(corrupt, found["warnings"])
-        for warning in corrupt:
-            self.assertIn("apple_mail:83180", warning)
+        self.assertEqual(found["messages"], [])
+        self.assertNotIn("W_EMLX_CORRUPT", warning_codes(found["warnings"]))
 
 
 if __name__ == "__main__":  # pragma: no cover

@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/warnings-costly-scan-grouping.md` (contribuye sin completarla solo).
 - **Ola / lote:** 1 / 1. **Rama de lote:** `feature/warnings-costly-scan-grouping-batch-1`. **Rama de milestone:** `feature/warnings-costly-scan-grouping-m01`, creada desde el tip de la rama de lote.
-- **Commit base:** (dado por el orquestador al lanzar; copiarlo aquí en el primer commit). **Línea base de suite:** (dada por el orquestador al lanzar, con fallos y saltos conocidos; copiarla aquí).
+- **Commit base:** `fb1b5ac`. **Línea base de suite:** a `cc41094`: `Ran 2108 tests`, `FAILED (failures=14, errors=2, skipped=10)`; los 16 fallos/errores están en `tests/test_smoke.py` (`E_PERMISSION`, macOS sin Full Disk Access); 0 fallos fuera de `test_smoke.py`.
 - **Depende de:** —. **Usado por:** M02, M03, M04.
 - **ACs:** AC-140 (primitiva `costly_scan_warning` y `assemble_search_warnings`), AC-142 (primitivas de agrupación por código), AC-143 (extractores de `W_ATTACHMENT_ACTIVE_CONTENT` y `W_STORE_EXCLUDED`).
 
@@ -43,7 +43,7 @@ Crear el módulo autocontenido `src/mailquery/warnings.py` con las primitivas de
 
 ## Especificación
 
-Rangos de `docs/changes/warnings-costly-scan-grouping.md` en commit `4dcb1a4`:
+Rangos de `docs/changes/warnings-costly-scan-grouping.md` en commit `cc41094`:
 
 - `## Requerimiento` — `RF-99`: líneas 43–56.
 - `## Requerimiento` — `RF-100`: líneas 58–79.
@@ -52,12 +52,12 @@ Rangos de `docs/changes/warnings-costly-scan-grouping.md` en commit `4dcb1a4`:
 
 ## Puntos de entrada en el código
 
-En commit `4dcb1a4` (solo lectura, para alinear extractores con los textos emitidos):
+En commit `cc41094` (solo lectura, para alinear extractores con los textos emitidos):
 
-- `src/mailquery/output.py`: constantes `W_*` y `content_warnings` (líneas 1776–1822).
+- `src/mailquery/output.py`: constantes `W_*` (líneas 1756–1768) y `content_warnings` (líneas 1773–1808).
 - `src/mailquery/attachments/__init__.py`: `W_ATTACHMENT_ACTIVE_CONTENT` (líneas 103–105).
-- `src/mailquery/cli.py`: construcción de `attachments` y `warnings` en `_run_attachment` (líneas 2186–2212).
-- `src/mailquery/search.py`: `_message_warning_uid` (líneas 2076–2100), `_store_excluded_warning` (líneas 2843–2845).
+- `src/mailquery/cli.py`: `_run_attachment` (líneas 2003–2118; construcción de `attachments` y `warnings` en su tramo final).
+- `src/mailquery/search.py`: `_message_warning_uid` (líneas 1997–2023), `_store_excluded_warning` (líneas 2788–2792).
 - `src/mailquery/backends/apple_mail.py` (líneas 953–985), `src/mailquery/backends/outlook.py` (líneas 143–148, 1302–1316, 2363), `src/mailquery/emlx.py` (líneas 135–190, 502).
 
 ## Refactors previos
@@ -78,9 +78,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Implementar `src/mailquery/warnings.py` (`costly_scan_warning`, `assemble_search_warnings`, `group_warnings`, extractores y `warning_code`) | ⚪ |
-| 2 | Implementar `UT-OUT-05.01`…`UT-OUT-05.09` en `tests/test_warnings.py` y ejecutar caso por caso | ⚪ |
-| 3 | Correr suite completa, medir cobertura de `warnings.py`, redactar evidencia y propuestas | ⚪ |
+| 1 | Implementar `src/mailquery/warnings.py` (`costly_scan_warning`, `assemble_search_warnings`, `group_warnings`, extractores y `warning_code`) | ✅ |
+| 2 | Implementar `UT-OUT-05.01`…`UT-OUT-05.09` en `tests/test_warnings.py` y ejecutar caso por caso | ✅ |
+| 3 | Correr suite completa, medir cobertura de `warnings.py`, redactar evidencia y propuestas | ✅ |
 
 ## Pruebas
 
@@ -130,3 +130,4 @@ Los puntos de la sección "Evidencia" de `RULES.md`, más: conteo exacto de lín
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-03 | 3 | M01 completa: `UT-OUT-05` con 18 tests en verde, suite de 2126 tests con los 16 fallos conocidos de `test_smoke.py`, cobertura 100 % de `warnings.py`. |

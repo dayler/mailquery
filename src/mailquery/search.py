@@ -44,6 +44,7 @@ from mailquery.search_filters import (
     wildcard_to_regex,
 )
 from mailquery.state import Cursor, EmittedUid
+from mailquery.warnings import assemble_search_warnings
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from mailquery.backends.base import AccountRow, BodyRow, MailBackend, MailboxRow
@@ -645,7 +646,6 @@ def run_search(
             mode, started, scope_warnings, _no_results_hint(*scope_size)
         )
 
-    warnings: list[str] = list(scope_warnings)
     opened_before = {
         driver: _items_opened(run.backend) for driver, run in runs.items()
     }
@@ -690,12 +690,9 @@ def run_search(
             else ((), ())
         )
         if reads_bodies:
-            rows, scan_warnings, scan_reads[run.driver] = _scan_bodies(
+            rows, scan_reads[run.driver] = _scan_bodies(
                 driver_backend, rows, text_terms, recipient_terms, any_terms
             )
-            # A body read only to filter --text or --text-any is not delivered.
-            if loads_body or include_matches:
-                warnings.extend(scan_warnings)
         elif any(recipient_terms):
             rows = _filter_recipients(rows, *recipient_terms, driver_backend)
         run.label_map = driver_backend.membership([row["uid"] for row in rows])
@@ -706,16 +703,14 @@ def run_search(
 
     merged = _merge_ordered(canonical, _run_backends(runs), descending=True)
     if count:
+        scan = _scan_dict(
+            mode, candidates, _counted_reads(runs, opened_before, scan_reads, {}), started
+        )
         return {
             "count": len(merged),
             "hint": _no_results_hint(*scope_size) if not merged else None,
-            "warnings": list(scope_warnings),
-            "scan": _scan_dict(
-                mode,
-                candidates,
-                _counted_reads(runs, opened_before, scan_reads, {}),
-                started,
-            ),
+            "warnings": assemble_search_warnings(scope_warnings, scan),
+            "scan": scan,
         }
     if group_keys:
         return _grouped_search(
@@ -733,7 +728,7 @@ def run_search(
             mode=mode,
             candidates=candidates,
             started=started,
-            warnings=warnings,
+            scope_warnings=scope_warnings,
             scope_size=scope_size,
             opened_before=opened_before,
             scan_reads=scan_reads,
@@ -764,11 +759,11 @@ def run_search(
     )
     messages_read = _counted_reads(runs, opened_before, scan_reads, reads)
     scan = _scan_dict(mode, candidates, messages_read, started)
-    head_warnings = list(warnings)
-    standard_warnings = list(head_warnings)
-    if truncated:
-        standard_warnings.append(_truncated_warning(len(merged) - limit))
-    standard_warnings.extend(body_warnings)
+    standard_warnings = assemble_search_warnings(
+        scope_warnings, scan,
+        truncated_warning=_truncated_warning(len(merged) - limit) if truncated else None,
+        message_warnings=body_warnings,
+    )
 
     def _standard_payload() -> dict:
         return {
@@ -781,9 +776,9 @@ def run_search(
         }
 
     def _cut_payload(length: int) -> dict:
-        cut_warnings = list(head_warnings)
-        cut_warnings.append(_results_bytes_warning(len(merged) - length))
-        cut_warnings.extend(_flatten_warnings(row_warnings[:length]))
+        cut_warnings = assemble_search_warnings(scope_warnings, scan,
+            truncated_warning=_results_bytes_warning(len(merged) - length),
+            message_warnings=_flatten_warnings(row_warnings[:length]))
         return {
             "count": length,
             "truncated": True,
@@ -1777,7 +1772,7 @@ def _scan_bodies(
     terms: Sequence[str],
     recipient_terms: tuple[Sequence[str], Sequence[str]] = ((), ()),
     any_terms: Sequence[str] = (),
-) -> tuple[list[dict], list[str], int]:
+) -> tuple[list[dict], int]:
     """Bounded ``--text``/``--text-any`` scan: read the candidate rows in order and match.
 
     Every candidate is read at most once. With ``recipient_terms`` (``--to``,
@@ -1788,7 +1783,6 @@ def _scan_bodies(
     available or not readable matches neither.
     """
     matched: list[dict] = []
-    warnings: list[str] = []
     messages_read = 0
     load = _body_loader(backend)
     for row in rows:
@@ -1796,8 +1790,8 @@ def _scan_bodies(
             continue
         body = _received_body(load(row))
         row_uid = uid_module.format_uid(getattr(backend, "driver", ""), str(row["uid"]))
-        warnings.extend(
-            _message_warnings(body.warnings, row_uid, row_uid, _native_parts(row_uid))
+        row_warnings = _message_warnings(
+            body.warnings, row_uid, row_uid, _native_parts(row_uid)
         )
         if _was_read(body):
             messages_read += 1
@@ -1815,8 +1809,9 @@ def _scan_bodies(
         matched_row["_body_reply_to"] = body.reply_to
         matched_row["_body_quote_segments"] = body.quote_segments
         matched_row["_body_reply_evidence"] = body.reply_evidence
+        matched_row["_scan_body_warnings"] = row_warnings
         matched.append(matched_row)
-    return matched, warnings, messages_read
+    return matched, messages_read
 
 
 def _was_read(body: "_LoadedBody") -> bool:
@@ -2147,6 +2142,7 @@ def _build_messages(
         prefixed_uid = str(row["uid"])
         warnings.append(
             [
+                *((row.get("_scan_body_warnings") or []) if (loads_body or include_matches) else []),
                 *_message_warnings(
                     body.warnings if loads_body else (),
                     delivered_uid,
@@ -2186,7 +2182,7 @@ def _grouped_search(
     mode: str,
     candidates: int,
     started: float,
-    warnings: list[str],
+    scope_warnings: list[str],
     scope_size: tuple[int, int],
     opened_before: "Mapping[str, int | None]",
     scan_reads: "Mapping[str, int]",
@@ -2249,16 +2245,14 @@ def _grouped_search(
         _counted_reads(runs, opened_before, scan_reads, reads),
         started,
     )
-    head_warnings = list(warnings)
     no_results_hint = None if rows else _no_results_hint(*scope_size)
 
     def _standard_payload() -> dict:
-        standard_warnings = list(head_warnings)
-        if beyond_cap:
-            standard_warnings.append(
-                _group_truncated_warning(len(groups) - GROUP_MAX_GROUPS)
-            )
-        standard_warnings.extend(_flatten_warnings(group_warnings))
+        standard_warnings = assemble_search_warnings(
+            scope_warnings, scan,
+            truncated_warning=_group_truncated_warning(len(groups) - GROUP_MAX_GROUPS) if beyond_cap else None,
+            message_warnings=_flatten_warnings(group_warnings),
+        )
         return {
             "count": len(rows),
             "truncated": beyond_cap,
@@ -2273,9 +2267,9 @@ def _grouped_search(
         }
 
     def _cut_payload(count: int) -> dict:
-        cut_warnings = list(head_warnings)
-        cut_warnings.append(_groups_bytes_warning(len(groups) - count))
-        cut_warnings.extend(_flatten_warnings(group_warnings[:count]))
+        cut_warnings = assemble_search_warnings(scope_warnings, scan,
+            truncated_warning=_groups_bytes_warning(len(groups) - count),
+            message_warnings=_flatten_warnings(group_warnings[:count]))
         return {
             "count": len(rows),
             "truncated": True,

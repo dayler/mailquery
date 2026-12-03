@@ -141,3 +141,40 @@ Requisitos: RF-16, RF-30, RF-93, AC-108 · Archivo: `tests/test_output.py`
 |---|---|---|
 | .01 | P | `dumps_json(payload, compact=True)` emite una sola línea sin espacios después de `,` ni de `:`, conserva el orden de claves y no escapa los caracteres no ASCII (`ensure_ascii=False`); `write_json(..., compact=True)` termina en un único `\n`. |
 | .02 | P | Sin `compact`, la salida conserva la indentación de 2 espacios y es semánticamente igual tras `json.loads`. |
+
+#### UT-OUT-05 — `W_COSTLY_SCAN` y agrupación homogénea de warnings
+
+Requisitos: RF-99, RF-100, AC-140, AC-142, AC-143 · Archivo: `tests/test_warnings.py`
+
+**Tabla: Casos de UT-OUT-05**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `N == 1` conserva cada warning con su formato individual exacto. |
+| .02 | P | `W_SENDER_AUTH_FAILED` con `N >= 2` ⇒ `W_SENDER_AUTH_FAILED (<N>): <uid1> (<r1>), <uid2> (<r2>)`. |
+| .03 | P | `W_EXTERNAL_LINKS`, `W_SCRIPT_LINK`, `W_LONG_URL`, `W_NON_ASCII_DOMAIN` y `W_HIDDEN_CONTENT` con `N >= 2` ⇒ `W_CODE (<N>): <uid1> (<n1>), <uid2> (<n2>)`. |
+| .04 | P | `W_REPLY_TO_MISMATCH`, `W_HTML_NO_TEXT`, `W_ATTACHMENTS_UNAVAILABLE`, `W_BODY_NOT_LOCAL` y `W_EMLX_MISSING` con `N >= 2` ⇒ `W_CODE (<N>): <uid1>, <uid2>`. |
+| .05 | P | `W_BODY_UNREADABLE` y `W_EMLX_CORRUPT` con `N >= 2` en formas `... in <uid>` y `... for uid <uid> ...`, incluido S/MIME ⇒ `W_CODE (<N>): <uid1> (<motivo1>), <uid2> (<motivo2>)`. |
+| .06 | P | Orden por primera aparición intercalando códigos agrupados y únicos; sin tope artificial de ítems (25 ítems listados completos). |
+| .07 | P | Código desconocido repetido ⇒ `W_UNKNOWN (<N>): <detalle1>, <detalle2>`; respaldos `<detalle>`; `warning_code()` reconoce formas individuales y agrupadas. |
+| .08 | P | `W_ATTACHMENT_ACTIVE_CONTENT` con `N >= 2` y `attachments` ⇒ `W_ATTACHMENT_ACTIVE_CONTENT (<N>): <sanitized_name_1> (<motivo_1>), ...`; una sola ocurrencia conserva el formato individual; respaldo `attachment <index>` si falta el índice. |
+| .09 | P | `W_STORE_EXCLUDED` con `N >= 2` (con y sin ruta) ⇒ `W_STORE_EXCLUDED (<N>): <store_1> (<reason_1>), ...`; `costly_scan_warning()` en bordes 149/150 y 2999/3000 y redondeo a 1 decimal; `assemble_search_warnings()` respeta el orden alcance → truncado → costoso → mensajes. |
+
+#### UT-OUT-06 — Agrupación de warnings de punta a punta (CLI)
+
+Requisitos: RF-99, RF-100, AC-142, AC-143, AC-144, AC-145 · Archivo: `tests/test_warnings_integration.py`
+
+**Tabla: Casos de UT-OUT-06**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `search --fields all`: 3 `W_SENDER_AUTH_FAILED`, 2 `W_EXTERNAL_LINKS` y 1 `W_REPLY_TO_MISMATCH` se agrupan en orden de primera aparición; con `--limit` menor, las filas omitidas no suman a `<N>` ni aportan ítems. |
+| .02 | P | `new --fields all`: `N >= 2` warnings de mensaje repetidos se agrupan; `W_FIRST_RUN` queda al final. |
+| .03 | P | `show` con varios uid: `W_BODY_UNREADABLE` agrupa formas `for uid` y `in <uid>`; `N == 1` conserva el formato individual; al cortarse por 60.000 caracteres, el mensaje omitido no aparece en `warnings[]`. |
+| .04 | P | `attachment --all`: `N >= 2` adjuntos con contenido activo ⇒ `W_ATTACHMENT_ACTIVE_CONTENT (<N>): <sanitized_name_1> (<motivo_1>), ...`. |
+| .05 | P | `mailboxes` y `search` con `N >= 2` stores excluidos ⇒ `W_STORE_EXCLUDED (<N>): <store_1> (<reason_1>), ...`; `W_NO_ACCOUNTS` precede al grupo cuando todo el alcance está excluido. |
+| .06 | P | `search --text --max-bytes N` plano: los mensajes omitidos no suman a `<N>` ni aparecen en la lista; tamaño UTF-8 real ≤ `N`; `W_COSTLY_SCAN` se conserva. |
+| .07 | P | `new --max-bytes N`: solo los entregados entran en el grupo; tamaño UTF-8 real ≤ `N`. |
+| .08 | P | `show --max-bytes N`: solo los mensajes de `messages[]` entran en el grupo; tamaño UTF-8 real ≤ `N`. |
+| .09 | P | `mailquery --compact` parsea la misma lista `warnings[]` que la CLI estándar con `W_COSTLY_SCAN` y warnings agrupados. |
+| .10 | P | `search --text --group-by from --max-bytes N`: los grupos omitidos no suman a `<N>` ni aportan ítems; tamaño UTF-8 real ≤ `N`; `W_COSTLY_SCAN` se conserva. |

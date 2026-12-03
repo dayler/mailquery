@@ -3858,16 +3858,10 @@ class ShowManyUidsTests(_CliTestCase):
             i for i, w in enumerate(warnings) if w.startswith("W_ACCOUNT_LABELS")
         )
         first_a = next(i for i, w in enumerate(warnings) if self.A in w)
-        first_b = next(i for i, w in enumerate(warnings) if self.B in w)
+        grouped = next(w for w in warnings if w.startswith("W_EXTERNAL_LINKS"))
         self.assertLess(last_call, first_a)
-        self.assertLess(first_a, first_b)
-        self.assertEqual(
-            [w for w in warnings if w.startswith("W_EXTERNAL_LINKS")],
-            [
-                f"W_EXTERNAL_LINKS: 2 external link(s) in {self.A}",
-                f"W_EXTERNAL_LINKS: 1 external link(s) in {self.B}",
-            ],
-        )
+        self.assertLess(grouped.index(self.A), grouped.index(self.B))
+        self.assertEqual(grouped, f"W_EXTERNAL_LINKS (2): {self.A} (2), {self.B} (1)")
         self.assertFalse(any(self.C in w for w in warnings))
 
     def test_ut_cli_16_24_body_warnings_follow_message_order(self) -> None:
