@@ -30,5 +30,9 @@ tests/fixtures/generated/
 # Temporary milestone git worktrees (removed immediately after merge)
 .worktrees/
 
+# Local agent harness directories
+.qoder-input-images/
+.qwen/
+
 # This project's runtime home is never part of the repository
 .mailquery/
