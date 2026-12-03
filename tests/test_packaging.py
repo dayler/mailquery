@@ -1,4 +1,5 @@
-"""TC-06, PKG-01, PKG-02, PKG-03, DOC-07 and DOC-16: packaging, dependencies and consumer documents.
+"""TC-06, PKG-01, PKG-02, PKG-03, DOC-07, DOC-16 and DOC-28: packaging,
+dependencies and consumer documents.
 
 ``develop`` carries a development pre-release declared only in
 ``mailquery.__version__``, not yet released: the tests derive every expected
@@ -732,6 +733,140 @@ class SearchTextAnyDocumentationTests(unittest.TestCase):
                     sentence,
                     f"{name}: AND claim without the --text-any exception: {sentence!r}",
                 )
+
+
+class SearchMatchesDocumentationTests(unittest.TestCase):
+    """DOC-28: the consumer documents describe the match context of ``search --matches``."""
+
+    READMES = ("README.md", "README.es.md")
+
+    #: Literal help line of ``--matches`` in ``search --help``.
+    HELP = (
+        "include a context snippet and hit count for each --text match "
+        "(requires --text; not valid with --count)"
+    )
+
+    #: Needles common to the English and the Spanish README.
+    SHARED = (
+        "`--matches`",
+        "`matches`",
+        "`matches[]`",
+        "`pattern`",
+        "`in`",
+        "`text`",
+        "`hits`",
+        "`--text`",
+        "`--count`",
+        "`--fields`",
+        "`--fields all`",
+        "`--keep-quoted`",
+        "`--group-by`",
+        "`--max-bytes`",
+        "`--strip-links`",
+        "`W_HIDDEN_CONTENT`",
+        "`E_USAGE`",
+        "`show`",
+    )
+
+    #: Needles that only the English README carries.
+    ENGLISH = (
+        "requires at least one non-empty `--text` pattern",
+        "cannot be combined with `--count`",
+        "in the same call, instead of one `show` per row or repeated body searches",
+    )
+
+    #: Needles that only the Spanish README carries.
+    SPANISH = (
+        "Requiere al menos un patrón `--text` no vacío",
+        "no se puede combinar con `--count`",
+        "en lugar de un `show` por fila o de repetir búsquedas de cuerpo",
+    )
+
+    #: Claims that retire the snippet as the only body preview in ``search``.
+    FORBIDDEN = (
+        re.compile(
+            r"`snippet`\s+is\s+the\s+only\s+(?:body\s+)?(?:preview|snippet)",
+            re.IGNORECASE,
+        ),
+        re.compile(
+            r"(?:only|unique)\s+(?:body\s+)?preview\s+in\s+`?search", re.IGNORECASE
+        ),
+        re.compile(r"`snippet`\s+es\s+la\s+única", re.IGNORECASE),
+        re.compile(
+            r"única\s+(?:vista\s+previa|forma\s+de\s+ver)\s+(?:del\s+)?cuerpo",
+            re.IGNORECASE,
+        ),
+    )
+
+    @staticmethod
+    def _skill() -> str:
+        """Text of the installed skill document."""
+        return (ROOT / "skills" / "mailquery" / "SKILL.md").read_text(encoding="utf-8")
+
+    @staticmethod
+    def _flat(text: str) -> str:
+        """Text with every run of whitespace collapsed to one space."""
+        return " ".join(text.split())
+
+    def test_doc_28_01_search_help_documents_the_flag(self) -> None:
+        """DOC-28.01: search --help carries the literal --matches contract text."""
+        stdout = io.StringIO()
+        with (
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(io.StringIO()),
+            self.assertRaises(SystemExit) as raised,
+        ):
+            cli.build_parser().parse_args(["search", "--help"])
+        self.assertEqual(raised.exception.code, 0)
+        flat = self._flat(stdout.getvalue())
+        self.assertIn("--matches", flat)
+        self.assertIn(self.HELP, flat)
+
+    def test_doc_28_02_readmes_document_the_match_context(self) -> None:
+        """DOC-28.02: both READMEs document --matches, its requirements, the keys of
+        matches[], its interactions and the guidance against one show per row or
+        repeated body searches."""
+        for name, extra in (
+            ("README.md", self.ENGLISH),
+            ("README.es.md", self.SPANISH),
+        ):
+            with self.subTest(name=name):
+                flat = self._flat(_readme(name))
+                for needle in self.SHARED + extra:
+                    self.assertIn(needle, flat, f"{name} lacks {needle!r}")
+
+    def test_doc_28_03_skill_documents_the_match_context(self) -> None:
+        """DOC-28.03: the skill documents --matches (matches in MCP) and the guidance
+        to use it with --text instead of one show per row or a repeated search."""
+        flat = self._flat(self._skill())
+        for needle in (
+            "`--matches`",
+            "`matches`",
+            "`pattern`",
+            "`in`",
+            "`text`",
+            "`hits`",
+            "`--text`",
+            "`--count`",
+            "`--fields`",
+            "`--keep-quoted`",
+            "`--max-bytes`",
+            "`W_HIDDEN_CONTENT`",
+            "`show`",
+            "in the same call, instead of one `show` per row or a repeated search",
+        ):
+            self.assertIn(needle, flat, f"the skill lacks {needle!r}")
+
+    def test_doc_28_04_no_snippet_only_body_preview_claims(self) -> None:
+        """DOC-28.04: no consumer document claims that snippet is the only body
+        preview in search."""
+        documents = [(name, _readme(name)) for name in self.READMES]
+        documents.append(("skills/mailquery/SKILL.md", self._skill()))
+        for name, text in documents:
+            flat = self._flat(text)
+            for pattern in self.FORBIDDEN:
+                match = pattern.search(flat)
+                self.assertIsNone(match, f"{name}: {match.group(0) if match else ''}")
 
 
 if __name__ == "__main__":
