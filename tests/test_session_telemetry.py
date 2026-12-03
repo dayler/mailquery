@@ -170,6 +170,55 @@ class TestSessionTelemetry(unittest.TestCase):
             self.assertEqual(row["models"], ["gpt-5-codex"])
             self.assertEqual(row["top_tools"], {"shell": 1})
 
+            out = io.StringIO()
+            with redirect_stdout(out):
+                rc = self.mod.main(["--harness", "auto", "--json", log])
+            self.assertEqual(rc, 0)
+            payload = json.loads(out.getvalue())
+            self.assertEqual(payload["harness"], "codex")
+            self.assertEqual(len(payload["sessions"]), 1)
+
+    def test_codex_matches_repo_requires_path_boundary(self) -> None:
+        codex = self.mod.ADAPTERS["codex"]
+        with tempfile.TemporaryDirectory() as tmp:
+            repo_a = os.path.join(tmp, "app")
+            repo_b = os.path.join(tmp, "app-other")
+            os.makedirs(repo_a)
+            os.makedirs(repo_b)
+            log = os.path.join(tmp, "rollout.jsonl")
+            with open(log, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "session_meta", "payload": {"id": "c1", "cwd": repo_b}}) + "\n")
+            self.assertFalse(codex._matches_repo(log, repo_a))
+            self.assertTrue(codex._matches_repo(log, repo_b))
+
+    def test_claude_inline_sidechain_does_not_self_parent(self) -> None:
+        claude = self.mod.ADAPTERS["claude"]
+        with tempfile.TemporaryDirectory() as tmp:
+            log = os.path.join(tmp, "main.jsonl")
+            records = [
+                {"type": "user", "sessionId": "same-id", "timestamp": "2026-12-01T10:00:00Z"},
+                {
+                    "type": "assistant",
+                    "sessionId": "same-id",
+                    "isSidechain": True,
+                    "timestamp": "2026-12-01T10:01:00Z",
+                    "message": {
+                        "id": "m1",
+                        "usage": {"input_tokens": 500, "output_tokens": 50},
+                    },
+                },
+            ]
+            with open(log, "w", encoding="utf-8") as fh:
+                for rec in records:
+                    fh.write(json.dumps(rec) + "\n")
+            row = claude.summarize(log)
+            self.assertIsNotNone(row)
+            assert row is not None
+            self.assertIsNone(row["parent"])
+            summary = self.mod.compute_summary([{**row, "flag": "ok"}])
+            self.assertEqual(summary["lead"]["sessions"], 1)
+            self.assertEqual(summary["subagents"]["sessions"], 0)
+
     def test_harness_none_emits_skipped_json(self) -> None:
         out = io.StringIO()
         with redirect_stdout(out):

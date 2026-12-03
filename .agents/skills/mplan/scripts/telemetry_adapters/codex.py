@@ -44,7 +44,10 @@ def _matches_repo(session_file: str, repo_root: str | None) -> bool:
                 continue
             if rec.get("type") == "session_meta":
                 cwd = (rec.get("payload") or {}).get("cwd")
-                return bool(cwd and os.path.realpath(str(cwd)).startswith(target))
+                if not cwd:
+                    return False
+                cwd_real = os.path.realpath(str(cwd))
+                return cwd_real == target or cwd_real.startswith(target + os.sep)
     return False
 
 

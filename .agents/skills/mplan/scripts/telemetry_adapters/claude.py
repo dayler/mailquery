@@ -131,6 +131,8 @@ def summarize(session_file: str) -> dict | None:
     all_usages = list(usage_by_msg.values()) + anon_usages
     if not all_usages:
         return None
+    if parent == sid:
+        parent = None
     input_toks = sum(u[0] for u in all_usages)
     cache_read = sum(u[1] for u in all_usages)
     cache_write = sum(u[2] for u in all_usages)

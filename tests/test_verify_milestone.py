@@ -303,6 +303,16 @@ class TestVerifyMilestone(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn("invalid base ref", stderr)
 
+    def test_missing_telemetry_binary_skips_cleanly(self) -> None:
+        rc, stdout, _ = self._run_main([
+            "--worktree", self.repo, "--base", "base",
+            "--telemetry-cmd", "nonexistent-telemetry-bin-xyz",
+            "--session", "abc",
+        ])
+        self.assertEqual(rc, 0, stdout)
+        self.assertIn("telemetry_status: skipped", stdout)
+        self.assertIn("WARN: telemetry skipped", stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

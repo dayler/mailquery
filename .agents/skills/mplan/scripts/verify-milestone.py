@@ -257,7 +257,11 @@ def check_telemetry(
         "--context-limit", str(context_limit),
         "--json",
     ]
-    proc = subprocess.run(cmd, cwd=worktree, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        proc = subprocess.run(cmd, cwd=worktree, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    except OSError as exc:
+        warn = f"telemetry skipped: failed to run telemetry command ({exc})"
+        return {"skipped": True, "reason": warn}, [], [warn]
     if proc.returncode != 0:
         warn = f"telemetry skipped: telemetry command exited {proc.returncode}"
         return {"skipped": True, "reason": warn}, [], [warn]
@@ -346,7 +350,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--worktree", required=True, help="Path to the milestone worktree or checkout.")
     parser.add_argument("--base", required=True, help="Base branch or commit ref to compare against.")
     parser.add_argument("--session", default=None, help="Optional session ID prefix or label for telemetry.")
-    parser.add_argument("--suite-log", default=None, help="Optional path to a run-test.py suite log.")
+    parser.add_argument(
+        "--suite-log",
+        default=None,
+        help="Optional path to a unittest suite log file.",
+    )
     parser.add_argument("--call-limit", type=int, default=100, help="Max LLM calls before telemetry ALERT.")
     parser.add_argument("--context-limit", type=int, default=150_000, help="Max peak context tokens before ALERT.")
     parser.add_argument(

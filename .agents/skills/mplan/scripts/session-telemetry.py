@@ -61,10 +61,13 @@ def _detect_adapter_for_paths(paths: list[str], repo_root: str) -> tuple[str | N
     best_mtime = -1.0
     for name, adapter in ADAPTERS.items():
         entries = adapter.list_sessions(paths, recent=None, repo_root=repo_root)
-        if entries and entries[0][1] > best_mtime:
-            best_name = name
-            best_entries = entries
-            best_mtime = entries[0][1]
+        if not entries or entries[0][1] <= best_mtime:
+            continue
+        if adapter.summarize(entries[0][0]) is None:
+            continue
+        best_name = name
+        best_entries = entries
+        best_mtime = entries[0][1]
     return best_name, best_entries
 
 
@@ -128,7 +131,7 @@ def filter_rows(rows: list[dict], session_q: str | None, parent_q: str | None) -
         by_id = {r["id"]: r for r in rows}
         children: dict[str, list[str]] = collections.defaultdict(list)
         for r in rows:
-            if r["parent"] and r["parent"] in by_id:
+            if r["parent"] and r["parent"] != r["id"] and r["parent"] in by_id:
                 children[r["parent"]].append(r["id"])
         matched_roots = [r["id"] for r in rows if r["id"].lower().startswith(pq)]
         keep: set[str] = set()
@@ -168,7 +171,7 @@ def print_tree(rows: list[dict]) -> None:
     roots: list[str] = []
     for r in rows:
         p = r["parent"]
-        if p and p in by_id:
+        if p and p != r["id"] and p in by_id:
             children[p].append(r["id"])
         else:
             roots.append(r["id"])
@@ -218,8 +221,8 @@ def _aggregate_rows(rows: list[dict]) -> dict:
 
 def compute_summary(rows: list[dict]) -> dict:
     by_id = {r["id"]: r for r in rows}
-    leads = [r for r in rows if not r["parent"] or r["parent"] not in by_id]
-    subagents = [r for r in rows if r["parent"] and r["parent"] in by_id]
+    leads = [r for r in rows if not r["parent"] or r["parent"] == r["id"] or r["parent"] not in by_id]
+    subagents = [r for r in rows if r["parent"] and r["parent"] != r["id"] and r["parent"] in by_id]
     return {
         "lead": _aggregate_rows(leads),
         "subagents": _aggregate_rows(subagents),

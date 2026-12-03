@@ -37,7 +37,7 @@ Stop and report, changing nothing, unless all hold:
 ## Execution
 
 0. **Rebase plan against `BASE` tip (Phase 0).** Whenever the current tip of `BASE` differs from the plan's baseline commit:
-   - Check the next free IDs in the requirements index (`RF-*`, `AC-*`, PRD version) and test catalog (`UT-*`, `DOC-*`); renumber in the plan and briefs if any ID collided.
+   - Check the next free IDs in the project's requirements index and test catalog (e.g. `RF-*`, `AC-*`, `UT-*`, `DOC-*`, or doc version, when used by the project); renumber in the plan and briefs if any ID collided.
    - Update legacy file line-count caps in the master plan and briefs to match the current tip of `BASE`.
    - Before each wave, `grep`-verify that every file and function cited in each brief's `Code entry points` still exists at the batch tip; if symbols moved, update the brief and its `Write scope` before launching the subagent.
 1. **Follow the plan.** Run the phases, waves and batches in the order the master plan gives, with its launch protocol, branch names, gates, evidence and status-light rules. Keep the milestone table, traceability, execution log and `SPEC` tracking sections in step with the work.
