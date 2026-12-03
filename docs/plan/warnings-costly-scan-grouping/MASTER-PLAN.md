@@ -26,8 +26,8 @@ Ninguna.
 |---|---|---|---|---|---|---|
 | [M01 — Módulo `warnings.py` y pruebas unitarias `UT-OUT-05`](M01-warnings-grouping.md) | 🟡 | — | AC-140 (primitiva), AC-142, AC-143 (primitivas) | 1 | 1 | Contribuye a `warnings-costly-scan-grouping` |
 | [M02 — Conexión de agrupación en `output.py` y ajuste de tests legados](M02-output-wiring.md) | ⚪ | M01 | AC-142, AC-143, AC-144 (conexión en sobre) | 2 | 1 | Contribuye a `warnings-costly-scan-grouping` |
-| [M03 — Emisión de `W_COSTLY_SCAN` en `search.py` y pruebas `UT-SR-25`](M03-costly-scan.md) | ⚪ | M01, M02 | AC-140, AC-141 | 3 | 1 | Contribuye a `warnings-costly-scan-grouping` |
-| [M04 — Documentación de usuario, skill y pruebas `DOC-27`](M04-docs-and-skill.md) | ⚪ | M01 | AC-145 (documentación) | 4 | 2 | Contribuye a `warnings-costly-scan-grouping` |
+| [M03 — Emisión de `W_COSTLY_SCAN` en `search.py` y pruebas `UT-SR-30`](M03-costly-scan.md) | ⚪ | M01, M02 | AC-140, AC-141 | 3 | 1 | Contribuye a `warnings-costly-scan-grouping` |
+| [M04 — Documentación de usuario, skill y pruebas `DOC-29`](M04-docs-and-skill.md) | ⚪ | M01 | AC-145 (documentación) | 4 | 2 | Contribuye a `warnings-costly-scan-grouping` |
 | [M05 — Integración de agrupación, `--max-bytes`, `--compact` y paridad MCP](M05-integration-and-mcp.md) | ⚪ | M02, M03 | AC-142, AC-143, AC-144, AC-145 (runtime/MCP) | 4 | 2 | Completa `warnings-costly-scan-grouping` (junto con M04) |
 
 ## Dependencias y olas
@@ -64,10 +64,10 @@ graph LR
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 0 Preparación | Especificación `aprobado` con IDs definitivos (`RF-99…RF-100`, `AC-140…AC-145`) en `develop` (`D-01` resuelto); línea base tomada (`930a488`: 2.092 tests, 16 fallos conocidos en `tests/test_smoke.py` por `E_PERMISSION` sin Full Disk Access, 11 saltos, 0 fallos fuera de `test_smoke.py`); ramas de unidad y lote creadas; prueba de infraestructura de subagentes (`MPLAN-PROBE-OK-WCSG` con `openai:deepseek-v4.1-flash`) | 🟢 |
+| 0 Preparación | Especificación `aprobado` con IDs definitivos (`RF-99…RF-100`, `AC-140…AC-145`) en `develop` (`D-01` resuelto); línea base tomada en `cc41094` (2.108 tests, 14 fallos + 2 errores conocidos en `tests/test_smoke.py` por `E_PERMISSION` sin Full Disk Access, 10 saltos, 0 fallos fuera de `test_smoke.py`); plan rebasado a `cc41094` con renumeración de IDs (`UT-SR-25`→`UT-SR-30`, `DOC-27`→`DOC-29`) y objetivo de PRD `2.19` → `2.20`; ramas de unidad y lote creadas; prueba de infraestructura de subagentes (`MPLAN-PROBE-OK-WCSG` con `openai:deepseek-v4.1-flash`) | 🟢 |
 | 1 Implementación | Olas 1 a 4 (Lote 1: M01 → M02 → M03; Lote 2: M04 ∥ M05) | 🟡 |
 | 2 Integración | Lotes 1 y 2 cerrados, PR única a `develop`, matriz de CI en verde | ⚪ |
-| 3 Cierre | Actualización de `docs/tests/`, estado `implementado` en la unidad, comprobaciones de solo lectura y smoke del host, conciliación del PRD en la rama (`RC-01`…`RC-08`, Anexo D, incremento de versión del PRD `2.17` → `2.18` con `Fecha`, `Próximos IDs libres` y rangos de IDs en `docs/prd/00-indice.md`, fila `2.18` en `docs/prd/HISTORIAL.md`, cierre de `CL-01`…`CL-09` incluido `CL-08`, unidad en `conciliado (<fecha>)`, `doc_14` y `doc_15`) y merge según `--merge` | ⚪ |
+| 3 Cierre | Actualización de `docs/tests/`, estado `implementado` en la unidad, comprobaciones de solo lectura y smoke del host, conciliación del PRD en la rama (`RC-01`…`RC-08`, Anexo D, incremento de versión del PRD `2.19` → `2.20` con `Fecha`, `Próximos IDs libres` y rangos de IDs en `docs/prd/00-indice.md`, fila `2.20` en `docs/prd/HISTORIAL.md`, cierre de `CL-01`…`CL-09` incluido `CL-08`, unidad en `conciliado (<fecha>)`, `doc_14` y `doc_15`) y merge según `--merge` | ⚪ |
 
 ## Lotes e integración
 
@@ -95,7 +95,7 @@ graph LR
 
 - **Milestone:** suite local sin nuevos fallos respecto a la línea base (sin regresiones fuera de los smoke tests de Outlook si Outlook no está abierto en el host), casos del milestone en verde ejecutados solos, cobertura de módulos tocados ≥ 85 %, `git diff --check` limpio, límites de líneas de `CLAUDE.md` respetados (sin crecimiento en `output.py` ≤ 1.915, `search.py` ≤ 3.392 ni archivos de test legados > 1.050 líneas), evidencia en `evidence/M<NN>.md` y propuestas en `work/M<NN>-proposals.md` commiteadas.
 - **Lote:** matriz completa de CI en verde en el PR (15/15 jobs), diff acumulado dentro de los ámbitos de escritura declarados, integración `--no-ff`, URL de la corrida registrada en [`LOG.md`](LOG.md).
-- **Fase:** todos los ACs (`AC-140`…`AC-145`) con evidencia verificada, documentación sin textos obsoletos (`CLAUDE.md` y CL-06), puertas de solo lectura (`test_readonly.py`) y `doc_14`/`doc_15` en verde, smoke tests del host ejecutados o saltados con motivo registrado, conciliación del PRD completa (`RC-01`…`RC-08`, Anexo D, versión del PRD `2.17` → `2.18` y `Próximos IDs libres` en `docs/prd/00-indice.md`, fila `2.18` en `docs/prd/HISTORIAL.md`, `CL-01`…`CL-09` incluido `CL-08`, unidad en `conciliado (<fecha>)`).
+- **Fase:** todos los ACs (`AC-140`…`AC-145`) con evidencia verificada, documentación sin textos obsoletos (`CLAUDE.md` y CL-06), puertas de solo lectura (`test_readonly.py`) y `doc_14`/`doc_15` en verde, smoke tests del host ejecutados o saltados con motivo registrado, conciliación del PRD completa (`RC-01`…`RC-08`, Anexo D, versión del PRD `2.19` → `2.20` y `Próximos IDs libres` en `docs/prd/00-indice.md`, fila `2.20` en `docs/prd/HISTORIAL.md`, `CL-01`…`CL-09` incluido `CL-08`, unidad en `conciliado (<fecha>)`).
 
 ## Protocolo de lanzamiento
 
@@ -103,5 +103,5 @@ graph LR
 2. **Contexto.** Cada subagente recibe únicamente su brief (`M<NN>-<slug>.md`) y [`RULES.md`](RULES.md) (además de `CLAUDE.md` si el harness no lo cargó). Nunca se le indica leer `MASTER-PLAN.md` ni la especificación completa; solo los rangos citados en su brief.
 3. **Entregables.** Commits en la rama del milestone, evidencia en `evidence/M<NN>.md`, propuestas a documentos compartidos en `work/M<NN>-proposals.md`, nota de relevo en `work/M<NN>-handoff.md` (si entrega trabajo parcial o fuera de alcance) y mensaje final de índice ≤ 60 líneas según `CLAUDE.md`.
 4. **Semáforos.** El subagente solo actualiza los semáforos de fases dentro de su propio archivo `M<NN>-<slug>.md` y propone la transición del milestone. Solo el orquestador actualiza `MASTER-PLAN.md`, `TRACEABILITY.md`, `DECISIONS.md`, `LOG.md` y `docs/changes/warnings-costly-scan-grouping.md`.
-5. **Cierre de milestone.** El orquestador ejecuta telemetría (`scripts/session-telemetry.py --recent 10 --fail-on-alert --call-limit 100 --context-limit 150000`), verifica las puertas y `git diff --stat`, aplica propuestas a documentos compartidos (incluido `docs/tests/`), integra con `--no-ff` en la rama del lote y sincroniza `MASTER-PLAN.md`, `TRACEABILITY.md` y `LOG.md`.
+5. **Cierre de milestone.** El orquestador ejecuta telemetría (`.agents/skills/mplan/scripts/session-telemetry.py --harness auto --recent 10 --fail-on-alert --call-limit 100 --context-limit 150000`; para sub-sesiones Qwen, que el adaptador `auto` no cubre, cuenta llamadas a herramientas y contexto pico leyendo el `.jsonl` de la sesión en `~/.qwen/projects/-Users-dayler-dev-github-mailquery/`), verifica las puertas y `git diff --stat`, aplica propuestas a documentos compartidos (incluido `docs/tests/`), integra con `--no-ff` en la rama del lote y sincroniza `MASTER-PLAN.md`, `TRACEABILITY.md` y `LOG.md`.
 6. **Defectos y lagunas.** Un defecto hallado tras cerrar devuelve el milestone a 🟡 y se registra en `LOG.md`. Ante contradicciones o lagunas, el subagente detiene y devuelve al orquestador sin improvisar; la respuesta HITL del dueño se registra en `DECISIONS.md` antes de relanzar.

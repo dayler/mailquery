@@ -6,7 +6,7 @@ tags: [cambio]
 # Aviso `W_COSTLY_SCAN` y agrupación homogénea de warnings
 
 **Tipo:** cambio
-**Base:** PRD 2.17
+**Base:** PRD 2.19
 **Fecha:** 2026-12-01
 **Aprobación:** Ariel Salazar Hinojosa, 2026-12-02
 **Paquete:** 3.0.0 (mayor)
@@ -186,7 +186,7 @@ Sin cambios
 - `docs/tests/TEST-CATALOG.md`: pendiente
 - `docs/tests/acceptance-matrix.md`: pendiente
 - `docs/tests/search.md`: pendiente
-- `docs/tests/output.md`: pendiente
+- `docs/tests/log-output.md`: pendiente
 
 ## Checklist de conciliación
 

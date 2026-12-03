@@ -43,7 +43,7 @@ Crear el módulo autocontenido `src/mailquery/warnings.py` con las primitivas de
 
 ## Especificación
 
-Rangos de `docs/changes/warnings-costly-scan-grouping.md` en commit `930a488`:
+Rangos de `docs/changes/warnings-costly-scan-grouping.md` en commit `cc41094`:
 
 - `## Requerimiento` — `RF-99`: líneas 43–56.
 - `## Requerimiento` — `RF-100`: líneas 58–79.
@@ -52,7 +52,7 @@ Rangos de `docs/changes/warnings-costly-scan-grouping.md` en commit `930a488`:
 
 ## Puntos de entrada en el código
 
-En commit `930a488` (solo lectura, para alinear extractores con los textos emitidos):
+En commit `cc41094` (solo lectura, para alinear extractores con los textos emitidos):
 
 - `src/mailquery/output.py`: constantes `W_*` (líneas 1756–1768) y `content_warnings` (líneas 1773–1808).
 - `src/mailquery/attachments/__init__.py`: `W_ATTACHMENT_ACTIVE_CONTENT` (líneas 103–105).

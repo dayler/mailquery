@@ -42,20 +42,20 @@ Verificar de punta a punta mediante CLI y servidor MCP la agrupación homogénea
 
 ## Especificación
 
-Rangos de `docs/changes/warnings-costly-scan-grouping.md` en commit `4dcb1a4`:
+Rangos de `docs/changes/warnings-costly-scan-grouping.md` en commit `cc41094`:
 
 - `### Contrato de salida`: líneas 81–120.
 - `## Criterios de aceptación` — `AC-142`, `AC-143`, `AC-144`, `AC-145`: líneas 138–144.
 
 ## Puntos de entrada en el código
 
-En commit `4dcb1a4` (solo lectura, para reutilizar fixtures/helpers de test):
+En commit `cc41094` (solo lectura, para reutilizar fixtures/helpers de test):
 
-- `tests/test_active_content.py`: `AttachmentTestBase`, `active_content_samples` (líneas 24–35, 419–465).
+- `tests/test_active_content.py`: `AttachmentTestBase`, `active_content_samples` y el grupo `UT-ACT-05` (localizar los helpers por nombre; `UT-ACT-05` en las líneas 419–533).
 - `tests/test_content_wiring.py`: helpers de fixtures de contenido no confiable (mensajes con `Authentication-Results`, URLs y `Reply-To`).
 - `tests/test_outlook.py`: helpers de stores excluidos (`W_STORE_EXCLUDED`, líneas 3556–3600, 3797–3850).
 - `tests/test_mcp_server.py`: helpers de arranque e invocación `tools/call` de `mailquery mcp serve`.
-- `src/mailquery/cli.py`: `main` y `_show_call` (líneas 1215–1380).
+- `src/mailquery/cli.py`: `main` y `_show_call` (líneas 773 y 1182).
 
 ## Refactors previos
 
