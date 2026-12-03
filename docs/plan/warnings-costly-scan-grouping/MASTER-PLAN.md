@@ -8,7 +8,7 @@
 
 - **Veredicto del plan:** ready (fecha 2026-12-02, revisiones ejecutadas 4)
 - **Aprobación:** aprobado por Ariel Salazar Hinojosa (2026-12-02)
-- **Veredicto de implementación:** sin verificar (fecha —, revisiones ejecutadas —)
+- **Veredicto de implementación:** verificado (fecha 2026-12-03; Pass A, Pass B y re-revisión del fix; sin bloqueantes pendientes)
 
 ## Preguntas sin resolver
 
@@ -67,8 +67,8 @@ graph LR
 |---|---|---|
 | 0 Preparación | Especificación `aprobado` con IDs definitivos (`RF-99…RF-100`, `AC-140…AC-145`) en `develop` (`D-01` resuelto); línea base tomada en `cc41094` (2.108 tests, 14 fallos + 2 errores conocidos en `tests/test_smoke.py` por `E_PERMISSION` sin Full Disk Access, 10 saltos, 0 fallos fuera de `test_smoke.py`); plan rebasado a `cc41094` con renumeración de IDs (`UT-SR-25`→`UT-SR-30`, `DOC-27`→`DOC-29`) y objetivo de PRD `2.19` → `2.20`; ramas de unidad y lote creadas; prueba de infraestructura de subagentes (`MPLAN-PROBE-OK-WCSG` con `openai:deepseek-v4.1-flash`) | 🟢 |
 | 1 Implementación | Olas 1 a 4 (Lote 1: M01 → M02 → M03; Lote 2: M04 ∥ M05) | 🟢 |
-| 2 Integración | Lotes 1 y 2 cerrados, PR única a `develop`, matriz de CI en verde | ⚪ |
-| 3 Cierre | Actualización de `docs/tests/`, estado `implementado` en la unidad, comprobaciones de solo lectura y smoke del host, conciliación del PRD en la rama (`RC-01`…`RC-08`, Anexo D, incremento de versión del PRD `2.19` → `2.20` con `Fecha`, `Próximos IDs libres` y rangos de IDs en `docs/prd/00-indice.md`, fila `2.20` en `docs/prd/HISTORIAL.md`, cierre de `CL-01`…`CL-09` incluido `CL-08`, unidad en `conciliado (<fecha>)`, `doc_14` y `doc_15`) y merge según `--merge` | ⚪ |
+| 2 Integración | Lotes 1 y 2 cerrados, PR única a `develop`, matriz de CI en verde | 🟢 |
+| 3 Cierre | Actualización de `docs/tests/`, estado `implementado` en la unidad, comprobaciones de solo lectura y smoke del host, conciliación del PRD en la rama (`RC-01`…`RC-08`, Anexo D, incremento de versión del PRD `2.19` → `2.20` con `Fecha`, `Próximos IDs libres` y rangos de IDs en `docs/prd/00-indice.md`, fila `2.20` en `docs/prd/HISTORIAL.md`, cierre de `CL-01`…`CL-09` incluido `CL-08`, unidad en `conciliado (<fecha>)`, `doc_14` y `doc_15`) y merge según `--merge` | 🟡 |
 
 ## Lotes e integración
 

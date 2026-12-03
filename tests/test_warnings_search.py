@@ -1,6 +1,6 @@
 """Tests for ``W_COSTLY_SCAN`` in every ``search`` variant.
 
-Covers UT-SR-30.01 to UT-SR-30.10 (RF-99, AC-140, AC-141) over the external
+Covers UT-SR-30.01 to UT-SR-30.14 (RF-99, RF-100, AC-140, AC-141, AC-142, AC-144) over the external
 plugin double and the Outlook double. Every run uses a temporary home: the real
 mailbox and the real ``~/.mailquery`` are never read or written.
 """
@@ -430,8 +430,39 @@ class DeliveredBodyWarningsTests(_PluginCase):
         self.assert_only_delivered(payload, delivered, total=20)
         self.assertIn(f"W_BODY_UNREADABLE ({len(delivered)})", self.body_warnings(payload)[0])
 
-    def test_ut_sr_30_13_full_page_includes_every_delivered_body_warning(self) -> None:
-        """UT-SR-30.13: a full page keeps the body warnings of all delivered rows."""
+    def test_ut_sr_30_13_group_by_max_bytes_warns_only_for_delivered_rows(self) -> None:
+        """UT-SR-30.13: a grouped ``--max-bytes`` cut counts only the delivered rows."""
+        rows = []
+        for index in range(20):
+            row = _row(
+                f"row-{index:03d}",
+                minutes_ago=index,
+                warnings=("W_BODY_UNREADABLE: body is not readable",),
+            )
+            row["sender_address"] = f"sender{index % 2}@example.com"
+            rows.append(row)
+        plugin = self.plugin(rows)
+        code, payload, stderr = self.run_cli(
+            "search", "--since", "2000-01-01", "--text", "needle",
+            "--fields", "body", "--group-by", "from",
+            "--max-bytes", "4096", plugin=plugin,
+        )
+        self.assertEqual(code, 0, f"{payload} {stderr}")
+        assert payload is not None
+        self.assertTrue(payload["truncated"])
+        delivered = [
+            message["uid"]
+            for group in payload["groups"]
+            for message in group["messages"]
+        ]
+        self.assertTrue(0 < len(delivered) < 20)
+        self.assert_only_delivered(payload, delivered, total=20)
+        self.assertIn(
+            f"W_BODY_UNREADABLE ({len(delivered)})", self.body_warnings(payload)[0]
+        )
+
+    def test_ut_sr_30_14_full_page_includes_every_delivered_body_warning(self) -> None:
+        """UT-SR-30.14: a full page keeps the body warnings of all delivered rows."""
         plugin = self.plugin_with_warnings()
         code, payload, stderr = self.run_cli(
             "search", "--since", "2000-01-01", "--text", "needle",

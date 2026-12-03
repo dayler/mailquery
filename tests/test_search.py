@@ -2430,7 +2430,7 @@ class MessageWarningUidTest(ExtendedSearchFixtureTest):
                 self.assertNotIn("uid ", warning)
                 self.assertNotIn("apple_mail:", warning)
 
-    def test_ut_sr_18_10_a_text_scan_warning_names_the_uid_of_its_row(self) -> None:
+    def test_ut_sr_18_10_a_text_scan_does_not_warn_for_a_non_matching_row(self) -> None:
         """UT-SR-18.10: a body read only to filter --text does not warn for a non-matching row."""
         fx, store, labels, config = self.isolated()
         target = None

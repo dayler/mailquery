@@ -207,7 +207,7 @@ Requisitos: AC-91 · Archivo: `tests/test_search.py`
 | .07 | B | `show <n>` con el uid legado: los warnings nombran `apple_mail:<n>`. |
 | .08 | B | Un warning de driver que nombra `uid 831430` en el mensaje `83143` no se reescribe como ese uid: conserva su texto y termina en ` in apple_mail:83143`. |
 | .09 | N | Los warnings de la llamada (`W_ACCOUNT_LABELS_UNAVAILABLE` sin `Accounts4.sqlite`, `W_NO_ACCOUNTS`) no llevan uid; los de contenido (`W_EXTERNAL_LINKS … in apple_mail:<uid>`) no cambian. |
-| .10 | P | `search --text <término> --fields snippet` cuyo escaneo lee un `.emlx` corrupto de una fila que no coincide: el `W_EMLX_CORRUPT` entregado nombra `apple_mail:<uid>` de esa fila. |
+| .10 | P | `search --text <término> --fields snippet` cuyo escaneo lee un `.emlx` corrupto de una fila que no coincide: la fila no se entrega y no se emite `W_EMLX_CORRUPT`; los avisos de uid de filas entregadas se cubren en `UT-SR-30.11`. |
 
 #### UT-SR-20 — Corte de citas en `show`, `search` y `new`
 
@@ -398,7 +398,7 @@ Requisitos: RF-98, AC-138 · Archivo: `tests/test_search_matches.py`
 
 #### UT-SR-30 — Aviso `W_COSTLY_SCAN` en las variantes de `search`
 
-Requisitos: RF-99, AC-140, AC-141 · Archivo: `tests/test_warnings_search.py`
+Requisitos: RF-99, RF-100, AC-140, AC-141, AC-142, AC-144 · Archivo: `tests/test_warnings_search.py`
 
 **Tabla: Casos de UT-SR-30**
 
@@ -417,5 +417,6 @@ Requisitos: RF-99, AC-140, AC-141 · Archivo: `tests/test_warnings_search.py`
 | .11 | P | Con `--text ... --fields body --limit 1`, solo la fila entregada aporta body-warnings; las omitidas no aparecen. |
 | .12 | P | Con `--max-bytes`, solo las filas entregadas aportan body-warnings. |
 | .13 | P | Con `--group-by` y `--max-bytes`, los grupos/filas omitidos no aportan body-warnings. |
+| .14 | P | Una página completa conserva los body-warnings de todas las filas entregadas, sin suprimir ninguno. |
 
 [partición pendiente] Este archivo supera 300 líneas; se recomienda separar los grupos de filtros y coincidencias en un área propia.
