@@ -30,6 +30,13 @@ Ninguna.
 - **Resolución (orquestador, solución más sencilla):** se conservan en el PR. Son ediciones deliberadas del dueño (regla de worktrees `.worktrees/`, `.gitignore` y ajustes del otro plan) ya presentes en el árbol al reiniciar; separarlas añadiría trabajo sin beneficio. No tocan código de producto de RF-98; la CI ignora `docs/**` y `**/*.md`. Se registran como deuda de higiene aceptada, no como defecto.
 - **Estado:** resuelta.
 
+## D-11 — Telemetría del revisor independiente por encima del pico
+
+- **Fecha:** 2026-12-03
+- **Hecho:** el revisor fresco (`d0b7ce33-50d`) cerró con 54 llamadas y pico 157 k tokens (> 150 k); ALERT de telemetría. El reconciler (`c5d8d1e9-3e4`) quedó ok (53 llamadas, 149 k).
+- **Resolución (orquestador):** la revisión estaba completa (veredicto `verified`, 0 bloqueantes, AC-134…139 `verified`) y no quedaba trabajo de revisión que dividir; la regla de split aplica al trabajo restante de un milestone, no a una revisión concluida. Se acepta la desviación (precedente D-09) y se registra. Los 5 hallazgos no bloqueantes se corrigieron y verificaron con tests objetivo (27 OK + 267 OK); la pregunta I-06 se resolvió en D-10.
+- **Estado:** aceptada.
+
 ## Riesgos
 
 - **R-01. Desalineación entre índices NFKD/`casefold` y texto original saneado.** Caracteres como `ß` (1→2 en `casefold`), `ﬁ` (1→2 en NFKD) o combinaciones con diacríticos cambian la longitud entre el texto original y el plegado. Mitigación: construir un mapa carácter-a-carácter (`norm_to_orig`) durante el plegado en `matches.py` y cubrir todos esos casos explícitamente en `UT-SR-26`.
