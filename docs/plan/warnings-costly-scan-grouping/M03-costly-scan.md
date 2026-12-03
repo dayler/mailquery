@@ -70,9 +70,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Integrar `assemble_search_warnings()` en `run_search()` (plano y `--count`) y `_grouped_search()` respetando orden de warnings y tope de líneas de `search.py` | ⚪ |
-| 2 | Implementar `UT-SR-30.01`…`UT-SR-30.10` en `tests/test_warnings_search.py` y ejecutar caso por caso | ⚪ |
-| 3 | Correr suite completa, medir cobertura de `search.py`/`warnings.py`, redactar evidencia y propuestas | ⚪ |
+| 1 | Integrar `assemble_search_warnings()` en `run_search()` (plano y `--count`) y `_grouped_search()` respetando orden de warnings y tope de líneas de `search.py` | ✅ |
+| 2 | Implementar `UT-SR-30.01`…`UT-SR-30.10` en `tests/test_warnings_search.py` y ejecutar caso por caso | ✅ |
+| 3 | Correr suite completa, medir cobertura de `search.py`/`warnings.py`, redactar evidencia y propuestas | ✅ |
 
 ## Pruebas
 
@@ -125,3 +125,6 @@ Los puntos de la sección "Evidencia" de `RULES.md`, más: conteo exacto de lín
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-03 | 1 | `assemble_search_warnings` conectado en plano, `--group-by`, `--count` y `--max-bytes`; `search.py` 3392 → 3391 líneas. |
+| 2026-12-03 | 2 | `UT-SR-30.01`…`.10` en `tests/test_warnings_search.py`; grupo de 10 tests en verde. |
+| 2026-12-03 | 3 | Suite 2136 tests con los 16 fallos conocidos de `test_smoke.py`; cobertura 94.3 % de `search.py` y 100 % de `warnings.py`. |
