@@ -186,6 +186,46 @@ def make_snippet(body_text: str, max_chars: int | None = None) -> str:
     return text[: _marker_safe_cut(text, limit - 1)].rstrip() + ELLIPSIS
 
 
+def body_snippet(body_text: str, url_mode: str) -> str:
+    """One-line snippet of the body text, after rendering its URLs in ``url_mode``."""
+    output = _output()
+    rendered = output.render_urls(body_text, url_mode) if body_text else ""
+    return make_snippet(rendered)
+
+
+def stripped_body(
+    subject: str,
+    body: Any,
+    *,
+    keep_quoted: bool,
+    internal: bool,
+) -> tuple[str, int]:
+    """Body text of one message without its quoted text, and the characters removed.
+
+    ``body`` is a loaded body with ``readable``, ``text``, ``quote_segments``
+    and ``reply_evidence``. A native driver reports the segments and the reply
+    evidence it found while converting its body; for any other driver the quote
+    marks are read from the plain text of the body and only the subject can
+    prove a reply.
+    """
+    output = _output()
+    if not body.readable:
+        return "", 0
+    if internal and body.quote_segments:
+        segments = body.quote_segments
+        evidence = body.reply_evidence
+    else:
+        segments = output.plain_text_quotes(body.text)
+        evidence = False
+    stripped = output.strip_quoted_text(
+        segments,
+        reply_evidence=evidence,
+        subject=subject,
+        keep_quoted=keep_quoted,
+    )
+    return stripped.text, stripped.quoted_chars
+
+
 def _single_line(text: str) -> str:
     """Collapse newlines and runs of spaces into single spaces and trim."""
     collapsed = _output()._MULTI_SPACE.sub(" ", text)
