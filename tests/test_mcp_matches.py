@@ -216,7 +216,7 @@ class MatchesCallTests(_SessionCase):
         self.addCleanup(cli_mod._close_logging_handlers)
         write_config(self.fx.home, DEFAULT_CONFIG)
 
-    def test_ut_mcp_22_05_01_calls_deliver_matches_in_the_compact_payload(self) -> None:
+    def test_ut_mcp_22_05_calls_deliver_matches_in_the_compact_payload(self) -> None:
         """UT-MCP-22.05 (AC-139): ``matches: true`` plus ``text`` returns ``matches[]``."""
         arguments = {"since": "1y", "text": ["invoice"], "matches": True}
         runner = FixtureCliRunner(self.fx)
@@ -250,7 +250,7 @@ class MatchesCallTests(_SessionCase):
             ],
         )
 
-    def test_ut_mcp_22_05_02_matches_without_text_is_a_usage_error(self) -> None:
+    def test_ut_mcp_22_05_matches_without_text_is_a_usage_error(self) -> None:
         """UT-MCP-22.05 (AC-139): ``matches: true`` without ``text`` gives ``E_USAGE``."""
         runner = FixtureCliRunner(self.fx)
         _, replies, raw = _session(

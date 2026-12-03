@@ -58,7 +58,7 @@ Ninguno.
 | Fase | Tareas | Estado |
 |---|---|---|
 | 1 | Escribir y pasar `UT-MCP-22.01`…`UT-MCP-22.05` en `tests/test_mcp_matches.py` | 🟢 |
-| 2 | Ejecutar suite completa, cobertura de `mcp_server.py` y escribir evidencia y propuestas | 🟡 |
+| 2 | Ejecutar suite completa, cobertura de `mcp_server.py` y escribir evidencia y propuestas | 🟢 |
 
 ## Tests
 
@@ -105,3 +105,4 @@ La de `RULES.md`, confirmando además que `tests/test_mcp_server.py` no fue modi
 | Fecha | Fase | Nota |
 |---|---|---|
 | 2026-12-02 | 1 | `tests/test_mcp_matches.py` (5 tests, `UT-MCP-22.01`–`.05`) en verde; `matches` se deriva automáticamente de `search_parser` en `tools/list` y `build_argv`, sin discrepancia en `mcp_server.py`. |
+| 2026-12-02 | 2 | Suite `Ran 2092`, `OK (skipped=9)`, exit 0; cobertura de `mcp_server.py` 93.8 %; evidencia y propuestas escritas. Sin cambios en `src/` ni en `tests/test_mcp_server.py`. |
