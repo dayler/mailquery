@@ -42,6 +42,7 @@ Exponer `--matches` en `mailquery search`, validar combinaciones inválidas ante
 - `src/mailquery/cli_help.py` (epílogo de `search`; ≤ 800 líneas)
 - `src/mailquery/search.py` (saldo neto ≤ 0 líneas totales respecto a línea base de 3.393 líneas)
 - `src/mailquery/search_filters.py` (saldo neto ≤ 0 respecto a 163 líneas; delegación a `matches.py`)
+- `src/mailquery/matches.py` (extracción compensatoria `stripped_body`/`body_snippet`; ≤ 800 líneas, D-09)
 - `tests/test_search_matches.py` (nuevo, ≤ 1.050 líneas)
 - `docs/plan/search-matches/M02-cli-search-matches.md`
 - `docs/plan/search-matches/evidence/M02.md`
@@ -76,6 +77,7 @@ Tip del lote al lanzar (localiza por nombre si alguna línea se movió):
 
 - **D-02 / D-03:** `cli.py` ≤ 3.378 líneas totales y `search.py` ≤ 3.393 líneas totales; `cli_validation.py` ≤ 800 líneas.
 - **D-08:** las primitivas de comodines viven en `search_filters.py` (no en `search.py`); se unifican delegando a `matches.py` y el saldo de `search.py` se compensa con otra extracción pura. `_SEARCH_EPILOG` vive en `cli_help.py`.
+- **D-09:** la extracción compensatoria (`stripped_body`, `body_snippet`) se destinó a `matches.py` (335→375, ≤ 800), autorizado por la sección Refactors; ámbito ampliado. Telemetría de M02 sobre los límites (114 llamadas, pico 156 k) aceptada al estar el hito completo con gates funcionales en verde y sin trabajo restante que dividir.
 - **D-04:** los tests nuevos van en `tests/test_search_matches.py` (≤ 1.050 líneas), sin tocar `tests/test_search.py`.
 
 ## Fases

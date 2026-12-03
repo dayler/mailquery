@@ -25,7 +25,7 @@ Ninguna.
 | Milestone | Estado | Depende de | Unidad | ACs | Ola | Lote |
 |---|---|---|---|---|---|---|
 | [M01 — Motor de contexto de coincidencia (`matches.py`) y rangos de cita (`output.py`)](M01-matches-engine.md) | 🟢 | — | contribuye a `search-matches` | AC-135, AC-136 (clasificación), AC-137 (URLs en ventana) | 1 | 1 |
-| [M02 — Integración de `--matches` en CLI y núcleo de `search`](M02-cli-search-matches.md) | 🟡 | M01 | contribuye a `search-matches` | AC-134, AC-135, AC-136, AC-137, AC-138, AC-139 (`--group-by` y `--max-bytes`) | 2 | 1 |
+| [M02 — Integración de `--matches` en CLI y núcleo de `search`](M02-cli-search-matches.md) | 🟢 | M01 | contribuye a `search-matches` | AC-134, AC-135, AC-136, AC-137, AC-138, AC-139 (`--group-by` y `--max-bytes`) | 2 | 1 |
 | [M03 — Verificación del parámetro `matches` en el servidor MCP](M03-mcp-matches.md) | ⚪ | M02 | contribuye a `search-matches` | AC-139 (MCP) | 3 | 1 |
 | [M04 — Documentación (`README.md`, `README.es.md`, `SKILL.md`) y verificación documental](M04-docs-matches.md) | ⚪ | M02 | completa `search-matches` (con M01–M03) | AC-139 (ayuda y documentación) | 3 | 1 |
 

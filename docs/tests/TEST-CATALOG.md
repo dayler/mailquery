@@ -39,7 +39,7 @@ Qué verifica cada caso con ID de la suite de `tests/`, qué requisito del [PRD]
 | UT-LOG | Log | `tests/test_logging.py`, `tests/test_cli.py`, `tests/test_outlook.py` | [`log-output.md`](log-output.md) |
 | UT-INS | Instalador de Windows | `tests/test_install_scripts.py` | [`cli-config.md`](cli-config.md) |
 | UT-ST | `state.json`, lock y migración | `tests/test_state.py`, `tests/test_cli.py` | [`state-backends.md`](state-backends.md) |
-| UT-SR | `search`, `new`, `show` y `mailboxes` sobre Apple Mail | `tests/test_search.py`, `tests/test_search_text_any.py`, `tests/test_matches_engine.py` | [`search.md`](search.md) |
+| UT-SR | `search`, `new`, `show` y `mailboxes` sobre Apple Mail | `tests/test_search.py`, `tests/test_search_text_any.py`, `tests/test_matches_engine.py`, `tests/test_search_matches.py` | [`search.md`](search.md) |
 | UT-STO | Copias temporales del store | `tests/test_store.py` | [`state-backends.md`](state-backends.md) |
 | UT-BE | Selección e interfaz de backend | `tests/test_backends.py` | [`state-backends.md`](state-backends.md) |
 | UT-PL | Registro de drivers, capacidades y API de plugin | `tests/test_plugins.py` | [`plugins.md`](plugins.md) |

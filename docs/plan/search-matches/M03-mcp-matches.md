@@ -38,9 +38,9 @@ Rangos de `docs/changes/search-matches.md` en commit `527b0e1`:
 
 ## Puntos de entrada en el código
 
-Commit `527b0e1` (solo lectura):
+Tip del lote (solo lectura; localiza por nombre si alguna línea se movió):
 
-- `src/mailquery/mcp_server.py`: `tool_definitions` (L116), `build_argv` (L131), `_tool_definition` (L222), `_parameter_schema` (L287), `serve` (L101).
+- `src/mailquery/mcp_server.py` (598 líneas): `serve` (L105), `tool_definitions` (L120), `build_argv` (L135), `_tool_definition` (L226), `_parameter_schema` (L291).
 - `tests/test_mcp_server.py`: helpers de servidor stdio y pruebas `test_ut_mcp_19_*` / `test_ut_mcp_20_*` (buscar con búsqueda acotada por nombre de método).
 
 ## Refactors previos
