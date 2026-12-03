@@ -67,7 +67,7 @@ graph LR
 | This plan | 1 | … | … |
 | One PR per milestone | … | … | … |
 
-<integration rules: milestone → batch, batch → unit branch, single PR, CI triggers, package version, restrictions>
+<integration rules: milestone → batch, batch → unit branch, single PR (for single-batch plans and the final batch of multi-batch plans, run independent review, fixes and PRD reconciliation locally on `UNIT_BRANCH` before pushing and opening/updating the PR so CI runs stay at 1 per batch + 1 post-merge on `<BASE>`), CI triggers, package version, restrictions>
 
 ## Gates
 

@@ -47,8 +47,9 @@ mplan: implementation plans for a specification
 /mplan --implement [plan-file-or-dir] [--merge on|off]
                    [--test-retries N] [--review-rounds N] [--hitl on|off]
     Implement a plan that is ready and approved: milestones in parallel
-    git worktrees, tests run one by one and fixed locally before any push,
-    one pull request, then an independent review of the implementation.
+    git worktrees, tests run by milestone module/class first (dropping to
+    single cases on failure) and fixed locally before any push, independent
+    review and reconciliation before the final pull request push.
     Never touches main/master; leaves no merged branch behind.
     --merge    on: finish by merging the pull request into the integration
                branch (default); off: leave the pull request open
@@ -115,6 +116,8 @@ Project instructions (`AGENTS.md` and what it references) govern plan layout, fi
 
 - Dependencies between milestones are allowed when necessary and always declared.
 - No file is owned by two milestones of the same wave.
+- **Sizing:** if a milestone modifies 4 or more files in `src/` (including compensatory refactor targets), creates 3 or more new test groups, or touches 5 or more code/test files, split it into two smaller milestones (or record an explicit justification in the decisions file).
+- Every file named in a brief's `Prior refactors` or extraction targets must appear explicitly in its `Write scope` and in `MASTER-PLAN.md` `File ownership`.
 - Tests for each AC use the existing suite's framework, layout and conventions, with next free IDs and the command that runs them.
 - Documentation updates cover README, user manuals, command help and any other affected documentation except the requirements document `SPEC` reconciles into.
 - `SPEC` updates and raw evidence data are handed to the orchestrator as proposals; the subagent does not write them into shared documents.
@@ -126,12 +129,12 @@ Waves decide execution order and parallelism; batches decide how work is integra
 1. **Batches.** Group milestones in batches of 3-4 (1 only when strictly necessary), ordered by dependency and area. Each batch has an integration branch created from `UNIT_BRANCH` and merged back with `--no-ff` when it closes. A batch opens only after the previous one is integrated.
 2. **Branches and worktrees.** A milestone branch starts from the tip of its batch branch, never from `BASE`. One reusable worktree per active milestone, reset to the batch tip; none per attempt. Parallel milestones of a wave each use an isolated worktree and disjoint write scopes; overlapping files force sequential execution.
 3. **Milestone integration.** When the milestone's local gate is green, the orchestrator merges it into the batch branch with `--no-ff`. No per-milestone PR, no waiting for CI. A milestone does not close with a red local suite, documentation debt or missing evidence.
-4. **Single PR.** One PR from `UNIT_BRANCH` to `BASE`, updated when each batch closes. Fixes are pushed to the same PR. It merges only with the full matrix green.
+4. **Single PR.** One PR from `UNIT_BRANCH` to `BASE`. Intermediate batches of multi-batch plans may push and update the PR for early CI signal; for single-batch plans and the final batch of multi-batch plans, run independent verification, fixes and PRD reconciliation locally on `UNIT_BRANCH` before pushing and opening/updating the PR. It merges only with the full matrix green, keeping CI runs to 1 per batch plus 1 post-merge on `BASE`.
 5. **CI only on the PR.** The full matrix runs on the PR with `concurrency: cancel-in-progress` and a `timeout-minutes` fitted to the suite; pushes to milestone or batch branches do not trigger it. State the expected jobs and runs and compare them with a PR-per-milestone scenario. If the existing workflow already behaves this way, say so and plan no change.
 6. **Evidence.** `PLAN_DIR/evidence/M<NN>.md`, written and committed by the subagent on its milestone branch and verified by the orchestrator, with the content of the evidence skeleton. Evidence plus the milestone commits replace the per-milestone PR and CI.
 7. **Gates.**
    - Milestone: local suite with no new failures against the baseline, milestone cases green alone, evidence written, status lights and `SPEC` tracking sections updated and consistent.
-   - Batch: full matrix green on the PR, cumulative diff inside the write scopes, `--no-ff` integration, run URL in the execution log.
+   - Batch: cumulative diff inside the write scopes, `--no-ff` integration; intermediate batches run CI on the PR and record the run URL in the execution log, while single-batch plans and the final batch run verification and PRD reconciliation locally before the final PR push and CI matrix.
    - Phase: every AC with evidence, documentation free of stale references, read-only gates and host smoke tests green or skipped with a reason, `SPEC` tracking sections updated.
 8. **Status ownership.** Only the orchestrator writes the master plan and `SPEC`. The subagent updates the phase lights of its own milestone file and proposes the transition; the orchestrator syncs the milestone table, traceability matrix and execution log when each milestone and batch closes.
 9. **Defects and gaps.** A defect found after closing returns the milestone to 🟡 and is logged. Contradictions or gaps go back to the orchestrator before any improvisation; the HITL answer is recorded in the plan.

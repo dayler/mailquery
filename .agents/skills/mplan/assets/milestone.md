@@ -20,7 +20,7 @@
 
 ## Write scope
 
-<exact files; always this file, `<PLAN_DIR>/evidence/M<NN>.md`, `<PLAN_DIR>/work/M<NN>-handoff.md` and `<PLAN_DIR>/work/M<NN>-proposals.md`; never a shared document>
+<exact files, including every file named in `Prior refactors` or extraction targets; always this file, `<PLAN_DIR>/evidence/M<NN>.md`, `<PLAN_DIR>/work/M<NN>-handoff.md` and `<PLAN_DIR>/work/M<NN>-proposals.md`; never a shared document>
 
 ## Specification
 
@@ -62,7 +62,7 @@ Ranges of `<SPEC>` at commit `<reference commit>` (heading and lines):
 
 ## Gates
 
-<commands>
+<bounded commands: milestone module via `run-test.py one`, final `suite` + `cov` to logs, and one consolidated closing check (`verify-milestone.py` or `git status --short && git diff --check && git diff --stat`)>
 
 ## Evidence
 
