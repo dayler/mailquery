@@ -1,0 +1,12 @@
+{
+  "base_branch": "develop",
+  "tests": {
+    "one": "python3 scripts/run-test.py one {target}",
+    "suite": "python3 scripts/run-test.py suite {log}",
+    "cov": "python3 scripts/run-test.py cov {log} --include={paths}"
+  },
+  "verify": "python3 .agents/skills/mplan/scripts/verify-milestone.py --scope-limit src/=800 --scope-limit scripts/=800 --scope-limit tests/=1050 --max-line-length 120 --max-nesting 4",
+  "ci_watch": "python3 .agents/skills/mplan/scripts/ci-watch-gh.py --sha {sha}",
+  "telemetry": "python3 .agents/skills/mplan/scripts/session-telemetry.py --harness auto",
+  "reconcile_brief": "docs/assets/reconciler-brief.md"
+}

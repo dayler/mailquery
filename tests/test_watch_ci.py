@@ -1,4 +1,4 @@
-"""Unit tests for scripts/watch-ci.py."""
+"""Unit tests for .agents/skills/mplan/scripts/ci-watch-gh.py."""
 import importlib.util
 import io
 import json
@@ -8,7 +8,9 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
-SCRIPT_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "scripts", "watch-ci.py"))
+SCRIPT_PATH = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", ".agents", "skills", "mplan", "scripts", "ci-watch-gh.py")
+)
 
 
 def load_module():
@@ -49,7 +51,7 @@ class TestWatchCI(unittest.TestCase):
             "conclusion": "success",
             "status": "completed",
             "url": run_entry["url"],
-            "runAttempt": 1,
+            "attempt": 1,
             "jobs": [
                 {"databaseId": 1, "name": "linux", "conclusion": "success", "steps": []},
                 {"databaseId": 2, "name": "macos", "conclusion": "success", "steps": []},
@@ -85,7 +87,7 @@ class TestWatchCI(unittest.TestCase):
             "conclusion": "cancelled",
             "status": "completed",
             "url": run_entry["url"],
-            "runAttempt": 1,
+            "attempt": 1,
             "jobs": [
                 {"databaseId": 11, "name": "ubuntu-latest", "conclusion": "success", "steps": []},
                 {"databaseId": 12, "name": "macos-latest", "conclusion": "cancelled", "steps": []},
@@ -95,14 +97,14 @@ class TestWatchCI(unittest.TestCase):
             "conclusion": None,
             "status": "in_progress",
             "url": run_entry["url"],
-            "runAttempt": 2,
+            "attempt": 2,
             "jobs": [],
         }
         view_ok = {
             "conclusion": "success",
             "status": "completed",
             "url": run_entry["url"],
-            "runAttempt": 2,
+            "attempt": 2,
             "jobs": [
                 {"databaseId": 11, "name": "ubuntu-latest", "conclusion": "success", "steps": []},
                 {"databaseId": 12, "name": "macos-latest", "conclusion": "success", "steps": []},
@@ -131,6 +133,12 @@ class TestWatchCI(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("reruns_used: 1/2", stdout)
         self.assertIn(["gh", "run", "rerun", "202", "--failed"], calls)
+        view_calls = [c for c in calls if len(c) >= 3 and c[:3] == ["gh", "run", "view"]]
+        self.assertTrue(view_calls)
+        for cmd in view_calls:
+            json_fields = cmd[cmd.index("--json") + 1]
+            self.assertIn("attempt", json_fields.split(","))
+            self.assertNotIn("runAttempt", json_fields)
 
     def test_real_failure_does_not_rerun_and_exits_one(self) -> None:
         sha = "deadbeef12345678"
@@ -145,7 +153,7 @@ class TestWatchCI(unittest.TestCase):
             "conclusion": "failure",
             "status": "completed",
             "url": run_entry["url"],
-            "runAttempt": 1,
+            "attempt": 1,
             "jobs": [
                 {"databaseId": 21, "name": "ubuntu-latest", "conclusion": "success", "steps": []},
                 {
@@ -191,7 +199,7 @@ class TestWatchCI(unittest.TestCase):
             "conclusion": "cancelled",
             "status": "completed",
             "url": run_entry["url"],
-            "runAttempt": 1,
+            "attempt": 1,
             "jobs": [
                 {"databaseId": 31, "name": "macos-latest", "conclusion": "cancelled", "steps": []},
             ],
@@ -200,7 +208,7 @@ class TestWatchCI(unittest.TestCase):
             "conclusion": None,
             "status": "queued",
             "url": run_entry["url"],
-            "runAttempt": 2,
+            "attempt": 2,
             "jobs": [],
         }
         responses = [
@@ -244,7 +252,7 @@ class TestWatchCI(unittest.TestCase):
             "conclusion": "success",
             "status": "completed",
             "url": run_entry["url"],
-            "runAttempt": 1,
+            "attempt": 1,
             "jobs": [{"databaseId": 41, "name": "linux", "conclusion": "success", "steps": []}],
         }
         responses = [
@@ -271,6 +279,137 @@ class TestWatchCI(unittest.TestCase):
             rc, _, stderr = self._run_main(["--sha", "abcdef1"])
         self.assertEqual(rc, 2)
         self.assertIn("gh", stderr)
+
+    def test_watch_exits_while_in_progress_continues_until_completed(self) -> None:
+        sha = "1122334455667788"
+        run_entry = {
+            "databaseId": 606,
+            "headSha": sha,
+            "status": "in_progress",
+            "conclusion": None,
+            "url": "https://github.com/org/repo/actions/runs/606",
+        }
+        view_active = {
+            "conclusion": None,
+            "status": "in_progress",
+            "url": run_entry["url"],
+            "attempt": 1,
+            "jobs": [{"databaseId": 51, "name": "linux", "conclusion": None, "steps": []}],
+        }
+        view_ok = {
+            "conclusion": "success",
+            "status": "completed",
+            "url": run_entry["url"],
+            "attempt": 1,
+            "jobs": [{"databaseId": 51, "name": "linux", "conclusion": "success", "steps": []}],
+        }
+        responses = [
+            make_proc(json.dumps([run_entry])),
+            make_proc("", "connection reset", returncode=1),  # premature watch exit
+            make_proc(json.dumps(view_active)),
+            make_proc(""),  # second watch
+            make_proc(json.dumps(view_ok)),
+        ]
+        with mock.patch("shutil.which", return_value="/usr/bin/gh"), \
+             mock.patch("time.sleep", return_value=None), \
+             mock.patch("subprocess.run", side_effect=responses):
+            rc, stdout, _ = self._run_main(["--sha", "1122334", "--poll-interval", "0"])
+
+        self.assertEqual(rc, 0)
+        self.assertIn("CI status: success", stdout)
+        self.assertIn("jobs: 1/1 passed", stdout)
+
+    def test_view_run_transient_failure_recovers_on_retry(self) -> None:
+        sha = "8877665544332211"
+        run_entry = {
+            "databaseId": 707,
+            "headSha": sha,
+            "status": "completed",
+            "conclusion": "success",
+            "url": "https://github.com/org/repo/actions/runs/707",
+        }
+        view_ok = {
+            "conclusion": "success",
+            "status": "completed",
+            "url": run_entry["url"],
+            "attempt": 1,
+            "jobs": [{"databaseId": 61, "name": "linux", "conclusion": "success", "steps": []}],
+        }
+        responses = [
+            make_proc(json.dumps([run_entry])),
+            make_proc(""),
+            make_proc("", "HTTP 502 Bad Gateway", returncode=1),
+            make_proc(json.dumps(view_ok)),
+        ]
+        with mock.patch("shutil.which", return_value="/usr/bin/gh"), \
+             mock.patch("time.sleep", return_value=None), \
+             mock.patch("subprocess.run", side_effect=responses):
+            rc, stdout, _ = self._run_main(["--sha", "8877665", "--poll-interval", "0"])
+
+        self.assertEqual(rc, 0)
+        self.assertIn("CI status: success", stdout)
+
+    def test_view_run_persistent_failure_exposes_stderr(self) -> None:
+        sha = "aabbccddeeff0011"
+        run_entry = {
+            "databaseId": 808,
+            "headSha": sha,
+            "status": "completed",
+            "conclusion": "success",
+            "url": "https://github.com/org/repo/actions/runs/808",
+        }
+        err_proc = make_proc("", 'Unknown JSON field: "badField"\n', returncode=1)
+        responses = [
+            make_proc(json.dumps([run_entry])),
+            make_proc(""),
+            err_proc,
+            err_proc,
+            err_proc,
+        ]
+        with mock.patch("shutil.which", return_value="/usr/bin/gh"), \
+             mock.patch("time.sleep", return_value=None), \
+             mock.patch("subprocess.run", side_effect=responses):
+            rc, stdout, stderr = self._run_main(["--sha", "aabbccd", "--poll-interval", "0", "--json"])
+
+        self.assertEqual(rc, 2)
+        data = json.loads(stdout)
+        self.assertEqual(data["status"], "error")
+        self.assertIn("Unknown JSON field", data["error"])
+        self.assertIn("Unknown JSON field", stderr)
+
+    def test_watch_exhausts_active_rewatch_limit(self) -> None:
+        sha = "9988776655443322"
+        run_entry = {
+            "databaseId": 909,
+            "headSha": sha,
+            "status": "in_progress",
+            "conclusion": None,
+            "url": "https://github.com/org/repo/actions/runs/909",
+        }
+        view_active = {
+            "conclusion": None,
+            "status": "in_progress",
+            "url": run_entry["url"],
+            "attempt": 1,
+            "jobs": [],
+        }
+
+        def fake_run(cmd, **_kwargs):
+            if cmd[:3] == ["gh", "run", "list"]:
+                return make_proc(json.dumps([run_entry]))
+            if cmd[:3] == ["gh", "run", "watch"]:
+                return make_proc("", "disconnected", returncode=1)
+            return make_proc(json.dumps(view_active))
+
+        with mock.patch("shutil.which", return_value="/usr/bin/gh"), \
+             mock.patch("time.sleep", return_value=None), \
+             mock.patch("subprocess.run", side_effect=fake_run):
+            rc, stdout, stderr = self._run_main(["--sha", "9988776", "--poll-interval", "0"])
+
+        self.assertEqual(rc, 2)
+        self.assertIn("CI status: error", stdout)
+        self.assertIn("remained in_progress", stdout)
+        self.assertIn("remained in_progress", stderr)
 
 
 if __name__ == "__main__":

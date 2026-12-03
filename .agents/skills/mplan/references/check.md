@@ -23,7 +23,7 @@ Arguments win over defaults stated in the project instructions, which win over t
    - **ready:** the last review has no accepted blocking issue left unfixed and "Unresolved questions" is empty.
    - **blocked:** anything else. Set the preparation phase to 🔴 with the reason.
 
-A blocking issue is one that prevents implementing the plan correctly: an AC without a milestone or without a test that would fail if it were not implemented, a contradiction, an impossible task, a dependency that cannot be satisfied, or an unanswered question a milestone depends on.
+A blocking issue is one that prevents implementing the plan correctly: an AC without a milestone or without a test that would fail if it were not implemented, a contradiction, an impossible task, a dependency that cannot be satisfied, an oversized milestone (≥ 4 `src/` files, ≥ 3 new test groups, or ≥ 5 code/test files without recorded justification), a refactor or extraction target missing from `Write scope` or `File ownership`, or an unanswered question a milestone depends on.
 
 A plan is implemented only with the verdict **ready** and the owner's approval. No milestone is launched while the verdict is **blocked**, "Unresolved questions" has entries or the approval is missing; the launch protocol of the master plan states this rule.
 

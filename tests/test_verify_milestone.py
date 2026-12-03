@@ -1,4 +1,4 @@
-"""Unit tests for scripts/verify-milestone.py."""
+"""Unit tests for .agents/skills/mplan/scripts/verify-milestone.py."""
 import importlib.util
 import io
 import json
@@ -9,7 +9,16 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
-SCRIPT_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "scripts", "verify-milestone.py"))
+SCRIPT_PATH = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", ".agents", "skills", "mplan", "scripts", "verify-milestone.py")
+)
+PY_LIMIT_FLAGS = [
+    "--scope-limit", "src/=800",
+    "--scope-limit", "scripts/=800",
+    "--scope-limit", "tests/=1050",
+    "--max-line-length", "120",
+    "--max-nesting", "4",
+]
 
 
 def load_module():
@@ -104,11 +113,15 @@ class TestVerifyMilestone(unittest.TestCase):
         git(self.repo, "add", ".")
         git(self.repo, "commit", "-m", "add violating file")
 
-        rc, stdout, _ = self._run_main(["--worktree", self.repo, "--base", "base"])
+        rc, stdout, _ = self._run_main(["--worktree", self.repo, "--base", "base", *PY_LIMIT_FLAGS])
         self.assertEqual(rc, 1)
         self.assertIn("exceed 120 chars", stdout)
         self.assertIn("nesting depth 5 exceeds limit 4", stdout)
         self.assertIn("805 lines exceeds limit 800", stdout)
+
+        rc_nolimit, stdout_nolimit, _ = self._run_main(["--worktree", self.repo, "--base", "base"])
+        self.assertEqual(rc_nolimit, 0, stdout_nolimit)
+        self.assertIn("python_files_checked: 0", stdout_nolimit)
 
     def test_legacy_file_over_limit_without_growth_passes(self) -> None:
         legacy_path = os.path.join(self.repo, "src", "legacy.py")
@@ -139,7 +152,7 @@ class TestVerifyMilestone(unittest.TestCase):
         git(self.repo, "add", ".")
         git(self.repo, "commit", "-m", "add helper script")
 
-        rc, stdout, _ = self._run_main(["--worktree", self.repo, "--base", "base", "--json"])
+        rc, stdout, _ = self._run_main(["--worktree", self.repo, "--base", "base", *PY_LIMIT_FLAGS, "--json"])
         self.assertEqual(rc, 0)
         data = json.loads(stdout)
         self.assertEqual(data["status"], "PASS")
@@ -147,25 +160,33 @@ class TestVerifyMilestone(unittest.TestCase):
         self.assertEqual(len(data["python_files"]), 1)
         self.assertEqual(data["python_files"][0]["path"], "scripts/helper.py")
 
-    def test_telemetry_missing_session_fails_and_missing_zstd_warns(self) -> None:
-        with mock.patch("shutil.which", return_value=None):
+    def test_telemetry_skipped_missing_and_multi_session(self) -> None:
+        real_sub_run = subprocess.run
+
+        def make_sub_mock(telem_proc: subprocess.CompletedProcess[str]):
+            def fake_sub(cmd, *args, **kwargs):
+                if any("session-telemetry.py" in str(part) for part in cmd):
+                    return telem_proc
+                return real_sub_run(cmd, *args, **kwargs)
+            return fake_sub
+
+        skipped_proc = subprocess.CompletedProcess(
+            args=[], returncode=0,
+            stdout=json.dumps({"skipped": True, "reason": "no harness data", "sessions": []}),
+            stderr="",
+        )
+        with mock.patch("os.path.isfile", return_value=True), \
+             mock.patch("subprocess.run", side_effect=make_sub_mock(skipped_proc)):
             rc, stdout, _ = self._run_main(["--worktree", self.repo, "--base", "base", "--session", "abc"])
         self.assertEqual(rc, 0)
-        self.assertIn("WARN: telemetry skipped", stdout)
+        self.assertIn("telemetry_status: skipped", stdout)
+        self.assertIn("WARN: no harness data", stdout)
 
         empty_proc = subprocess.CompletedProcess(
             args=[], returncode=0, stdout=json.dumps({"sessions": []}), stderr="",
         )
-        real_run = self.mod.run_cmd
-
-        def fake_run(cmd: list[str]):
-            if "session-telemetry.py" in " ".join(cmd):
-                return empty_proc
-            return real_run(cmd)
-
-        with mock.patch("shutil.which", return_value="/usr/bin/zstd"), \
-             mock.patch("os.path.isdir", return_value=True), \
-             mock.patch.object(self.mod, "run_cmd", side_effect=fake_run):
+        with mock.patch("os.path.isfile", return_value=True), \
+             mock.patch("subprocess.run", side_effect=make_sub_mock(empty_proc)):
             rc2, stdout2, _ = self._run_main(["--worktree", self.repo, "--base", "base", "--session", "missing"])
         self.assertEqual(rc2, 1)
         self.assertIn("no session matched", stdout2)
@@ -195,23 +216,102 @@ class TestVerifyMilestone(unittest.TestCase):
             }),
             stderr="",
         )
-
-        def fake_multi(cmd: list[str]):
-            if "session-telemetry.py" in " ".join(cmd):
-                return multi_proc
-            return real_run(cmd)
-
-        with mock.patch("shutil.which", return_value="/usr/bin/zstd"), \
-             mock.patch("os.path.isdir", return_value=True), \
-             mock.patch.object(self.mod, "run_cmd", side_effect=fake_multi):
+        with mock.patch("os.path.isfile", return_value=True), \
+             mock.patch("subprocess.run", side_effect=make_sub_mock(multi_proc)):
             rc3, stdout3, _ = self._run_main(["--worktree", self.repo, "--base", "base", "--session", "m01"])
-        self.assertEqual(rc3, 1)
-        self.assertIn("telemetry ALERT: calls=130/100, peak_context=160000/150000", stdout3)
+        self.assertEqual(rc3, 0)
+        self.assertIn("functional_status: PASS", stdout3)
+        self.assertIn("telemetry_status: ok", stdout3)
+        self.assertIn("WARN: telemetry matched 2 sessions", stdout3)
+
+    def test_telemetry_primary_alert_separates_status_and_supports_warn_only(self) -> None:
+        alert_proc = subprocess.CompletedProcess(
+            args=[],
+            returncode=0,
+            stdout=json.dumps({
+                "sessions": [
+                    {
+                        "id": "primary-alert",
+                        "calls": 130,
+                        "peak_context": 160_000,
+                        "prompt_tokens": 500_000,
+                        "last_ts": 3000,
+                        "flag": "ALERT",
+                    },
+                ]
+            }),
+            stderr="",
+        )
+        real_sub_run = subprocess.run
+
+        def fake_alert(cmd, *args, **kwargs):
+            if any("custom-telem.py" in str(part) for part in cmd):
+                return alert_proc
+            return real_sub_run(cmd, *args, **kwargs)
+
+        with mock.patch("subprocess.run", side_effect=fake_alert):
+            rc, stdout, _ = self._run_main([
+                "--worktree", self.repo, "--base", "base",
+                "--telemetry-cmd", "python3 custom-telem.py",
+                "--session", "prim", "--json",
+            ])
+            rc_warn, stdout_warn, _ = self._run_main([
+                "--worktree", self.repo, "--base", "base",
+                "--telemetry-cmd", "python3 custom-telem.py",
+                "--session", "prim", "--telemetry-warn-only", "--json",
+            ])
+
+        data = json.loads(stdout)
+        self.assertEqual(rc, 1)
+        self.assertEqual(data["status"], "FAIL")
+        self.assertEqual(data["functional_status"], "PASS")
+        self.assertEqual(data["telemetry_status"], "ALERT")
+        self.assertTrue(any("telemetry ALERT: calls=130/100" in a for a in data["alerts"]))
+
+        data_warn = json.loads(stdout_warn)
+        self.assertEqual(rc_warn, 0)
+        self.assertEqual(data_warn["status"], "PASS")
+        self.assertEqual(data_warn["functional_status"], "PASS")
+        self.assertEqual(data_warn["telemetry_status"], "ALERT")
+        self.assertEqual(data_warn["alerts"], [])
+        self.assertTrue(any("telemetry ALERT: calls=130/100" in w for w in data_warn["warnings"]))
+
+    def test_allowed_path_passes_in_scope_and_fails_out_of_scope(self) -> None:
+        write_text(os.path.join(self.repo, "src", "allowed.py"), "x = 1\n")
+        write_text(os.path.join(self.repo, "docs", "extra.md"), "# extra\n")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-m", "add in-scope and out-of-scope files")
+
+        rc_ok, stdout_ok, _ = self._run_main([
+            "--worktree", self.repo, "--base", "base",
+            "--allowed-path", "src/*.py",
+            "--allowed-path", "docs/extra.md",
+        ])
+        self.assertEqual(rc_ok, 0, stdout_ok)
+        self.assertIn("status: PASS", stdout_ok)
+
+        rc_fail, stdout_fail, _ = self._run_main([
+            "--worktree", self.repo, "--base", "base",
+            "--allowed-path", "src/*.py",
+        ])
+        self.assertEqual(rc_fail, 1)
+        self.assertIn("functional_status: FAIL", stdout_fail)
+        self.assertIn("out-of-scope file: docs/extra.md", stdout_fail)
 
     def test_invalid_base_exits_two(self) -> None:
         rc, _, stderr = self._run_main(["--worktree", self.repo, "--base", "nonexistent-ref"])
         self.assertEqual(rc, 2)
         self.assertIn("invalid base ref", stderr)
+
+    def test_missing_telemetry_binary_skips_cleanly(self) -> None:
+        rc, stdout, _ = self._run_main([
+            "--worktree", self.repo, "--base", "base",
+            "--telemetry-cmd", "nonexistent-telemetry-bin-xyz",
+            "--session", "abc",
+        ])
+        self.assertEqual(rc, 0, stdout)
+        self.assertIn("telemetry_status: skipped", stdout)
+        self.assertIn("WARN: telemetry skipped", stdout)
 
 
 if __name__ == "__main__":
