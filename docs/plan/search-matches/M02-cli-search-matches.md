@@ -2,7 +2,7 @@
 
 - **Spec:** `docs/changes/search-matches.md` (contribuye sin completarla solo).
 - **Ola / lote:** 2 / 1. **Rama del lote:** `feature/search-matches-batch-1`. **Rama del milestone:** `feature/search-matches-m02`, creada desde el tip de la rama del lote.
-- **Commit base:** (entregado por el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (entregada por el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `c590b4c` (tip de `feature/search-matches-batch-1`). **Línea base de la suite:** `Ran 2065 tests`, `OK (skipped=8)`, exit 0 (`/tmp/mailquery-plan-logs/search-matches/m01-suite.log`); sin fallos conocidos, 8 saltos conocidos y el conteo de saltos SMOKE puede variar ±1.
 - **Depende de:** M01 (`src/mailquery/matches.py` y `output.quoted_spans`). **Usado por:** M03, M04.
 - **ACs:** AC-134, AC-135 (extremo a extremo), AC-136 (extremo a extremo con/sin `--keep-quoted`), AC-137 (`W_HIDDEN_CONTENT` y señales A5 en texto citado), AC-138 (validación previa `E_USAGE`), AC-139 (`--group-by` y `--max-bytes`).
 
@@ -84,9 +84,9 @@ Tip del lote al lanzar (localiza por nombre si alguna línea se movió):
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Extraer `_grouping_selection` + validación previa de `--matches` a `cli_validation.py` y añadir `--matches` y ayuda en `cli.py` | ⚪ |
-| 2 | Delegar `wildcard_to_regex`/`matches`/`_fold` en `search.py` y cablear `include_matches` en `run_search`, `_grouped_search`, `_build_messages`, `_content_fields` y `_message_payload` | ⚪ |
-| 3 | Escribir y pasar `UT-SR-27`, `UT-SR-28` y `UT-SR-29` en `tests/test_search_matches.py`, ejecutar suite completa, cobertura y escribir evidencia y propuestas | ⚪ |
+| 1 | Extraer `_grouping_selection` + validación previa de `--matches` a `cli_validation.py` y añadir `--matches` y ayuda en `cli.py` | 🟢 |
+| 2 | Delegar `wildcard_to_regex`/`matches`/`_fold` en `search.py` y cablear `include_matches` en `run_search`, `_grouped_search`, `_build_messages`, `_content_fields` y `_message_payload` | 🟢 |
+| 3 | Escribir y pasar `UT-SR-27`, `UT-SR-28` y `UT-SR-29` en `tests/test_search_matches.py`, ejecutar suite completa, cobertura y escribir evidencia y propuestas | 🟢 |
 
 ## Tests
 
@@ -154,3 +154,6 @@ La de `RULES.md`, más: conteo de líneas totales antes/después de `cli.py` y `
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-02 | 1 | `_grouping_selection` movido a `cli_validation.py`, validación `--matches` en rama propia, bandera y ayuda en `cli.py`/`cli_help.py`; `cli.py` 3378 → 3328. |
+| 2026-12-02 | 2 | `search_filters.py` delega en `matches.py` (163 → 139); `include_matches` cableado en `run_search`/`_grouped_search`/`_build_messages`/`_content_fields`/`_message_payload`; extracción compensatoria `stripped_body`/`body_snippet` a `matches.py`; `search.py` 3392 líneas. |
+| 2026-12-02 | 3 | `tests/test_search_matches.py` (21 tests, UT-SR-27/28/29) en verde; suite `Ran 2086`, `OK (skipped=9)`; cobertura 93.6 %; evidencia y propuestas escritas. |
