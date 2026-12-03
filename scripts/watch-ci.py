@@ -25,6 +25,10 @@ REAL_FAILURE_CONCLUSIONS = {"failure", "timed_out", "action_required", "startup_
 ACTIVE_STATUSES = {"queued", "in_progress", "waiting", "pending", "requested"}
 MAX_PLAIN_LINES = 35
 MAX_LOG_LINES_PER_JOB = 20
+VIEW_JSON_FIELDS = "conclusion,status,url,jobs,attempt"
+VIEW_RETRIES = 3
+MAX_ACTIVE_REWATCHES = 10
+MAX_ERROR_CHARS = 240
 
 
 def run_cmd(cmd: list[str]) -> subprocess.CompletedProcess[str]:
@@ -95,15 +99,37 @@ def discover_run(
         time.sleep(min(poll_s, remaining))
 
 
-def view_run(run_id: int) -> dict[str, Any] | None:
-    proc = run_cmd(["gh", "run", "view", str(run_id), "--json", "conclusion,status,url,jobs,runAttempt"])
-    if proc.returncode != 0:
-        return None
-    try:
-        data = json.loads(proc.stdout or "{}")
-    except json.JSONDecodeError:
-        return None
-    return data if isinstance(data, dict) else None
+def summarize_error(stderr: str, fallback: str) -> str:
+    lines = [line.strip() for line in (stderr or "").splitlines() if line.strip()]
+    text = " | ".join(lines) if lines else fallback
+    if len(text) > MAX_ERROR_CHARS:
+        return text[: MAX_ERROR_CHARS - 3] + "..."
+    return text
+
+
+def view_run(
+    run_id: int,
+    retries: int = VIEW_RETRIES,
+    poll_s: float = 0.0,
+) -> tuple[dict[str, Any] | None, str | None]:
+    attempts = max(1, retries)
+    last_error = "gh run view failed"
+    for attempt_idx in range(attempts):
+        if attempt_idx > 0 and poll_s > 0:
+            time.sleep(poll_s)
+        proc = run_cmd(["gh", "run", "view", str(run_id), "--json", VIEW_JSON_FIELDS])
+        if proc.returncode != 0:
+            last_error = summarize_error(proc.stderr, f"gh run view exited {proc.returncode}")
+            continue
+        try:
+            data = json.loads(proc.stdout or "{}")
+        except json.JSONDecodeError:
+            last_error = "invalid JSON from gh run view"
+            continue
+        if isinstance(data, dict):
+            return data, None
+        last_error = "unexpected JSON payload from gh run view"
+    return None, last_error
 
 
 def find_failed_step(job: dict[str, Any]) -> str | None:
@@ -141,11 +167,11 @@ def wait_for_rerun_start(run_id: int, prev_attempt: int | None, poll_s: float) -
     max_checks = 6
     for _ in range(max_checks):
         time.sleep(poll_s)
-        info = view_run(run_id)
+        info, _ = view_run(run_id, retries=1, poll_s=0.0)
         if not info:
             continue
         status = str(info.get("status") or "").lower()
-        attempt = info.get("runAttempt")
+        attempt = info.get("attempt")
         if status in ACTIVE_STATUSES:
             return
         if prev_attempt is not None and isinstance(attempt, int) and attempt > prev_attempt:
@@ -171,6 +197,8 @@ def format_plain(payload: dict[str, Any]) -> str:
         f"jobs: {payload['jobs_passed']}/{payload['jobs_total']} passed",
         f"url: {payload['url']}",
     ]
+    if payload.get("error"):
+        lines.append(f"error: {payload['error']}")
     non_green = payload.get("failed_jobs") or []
     for job in non_green:
         step_part = f" failed_step={job['failed_step']}" if job.get("failed_step") else ""
@@ -225,10 +253,11 @@ def watch_loop(
     poll_s: float,
 ) -> tuple[int, dict[str, Any]]:
     reruns_used = 0
+    active_rewatches = 0
     url = initial_url
     while True:
         run_cmd(["gh", "run", "watch", str(run_id)])
-        info = view_run(run_id)
+        info, view_err = view_run(run_id, retries=VIEW_RETRIES, poll_s=poll_s)
         if not info:
             payload = {
                 "status": "error",
@@ -240,10 +269,31 @@ def watch_loop(
                 "jobs_total": 0,
                 "url": url,
                 "failed_jobs": [],
+                "error": view_err or "gh run view failed",
             }
             return 2, payload
 
         url = str(info.get("url") or url)
+        status = str(info.get("status") or "").lower()
+        if status in ACTIVE_STATUSES:
+            if active_rewatches < MAX_ACTIVE_REWATCHES:
+                active_rewatches += 1
+                time.sleep(poll_s)
+                continue
+            return 2, {
+                "status": "error",
+                "run_id": run_id,
+                "sha": sha_short,
+                "reruns_used": reruns_used,
+                "max_reruns": max_reruns,
+                "jobs_passed": 0,
+                "jobs_total": 0,
+                "url": url,
+                "failed_jobs": [],
+                "error": f"run remained {status} after {MAX_ACTIVE_REWATCHES} watch retries",
+            }
+        active_rewatches = 0
+
         conclusion = str(info.get("conclusion") or "").lower()
         jobs = info.get("jobs") or []
         passed, recoverable, real_failures = classify_jobs(jobs)
@@ -262,7 +312,7 @@ def watch_loop(
             }
 
         if recoverable and not real_failures and reruns_used < max_reruns:
-            prev_attempt = info.get("runAttempt")
+            prev_attempt = info.get("attempt")
             rerun_proc = run_cmd(["gh", "run", "rerun", str(run_id), "--failed"])
             if rerun_proc.returncode == 0:
                 reruns_used += 1
@@ -315,6 +365,8 @@ def main(argv: list[str] | None = None) -> int:
 
     rc, payload = watch_loop(run_id, sha_short, url, args.max_reruns, args.poll_interval)
     emit_result(payload, args.as_json)
+    if rc == 2 and payload.get("error"):
+        print(f"error: {payload['error']}", file=sys.stderr)
     return rc
 
 
