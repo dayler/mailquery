@@ -81,6 +81,7 @@ Por ADR-16, la versión 2.0.0 cambia en macOS exactamente esto; todo lo demás d
 | `config.toml` y logs | — | `[logging].json` (por defecto `false`, sin cambio en el log); con `true`, el log va a `mailquery.jsonl` en JSON Lines (RF-88) |
 | `--since` obligatorio y `[search].max_age` | `mailquery search` admite omitir `--since` y `--text` exige un filtro de acotamiento adicional (`E_UNBOUNDED_SCAN`, RF-15) | `search` exige siempre `--since` y está sujeto a `[search].max_age` (default `"1y"`, `"none"` lo desactiva, sin flag de anulación); un `--since`/`--until` anterior al tope falla con `E_TIME_OUT_OF_RANGE` (exit 4); se retira `E_UNBOUNDED_SCAN` (RF-96, RF-15) |
 | Filtro disyuntivo de cuerpo `--text-any` | Repetir `--text` es AND; buscar sinónimos o variantes exige una llamada por variante | `search` acepta `--text-any PATRÓN` repetible (OR sobre el cuerpo), combinable con `--text` (AND) en una sola pasada de lectura; `text_any` (`array` de `string`) en el MCP; sujeto a `[search].max_scan` (`E_SCAN_TOO_LARGE`) (RF-97) |
+| Contexto de coincidencia `--matches` en `search` | Solo el `snippet` con `--fields snippet`, sin motivo visible de la coincidencia | `search` acepta `--matches` junto a `--text` y añade a cada fila `matches[]` con `pattern`, `in` (`body`/`quoted`), `text` (ventana de ~80/120 caracteres en una línea) y `hits`; `matches` (`boolean`) en el MCP (RF-98) |
 
 **macOS.** Además de lo que el §22.2 y la tabla común ya listan, `3.0.0` cambia en macOS exactamente esto:
 

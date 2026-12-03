@@ -76,6 +76,7 @@ F3 hace que lo barato sea lo que sale por defecto y añade formas de pedir solo 
 11. **Filtros de exclusión en `search`:** `search` acepta `--not-from` y `--not-subject`, que descartan los mensajes por remitente o por asunto; se aplican con los filtros de metadatos, antes de `--limit`, `--group-by`, `--count` y `--max-bytes`, y los mensajes descartados no son candidatos de `--text` (RF-95).
 12. **`--since` obligatorio y tope de antigüedad:** `search` exige siempre `--since TIEMPO`, y `[search].max_age` limita cuánto puede retroceder `--since` y `--until`; superar el tope da `E_TIME_OUT_OF_RANGE` (RF-96).
 13. **`--text-any` (OR en cuerpo):** `search` acepta `--text-any PATRÓN`, repetible (OR sobre el cuerpo), combinable con `--text` (AND) en una sola pasada de lectura, para agrupar sinónimos o variantes idiomáticas en una sola llamada (RF-97).
+14. **`--matches` (contexto de coincidencia):** `search` acepta `--matches` junto a `--text` y añade a cada fila `matches[]`, con el recorte de texto alrededor de la primera coincidencia de cada patrón y su número de apariciones (`hits`), reutilizando el cuerpo ya leído durante el escaneo (RF-98).
 
 `new` y `search --unread` se mantienen (ADR-45).
 

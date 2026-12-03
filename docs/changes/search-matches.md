@@ -13,7 +13,7 @@ tags: [cambio]
 
 ## Estado
 
-aprobado
+conciliado (2026-12-02)
 
 ## Contexto
 
@@ -133,15 +133,16 @@ Sin cambios
 
 | ID | Contrato | Archivo | Ancla | Qué cambia | Estado |
 |---|---|---|---|---|---|
-| RC-01 | Resumen de F3 | `01-resumen.md` | después de `` 13. **`--text-any` (OR en cuerpo):** `` | Añade el punto de `--matches` en `search` para obtener contexto y conteo de cada coincidencia de `--text` (RF-98). | pendiente |
-| RC-02 | Requisito nuevo de `--matches` | `06-requisitos-funcionales.md` | después de RF-97 | Añade la fila de RF-98 en la tabla de requisitos funcionales. | pendiente |
-| RC-03 | Opción `--matches` en `search` | `12.02-search.md` | después de `` `--keep-quoted` `` | Añade `--matches` en la tabla de opciones de `search` (RF-98). | pendiente |
-| RC-04 | Campo `matches[]` en el contrato JSON | `12.05-1-contrato-json.md` | después de `Diferencias de valor por plataforma:` | Documenta el campo `matches[]` (`pattern`, `in`, `text`, `hits`) cuando se usa `search --matches` (RF-98). | pendiente |
-| RC-05 | Ejemplo JSON de `search --matches` | `12.05-6-ejemplos-matches.md` (nuevo) | — | Añade el ejemplo completo de respuesta de `mailquery search --text ... --matches` y su enlace en `00-indice.md` (RF-98). | pendiente |
-| RC-06 | Ayuda de `search` | `12.07-ayuda.md` | `Cada subcomando añade sus secciones` | Refleja que `mailquery search --help` documenta `--matches` y su uso junto a `--text` (RF-98). | pendiente |
-| RC-07 | Precedencia e interacciones de `--matches` | `12.12-precedencia.md` | `3. `; `7. `; `9. ` | Incluye `--matches` en el flujo de cuerpo/A4/A5 (punto 3), en la validación previa de combinaciones inválidas (punto 7) y en la entrega de contenido (punto 9). | pendiente |
-| RC-08 | Criterios de aceptación nuevos | `20-criterios-aceptacion.md` | después de AC-133 | Añade `AC-134`…`AC-139`. | pendiente |
-| RC-09 | Cambios visibles de 3.0.0 | `22-versiones.md` | después de `` Filtro disyuntivo de cuerpo `--text-any` `` | Añade la fila de `--matches` en `search` (`matches` en MCP) en la tabla de §22.4 (RF-98). | pendiente |
+| RC-01 | Resumen de F3 | `01-resumen.md` | después de `` 13. **`--text-any` (OR en cuerpo):** `` | Añade el punto de `--matches` en `search` para obtener contexto y conteo de cada coincidencia de `--text` (RF-98). | conciliado |
+| RC-02 | Requisito nuevo de `--matches` | `06-requisitos-funcionales.md` | después de RF-97 | Añade la fila de RF-98 en la tabla de requisitos funcionales. | conciliado |
+| RC-03 | Opción `--matches` en `search` | `12.02-search.md` | después de `` `--keep-quoted` `` | Añade `--matches` en la tabla de opciones de `search` (RF-98). | conciliado |
+| RC-04 | Campo `matches[]` en el contrato JSON | `12.05-1-contrato-json.md` | después de `Diferencias de valor por plataforma:` | Documenta el campo `matches[]` (`pattern`, `in`, `text`, `hits`) cuando se usa `search --matches` (RF-98). | conciliado |
+| RC-05 | Ejemplo JSON de `search --matches` | `12.05-6-ejemplos-matches.md` (nuevo) | — | Añade el ejemplo completo de respuesta de `mailquery search --text ... --matches` y su enlace en `00-indice.md` (RF-98). | conciliado |
+| RC-06 | Ayuda de `search` | `12.07-ayuda.md` | `Cada subcomando añade sus secciones` | Refleja que `mailquery search --help` documenta `--matches` y su uso junto a `--text` (RF-98). | conciliado |
+| RC-07 | Precedencia e interacciones de `--matches` | `12.12-precedencia.md` | `3. `; `7. `; `9. ` | Incluye `--matches` en el flujo de cuerpo/A4/A5 (punto 3), en la validación previa de combinaciones inválidas (punto 7) y en la entrega de contenido (punto 9). | conciliado |
+| RC-08 | Criterios de aceptación nuevos | `20-criterios-aceptacion.md` | después de AC-133 | Añade `AC-134`…`AC-139`. | conciliado |
+| RC-09 | Cambios visibles de 3.0.0 | `22-versiones.md` | después de `` Filtro disyuntivo de cuerpo `--text-any` `` | Añade la fila de `--matches` en `search` (`matches` en MCP) en la tabla de §22.4 (RF-98). | conciliado |
+| RC-10 | Hallazgo: señales del cuerpo entregado en `search` | `23-riesgos.md` | ``Sin `snippet`, el triaje no ve`` | Actualiza el riesgo de que las señales del cuerpo no lleguen al triaje: también salen con `--matches` (RF-98). | conciliado |
 
 ## Documentos consumidores
 
@@ -160,15 +161,15 @@ Sin cambios
 
 | ID | Ítem | Cómo se verifica | Estado |
 |---|---|---|---|
-| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | pendiente |
-| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | pendiente |
-| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | pendiente |
-| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | pendiente |
-| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | pendiente |
-| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: afirmaciones de que `snippet` es la única vista previa de cuerpo en `search` | Búsqueda de cada texto | pendiente |
+| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | cumplido |
+| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | cumplido |
+| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | cumplido |
+| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | cumplido |
+| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | cumplido |
+| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: afirmaciones de que `snippet` es la única vista previa de cuerpo en `search` | Búsqueda de cada texto | cumplido |
 | CL-07 | El defecto registrado está cerrado | Su entrada de `docs/KNOWN-DEFECTS.md` | no aplica |
-| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | pendiente |
-| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | pendiente |
+| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | cumplido |
+| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | cumplido |
 
 ## Desviaciones aprobadas
 
