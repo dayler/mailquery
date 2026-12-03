@@ -4924,16 +4924,14 @@ class OutlookContentScanTests(_CommandScenarioCase):
         self.assert_read_only()
 
     def test_ol_24_06_bounded_text_matches_bodies(self) -> None:
-        """OL-24.06: bounded --text ⇒ matches in the body; scan.mode text; skipped bodies warn."""
+        """OL-24.06: bounded --text ⇒ matches in the body; scan.mode text; non-delivered bodies do not warn."""
         fake = self.recent()
         payload = self.run_json("search", "--text", "presupuesto", "--since", "1d", "--fields", "all")
         self.assertEqual(self.keys(payload), ["to_bea", "cc_bea"])
         self.assertEqual(payload["scan"]["mode"], "text")
         self.assertEqual(payload["scan"]["candidates"], 6)
         self.assertIn("presupuesto anual", payload["messages"][0]["snippet"])
-        codes = [warning.split(":")[0] for warning in payload["warnings"]]
-        self.assertEqual(codes, ["W_BODY_UNREADABLE (2)", "W_BODY_NOT_LOCAL"])
-        self.assertIn("S/MIME", payload["warnings"][0])
+        self.assertEqual(payload["warnings"], [])
         # S/MIME is never opened; each other item at most once; no transport headers.
         opened = self.opened()
         self.assertNotIn(fake.item("smime_to_bea").entry_id, opened)
