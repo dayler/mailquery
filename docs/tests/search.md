@@ -395,3 +395,27 @@ Requisitos: RF-98, AC-138 · Archivo: `tests/test_search_matches.py`
 | .05 | N | `--fields match` y `--fields matches` ⇒ `E_USAGE` (exit 2). |
 | .06 | N | `search --fields all` (con `--text` sin `--matches`) no incluye la clave `matches`. |
 | .07 | P | `search --help` incluye `--matches` con el texto literal del contrato. |
+
+#### UT-SR-30 — Aviso `W_COSTLY_SCAN` en las variantes de `search`
+
+Requisitos: RF-99, AC-140, AC-141 · Archivo: `tests/test_warnings_search.py`
+
+**Tabla: Casos de UT-SR-30**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | B | `search --text` plano con 150 cuerpos leídos emite `W_COSTLY_SCAN` con el texto exacto; con 149 lecturas y menos de 3000 ms no lo emite. |
+| .02 | B | `duration_ms >= 3000` emite el aviso con los segundos redondeados a un decimal; con 2999 ms no lo emite. |
+| .03 | P | `--group-by` y `--count` emiten el aviso al superar cualquiera de los dos umbrales. |
+| .04 | B | Orden `scope_warnings` → `W_RESULTS_TRUNCATED` → `W_COSTLY_SCAN` → warnings de cuerpo, también con `--fields snippet` y `--max-bytes`. |
+| .05 | N | `scan.mode == "metadata"` con duración sobre el umbral no emite el aviso. |
+| .06 | N | `new`, `show`, `attachment`, `mailboxes` y `doctor` no emiten el aviso. |
+| .07 | P | Paridad con Outlook en `search --text` sobre el umbral. |
+| .08 | P | Paridad con un plugin externo en `search --text` sobre el umbral. |
+| .09 | P | Dos invocaciones consecutivas emiten el aviso en ambas y no crean ni modifican estado ni historial en `~/.mailquery/`. |
+| .10 | N | Añadir `[search.hints]` a `config.toml` falla con `E_CONFIG_INVALID` (exit 2). |
+| .11 | P | Con `--text ... --fields body --limit 1`, solo la fila entregada aporta body-warnings; las omitidas no aparecen. |
+| .12 | P | Con `--max-bytes`, solo las filas entregadas aportan body-warnings. |
+| .13 | P | Con `--group-by` y `--max-bytes`, los grupos/filas omitidos no aportan body-warnings. |
+
+[partición pendiente] Este archivo supera 300 líneas; se recomienda separar los grupos de filtros y coincidencias en un área propia.

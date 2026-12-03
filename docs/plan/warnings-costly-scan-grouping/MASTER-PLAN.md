@@ -56,6 +56,7 @@ graph LR
 - **M03:** `src/mailquery/search.py`, `tests/test_warnings_search.py` (nuevo), `docs/plan/warnings-costly-scan-grouping/M03-costly-scan.md`, `evidence/M03.md`, `work/M03-handoff.md`, `work/M03-proposals.md`.
 - **M04:** `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `tests/test_warnings_docs.py` (nuevo), `docs/plan/warnings-costly-scan-grouping/M04-docs-and-skill.md`, `evidence/M04.md`, `work/M04-handoff.md`, `work/M04-proposals.md`.
 - **M05:** `src/mailquery/__init__.py` (solo `__version__`: `3.0.0a5` → `3.0.0a6`), `tests/test_warnings_integration.py` (nuevo), `docs/plan/warnings-costly-scan-grouping/M05-integration-and-mcp.md`, `evidence/M05.md`, `work/M05-handoff.md`, `work/M05-proposals.md`.
+- **Orquestador (fuera de ámbito, aprobado):** `tests/test_multidriver.py` (assert de `UT-MD-09.02` adaptado a la forma agrupada) y `tests/test_session_telemetry.py` (arreglo platform-agnóstico de tests de tooling para Windows, `D-14`).
 - **Orquestador (documentos compartidos):** los listados en [`RULES.md`](RULES.md) (`MASTER-PLAN.md`, `RULES.md`, `TRACEABILITY.md`, `DECISIONS.md`, `LOG.md`, `docs/changes/warnings-costly-scan-grouping.md`, `docs/tests/*`, `docs/prd/*`).
 
 ## Fases del plan
@@ -65,7 +66,7 @@ graph LR
 | Fase | Contenido | Estado |
 |---|---|---|
 | 0 Preparación | Especificación `aprobado` con IDs definitivos (`RF-99…RF-100`, `AC-140…AC-145`) en `develop` (`D-01` resuelto); línea base tomada en `cc41094` (2.108 tests, 14 fallos + 2 errores conocidos en `tests/test_smoke.py` por `E_PERMISSION` sin Full Disk Access, 10 saltos, 0 fallos fuera de `test_smoke.py`); plan rebasado a `cc41094` con renumeración de IDs (`UT-SR-25`→`UT-SR-30`, `DOC-27`→`DOC-29`) y objetivo de PRD `2.19` → `2.20`; ramas de unidad y lote creadas; prueba de infraestructura de subagentes (`MPLAN-PROBE-OK-WCSG` con `openai:deepseek-v4.1-flash`) | 🟢 |
-| 1 Implementación | Olas 1 a 4 (Lote 1: M01 → M02 → M03; Lote 2: M04 ∥ M05) | 🟡 |
+| 1 Implementación | Olas 1 a 4 (Lote 1: M01 → M02 → M03; Lote 2: M04 ∥ M05) | 🟢 |
 | 2 Integración | Lotes 1 y 2 cerrados, PR única a `develop`, matriz de CI en verde | ⚪ |
 | 3 Cierre | Actualización de `docs/tests/`, estado `implementado` en la unidad, comprobaciones de solo lectura y smoke del host, conciliación del PRD en la rama (`RC-01`…`RC-08`, Anexo D, incremento de versión del PRD `2.19` → `2.20` con `Fecha`, `Próximos IDs libres` y rangos de IDs en `docs/prd/00-indice.md`, fila `2.20` en `docs/prd/HISTORIAL.md`, cierre de `CL-01`…`CL-09` incluido `CL-08`, unidad en `conciliado (<fecha>)`, `doc_14` y `doc_15`) y merge según `--merge` | ⚪ |
 

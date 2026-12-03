@@ -305,3 +305,16 @@ Requisitos: RF-98, RF-85, AC-139 · Archivo: `tests/test_mcp_matches.py`
 | .03 | P | `build_argv` con `matches: False` omite `--matches`. |
 | .04 | N | `matches: "yes"` ⇒ `E_USAGE` (tipo incorrecto); `matches: True` en `new`/`show` ⇒ `E_USAGE` (parámetro desconocido). |
 | .05 | P | `tools/call` a `search` con `matches: true` + `text` devuelve `matches[]` en JSON compacto; `matches: true` sin `text` devuelve `E_USAGE`. |
+
+#### UT-MCP-23 — Paridad de `warnings[]` en el servidor MCP
+
+Requisitos: RF-99, RF-100, AC-145 · Archivo: `tests/test_warnings_integration.py`
+
+**Tabla: Casos de UT-MCP-23**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `mailquery mcp serve` (`tools/call` de `search`) devuelve `warnings[]` parseado idéntico al CLI estándar con `W_COSTLY_SCAN` y warnings agrupados. |
+| .02 | P | `mailquery mcp serve` (`tools/call` de `show` o `mailboxes`) devuelve `warnings[]` agrupado idéntico al CLI estándar. |
+
+[partición pendiente] Este archivo supera 300 líneas; se recomienda separar los grupos de paridad de salida en un área propia.

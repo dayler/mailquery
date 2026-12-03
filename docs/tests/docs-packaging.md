@@ -332,3 +332,17 @@ Requisitos: RF-98, AC-139 · Archivo: `tests/test_packaging.py`
 | .02 | P | `README.md` y `README.es.md` documentan `--matches` (`matches` en MCP), las claves `pattern`/`in`/`text`/`hits`, la incompatibilidad con `--count`/ausencia de `--text` y la pauta de evitar `show` por fila o búsquedas repetidas. |
 | .03 | P | `skills/mailquery/SKILL.md` documenta `--matches` (`matches` en MCP) y la pauta de usarlo con `--text` en lugar de `show` por fila o repetir `search --text`. |
 | .04 | N | Ni `README.md`, ni `README.es.md`, ni `skills/mailquery/SKILL.md` afirman que `snippet` sea la única vista previa de cuerpo en `search` (CL-06). |
+
+#### DOC-29 — Documentación de `W_COSTLY_SCAN` y agrupación de warnings
+
+Requisitos: RF-99, RF-100, AC-145 · Archivo: `tests/test_warnings_docs.py`
+
+**Tabla: Casos de DOC-29**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `README.md` documenta `W_COSTLY_SCAN` (umbrales 150 y 3000 ms, búsqueda plana, `--group-by` y `--count`, sin estado ni configuración) y el formato `W_CODE (<N>):` para `N >= 2`, incluidos `W_ATTACHMENT_ACTIVE_CONTENT` y `W_STORE_EXCLUDED`, sin afirmar una entrada separada por mensaje repetido. |
+| .02 | P | `README.es.md` documenta el mismo contenido en español y mantiene paridad con `README.md` en los códigos y el formato agrupado. |
+| .03 | P | `skills/mailquery/SKILL.md` documenta `W_COSTLY_SCAN` (filtrar los resultados recibidos o usar `show`) y el formato `W_CODE (<N>):`. |
+
+[partición pendiente] Este archivo supera 300 líneas; se recomienda mover los grupos de consumidores de `search` a un área propia.
