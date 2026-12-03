@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/warnings-costly-scan-grouping.md` (contribuye sin completarla solo).
 - **Ola / lote:** 4 / 2. **Rama de lote:** `feature/warnings-costly-scan-grouping-batch-2`. **Rama de milestone:** `feature/warnings-costly-scan-grouping-m04`, creada desde el tip de la rama de lote.
-- **Commit base:** (dado por el orquestador al lanzar; copiarlo aquí en el primer commit). **Línea base de suite:** (dada por el orquestador al lanzar, con fallos y saltos conocidos; copiarla aquí).
+- **Commit base:** `09a428d`. **Línea base de suite:** `Ran 2136 tests`, `FAILED (failures=14, errors=2, skipped=10)`; los 16 fallos/errores son de `tests/test_smoke.py` (macOS sin Full Disk Access) y no hay fallos fuera de `test_smoke.py`.
 - **Depende de:** M01 (contrato de agrupación fijado; lote 1 integrado). **Usado por:** — (completa la parte documental de AC-145).
 - **ACs:** AC-145 (documentación en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md`).
 
@@ -71,10 +71,10 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Actualizar `README.md` y `README.es.md` en paridad, revisando textos obsoletos (CL-06) | ⚪ |
-| 2 | Actualizar `skills/mailquery/SKILL.md` con `W_COSTLY_SCAN` y formato agrupado | ⚪ |
-| 3 | Crear `DOC-29.01`…`DOC-29.03` en `tests/test_warnings_docs.py` y ejecutar pruebas documentales y suite completa | ⚪ |
-| 4 | Redactar evidencia y propuestas | ⚪ |
+| 1 | Actualizar `README.md` y `README.es.md` en paridad, revisando textos obsoletos (CL-06) | ✅ |
+| 2 | Actualizar `skills/mailquery/SKILL.md` con `W_COSTLY_SCAN` y formato agrupado | ✅ |
+| 3 | Crear `DOC-29.01`…`DOC-29.03` en `tests/test_warnings_docs.py` y ejecutar pruebas documentales y suite completa | ✅ |
+| 4 | Redactar evidencia y propuestas | ✅ |
 
 ## Pruebas
 
@@ -120,3 +120,7 @@ Los puntos de la sección "Evidencia" de `RULES.md`, más: lista de frases obsol
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-03 | 1 | Ambos README documentan `W_COSTLY_SCAN` y la agrupación; se retiran las frases de "solo warnings de alcance" y de una entrada por adjunto. |
+| 2026-12-03 | 2 | `skills/mailquery/SKILL.md` documenta `W_COSTLY_SCAN`, la reacción del agente y el formato agrupado. |
+| 2026-12-03 | 3 | `DOC-29.01`…`.03` en `tests/test_warnings_docs.py`; grupo en verde y `test_doc_` en verde. |
+| 2026-12-03 | 4 | Suite 2139 tests con los 16 fallos conocidos de `test_smoke.py`; evidencia y propuestas commiteadas. |
