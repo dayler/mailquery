@@ -2,7 +2,7 @@
 
 - **Spec:** `docs/changes/search-matches.md` (contribuye sin completarla solo).
 - **Ola / lote:** 1 / 1. **Rama del lote:** `feature/search-matches-batch-1`. **Rama del milestone:** `feature/search-matches-m01`, creada desde el tip de la rama del lote.
-- **Commit base:** (entregado por el orquestador al lanzar; cópialo aquí en tu primer commit). **Línea base de la suite:** (entregada por el orquestador al lanzar, con fallos y saltos conocidos; cópiala aquí).
+- **Commit base:** `7a7a282` (tip de `feature/search-matches-batch-1`). **Línea base de la suite:** 2050 tests, OK (skipped=8), exit 0; log `/tmp/mailquery-plan-logs/search-matches/baseline-suite.log`. Sin fallos conocidos; 8 saltos conocidos.
 - **Depende de:** ninguno. **Usado por:** M02.
 - **ACs:** AC-135 (comodines, mapeo NFKD/`casefold`, ventana ~80/~120, `hits`), AC-136 (clasificación `in: "body" | "quoted"` alineada con `strip_quoted_text`), AC-137 (modos de URL y bordes sin partir URLs en `matches[].text`).
 
@@ -67,9 +67,9 @@ Commit `527b0e1` (si alguna línea se movió, búscala por nombre):
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Añadir `quoted_spans` en `output.py` con extracción preservando comportamiento (saldo ≤ 0 líneas) | ⚪ |
-| 2 | Implementar `src/mailquery/matches.py` (plegado con mapa, comodines no codiciosos, `hits`, ventana, bordes URL, A4/A5) | ⚪ |
-| 3 | Escribir y pasar `UT-SR-26` en `tests/test_matches_engine.py`, ejecutar suite completa, cobertura y escribir evidencia y propuestas | ⚪ |
+| 1 | Añadir `quoted_spans` en `output.py` con extracción preservando comportamiento (saldo ≤ 0 líneas) | ✅ |
+| 2 | Implementar `src/mailquery/matches.py` (plegado con mapa, comodines no codiciosos, `hits`, ventana, bordes URL, A4/A5) | ✅ |
+| 3 | Escribir y pasar `UT-SR-26` en `tests/test_matches_engine.py`, ejecutar suite completa, cobertura y escribir evidencia y propuestas | 🟡 |
 
 ## Tests
 
@@ -128,3 +128,6 @@ La de la sección "Evidencia" de `RULES.md`, más: conteo exacto de líneas tota
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-02 | 1 | `quoted_spans` añadido; `output.py` 1.931 → 1.915 líneas; `make_snippet`, `truncate_body`, `quoted_marker` movidos a `matches.py` y re-exportados. |
+| 2026-12-02 | 2 | `matches.py` (335 líneas) con plegado con mapa, comodines no codiciosos, `hits`, ventana y bordes URL. |
+| 2026-12-02 | 3 | `UT-SR-26.01`–`.15` en verde; gates de suite y cobertura en curso. |

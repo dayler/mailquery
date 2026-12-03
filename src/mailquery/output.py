@@ -1098,6 +1098,34 @@ def strip_quoted_text(
     return StrippedBody(body, quoted)
 
 
+def quoted_spans(
+    segments: Sequence[QuoteSegment], *, reply_evidence: bool, subject: str
+) -> tuple[str, list[tuple[int, int]]]:
+    """Return the full body and the ranges that ``strip_quoted_text`` omits.
+
+    The ranges are offsets in the returned body, which holds every character
+    that the sanitizing pass keeps, quoted text included. A message that
+    ``strip_quoted_text`` keeps whole, such as a forwarded one or one left
+    without text, gives no ranges, and so does a body without quote marks.
+    """
+    full = "".join(segment.text for segment in segments)
+    prefix = classify_subject_prefix(subject)
+    if not segments or prefix == "forward":
+        return sanitize_text(full), []
+    evidence = bool(reply_evidence) or prefix == "reply"
+    flags = _removal_flags(segments, evidence)
+    if _carries_forward_mark(segments, flags, evidence):
+        return sanitize_text(full), []
+    chars, empty = _quote_chars(segments, flags)
+    if not "".join(char[0] for char in chars if not char[1]).strip():
+        return sanitize_text(full), []
+    regions = _quote_regions(chars, empty)
+    if not regions:
+        return sanitize_text(full), []
+    body = "".join(char[0] for char in chars)
+    return body, [(start, end) for start, end in regions]
+
+
 def _removal_flags(segments: Sequence[QuoteSegment], evidence: bool) -> list[bool]:
     """Which segments are quoted text, in the order of the body."""
     first_cut = None
@@ -1214,55 +1242,6 @@ def html_body_to_text(html: str) -> HtmlText:
 def html_to_text(html: str) -> str:
     """Return only the visible text of an HTML body."""
     return html_body_to_text(html).text
-
-
-#: Placeholder that replaces each removed quote.
-QUOTED_MARKER_TEMPLATE = "[quoted text omitted: {chars} chars]"
-
-#: A placeholder already present in a text.
-_QUOTED_MARKER = re.compile(r"\[quoted text omitted: \d+ chars\]")
-
-
-def quoted_marker(chars: int) -> str:
-    """The placeholder of a removed quote of ``chars`` characters."""
-    return QUOTED_MARKER_TEMPLATE.format(chars=chars)
-
-
-def _marker_safe_cut(text: str, limit: int) -> int:
-    """Offset where ``text`` can be cut without splitting a placeholder."""
-    for match in _QUOTED_MARKER.finditer(text):
-        if match.start() < limit < match.end():
-            return match.start()
-    return limit
-
-
-def truncate_body(text: str, max_chars: int) -> tuple[str, bool]:
-    """Cut a body to ``max_chars`` characters without splitting a placeholder.
-
-    Returns the cut text and whether it was cut. A placeholder that straddles
-    the limit is left out as a whole, so the result never ends inside one.
-    """
-    if len(text) <= max_chars:
-        return text, False
-    return text[: _marker_safe_cut(text, max_chars)], True
-
-
-def make_snippet(body_text: str, max_chars: int = SNIPPET_CHARS) -> str:
-    """Return a single-line preview of a body, at most ``max_chars`` long.
-
-    The truncation marker counts towards the limit (the snippet never exceeds
-    the documented 200 characters) and a quoted-text placeholder is never
-    split: when the limit falls inside one, the preview ends just before it.
-    """
-    text = sanitize_text(body_text)
-    text = _MULTI_SPACE.sub(" ", text)
-    text = " ".join(line.strip() for line in text.split("\n"))
-    text = text.strip()
-    if len(text) <= max_chars:
-        return text
-    if max_chars <= 1:
-        return text[:max_chars]
-    return text[: _marker_safe_cut(text, max_chars - 1)].rstrip() + "\u2026"
 
 
 # ---------------------------------------------------------------------------
@@ -1929,3 +1908,8 @@ def write_json(payload: dict, compact: bool = False) -> None:
     """Write one JSON object to ``stdout`` followed by a single LF."""
     sys.stdout.write(serialize_json_line(payload, compact=compact))
     sys.stdout.flush()
+
+
+# The snippet helpers are defined in ``matches`` and imported last, because
+# that module reads attributes of this one, and they stay available here.
+from mailquery.matches import make_snippet, quoted_marker, truncate_body  # noqa: E402
