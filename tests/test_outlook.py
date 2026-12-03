@@ -3217,7 +3217,7 @@ class OutlookBodyTests(_OutlookCommandCase):
             for m in payload["messages"]
             if m["uid"] != wanted
         ]
-        warnings = [w for w in payload["warnings"] if not any(uid in w for uid in others)]
+        warnings = [w for w in payload["warnings"] if wanted in w or not any(uid in w for uid in others)]
         return messages[0], warnings
 
     def test_ol_20_01_plain_text_body(self) -> None:
@@ -3396,8 +3396,8 @@ class OutlookBodyTests(_OutlookCommandCase):
             },
                 )
                 self.assertEqual(len(warnings), 1, warnings)
-                self.assertTrue(warnings[0].startswith("W_BODY_UNREADABLE: "), warnings)
-                self.assertNotIn("S/MIME", warnings[0])
+                self.assertTrue(warnings[0].startswith("W_BODY_UNREADABLE"), warnings)
+                self.assertIn("the Outlook item", warnings[0])
 
 
 class OutlookShowAttachmentTests(_OutlookCommandCase):
@@ -3850,9 +3850,8 @@ class OutlookStoreExcludedWarningTests(_CommandScenarioCase):
         )
         expected = [
             _NO_ACCOUNTS,
-            self._SHARED,
-            self._UNC,
-            _store_excluded("Buzón remoto", None, "unavailable"),
+            "W_STORE_EXCLUDED (3): Exchange shared (Soporte) (shared_mailbox), PST (Archivo 2019) "
+            "at \\\\nas01\\backup\\archivo2019.pst (network_path), Buzón remoto (unavailable)",
         ]
         payload = self.run_json("search", "--since", "1y")
         self.assertEqual(payload["count"], 0)
@@ -4933,7 +4932,7 @@ class OutlookContentScanTests(_CommandScenarioCase):
         self.assertEqual(payload["scan"]["candidates"], 6)
         self.assertIn("presupuesto anual", payload["messages"][0]["snippet"])
         codes = [warning.split(":")[0] for warning in payload["warnings"]]
-        self.assertEqual(codes, ["W_BODY_UNREADABLE", "W_BODY_NOT_LOCAL", "W_BODY_UNREADABLE"])
+        self.assertEqual(codes, ["W_BODY_UNREADABLE (2)", "W_BODY_NOT_LOCAL"])
         self.assertIn("S/MIME", payload["warnings"][0])
         # S/MIME is never opened; each other item at most once; no transport headers.
         opened = self.opened()
@@ -7320,11 +7319,10 @@ class OutlookWarningUidTests(_OutlookCommandCase):
             ("smime_signed", _SMIME_SIGNED),
         ):
             with self.subTest(key=key):
-                expected = f"{text} in outlook:{self.uid_of(key)}"
-                shown = self.show(key)
-                self.assertIn(expected, shown["warnings"])
-                found = self.search_snippet()
-                self.assertIn(expected, found["warnings"])
+                uid = f"outlook:{self.uid_of(key)}"
+                expected = f"{text} in {uid}"
+                self.assertIn(expected, self.show(key)["warnings"])
+                self.assertIn(f"{uid} ({text.split(': ', 1)[1]})", "\n".join(self.search_snippet()["warnings"]))
 
     def test_ol_39_02_header_only_names_the_short_uid(self) -> None:
         """OL-39.02: W_BODY_NOT_LOCAL names ``uid outlook:<short uid>``."""
@@ -7340,12 +7338,10 @@ class OutlookWarningUidTests(_OutlookCommandCase):
     def test_ol_39_03_unreadable_items_name_the_short_uid(self) -> None:
         """OL-39.03: the not-found and cannot-be-opened texts name the short uid."""
         self.items()
-        unopenable = (
-            f"W_BODY_UNREADABLE: the Outlook item for uid outlook:{self.uid_of('unopenable_without_attachments')} "
-            "cannot be opened"
-        )
+        uid = f"outlook:{self.uid_of('unopenable_without_attachments')}"
+        unopenable = f"W_BODY_UNREADABLE: the Outlook item for uid {uid} cannot be opened"
         self.assertIn(unopenable, self.show("unopenable_without_attachments")["warnings"])
-        self.assertIn(unopenable, self.search_snippet()["warnings"])
+        self.assertIn(f"{uid} (the Outlook item cannot be opened)", "\n".join(self.search_snippet()["warnings"]))
 
     def test_ol_39_04_html_without_text_names_the_short_uid(self) -> None:
         """OL-39.04: W_HTML_NO_TEXT ends in `` in outlook:<short uid>``."""

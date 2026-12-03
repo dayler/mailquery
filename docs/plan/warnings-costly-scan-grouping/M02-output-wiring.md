@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/warnings-costly-scan-grouping.md` (contribuye sin completarla solo).
 - **Ola / lote:** 2 / 1. **Rama de lote:** `feature/warnings-costly-scan-grouping-batch-1`. **Rama de milestone:** `feature/warnings-costly-scan-grouping-m02`, creada desde el tip de la rama de lote.
-- **Commit base:** (dado por el orquestador al lanzar; copiarlo aquí en el primer commit). **Línea base de suite:** (dada por el orquestador al lanzar, con fallos y saltos conocidos; copiarla aquí).
+- **Commit base:** `721efba`. **Línea base de suite:** `Ran 2126 tests`, `FAILED (failures=14, errors=2, skipped=10)`; los 16 fallos/errores están en `tests/test_smoke.py` (`E_PERMISSION`, macOS sin Full Disk Access); 0 fallos fuera de `test_smoke.py`. El grupo `ut_out_05` pasa 18/18. M01 ya está fusionado en esta rama: `src/mailquery/warnings.py` aporta `group_warnings(warnings, *, attachments=None)`.
 - **Depende de:** M01 (usa `group_warnings` de `src/mailquery/warnings.py`). **Usado por:** M03, M05.
 - **ACs:** AC-142 (punto único en `build_success_envelope()`), AC-143 (paso de `attachments` al agrupador), AC-144 (agrupación aplicada antes de serializar/medir `--max-bytes`).
 
