@@ -5,10 +5,10 @@ models and wall duration. Flags sessions that exceed injected limits.
 Usage:
   python3 scripts/session-telemetry.py [--call-limit N] [--context-limit N]
                                        [--recent N] [--session ID_OR_LABEL]
-                                       [--parent ID_PREFIX] [--tree]
+                                       [--parent ID_PREFIX] [--tree] [--summary]
                                        [--fail-on-alert] [--json]
                                        [session-dir-or-bucket ...]
-Default bucket: ~/.dsh/sessions/--Users-dayler-dev-github-mailquery--
+Default bucket is derived from the repository root (override via DSH_TELEMETRY_BUCKET).
 Requires the zstd CLI on PATH.
 """
 import argparse
@@ -16,10 +16,40 @@ import collections
 import datetime
 import json
 import os
+import re
 import subprocess
 import sys
 
-DEFAULT_BUCKET = "~/.dsh/sessions/--Users-dayler-dev-github-mailquery--"
+
+def bucket_name_for_path(path: str) -> str:
+    norm = os.path.abspath(path)
+    slug = re.sub(r"[\\/:]+", "-", norm).strip("-")
+    return f"--{slug}--"
+
+
+def resolve_repo_root(cwd: str | None = None) -> str:
+    base_cmd = ["git", "-C", cwd] if cwd else ["git"]
+    common = subprocess.run(
+        base_cmd + ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+        capture_output=True,
+        text=True,
+    )
+    if common.returncode == 0:
+        common_dir = common.stdout.strip()
+        if common_dir and os.path.basename(common_dir) == ".git":
+            return os.path.dirname(common_dir)
+    top = subprocess.run(base_cmd + ["rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    if top.returncode == 0 and top.stdout.strip():
+        return top.stdout.strip()
+    return os.path.abspath(cwd or os.getcwd())
+
+
+def default_bucket(cwd: str | None = None) -> str:
+    override = os.environ.get("DSH_TELEMETRY_BUCKET", "").strip()
+    if override:
+        return os.path.expanduser(override)
+    root = resolve_repo_root(cwd)
+    return os.path.expanduser(os.path.join("~/.dsh/sessions", bucket_name_for_path(root)))
 
 
 def iter_records(session_dir: str):
@@ -197,9 +227,59 @@ def print_tree(rows: list[dict]) -> None:
         walk(root, 0)
 
 
-def main() -> int:
+def _aggregate_rows(rows: list[dict]) -> dict:
+    calls = sum(r["calls"] for r in rows)
+    in_toks = sum(r["input_tokens"] for r in rows)
+    cache_read = sum(r["cache_read_tokens"] for r in rows)
+    cache_write = sum(r["cache_write_tokens"] for r in rows)
+    output = sum(r["output_tokens"] for r in rows)
+    prompt = sum(r["prompt_tokens"] for r in rows)
+    peak = max((r["peak_context"] for r in rows), default=0)
+    alerts = sum(1 for r in rows if r.get("flag") == "ALERT")
+    hit_pct = round(100.0 * cache_read / prompt, 1) if prompt > 0 else 0.0
+    return {
+        "sessions": len(rows),
+        "calls": calls,
+        "input_tokens": in_toks,
+        "cache_read_tokens": cache_read,
+        "cache_write_tokens": cache_write,
+        "output_tokens": output,
+        "prompt_tokens": prompt,
+        "total_tokens": prompt + output,
+        "cache_hit_pct": hit_pct,
+        "peak_context": peak,
+        "alerts": alerts,
+    }
+
+
+def compute_summary(rows: list[dict]) -> dict:
+    by_id = {r["id"]: r for r in rows}
+    leads = [r for r in rows if not r["parent"] or r["parent"] not in by_id]
+    subagents = [r for r in rows if r["parent"] and r["parent"] in by_id]
+    return {
+        "lead": _aggregate_rows(leads),
+        "subagents": _aggregate_rows(subagents),
+        "total": _aggregate_rows(rows),
+    }
+
+
+def print_summary(summary: dict) -> None:
+    print("summary:")
+    print(f"  {'group':<10}{'sess':>5}{'calls':>6}{'in_k':>8}{'cacheR_M':>10}{'out_k':>8}"
+          f"{'total_M':>9}{'hit%':>7}{'peak_k':>8}{'alerts':>7}")
+    for group in ("lead", "subagents", "total"):
+        g = summary[group]
+        print(
+            f"  {group:<10}{g['sessions']:>5}{g['calls']:>6}"
+            f"{g['input_tokens']/1e3:>8.0f}{g['cache_read_tokens']/1e6:>10.2f}"
+            f"{g['output_tokens']/1e3:>8.0f}{g['total_tokens']/1e6:>9.2f}"
+            f"{g['cache_hit_pct']:>6.1f}%{g['peak_context']/1e3:>8.0f}{g['alerts']:>7}"
+        )
+
+
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("paths", nargs="*", default=[os.path.expanduser(DEFAULT_BUCKET)])
+    ap.add_argument("paths", nargs="*", default=[])
     ap.add_argument("--call-limit", type=int, default=100,
                     help="max LLM calls before ALERT")
     ap.add_argument("--context-limit", type=int, default=150_000,
@@ -211,13 +291,15 @@ def main() -> int:
     ap.add_argument("--parent", default=None,
                     help="include matching root session id prefix and all its descendants")
     ap.add_argument("--tree", action="store_true",
-                    help="print hierarchy with models, cache split and duration")
+                    help="print hierarchy with models, cache split, duration, and aggregated totals")
+    ap.add_argument("--summary", action="store_true",
+                    help="print aggregated lead/subagents/total summary")
     ap.add_argument("--fail-on-alert", action="store_true",
                     help="exit with status 1 if any reported session is flagged ALERT")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
-    paths = args.paths or [os.path.expanduser(DEFAULT_BUCKET)]
+    paths = args.paths or [default_bucket()]
     dirs = list_session_dirs(paths, args.recent)
     rows = [r for r in (summarize(d) for d in dirs) if r]
     rows = filter_rows(rows, args.session, args.parent)
@@ -225,15 +307,21 @@ def main() -> int:
         r["flag"] = "ALERT" if (r["calls"] > args.call_limit
                                 or r["peak_context"] > args.context_limit) else "ok"
 
+    summary = compute_summary(rows)
     if not args.tree:
         rows.sort(key=lambda r: r["calls"], reverse=True)
 
     if args.json:
-        print(json.dumps({"call_limit": args.call_limit,
-                          "context_limit": args.context_limit, "sessions": rows}))
+        print(json.dumps({
+            "call_limit": args.call_limit,
+            "context_limit": args.context_limit,
+            "sessions": rows,
+            "summary": summary,
+        }))
     elif args.tree:
         print(f"limits: calls>{args.call_limit} or peak>{args.context_limit}")
         print_tree(rows)
+        print_summary(summary)
     else:
         print(f"limits: calls>{args.call_limit} or peak>{args.context_limit}")
         print(f"{'id':<13}{'session':<26}{'calls':>6}{'prompt_M':>10}{'out_k':>8}{'peak_k':>8}  flag")
@@ -241,6 +329,8 @@ def main() -> int:
             print(f"{r['id'][:12]:<13}{r['session'][:25]:<26}{r['calls']:>6}"
                   f"{r['prompt_tokens']/1e6:>10.2f}{r['output_tokens']/1e3:>8.0f}"
                   f"{r['peak_context']/1e3:>8.0f}  {r['flag']}")
+        if args.summary:
+            print_summary(summary)
 
     if args.fail_on_alert and any(r["flag"] == "ALERT" for r in rows):
         return 1

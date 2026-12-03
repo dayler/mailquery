@@ -205,8 +205,81 @@ class TestVerifyMilestone(unittest.TestCase):
              mock.patch("os.path.isdir", return_value=True), \
              mock.patch.object(self.mod, "run_cmd", side_effect=fake_multi):
             rc3, stdout3, _ = self._run_main(["--worktree", self.repo, "--base", "base", "--session", "m01"])
-        self.assertEqual(rc3, 1)
-        self.assertIn("telemetry ALERT: calls=130/100, peak_context=160000/150000", stdout3)
+        self.assertEqual(rc3, 0)
+        self.assertIn("functional_status: PASS", stdout3)
+        self.assertIn("telemetry_status: ok", stdout3)
+        self.assertIn("WARN: telemetry matched 2 sessions", stdout3)
+
+    def test_telemetry_primary_alert_separates_status_and_supports_warn_only(self) -> None:
+        alert_proc = subprocess.CompletedProcess(
+            args=[],
+            returncode=0,
+            stdout=json.dumps({
+                "sessions": [
+                    {
+                        "id": "primary-alert",
+                        "calls": 130,
+                        "peak_context": 160_000,
+                        "prompt_tokens": 500_000,
+                        "last_ts": 3000,
+                        "flag": "ALERT",
+                    },
+                ]
+            }),
+            stderr="",
+        )
+        real_run = self.mod.run_cmd
+
+        def fake_alert(cmd: list[str]):
+            if "session-telemetry.py" in " ".join(cmd):
+                return alert_proc
+            return real_run(cmd)
+
+        with mock.patch("shutil.which", return_value="/usr/bin/zstd"), \
+             mock.patch("os.path.isdir", return_value=True), \
+             mock.patch.object(self.mod, "run_cmd", side_effect=fake_alert):
+            rc, stdout, _ = self._run_main(["--worktree", self.repo, "--base", "base", "--session", "prim", "--json"])
+            rc_warn, stdout_warn, _ = self._run_main([
+                "--worktree", self.repo, "--base", "base",
+                "--session", "prim", "--telemetry-warn-only", "--json",
+            ])
+
+        data = json.loads(stdout)
+        self.assertEqual(rc, 1)
+        self.assertEqual(data["status"], "FAIL")
+        self.assertEqual(data["functional_status"], "PASS")
+        self.assertEqual(data["telemetry_status"], "ALERT")
+        self.assertTrue(any("telemetry ALERT: calls=130/100" in a for a in data["alerts"]))
+
+        data_warn = json.loads(stdout_warn)
+        self.assertEqual(rc_warn, 0)
+        self.assertEqual(data_warn["status"], "PASS")
+        self.assertEqual(data_warn["functional_status"], "PASS")
+        self.assertEqual(data_warn["telemetry_status"], "ALERT")
+        self.assertEqual(data_warn["alerts"], [])
+        self.assertTrue(any("telemetry ALERT: calls=130/100" in w for w in data_warn["warnings"]))
+
+    def test_allowed_path_passes_in_scope_and_fails_out_of_scope(self) -> None:
+        write_text(os.path.join(self.repo, "src", "allowed.py"), "x = 1\n")
+        write_text(os.path.join(self.repo, "docs", "extra.md"), "# extra\n")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-m", "add in-scope and out-of-scope files")
+
+        rc_ok, stdout_ok, _ = self._run_main([
+            "--worktree", self.repo, "--base", "base",
+            "--allowed-path", "src/*.py",
+            "--allowed-path", "docs/extra.md",
+        ])
+        self.assertEqual(rc_ok, 0, stdout_ok)
+        self.assertIn("status: PASS", stdout_ok)
+
+        rc_fail, stdout_fail, _ = self._run_main([
+            "--worktree", self.repo, "--base", "base",
+            "--allowed-path", "src/*.py",
+        ])
+        self.assertEqual(rc_fail, 1)
+        self.assertIn("functional_status: FAIL", stdout_fail)
+        self.assertIn("out-of-scope file: docs/extra.md", stdout_fail)
 
     def test_invalid_base_exits_two(self) -> None:
         rc, _, stderr = self._run_main(["--worktree", self.repo, "--base", "nonexistent-ref"])

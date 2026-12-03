@@ -12,6 +12,7 @@ Exit codes:
 """
 import argparse
 import ast
+import fnmatch
 import json
 import os
 import re
@@ -31,7 +32,27 @@ RAN_RE = re.compile(r"^Ran \d+ tests? in ")
 STATUS_RE = re.compile(r"^(OK|FAILED)(\s+\(.*\))?$")
 FAIL_RE = re.compile(r"^(FAIL|ERROR): .+")
 MAX_PLAIN_LINES = 40
-DEFAULT_TELEMETRY_BUCKET = os.path.expanduser("~/.dsh/sessions/--Users-dayler-dev-github-mailquery--")
+
+
+def resolve_telemetry_bucket(worktree: str | None = None) -> str:
+    override = os.environ.get("DSH_TELEMETRY_BUCKET", "").strip()
+    if override:
+        return os.path.expanduser(override)
+    base_cmd = ["git", "-C", worktree] if worktree else ["git"]
+    common = run_cmd(base_cmd + ["rev-parse", "--path-format=absolute", "--git-common-dir"])
+    root = ""
+    if common.returncode == 0:
+        common_dir = common.stdout.strip()
+        if common_dir and os.path.basename(common_dir) == ".git":
+            root = os.path.dirname(common_dir)
+    if not root:
+        top = run_cmd(base_cmd + ["rev-parse", "--show-toplevel"])
+        if top.returncode == 0 and top.stdout.strip():
+            root = top.stdout.strip()
+    if not root:
+        root = os.path.abspath(worktree or os.getcwd())
+    slug = re.sub(r"[\\/:]+", "-", os.path.abspath(root)).strip("-")
+    return os.path.expanduser(os.path.join("~/.dsh/sessions", f"--{slug}--"))
 
 CONTROL_NODES = (
     ast.If,
@@ -196,12 +217,31 @@ def check_suite_log(log_path: str) -> tuple[dict[str, Any], list[str]]:
     return info, alerts
 
 
+def check_allowed_paths(worktree: str, base: str, allowed_patterns: list[str]) -> list[str]:
+    if not allowed_patterns:
+        return []
+    proc = run_cmd(["git", "-C", worktree, "diff", "--name-only", f"{base}...HEAD"])
+    if proc.returncode != 0:
+        return [f"git diff --name-only failed: {proc.stderr.strip()}"]
+    norm_patterns = [p.replace("\\", "/") for p in allowed_patterns]
+    alerts: list[str] = []
+    for raw in proc.stdout.splitlines():
+        rel_path = raw.strip().replace("\\", "/")
+        if not rel_path:
+            continue
+        if not any(rel_path == pat or fnmatch.fnmatchcase(rel_path, pat) for pat in norm_patterns):
+            alerts.append(f"out-of-scope file: {rel_path}")
+    return alerts
+
+
 def check_telemetry(
     session_q: str,
     call_limit: int,
     context_limit: int,
+    worktree: str | None = None,
 ) -> tuple[dict[str, Any], list[str], list[str]]:
-    if shutil.which("zstd") is None or not os.path.isdir(DEFAULT_TELEMETRY_BUCKET):
+    bucket = resolve_telemetry_bucket(worktree)
+    if shutil.which("zstd") is None or not os.path.isdir(bucket):
         warn = "telemetry skipped: zstd or DSH session bucket unavailable"
         return {"skipped": True, "reason": warn}, [], [warn]
 
@@ -212,6 +252,7 @@ def check_telemetry(
         "--call-limit", str(call_limit),
         "--context-limit", str(context_limit),
         "--json",
+        bucket,
     ]
     proc = run_cmd(cmd)
     if proc.returncode != 0:
@@ -228,12 +269,18 @@ def check_telemetry(
 
     sessions_sorted = sorted(sessions, key=lambda r: r.get("last_ts") or r.get("first_ts") or 0, reverse=True)
     primary = sessions_sorted[0]
-    alert_session = next((s for s in sessions_sorted if s.get("flag") == "ALERT"), None)
     alerts: list[str] = []
-    if alert_session is not None:
+    warnings: list[str] = []
+    if len(sessions_sorted) > 1:
+        warnings.append(
+            f"telemetry matched {len(sessions_sorted)} sessions for {session_q!r}; "
+            f"evaluated most recent {str(primary.get('id') or '')[:12]} (pass exact ID prefix)"
+        )
+    is_alert = primary.get("flag") == "ALERT"
+    if is_alert:
         alerts.append(
-            f"telemetry ALERT: calls={alert_session['calls']}/{call_limit}, "
-            f"peak_context={alert_session['peak_context']}/{context_limit}"
+            f"telemetry ALERT: calls={primary['calls']}/{call_limit}, "
+            f"peak_context={primary['peak_context']}/{context_limit}"
         )
     info = {
         "skipped": False,
@@ -242,14 +289,16 @@ def check_telemetry(
         "calls": primary.get("calls"),
         "peak_context": primary.get("peak_context"),
         "prompt_tokens": primary.get("prompt_tokens"),
-        "flag": "ALERT" if alert_session is not None else "ok",
+        "flag": "ALERT" if is_alert else "ok",
     }
-    return info, alerts, []
+    return info, alerts, warnings
 
 
 def format_plain(payload: dict[str, Any]) -> str:
     lines = [
         f"status: {payload['status']}",
+        f"functional_status: {payload['functional_status']}",
+        f"telemetry_status: {payload['telemetry_status']}",
         f"worktree: {payload['worktree']}",
         f"base: {payload['base']}",
         f"clean: {payload['clean']}",
@@ -293,6 +342,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--suite-log", default=None, help="Optional path to a run-test.py suite log.")
     parser.add_argument("--call-limit", type=int, default=100, help="Max LLM calls before telemetry ALERT.")
     parser.add_argument("--context-limit", type=int, default=150_000, help="Max peak context tokens before ALERT.")
+    parser.add_argument(
+        "--allowed-path",
+        action="append",
+        default=[],
+        help="Repeatable glob pattern of allowed modified file paths relative to repo root.",
+    )
+    parser.add_argument(
+        "--telemetry-warn-only",
+        action="store_true",
+        help="Report telemetry alerts as warnings without failing the exit code.",
+    )
     parser.add_argument("--json", action="store_true", dest="as_json", help="Emit structured JSON output.")
     return parser
 
@@ -312,14 +372,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: invalid base ref: {args.base}", file=sys.stderr)
         return 2
 
-    alerts: list[str] = []
+    functional_alerts: list[str] = []
+    telemetry_alerts: list[str] = []
     warnings: list[str] = []
 
     status_proc = run_cmd(["git", "-C", worktree, "status", "--short"])
     dirty_lines = [line for line in status_proc.stdout.splitlines() if line.strip()]
     clean = len(dirty_lines) == 0
     if not clean:
-        alerts.append(f"dirty working tree ({len(dirty_lines)} item(s))")
+        functional_alerts.append(f"dirty working tree ({len(dirty_lines)} item(s))")
 
     log_proc = run_cmd(["git", "-C", worktree, "log", "--oneline", f"{args.base}..HEAD"])
     commits = [line.strip() for line in log_proc.stdout.splitlines() if line.strip()]
@@ -327,31 +388,50 @@ def main(argv: list[str] | None = None) -> int:
     diff_check_proc = run_cmd(["git", "-C", worktree, "diff", "--check", f"{args.base}...HEAD"])
     diff_check_ok = diff_check_proc.returncode == 0 and not diff_check_proc.stdout.strip()
     if not diff_check_ok:
-        alerts.append("git diff --check reported whitespace or conflict marker issues")
+        functional_alerts.append("git diff --check reported whitespace or conflict marker issues")
 
     stat_proc = run_cmd(["git", "-C", worktree, "diff", "--stat", f"{args.base}...HEAD"])
     stat_lines = [line.strip() for line in stat_proc.stdout.splitlines() if line.strip()]
     diff_stat_summary = stat_lines[-1] if stat_lines else ""
 
     python_files, py_alerts = check_python_limits(worktree, args.base)
-    alerts.extend(py_alerts)
+    functional_alerts.extend(py_alerts)
+
+    scope_alerts = check_allowed_paths(worktree, args.base, args.allowed_path)
+    functional_alerts.extend(scope_alerts)
 
     suite_info = None
     if args.suite_log:
         suite_info, suite_alerts = check_suite_log(args.suite_log)
-        alerts.extend(suite_alerts)
+        functional_alerts.extend(suite_alerts)
 
     telemetry_info = None
+    telemetry_status = "none"
     if args.session:
         telemetry_info, telem_alerts, telem_warns = check_telemetry(
-            args.session, args.call_limit, args.context_limit,
+            args.session, args.call_limit, args.context_limit, worktree=worktree,
         )
-        alerts.extend(telem_alerts)
         warnings.extend(telem_warns)
+        if telemetry_info.get("skipped"):
+            telemetry_status = "skipped"
+        elif telem_alerts:
+            telemetry_status = "ALERT"
+            telemetry_alerts.extend(telem_alerts)
+        else:
+            telemetry_status = "ok"
+
+    functional_status = "PASS" if not functional_alerts else "FAIL"
+    if args.telemetry_warn_only and telemetry_alerts:
+        warnings.extend(telemetry_alerts)
+        alerts = list(functional_alerts)
+    else:
+        alerts = functional_alerts + telemetry_alerts
 
     passed = len(alerts) == 0
     payload = {
         "status": "PASS" if passed else "FAIL",
+        "functional_status": functional_status,
+        "telemetry_status": telemetry_status,
         "worktree": worktree,
         "base": args.base,
         "clean": clean,
