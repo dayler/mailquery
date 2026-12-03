@@ -59,7 +59,7 @@ All bundled scripts live in `.agents/skills/mplan/scripts/` and use only the Pyt
 
 - **`ci-watch-gh.py`:** discovers and watches GitHub Actions runs, auto-reruns recoverable cancelled jobs, and prints bounded failure logs. **Dependencies:** `Python >= 3.10`, `git`, and an authenticated `gh` CLI on `PATH`.
 - **`verify-milestone.py`:** checks clean working tree, commits, `git diff --check`, `git diff --stat`, optional `--allowed-path` globs, optional `--suite-log`, optional Python source limits (`--scope-limit PREFIX=INT`, `--max-line-length INT`, `--max-nesting INT`), and optional `--session` telemetry. **Dependencies:** `Python >= 3.10`, `git`.
-- **`session-telemetry.py`:** facade over `telemetry_adapters/` (`dsh`, `claude`, `codex`) with `--harness auto|dsh|claude|codex|none`, tree rendering, aggregated `lead`/`subagents`/`total` summaries, and limit alerts. **Dependencies:** `Python >= 3.10`, `git` (plus `zstd` CLI only when reading DSH archives).
+- **`session-telemetry.py`:** facade over `telemetry_adapters/` (`dsh`, `claude`, `codex`, `qwen`) with `--harness auto|dsh|claude|codex|qwen|none`, tree rendering, aggregated `lead`/`subagents`/`total` summaries, and limit alerts. **Dependencies:** `Python >= 3.10`, `git` (plus `zstd` CLI only when reading DSH archives).
 
 ## Writing a `reconciler-brief.md`
 

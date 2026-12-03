@@ -2,11 +2,11 @@
 """Summarize agent session telemetry across supported harnesses.
 
 Facade that dispatches session discovery and parsing to harness adapters under
-`telemetry_adapters/` (`dsh`, `claude`, `codex`) and provides unified filtering,
-tree rendering, aggregated totals, and limit alerts.
+`telemetry_adapters/` (`dsh`, `claude`, `codex`, `qwen`) and provides unified
+filtering, tree rendering, aggregated totals, and limit alerts.
 
 Usage:
-  python3 session-telemetry.py [--harness auto|dsh|claude|codex|none]
+  python3 session-telemetry.py [--harness auto|dsh|claude|codex|qwen|none]
                                [--call-limit N] [--context-limit N]
                                [--recent N] [--session ID_OR_LABEL]
                                [--parent ID_PREFIX] [--tree] [--summary]

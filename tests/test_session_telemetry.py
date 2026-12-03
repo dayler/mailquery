@@ -221,6 +221,106 @@ class TestSessionTelemetry(unittest.TestCase):
             self.assertEqual(summary["lead"]["sessions"], 1)
             self.assertEqual(summary["subagents"]["sessions"], 0)
 
+    def test_qwen_adapter_parses_jsonl_and_worktree_buckets(self) -> None:
+        qwen = self.mod.ADAPTERS["qwen"]
+        with mock.patch("os.path.abspath", side_effect=lambda value: value):
+            self.assertEqual(
+                qwen.bucket_name_for_path("/Users/dayler/dev/github/mailquery/.worktrees/m01"),
+                "-Users-dayler-dev-github-mailquery--worktrees-m01",
+            )
+        with tempfile.TemporaryDirectory() as tmp:
+            bucket = os.path.join(tmp, "-repo")
+            worktree = os.path.join(tmp, "-repo--worktrees-m01")
+            os.makedirs(bucket)
+            os.makedirs(worktree)
+            log = os.path.join(bucket, "sess-qwen.jsonl")
+            records = [
+                {"type": "workspace-directories", "sessionId": "qwen-abc", "directories": [tmp]},
+                {"type": "runtime-config", "sessionId": "qwen-abc", "model": "token-plan/qwen4-max", "timestamp": 1000},
+                {"type": "ai-title", "sessionId": "qwen-abc", "aiTitle": "Fix the scan"},
+                {
+                    "type": "user",
+                    "sessionId": "qwen-abc",
+                    "timestamp": "2026-12-01T10:00:00Z",
+                    "message": {"role": "user", "content": "hi"},
+                },
+                {
+                    "type": "user",
+                    "sessionId": "qwen-abc",
+                    "timestamp": "2026-12-01T10:00:30Z",
+                    "toolUseResult": {},
+                },
+                {
+                    "type": "assistant",
+                    "sessionId": "qwen-abc",
+                    "timestamp": "2026-12-01T10:01:00Z",
+                    "message": {
+                        "id": "msg_1",
+                        "model": "qwen4-max",
+                        "content": [{"type": "tool_use", "name": "Bash"}],
+                        "usage": {
+                            "input_tokens": 10_000,
+                            "cache_read_input_tokens": 7_000,
+                            "cache_creation_input_tokens": 0,
+                            "output_tokens": 400,
+                        },
+                    },
+                },
+                {
+                    "type": "assistant",
+                    "sessionId": "qwen-abc",
+                    "timestamp": "2026-12-01T10:02:00Z",
+                    "message": {
+                        "id": "msg_2",
+                        "model": "qwen4-max",
+                        "content": [],
+                        "usage": {
+                            "input_tokens": 20_000,
+                            "cache_read_input_tokens": 15_000,
+                            "cache_creation_input_tokens": 0,
+                            "output_tokens": 500,
+                        },
+                    },
+                },
+            ]
+            with open(log, "w", encoding="utf-8") as fh:
+                for rec in records:
+                    fh.write(json.dumps(rec) + "\n")
+            with open(os.path.join(worktree, "child.jsonl"), "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "workspace-directories", "sessionId": "child"}) + "\n")
+
+            row = qwen.summarize(log)
+            self.assertIsNotNone(row)
+            assert row is not None
+            self.assertEqual(row["id"], "qwen-abc")
+            self.assertEqual(row["session"], "Fix the scan")
+            self.assertEqual(row["calls"], 2)
+            self.assertEqual(row["turns"], 1)
+            self.assertEqual(row["input_tokens"], 8_000)
+            self.assertEqual(row["cache_read_tokens"], 22_000)
+            self.assertEqual(row["prompt_tokens"], 30_000)
+            self.assertEqual(row["output_tokens"], 900)
+            self.assertEqual(row["peak_context"], 20_000)
+            self.assertEqual(row["models"], ["qwen4-max"])
+            self.assertEqual(row["top_tools"], {"Bash": 1})
+
+            listed = [p for p, _ in qwen.list_sessions([bucket], recent=None)]
+            self.assertEqual(
+                sorted(os.path.basename(p) for p in listed),
+                ["child.jsonl", "sess-qwen.jsonl"],
+            )
+
+            claude_like = os.path.join(tmp, "claude.jsonl")
+            with open(claude_like, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "user", "sessionId": "c1", "timestamp": "2026-12-01T10:00:00Z"}) + "\n")
+                fh.write(json.dumps({
+                    "type": "assistant",
+                    "sessionId": "c1",
+                    "timestamp": "2026-12-01T10:01:00Z",
+                    "message": {"id": "m1", "usage": {"input_tokens": 500, "output_tokens": 50}},
+                }) + "\n")
+            self.assertIsNone(qwen.summarize(claude_like))
+
     def test_harness_none_emits_skipped_json(self) -> None:
         out = io.StringIO()
         with redirect_stdout(out):
