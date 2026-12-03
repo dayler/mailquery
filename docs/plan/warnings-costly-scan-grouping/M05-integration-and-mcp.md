@@ -67,6 +67,13 @@ Ninguno.
 - **D-08:** Verificar en `show` multi-uid la extracción de `<motivo>` para `W_BODY_UNREADABLE` y `W_EMLX_CORRUPT` (`... in <uid>` y `... for uid <uid>...`).
 - **D-09:** Incrementar `__version__` en `src/mailquery/__init__.py` de `"3.0.0a5"` a `"3.0.0a6"`. Nota local: `test_tc_06_02_version_matches_metadata_and_entry_points_resolve` falla en intérpretes del host con una distribución previa de `mailquery` instalada; localmente se verifica el resto de `tests.test_packaging` (incluido `test_tc_06_01` y `test_tc_06_03`) y `test_tc_06_02` queda validado en CI (sin distribución previa instalada).
 
+## Partes de ejecución
+
+Este milestone se ejecuta en dos partes secuenciales en el mismo worktree y rama, para respetar los límites de telemetría (`tool-call-budget` 100 y `peak-context-tokens` 150.000):
+
+- **Parte A:** crear `tests/test_warnings_integration.py` e implementar `UT-OUT-06.01`…`UT-OUT-06.05` (agrupación E2E en `search` con `--limit`, `new`, `show`, `attachment`, `mailboxes`). Cierra con `-k ut_out_06` en verde para esos casos.
+- **Parte B:** añadir `UT-OUT-06.06`…`UT-OUT-06.10` (`--max-bytes` y `--compact`), `UT-MCP-21.01`…`.02` (paridad MCP), incrementar `__version__` a `3.0.0a6` y ejecutar las puertas finales (resto de fases 2–4).
+
 ## Fases
 
 **Tabla: Fases de M05**
