@@ -328,7 +328,7 @@ Requisitos: RF-98, AC-139 · Archivo: `tests/test_packaging.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] `mailquery search --help` contiene `--matches` con el texto literal del contrato (`include a context snippet and hit count for each --text match (requires --text; not valid with --count)`). |
-| .02 | P | [pendiente] `README.md` y `README.es.md` documentan `--matches` (`matches` en MCP), las claves `pattern`/`in`/`text`/`hits`, la incompatibilidad con `--count`/ausencia de `--text` y la pauta de evitar `show` por fila o búsquedas repetidas. |
-| .03 | P | [pendiente] `skills/mailquery/SKILL.md` documenta `--matches` (`matches` en MCP) y la pauta de usarlo con `--text` en lugar de `show` por fila o repetir `search --text`. |
-| .04 | N | [pendiente] Ni `README.md`, ni `README.es.md`, ni `skills/mailquery/SKILL.md` afirman que `snippet` sea la única vista previa de cuerpo en `search` (CL-06). |
+| .01 | P | `mailquery search --help` contiene `--matches` con el texto literal del contrato (`include a context snippet and hit count for each --text match (requires --text; not valid with --count)`). |
+| .02 | P | `README.md` y `README.es.md` documentan `--matches` (`matches` en MCP), las claves `pattern`/`in`/`text`/`hits`, la incompatibilidad con `--count`/ausencia de `--text` y la pauta de evitar `show` por fila o búsquedas repetidas. |
+| .03 | P | `skills/mailquery/SKILL.md` documenta `--matches` (`matches` en MCP) y la pauta de usarlo con `--text` en lugar de `show` por fila o repetir `search --text`. |
+| .04 | N | Ni `README.md`, ni `README.es.md`, ni `skills/mailquery/SKILL.md` afirman que `snippet` sea la única vista previa de cuerpo en `search` (CL-06). |
