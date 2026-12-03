@@ -5,7 +5,7 @@
 ## Ramas y worktrees
 
 - Rama de milestone: `feature/warnings-costly-scan-grouping-m<NN>`, creada desde el tip de su rama de lote (`feature/warnings-costly-scan-grouping-batch-<k>`), nunca desde `develop` ni `main`.
-- Worktree: directorio temporal fuera del repositorio (por ejemplo `../mq-wt-m<NN>`), uno por milestone activo, reiniciado al tip del lote.
+- Worktree: `.worktrees/m<NN>` dentro del checkout principal (ignorado en `.gitignore`, o directorio temporal fuera del repositorio si el sandbox lo permite), uno por milestone activo, reiniciado al tip del lote y borrado inmediatamente tras fusionarse.
 - El subagente nunca hace merge, push, rebase sobre `develop` ni abre PRs.
 
 ## Documentos compartidos

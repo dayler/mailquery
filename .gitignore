@@ -27,5 +27,8 @@ htmlcov/
 # Generated at test runtime (synthetic Apple Mail store fixtures)
 tests/fixtures/generated/
 
+# Temporary milestone git worktrees (removed immediately after merge)
+.worktrees/
+
 # This project's runtime home is never part of the repository
 .mailquery/

@@ -5,7 +5,7 @@
 ## Branches and worktrees
 
 - Milestone branch: `feature/<NAME>-m<NN>`, created from the tip of its batch branch, never from `<BASE>`.
-- Worktree: `<path outside the repository>`, one per active milestone, reset to the batch tip.
+- Worktree: `.worktrees/m<NN>` (ignored in `.gitignore`, or a path outside the repository when the sandbox permits), one per active milestone, reset to the batch tip and removed immediately after its merge.
 - The subagent does not merge, push or open PRs.
 
 ## Shared documents
