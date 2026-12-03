@@ -30,3 +30,4 @@ Ninguna.
 
 - **2026-12-02 — Aprobación de unidad y plan:** Ariel Salazar Hinojosa aprueba `docs/changes/search-matches.md` (`RF-98`, `AC-134…AC-139`) y el plan `docs/plan/search-matches/` sin corrida adicional de `--check`.
 - **2026-12-02 — Delegación de HITL y modelo:** el dueño ordena implementar con el orquestador como supervisor, lanzando los subagentes implementadores con `deepseek-account/deepseek-flash` (DeepSeek-V4.1-Flash), y delega en el orquestador la resolución de dudas y problemas de los subagentes con la solución más sencilla (registrada aquí como decisión aplicada).
+- **2026-12-02 — Worktrees ignorados y reinicio:** el dueño modifica `RULES.md` y la skill `mplan` para usar worktrees en `.worktrees/m<NN>` dentro del checkout principal (ignorados en `.gitignore`), borrados inmediatamente tras el merge, y ordena reiniciar la ejecución desde cero. Aplicado en commit `7a7a282`.
