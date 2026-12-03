@@ -394,10 +394,10 @@ class MatchesPatternTests(_MatchesCase):
 
 
 class MatchesQuoteTests(_MatchesCase):
-    """UT-SR-27.05 and UT-SR-27.08 (AC-135, AC-136)."""
+    """UT-SR-27.05 and UT-SR-27.08 (AC-134, AC-136)."""
 
     def test_ut_sr_27_05_reads_each_candidate_once_and_only_delivered_rows(self) -> None:
-        """UT-SR-27.05 (AC-135): no extra read and no window for rows the limit drops."""
+        """UT-SR-27.05 (AC-134): no extra read and no window for rows the limit drops."""
         plain = self.run_search(("factura",), include_matches=False, limit=50)
         counter = _BodyReadCounter(self.backend)
         with counter:

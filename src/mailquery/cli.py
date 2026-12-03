@@ -1791,7 +1791,7 @@ def _execute(
             fields=fields,
             group_by=group_keys,
             count=bool(getattr(args, "count_only", False)),
-            include_matches=bool(getattr(args, "matches", False)),
+            include_matches=bool(getattr(args, "include_matches", False)),
             keep_quoted=bool(getattr(args, "keep_quoted", False)),
             max_bytes=max_bytes,
             compact=compact,

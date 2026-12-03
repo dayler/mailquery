@@ -8,7 +8,7 @@
 
 - **Veredicto del plan:** listo (fecha 2026-12-02, revisiones ejecutadas 2: 1 inicial + 1 revalidación; `D-01` resuelto al aprobar `SPEC` con IDs definitivos `RF-98`, `AC-134…AC-139`, sin corrida adicional de `--check` por orden del dueño)
 - **Aprobación:** aprobado por Ariel Salazar Hinojosa (2026-12-02)
-- **Veredicto de la implementación:** no verificado (fecha —, revisiones ejecutadas —)
+- **Veredicto de la implementación:** verified (fecha 2026-12-03, revisiones ejecutadas 1 de 2; 0 bloqueantes, 5 no bloqueantes corregidos, 1 pregunta resuelta en D-10)
 
 ## Preguntas sin resolver
 
@@ -47,7 +47,7 @@ graph LR
 ## Propiedad de archivos
 
 - **M01:** `src/mailquery/matches.py` (nuevo), `src/mailquery/output.py`, `tests/test_matches_engine.py` (nuevo), `docs/plan/search-matches/M01-matches-engine.md`, `docs/plan/search-matches/evidence/M01.md`, `docs/plan/search-matches/work/M01-handoff.md`, `docs/plan/search-matches/work/M01-proposals.md`.
-- **M02:** `src/mailquery/cli_validation.py` (nuevo), `src/mailquery/search.py`, `src/mailquery/cli.py`, `tests/test_search_matches.py` (nuevo), `docs/plan/search-matches/M02-cli-search-matches.md`, `docs/plan/search-matches/evidence/M02.md`, `docs/plan/search-matches/work/M02-handoff.md`, `docs/plan/search-matches/work/M02-proposals.md`.
+- **M02:** `src/mailquery/cli_validation.py` (nuevo), `src/mailquery/search.py`, `src/mailquery/search_filters.py`, `src/mailquery/cli_help.py`, `src/mailquery/matches.py` (extracción compensatoria, D-09), `src/mailquery/cli.py`, `tests/test_search_matches.py` (nuevo), `docs/plan/search-matches/M02-cli-search-matches.md`, `docs/plan/search-matches/evidence/M02.md`, `docs/plan/search-matches/work/M02-proposals.md`.
 - **M03:** `tests/test_mcp_matches.py` (nuevo), `docs/plan/search-matches/M03-mcp-matches.md`, `docs/plan/search-matches/evidence/M03.md`, `docs/plan/search-matches/work/M03-handoff.md`, `docs/plan/search-matches/work/M03-proposals.md`.
 - **M04:** `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `tests/test_packaging.py`, `docs/plan/search-matches/M04-docs-matches.md`, `docs/plan/search-matches/evidence/M04.md`, `docs/plan/search-matches/work/M04-handoff.md`, `docs/plan/search-matches/work/M04-proposals.md`.
 - **Orquestador (documentos compartidos):** los listados en [RULES.md](RULES.md).
@@ -59,8 +59,8 @@ graph LR
 | Fase | Contenido | Estado |
 |---|---|---|
 | 0 Preparación | `SPEC` aprobada con IDs definitivos en `develop` (`D-01` resuelto), sonda de infraestructura de subagentes, línea base de la suite tomada, ramas `feature/search-matches` y `feature/search-matches-batch-1` creadas, definiciones `[pendiente]` en `docs/tests/` | 🟢 |
-| 1 Implementación | Olas 1 a 3 (M01 → M02 → M03 ∥ M04) | 🟡 |
-| 2 Integración | Lote 1 cerrado en `feature/search-matches`, PR único a `develop`, matriz de CI en verde | ⚪ |
+| 1 Implementación | Olas 1 a 3 (M01 → M02 → M03 ∥ M04) | 🟢 |
+| 2 Integración | Lote 1 cerrado en `feature/search-matches`, PR único a `develop`, matriz de CI en verde | 🟡 |
 | 3 Cierre | Propuestas aplicadas (incluidas filas `UT-SR`/`UT-MCP` de `TEST-CATALOG.md` y transición de `RC-01`…`RC-09` a `implementado`), `SPEC` en estado `implementado` y conciliada en el commit final de la rama, verificación independiente de implementación, merge según `--merge` | ⚪ |
 
 ## Lotes e integración

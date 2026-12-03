@@ -23,6 +23,13 @@ Ninguna.
 
 - **D-09 (resuelto 2026-12-03, orquestador).** M02 destinó la extracción compensatoria `stripped_body`/`body_snippet` a `matches.py` (335→375 líneas, ≤ 800), destino autorizado por la sección Refactors del brief aunque no listado en el ámbito de escritura; se amplía el ámbito de M02 con `matches.py` y se conserva el alias `search._body_snippet` para el test legado. La telemetría de M02 superó los límites (114/100 llamadas, pico 156.277/150.000): el hito quedó completo (DoD cumplida, suite 2086 OK, cobertura 93,6 %, límites de líneas respetados, sin fallos ni trabajo pendiente), por lo que no hay trabajo restante que dividir; se acepta la entrega con gates funcionales verificados de forma independiente y se registra la desviación. `verify-milestone` marca FAIL solo por la alerta de telemetría.
 
+## D-10 — Archivos ordenados por el dueño viajan en el PR de la unidad
+
+- **Fecha:** 2026-12-03
+- **Pregunta del revisor (I-06):** el diff de la unidad incluye `.agents/skills/mplan/assets/rules.md`, `.agents/skills/mplan/references/implement.md`, `.gitignore` y `docs/plan/warnings-costly-scan-grouping/{MASTER-PLAN,RULES}.md` (commit `7a7a282`), ajenos a RF-98 y a los ámbitos de los milestones.
+- **Resolución (orquestador, solución más sencilla):** se conservan en el PR. Son ediciones deliberadas del dueño (regla de worktrees `.worktrees/`, `.gitignore` y ajustes del otro plan) ya presentes en el árbol al reiniciar; separarlas añadiría trabajo sin beneficio. No tocan código de producto de RF-98; la CI ignora `docs/**` y `**/*.md`. Se registran como deuda de higiene aceptada, no como defecto.
+- **Estado:** resuelta.
+
 ## Riesgos
 
 - **R-01. Desalineación entre índices NFKD/`casefold` y texto original saneado.** Caracteres como `ß` (1→2 en `casefold`), `ﬁ` (1→2 en NFKD) o combinaciones con diacríticos cambian la longitud entre el texto original y el plegado. Mitigación: construir un mapa carácter-a-carácter (`norm_to_orig`) durante el plegado en `matches.py` y cubrir todos esos casos explícitamente en `UT-SR-26`.
