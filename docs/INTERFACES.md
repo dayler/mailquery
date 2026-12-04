@@ -467,6 +467,19 @@ list[str]`.
   `W_REPLY_TO_MISMATCH`; un conteo cero, un `auth_failure` vacío y un
   `reply_mismatch` falso no emiten nada.
 
+### `warnings.py`
+Construcción y agrupación de warnings compartida por todos los comandos:
+- `COSTLY_SCAN_MIN_READS = 150`, `COSTLY_SCAN_MIN_DURATION_MS = 3000`, `W_COSTLY_SCAN`: constantes fijas (sin configuración ni estado en disco) para `search` en modo texto (RF-99).
+- `warning_code(warning) -> str`: extrae `W_*` tanto en forma individual (`W_CODE: ...`) como agrupada (`W_CODE (N): ...`).
+- `costly_scan_warning(scan) -> str | None`: emite `W_COSTLY_SCAN: read <messages_read> bodies in <seconds> s; filter these results or use show UID instead of rescanning` (segundos con 1 decimal) cuando `scan["mode"] == "text"` y `messages_read >= 150` o `duration_ms >= 3000`.
+- `assemble_search_warnings(scope_warnings, scan, *, truncated_warning=None, message_warnings=()) -> list[str]`: fija el orden de `warnings[]` en `search` (alcance → `W_RESULTS_TRUNCATED` → `W_COSTLY_SCAN` → warnings de mensaje/contenido).
+- `group_warnings(warnings, *, attachments=None) -> list[str]`: invocado en `output.build_success_envelope()` para `search`, `new`, `show`, `attachment` y `mailboxes` tras sanear A2 y antes de medir `--max-bytes` (RF-100). Con `N == 1` mantiene `W_CODE: detalle`; con `N >= 2` colapsa todas las ocurrencias en `W_CODE (<N>): <item_1>, <item_2>, ...` en la posición de la primera aparición, sin tope fijo de ítems.
+
+### `matches.py`
+Localización de coincidencias y ventanas de contexto para `search --matches` (RF-98) y utilidades de `snippet` reexportadas por `output.py`:
+- `fold_with_map(text) -> tuple[str, list[int]]` y `fold_text(text) -> str`: normalización NFKD sin marcas combinantes + `casefold` preservando el mapa de índices al texto original saneado.
+- `MATCH_BEFORE = 80`, `MATCH_AFTER = 120`, `ELLIPSIS = "…"` (`U+2026`): ventana de una sola línea centrada en la primera coincidencia no codiciosa (`*?`, sin `*` envolventes), ajustada a límites de palabra sin partir URLs, con conteo de apariciones no solapadas (`hits`) y clasificación `in` (`"body"` | `"quoted"`) alineada con `strip_quoted_text` (RF-91).
+
 ### `logging_setup.py`
 `setup_logging(home, level="info", max_size_mb=10, json=False) -> run_id`,
 `get_logger(name="mailquery") -> LoggerAdapter` con `run_id` en el formato,
@@ -1372,21 +1385,27 @@ de `<native_id>` de RF-38 y `null` en cualquier otro caso, sin error ni warning.
 pedidos y `all` devuelve `SEARCH_ROW_FIELDS`. `show_message_fields(requested)` devuelve `uid` más los
 campos pedidos, y sin selección o con `all`, `SHOW_FIELDS`. Los campos salen siempre en el orden
 canónico, sea cual sea el orden de la lista. El cuerpo solo se lee si se entrega `snippet`/`body` en
-`search`/`new`, si `--text` lo necesita para filtrar, o si `show` entrega un campo de cuerpo o
-`attachments`; los destinatarios solo si se entregan `to`/`cc` (o `headers` en `show`); los adjuntos
-solo si `show` entrega `attachments`. `mailbox` y `duplicate_count` se siguen calculando para la
-deduplicación aunque no se entreguen. Las cabeceras de A6 salen del `BodyRow` cuando el cuerpo se leyó y,
-si no, del gancho `load_headers(row)` de los backends nativos (un plugin no lo tiene); solo cuentan en
-`scan.messages_read` las lecturas efectivas.
+`search`/`new`, si `--text` o `--text-any` lo necesita para filtrar (`search_filters.py`), o si `show`
+entrega un campo de cuerpo o `attachments`; los destinatarios solo si se entregan `to`/`cc` (o `headers`
+en `show`); los adjuntos solo si `show` entrega `attachments`. `Filters.text_any` (RF-97) evalúa
+disyunción (`OR`) en la misma pasada que `--text` (`AND`), ignorando valores vacíos o solo invisibles y
+sujeto a `[search].max_scan` (`E_SCAN_TOO_LARGE`). `mailbox` y `duplicate_count` se siguen calculando
+para la deduplicación aunque no se entreguen. Las cabeceras de A6 salen del `BodyRow` cuando el cuerpo se
+leyó y, si no, del gancho `load_headers(row)` de los backends nativos (un plugin no lo tiene); solo cuentan
+en `scan.messages_read` las lecturas efectivas.
 
 **Procesamiento del contenido (F1, PRD §12.12).** Por mensaje, `_content_fields` sanea
 (`output.sanitize_text`) `subject`, `from.name`, `to[].name`, `cc[].name` y el cuerpo completo, y
 cuenta las señales solo sobre los campos que esa respuesta entrega (y sobre las direcciones de `from`,
 `to` y `cc` entregados), nunca sobre `headers`; un cuerpo ilegible no aporta texto. Los warnings del
-estado del cuerpo y `W_HIDDEN_CONTENT` solo se emiten si se entrega cuerpo; `--text` sin
-`snippet`/`body` filtra con el texto pero no entrega sus warnings. `W_SENDER_AUTH_FAILED` y
-`W_REPLY_TO_MISMATCH` se emiten siempre que el mensaje los justifica. El resto del procesamiento (A4,
-`--strip-links`, truncado, orden de los warnings) no cambia.
+estado del cuerpo y `W_HIDDEN_CONTENT` solo se emiten si se entrega cuerpo (`snippet`, `body` o
+`--matches`); `--text`/`--text-any` sin `snippet`, `body` ni `--matches` filtra con el texto pero no
+entrega sus warnings. Con `--matches` (RF-98), cada fila entregada añade `matches[]` al final
+(`pattern`, `in`, `text`, `hits`), reutilizando el cuerpo ya leído; los textos de `matches[].text`
+pasan por el modo de URL activo (A4) y aportan a los conteos de enlaces (A5) antes de A4, incluidas
+coincidencias en texto citado. `W_SENDER_AUTH_FAILED` y `W_REPLY_TO_MISMATCH` se emiten siempre que el
+mensaje los justifica. El resto del procesamiento (A4, `--strip-links`, truncado, orden de los warnings)
+no cambia.
 
 **Agrupación y recuento (F3, RF-70/RF-71/RF-76).** `GROUP_KEYS` (`from`, `domain`,
 `mailbox`, `account`, `day`, `week`, `month`, `thread`), `GROUP_MAX_KEYS` (2), `GROUP_MAX_GROUPS` (50),
@@ -1407,7 +1426,8 @@ ascendentes con `null` al final (`mailbox` como cadena). Más de 50 grupos ⇒
 `truncated: true`, `W_RESULTS_TRUNCATED: <n> more group(s); refine the filters` y hint
 `<n> more group(s); refine the filters`; `count` sigue siendo el total de mensajes. Con
 `count`, `run_search` devuelve `{count, hint, warnings, scan}` sin `messages` ni
-`truncated`, con solo warnings de alcance y sin leer cuerpos ni cabeceras. El `hint` de un
+`truncated`, con solo warnings de alcance y, si `scan.mode == "text"` supera el umbral de RF-99,
+`W_COSTLY_SCAN`, sin leer cabeceras ni entregar cuerpos. El `hint` de un
 `search` con `count: 0` es `no messages matched in <n> folder(s) of <m> account(s); run
 "mailquery mailboxes" to see other folders, or add --include-mailbox`: `<m>` son las cuentas
 de `resolved` (nunca las excluidas) y `<n>` sus carpetas únicas (INBOX, `mailbox_list` y
@@ -2255,10 +2275,11 @@ con `imap://` son los de Apple Mail; en Outlook `mailbox.url` es
 `content_notice` va justo después de `generated_at` en toda respuesta de éxito de
 `search`, `new`, `show` y `attachment`, con ese texto fijo; las respuestas de
 error, `doctor` y `mailboxes` no lo llevan. Los campos de contenido y los textos
-de error pasan por A2 (`output.sanitize_text`); `warnings[]` también se sanea en
-`cli._success_payload`, y los identificadores y rutas no se transforman.
+de error pasan por A2 (`output.sanitize_text`); `warnings[]` también se sanea y
+agrupa por código (`warnings.group_warnings`, RF-100) en `output.build_success_envelope`,
+y los identificadores y rutas no se transforman.
 Las URLs de `subject`, `from.name`, `to[].name`, `cc[].name`, los valores de
-`headers`, `body_text` y `snippet` se renderizan según
+`headers`, `body_text`, `snippet` y `matches[].text` se renderizan según
 `[content].url_display` (`neutralize` por defecto: `hxxps://`, `[:]`,
 `www[.]`, `[\\]`, dominio no ASCII en punycode y URLs de más de 2.048
 caracteres acortadas) o `--strip-links` (`[link omitted]`). Los nombres de
@@ -2307,7 +2328,10 @@ Con `--count` (RF-71), la respuesta es exactamente:
 ```
 `count` es el total tras deduplicar y sin el límite de 200 ni `--limit`; no hay `messages`
 ni `truncated`; `hint` es el de RF-76 solo cuando `count: 0`; los warnings son solo de
-alcance. `--count` no se admite con `--fields`, `--group-by`, `--limit` ni `--max-bytes`.
+alcance y, cuando aplica RF-99 en `scan.mode == "text"`, `W_COSTLY_SCAN`. `--count` no se
+admite con `--fields`, `--group-by`, `--limit`, `--max-bytes` ni `--matches`. Con `--matches`
+(solo `search` con al menos un `--text` efectivo, RF-98), cada fila de `messages[]` (o de
+`groups[].messages[]`) añade `matches[]` al final con `pattern`, `in`, `text` y `hits`.
 
 ### `new`
 Igual que `search` más:
@@ -2508,13 +2532,19 @@ W_SENDER_AUTH_FAILED: <spf=… dkim=… dmarc=…> in <uid>
 W_REPLY_TO_MISMATCH: reply-to domain differs from the sender domain in <uid>
 ```
 
-Los conteos de enlaces cubren `subject`, los nombres y el cuerpo entregado, sin
-el texto citado salvo con `--keep-quoted` (no `headers`) y no dependen del modo de
-URL; `W_NON_ASCII_DOMAIN` cuenta además las
-direcciones de `from`, `to` y `cc`. Las dos señales del remitente salen aunque no
-se entregue `from`. El detalle no contiene URL, dominio, dirección ni texto del
-mensaje. `attachment`, `mailboxes` y `doctor` no emiten estos warnings. En `new`,
-`W_FIRST_RUN` sigue siendo el último.
+Los conteos de enlaces cubren `subject`, los nombres, el cuerpo entregado (sin el
+texto citado salvo con `--keep-quoted`) y `matches[].text` con `--matches` (incluido
+texto citado; nunca `headers`) y no dependen del modo de URL; `W_NON_ASCII_DOMAIN`
+cuenta además las direcciones de `from`, `to` y `cc`. Las dos señales del remitente
+salen aunque no se entregue `from`. El detalle no contiene URL, dominio, dirección ni
+texto del mensaje. `attachment`, `mailboxes` y `doctor` no emiten estos warnings. En
+`search`, `W_COSTLY_SCAN` (RF-99) va después de los warnings de alcance y de
+`W_RESULTS_TRUNCATED` y antes de los de mensaje/contenido. En `new`, `W_FIRST_RUN`
+sigue siendo el último. En toda respuesta de éxito (`search`, `new`, `show`,
+`attachment`, `mailboxes`), los warnings con el mismo código `W_*` que aparecen
+`N >= 2` veces se agrupan en una sola entrada `W_CODE (<N>): <item_1>, <item_2>, ...`
+en la posición de su primera aparición, calculada solo sobre los elementos entregados
+(RF-100).
 
 ## 5. Decisiones cerradas con el usuario (2026-11-02) — histórico
 
