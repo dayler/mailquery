@@ -1,21 +1,22 @@
 # Solicitudes de mejora (feature requests)
 
-Estado: **8 solicitudes registradas** (FR-01 salida de errores, FR-02 payload verboso, FR-03 dónde se aplica `--limit`, FR-04 test frágil con el id de corrida, FR-05 test frágil por el home real compartido, FR-06 falta check automático de límites de código en gate/CI, FR-07 auditoría y refactor de archivos grandes, FR-08 rendimiento de `--text` en Outlook). Ninguna es un defecto: el comportamiento actual es intencional, corregirlo cambiaría un contrato, o es una idea de mejora evaluada y documentada para no perderla. Todas esperan una decisión del dueño y ninguna está comprometida para implementación. Los defectos del producto viven en [KNOWN-DEFECTS](KNOWN-DEFECTS.md); este documento no cambia el PRD: [PRD](prd/00-indice.md) describe el comportamiento actual.
+Estado: **9 solicitudes registradas** (FR-01 salida de errores, FR-02 payload verboso, FR-03 dónde se aplica `--limit`, FR-04 test frágil con el id de corrida, FR-05 test frágil por el home real compartido, FR-06 falta check automático de límites de código en gate/CI, FR-07 auditoría y refactor de archivos grandes, FR-08 rendimiento de `--text` en Outlook, FR-09 propiedades nulas y colecciones vacías en JSON). Ninguna es un defecto: el comportamiento actual es intencional, corregirlo cambiaría un contrato, o es una idea de mejora evaluada y documentada para no perderla. Todas esperan una decisión del dueño y ninguna está comprometida para implementación. Los defectos del producto viven en [KNOWN-DEFECTS](KNOWN-DEFECTS.md); este documento no cambia el PRD: [PRD](prd/00-indice.md) describe el comportamiento actual.
 
-> **Nota de procedencia.** Estas entradas estaban registradas en `KNOWN-DEFECTS.md` bajo los prefijos `OBS-` (observaciones) y `PROP-` (propuestas). Eran lo mismo —mejoras que no son bugs— así que se unificaron bajo un solo prefijo `FR-` (feature request) y se separaron en este documento. La columna **Antes** de cada entrada conserva el identificador original para no perder la trazabilidad.
+> **Nota de procedencia.** Estas entradas estaban registradas en `KNOWN-DEFECTS.md` bajo los prefijos `OBS-` (observaciones), `PROP-` (propuestas) y, en un caso, `BUG-37` (estado "Observado": una propuesta de cambio de contrato anotada como defecto). Eran lo mismo —mejoras que no son bugs— así que se unificaron bajo un solo prefijo `FR-` (feature request) y se separaron en este documento. La columna **Antes** de cada entrada conserva el identificador original para no perder la trazabilidad.
 
 **Tabla: Índice de solicitudes**
 
 | ID | Antes | Título | Estado | Registrado |
 |----|-------|--------|--------|------------|
 | FR-01 | OBS-01 | `stderr` repite el error que ya va en el JSON de `stdout` | Registrada, pendiente de decisión | 2026-11-16 |
-| FR-02 | OBS-02 | JSON verboso por defecto: en mensajes cortos el sobre supera al contenido | Registrada, pendiente de decisión | 2026-11-16 |
-| FR-03 | OBS-03 | `--limit` se aplica en el núcleo después de recibir todas las filas de cada driver; un plugin remoto no recibe el límite | Registrada, pendiente de verificación (prioridad baja) | 2026-11-18 |
+| FR-02 | OBS-02 | JSON verboso por defecto: en mensajes cortos el sobre supera al contenido | Parcialmente resuelta (2026-12-04): #1–#4 resueltos; #5 y #7 pendientes | 2026-11-16 |
+| FR-03 | OBS-03 | `--limit` se aplica en el núcleo después de recibir todas las filas de cada driver; un plugin remoto no recibe el límite | Verificada (2026-12-04), pendiente de decisión (prioridad baja) | 2026-11-18 |
 | FR-04 | OBS-04 | `UT-ATC-08.02` falla cuando el id de corrida del log contiene el literal que prohíbe | Registrada, pendiente de corrección | 2026-11-29 |
 | FR-05 | OBS-05 | `test_smoke` falla si otra suite escribe en el `~/.mailquery` real durante la corrida | Registrada, pendiente de decisión | 2026-11-29 |
 | FR-06 | OBS-06 | Falta check automático en gate/CI para los límites de código fuente (`CLAUDE.md`) | Registrada, pendiente de implementación | 2026-12-01 |
 | FR-07 | OBS-07 | Auditoría y refactor de archivos Python que superan los límites de `CLAUDE.md` | Registrada, pendiente de planificación | 2026-12-01 |
 | FR-08 | PROP-01 | Optimización de rendimiento de `--text` en Outlook (propuesta 3) | Propuesta registrada (sin implementar) | 2026-12-01 |
+| FR-09 | BUG-37 | Las respuestas JSON incluyen propiedades nulas y colecciones vacías | Registrada (antes "Observado"), pendiente de decisión | 2026-11-18 |
 
 ---
 
@@ -40,8 +41,8 @@ texto entra dos veces: **40 % de sobre por error**, 1.143 bytes en las tres llam
 fallidas de la tarea del 2026-11-15 (≈300 tokens, 1,2 % del total consumido). No afecta al
 resultado, solo al coste.
 
-**Origen:** `_report_error` en `src/mailquery/cli.py:2518-2528`: escribe el payload con
-`write_json` y después repite `code`, `message` y `hint` en `stderr`. Es deliberado
+**Origen (re-auditoría 2026-12-04):** `_report_error` en `src/mailquery/cli.py:3177-3182`: escribe el payload con
+`write_json` y después repite `code`, `message` y `hint` en `stderr`, sin comprobar `isatty()` y sin bandera para silenciarlo. Es deliberado
 (docstring: "Write the error JSON and the human summary"), no un descuido.
 
 **Opciones de remediación (el dueño decide):**
@@ -84,7 +85,7 @@ payloads de la tarea del 2026-11-15 (10 `show` + 1 `search`).
 —un OTP, un aviso de dos líneas— no debería costar más de veinte veces su contenido en
 caracteres, ni pagar en cada respuesta campos que solo sirven para depurar.
 
-**Evidencia medida (2026-11-16, `mailquery` 3.0.0).** Reparto de los 10 `show` (26.279 chars):
+**Evidencia medida (2026-11-16, `mailquery` 3.0.0).** Reparto de los 10 `show` (26.279 chars). **Nota de re-auditoría (2026-12-04):** esta medición corresponde a los defaults de `show` previos a la salida compacta; con la fila mínima actual, `headers`, `source`, `to`, `cc` y `message_id` ya no se entregan sin `--fields` (hallazgos #1–#4 resueltos).
 
 | Campo | chars | % |
 |---|---|---|
@@ -119,10 +120,10 @@ formato/estructura 420 + cabecera (`ok`, `command`, `generated_at`, `content_not
 | # | Hallazgo | Ahorro medido | Remediación |
 |---|---|---|---|
 | 1 | Indentación de 2 espacios | 21 % en `search`, 18 % en un `show` corto | **Resuelto (2026-11-29):** `--compact` (RF-93) deja el JSON en una sola línea; pretty-print solo cuando `stdout` es TTY queda descartado |
-| 2 | `headers` duplica `from`/`to`/`cc`/`subject`/`date_sent`/`message_id` (253 vs 259 chars) | 9,2 % | opt-in `--fields headers` |
-| 3 | `source` publica la ruta absoluta del `.emlx` | 7,2 % | opt-in `--fields source` |
+| 2 | `headers` duplica `from`/`to`/`cc`/`subject`/`date_sent`/`message_id` (253 vs 259 chars) | 9,2 % | **Resuelto (verificado 2026-12-04):** `show` sin `--fields` ya no entrega `headers`; la fila mínima es `uid, subject, from, date_received, body_text, body_truncated, quoted_chars, attachments` (`SHOW_DEFAULT_FIELDS`, `search.py:196-206`) |
+| 3 | `source` publica la ruta absoluta del `.emlx` | 7,2 % | **Resuelto (verificado 2026-12-04):** `source` tampoco está en la fila mínima de `show`; solo se entrega con `--fields source` |
 | 4 | `mailbox` repite la cuenta en cada fila | 33 % de las filas de `search` | **Resuelto (2026-11-29):** `mailbox` como cadena `"<etiqueta>/<path>"` (RF-92); el mapa `mailboxes` por respuesta queda descartado |
-| 5 | `content_notice` de 158 chars fijos | 8,2 % de un payload corto | recortar a ≤80 chars sin cambiar el mensaje |
+| 5 | `content_notice` de 156 chars fijos (re-medido el 2026-12-04) | 8,2 % de un payload corto | recortar a ≤80 chars sin cambiar el mensaje |
 | 6 | Flags en su valor por defecto (`is_flagged`, `partial`, `readable`, `body_truncated`, `attachments: []`) | ~1 % | **no compensa**: rompe la lectura directa y gana poco |
 | 7 | Bloque `scan` (~120 chars) | — | `--stats` opt-in |
 
@@ -143,10 +144,10 @@ del store. El argumento de privacidad es independiente del de tamaño.
 
 | AC | Criterio verificable | Prueba |
 |----|----------------------|--------|
-| AC-FR-02.1 | `--compact` deja el JSON sin indentación y semánticamente idéntico (`json.loads` igual); en un `search` de 20 filas ahorra ≥15 % | `UT-JSON-01`, `UT-JSON-02` |
-| AC-FR-02.2 | `headers` ausente por defecto; `--fields headers` devuelve exactamente el bloque actual | `UT-JSON-03` |
-| AC-FR-02.3 | `source` ausente por defecto y ningún payload por defecto contiene `"/Users/"` ni `"Library/Mail"`; `--fields source` lo devuelve | `UT-JSON-04` |
-| AC-FR-02.4 | 20 filas del mismo folder producen **una** entrada en `mailboxes` y `mailbox` es el path; la cuenta se resuelve por el mapa | `UT-JSON-05` |
+| AC-FR-02.1 | **Cumplido (2026-11-29, RF-93):** `--compact` deja el JSON en una sola línea, semánticamente idéntico (`json.loads` igual); en un `search` de 20 filas ahorra ≥15 % | `UT-JSON-01`, `UT-JSON-02` |
+| AC-FR-02.2 | **Cumplido (verificado 2026-12-04):** `headers` ausente por defecto; `--fields headers` devuelve el bloque | `UT-JSON-03` |
+| AC-FR-02.3 | **Cumplido (verificado 2026-12-04):** `source` ausente por defecto; solo `--fields source` lo devuelve | `UT-JSON-04` |
+| AC-FR-02.4 | **Descartado (2026-11-29):** resuelto por RF-92 con `mailbox` como cadena `"<etiqueta>/<path>"`; el mapa por respuesta quedó descartado (contradecía el hallazgo #4) | `UT-JSON-05` |
 | AC-FR-02.5 | `content_notice` ≤80 chars, sigue apareciendo en `search`/`new`/`show`/`attachment` y sigue ausente en `errors`, `doctor` y `mailboxes` | `DOC-12.01`, `UT-JSON-06` |
 | AC-FR-02.6 | `scan` solo aparece con `--stats` (si se aprueba el punto 7) | `UT-JSON-07` |
 | AC-FR-02.7 | El cambio de contrato queda en `INTERFACES.md` y el PRD con nota de versión, y `pytest -k "FLD or DOC or JSON"` en verde | suite |
@@ -156,17 +157,17 @@ del store. El argumento de privacidad es independiente del de tamaño.
 ## FR-03 — `--limit` se aplica en el núcleo después de recibir todas las filas de cada driver; un plugin remoto no recibe el límite
 
 **Antes:** OBS-03. **Registrado:** 2026-11-18, por decisión del dueño. **Prioridad:** baja.
-**Estado:** pendiente de verificación en el núcleo; no hay decisión que tomar hasta confirmar el
-comportamiento.
+**Estado:** **verificada el 2026-12-04** —la pregunta de la entrada está respondida; queda
+pendiente solo la decisión del dueño (documentar el comportamiento o pasar el límite al driver).
 
-**Pregunta a verificar:** si `search`/`new` aplican `--limit` sobre lo que ya devolvió cada
+**Pregunta (respondida):** si `search`/`new` aplican `--limit` sobre lo que ya devolvió cada
 driver (el driver entrega todas las coincidencias y el núcleo recorta), o si el núcleo pasa el
 límite al driver para que corte en el origen.
 
-**Indicio (lectura del código, sin prueba):**
+**Confirmado (re-auditoría 2026-12-04):**
 
-- `src/mailquery/search.py:691-692` (`search`) y `:837-842` (`new`): `page = merged[:limit]` y
-  `truncated = len(merged) > limit`, sobre la lista ya mezclada de todos los drivers.
+- `MailBackend.query()` (`src/mailquery/backends/base.py:250-260`) no recibe `limit`: solo `mailbox_ids`, filtros y `order`.
+- `src/mailquery/search.py:740` (`search`) y `932-934` (`new`): `page = merged[:limit]`, sobre la lista ya mezclada de todos los drivers.
 - `src/mailquery/plugins/api.py` no menciona ningún parámetro de límite.
 - `scan` de una captura real en Outlook (`--since 1w --limit 5`): `candidates: 101`,
   `messages_read: 5`. El filtrado por metadatos recorre todos los candidatos y solo se abren los
@@ -184,13 +185,9 @@ límite al driver para que corte en el origen.
 - La ordenación global entre varios drivers necesita los candidatos de todos, pero bastan los
   `N` primeros de cada uno (orden descendente por `date_received`), no todos.
 
-**Qué verificar:**
-
-1. Recorrido de `run_search` y `run_new` desde la consulta al driver hasta `merged[:limit]`: qué
-   recibe cada driver y qué devuelve.
-2. Firma de las operaciones de búsqueda de `MailBackend` y del contrato de plugins en
-   `docs/INTERFACES.md`: si existe algún parámetro de límite u orden.
-3. Medición con un driver de prueba que cuente filas entregadas frente a filas emitidas.
+**Qué quedó por medir:** solo el punto 3 original —la medición con un driver de prueba que
+cuente filas entregadas frente a filas emitidas—, y solo si la decisión va por la opción 2. Los
+puntos 1 y 2 (recorrido y firmas) quedaron cubiertos por la confirmación de arriba.
 
 **Opciones, si se confirma (el dueño decide):**
 
@@ -209,8 +206,8 @@ dejaría de ser gratis con la opción 2.
 **Antes:** OBS-04. **Registrado:** 2026-11-29, durante la implementación de `tope-de-bytes`
 (ajeno a esa unidad).
 
-**Síntoma:** `UT-ATC-08.02` comprueba que el log de `attachment` no contiene datos del usuario y
-prohíbe literales como `83143`. El formato del log incluye `run=%(run_id)s`, y `logging_setup`
+**Síntoma:** `UT-ATC-08.02` (`tests/test_cli.py:3470-3484`) comprueba que el log de `attachment` no contiene datos del usuario y
+prohíbe literales como `83143`, cotejándolos contra el texto completo del log **sin filtrar el campo `run=`** (verificado el 2026-12-04). El formato del log incluye `run=%(run_id)s`, y `logging_setup`
 genera ese id con `uuid.uuid4().hex[:12]`, así que una corrida cuyo id contenga el literal
 prohibido falla sin ningún defecto en el código. Ocurrió una vez en la matriz de Windows
 (Python 3.11) del PR #26 con el id `7e83143e5d04`; la re-ejecución del job pasó.
@@ -242,6 +239,9 @@ dos lecturas. Ocurrió dos veces al correr dos suites del lote en paralelo (15:0
 
 **Causa:** los grupos SMOKE usan el home real del usuario y otro proceso (otra suite o un
 `mailquery` en curso) escribe en `~/.mailquery/tmp` mientras el test compara la instantánea.
+`_snapshot` (`tests/test_smoke.py:112-123`) recorre `rglob("*")` registrando tamaño y `mtime`
+de cada archivo, **sin excluir `tmp/`**, y la comparación contra el home real está en
+`test_smoke.py:150` y `:393` (verificado el 2026-12-04).
 
 **Instrucción operativa:** ejecutar la suite completa en serie, sin otras suites ni comandos
 `mailquery` en paralelo; una corrida aislada es la referencia válida.
@@ -280,12 +280,12 @@ superan los límites).
 
 **Observación:** Al incorporar `CLAUDE.md` (§`Source code limits`), existen **11 archivos en `src/`** sobre el tope de 800 líneas (5 por encima de 1.050) y **18 archivos en `tests/`** sobre el tope de 1.050 líneas (7 por encima de 2.100).
 
-**Tabla: Archivos que superan el límite duro (medido el 2026-12-01)**
+**Tabla: Archivos que superan el límite duro (medido el 2026-12-01; re-medido el 2026-12-04)**
 
-| Ámbito | Archivos sobre el límite | Principales casos (líneas) |
+| Ámbito | Archivos sobre el límite | Principales casos (líneas, 2026-12-04) |
 |---|---|---|
-| `src/` (>800) | 11 | `search.py` (3.507), `cli.py` (3.423), `backends/outlook.py` (2.408), `output.py` (1.931), `config.py` (1.240), `backends/apple_mail.py` (1.026), `attachments/engine.py` (975), `emlx.py` (958), `backends/outlook_com.py` (892), `plugins/api.py` (876), `store.py` (855) |
-| `tests/` (>1.050) | 18 | `test_outlook.py` (7.780), `test_cli.py` (4.573), `test_search.py` (3.880), `test_integration.py` (2.928), `fakes/outlook.py` (2.580), `test_content_wiring.py` (2.174), `test_attachments.py` (2.130), `test_mcp_server.py` (1.989), `test_group_count.py` (1.833), `test_plugins.py` (1.802), `test_config.py` (1.699), `test_multidriver.py` (1.597), `fixtures/make_fixtures.py` (1.523), `test_fields.py` (1.483), `test_smoke.py` (1.317), `test_content.py` (1.210), `test_state.py` (1.176), `test_changes_structure.py` (1.057) |
+| `src/` (>800) | 11 | `search.py` (3.386), `cli.py` (3.328), `backends/outlook.py` (2.408), `output.py` (1.915), `config.py` (1.240), `backends/apple_mail.py` (1.026), `attachments/engine.py` (975), `emlx.py` (958), `backends/outlook_com.py` (892), `plugins/api.py` (876), `store.py` (855) |
+| `tests/` (>1.050) | 18 | `test_outlook.py` (7.774), `test_cli.py` (4.567), `test_search.py` (3.878), `test_integration.py` (2.928), `fakes/outlook.py` (2.580), `test_content_wiring.py` (2.173), `test_attachments.py` (2.130), `test_mcp_server.py` (1.989), `test_group_count.py` (1.833), `test_plugins.py` (1.802), `test_config.py` (1.699), `test_multidriver.py` (1.596), `fixtures/make_fixtures.py` (1.523), `test_fields.py` (1.483), `test_smoke.py` (1.317), `test_content.py` (1.210), `test_state.py` (1.176), `test_changes_structure.py` (1.057) |
 
 **Pendiente:** auditar estos archivos (código muerto, duplicación, longitud de línea >120 y anidamiento >4) y refactorizarlos por responsabilidad en módulos/subpaquetes más pequeños.
 
@@ -296,7 +296,7 @@ superan los límites).
 ## FR-08 — Optimización de rendimiento de `--text` en Outlook (propuesta 3)
 
 **Antes:** PROP-01. **Registrado:** 2026-12-01, por decisión del dueño. **Estado:** propuesta
-registrada, pendiente de cerrar [BUG-40](KNOWN-DEFECTS.md) y [BUG-27](KNOWN-DEFECTS.md) antes de
+registrada, pendiente de cerrar [BUG-40](KNOWN-DEFECTS.md) (que absorbió BUG-27) antes de
 evaluar implementación.
 
 **Alcance e impacto:**
@@ -308,21 +308,21 @@ evaluar implementación.
 
 | Etapa | 1ª corrida | 2ª+ corrida (misma ventana) | Ahorro de tokens |
 |-------|------------|-----------------------------|------------------|
-| Base actual (antes de BUG-40/BUG-27) | ~13 s | ~13 s | 0 |
-| Tras cerrar BUG-40 + BUG-27 | ~6–7 s | ~6–7 s | 0 |
+| Base actual (antes de BUG-40) | ~13 s | ~13 s | 0 |
+| Tras cerrar BUG-40 | ~6–7 s | ~6–7 s | 0 |
 | + Paso 1 (sin caché) | ~4–5 s | ~4–5 s | 0 |
 | + Paso 2 (`cache_body_text` en SQLite) | ~4–5 s (+10–30 ms escritura) | ~1,5–2 s | 0 |
 
 **Orden de ejecución acordado (secuencial):**
 
-1. Cerrar BUG-40 y BUG-27 primero.
+1. Cerrar BUG-40 (incluye el ex BUG-27) primero.
 2. Implementar **Paso 1** (coordinado con BUG-29) y medir en condiciones reales.
 3. Con números reales, decidir si vale la pena implementar **Paso 2**.
 
-**Paso 1 — Optimizaciones sin estado (prioridad inmediata si se decide abordar):**
+**Paso 1 — Optimizaciones sin estado (prioridad inmediata si se decide abordar; funciones verificadas el 2026-12-04):**
 
-- Diferir `_transport_headers` (`PR_TRANSPORT_MESSAGE_HEADERS` + `HeaderParser`) y `_reply_evidence(item)` en `OutlookBackend.load_snippet` / `_load_body(row, details=False)` (`src/mailquery/backends/outlook.py`), ejecutándolos solo para los mensajes ganadores en `_build_messages` (`src/mailquery/search.py`) vía `load_headers`.
-- Saltar `_build_segments` durante el escaneo `--text` usando `_HtmlTextExtractor.text()` (`src/mailquery/output.py`), recomputando segmentos solo para los ganadores cuando se solicita `snippet` o `body`.
+- Diferir `_transport_headers` (`PR_TRANSPORT_MESSAGE_HEADERS` + `HeaderParser`, `outlook.py:2260`) y `_reply_evidence(item)` (`outlook.py:2233`) en `OutlookBackend.load_snippet` (`outlook.py:1370`) / `_load_body(row, details=False)` (`outlook.py:1292`), ejecutándolos solo para los mensajes ganadores en `_build_messages` (`src/mailquery/search.py`) vía `load_headers`.
+- Saltar `_build_segments` durante el escaneo `--text` usando `_HtmlTextExtractor.text()` (`src/mailquery/output.py:693` y `846`), recomputando segmentos solo para los ganadores cuando se solicita `snippet` o `body`.
 
 **Paso 2 — Caché de cuerpos `cache_body_text` en `~/.mailquery/db/cache.db` (condicional a mediciones del Paso 1):**
 
@@ -350,4 +350,56 @@ CREATE INDEX cache_body_text_received ON cache_body_text (date_received);
 - **Contenido y límite de tamaño (recomendado):** guardar `body_text` sanitizado (no `folded_text`; `_fold()` se aplica en memoria durante `--text`), truncado al guardar por encima de `MAX_CACHE_BODY_CHARS` (tope por definir, p. ej. 64 KB / 100 KB) para acotar memoria y disco.
 - **Métricas y configuración:** `scan.messages_read` conserva su semántica actual (lecturas en vivo al cliente); sin nuevos campos JSON. Configurable mediante `body_cache` en `config.toml`, habilitado (`true`) por defecto. Poda vía `mailquery cache prune --older-than <duración>` y reporte de tamaño en `doctor`.
 
-**Relación con otras entradas:** depende de [BUG-40](KNOWN-DEFECTS.md) y [BUG-27](KNOWN-DEFECTS.md); el Paso 1 se coordina con [BUG-29](KNOWN-DEFECTS.md).
+**Relación con otras entradas:** depende de [BUG-40](KNOWN-DEFECTS.md) (incluye el ex BUG-27); el Paso 1 se coordina con [BUG-29](KNOWN-DEFECTS.md).
+
+---
+
+## FR-09 — Las respuestas JSON incluyen propiedades nulas y colecciones vacías
+
+**Antes:** BUG-37 (estado "Observado" en `KNOWN-DEFECTS.md`). **Registrado:** 2026-11-18, por decisión del dueño. **Reclasificada el 2026-12-04:** es una propuesta de cambio de contrato, no un defecto —la serialización actual es deliberada—, así que vive aquí y no en el registro de defectos. **Estado:** pendiente de decisión; hasta entonces no se implementa ni cambia el contrato.
+
+**Propuesta:** en toda la aplicación, ninguna respuesta JSON incluye una propiedad cuyo valor sea `null`, una lista vacía (`[]`), un objeto vacío (`{}`) o una cadena vacía (`""`). La regla se aplica a cualquier nivel: raíz, objetos anidados y elementos de listas. Una propiedad ausente significa "sin valor" o "vacía".
+
+**Comportamiento actual (2026-11-18, `mailquery` 3.0.0a1, Windows/Outlook):** en 35 capturas reales, las propiedades nulas o vacías aparecen así:
+
+**Tabla: Propiedades nulas o vacías en 35 capturas reales**
+
+| Propiedad | Valor | Apariciones | Comandos |
+|---|---|---|---|
+| `warnings` | `[]` | 13 | todos los de éxito |
+| `hint` | `null` | 6 | `search`, `new` |
+| `excluded_stores[].path` | `null` | 4 | `mailboxes` |
+| `plugins` | `[]` | 2 | `doctor` |
+| `cursor.previous`, `cursor.current` | `null` | 2 cada una | `new --peek` (primera corrida) |
+| `message.attachments[].cached_path` | `null` | 2 | `show` |
+| `message.source.emlx_path` | `null` | 2 | `show` (siempre `null` en Windows) |
+| `checks`, `not_evaluated` | `[]` | 1 cada una | `doctor --json --failures` sin fallos |
+| `messages` | `[]` | 1 | `search` sin resultados |
+
+`cc: []` y `attachments: []` aparecen en las mismas condiciones en mensajes sin copia o sin adjuntos. `command` nunca está vacío: el ejemplo `command: ""` no ocurre.
+
+**Impacto medido:** omitirlas reduce el JSON minificado un 0,5 % en el total de las capturas, pero en respuestas cortas la reducción es mayor: 44 % en `doctor --json --failures` sin fallos (131 → 73 B), 6 % en `new --peek` y 5 % en `search` sin resultados. El valor principal es de forma: el consumidor no recibe claves que no aportan información.
+
+**Origen (verificado el 2026-12-04):** `src/mailquery/output.py:1907-1910` (`write_json` → `serialize_json_line` → `dumps_json`): serializa el payload tal como lo construye cada comando, sin filtrar valores vacíos.
+
+**Alcance:** no cubre `false` ni `0`, que siguen siendo valores (`truncated: false`, `count: 0`).
+
+**Ejemplo:** `doctor --json --failures` sin fallos hoy entrega `checks`, `not_evaluated`, `plugins` y `warnings` vacíos (131 B minificado). Con la regla queda `{"ok":true,"command":"doctor","generated_at":"…"}` (73 B). El dueño observó que, aun así, es demasiado texto para "todo bien". Quitar también `command` y `generated_at` dejaría `{"ok":true}` (11 B), pero eso cambia la envoltura común de todas las respuestas y queda fuera de esta solicitud.
+
+**Riesgos:**
+
+- **Contrato de salida:** es un cambio incompatible. Un consumidor que hoy lee `payload["warnings"]` o `payload["messages"]` sin valor por defecto falla con `KeyError`. Afecta al skill, a scripts de terceros y a los plugins que comparan la salida.
+- **Ausencia ambigua:** hoy "ausente" puede significar "no pedido con `--fields`" (por ejemplo `cc` fuera de la fila mínima). Con la regla, `cc` ausente también significa "sin copia". El consumidor ya no distingue "no lo pedí" de "está vacío" sin recordar qué pidió. Lo mismo con `headers` o `attachments` en `show --fields`.
+- **`null` con significado:** algunos `null` son información, no vacío: `cursor.previous: null` es "primera corrida" y `cached_path: null` es "todavía no extraído". Omitirlos obliga a documentar qué significa cada ausencia, propiedad por propiedad.
+- **Esquema y validación:** cada propiedad pasa a ser opcional en `INTERFACES.md`, el PRD y en cualquier esquema JSON; el contrato pierde la garantía de forma fija que hoy permite leer la salida sin comprobaciones.
+- **Pruebas:** todos los goldens de `tests/fixtures/expected/` (macOS y Outlook) cambian; las pruebas que comparan claves exactas deben reescribirse.
+- **Plugins:** la regla debe aplicarse en el núcleo al serializar (`write_json`), no en cada driver, para que un plugin externo no pueda saltársela.
+
+**Conflictos con otras entradas:**
+
+- **FR-02 hallazgo 6** descartó omitir valores por defecto (≈1 % de ahorro y "obliga a cada consumidor a asumir ausente = default"). Esta solicitud lo contradice para `null`, colecciones y cadenas vacías; si se aprueba, FR-02 #6 debe actualizarse.
+- **[BUG-05](KNOWN-DEFECTS.md)** añade `recipients_truncated` y `to_count` solo cuando hay recorte; es coherente con esta regla.
+- **[BUG-07](KNOWN-DEFECTS.md)** (forma de `--count` y `--group-by`): si `messages` puede omitirse, la forma de cada modo debe quedar definida por las claves presentes, no por `messages: []`.
+- **[BUG-33](KNOWN-DEFECTS.md)** (avisos de contenido en `warnings[]`): con la regla, `warnings` desaparece en la mayoría de las respuestas; la decisión sobre dónde van los avisos de cada mensaje debe tomarse junto con esta.
+
+**Alternativas a evaluar:** (1) aplicar la regla completa; (2) aplicarla solo a las colecciones de la envoltura (`warnings`, `plugins`, `checks`, `not_evaluated`) y conservar los `null` con significado; (3) no aplicarla y reducir el sobre con salida minificada sin TTY (FR-02 #1), que ahorra más (10–44 %) sin cambiar el contrato.

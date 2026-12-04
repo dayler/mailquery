@@ -1,6 +1,6 @@
 # Defectos conocidos
 
-Estado: **36 defectos abiertos** (BUG-03 a BUG-40 menos BUG-04, cerrado el 2026-11-29: documentación, payload y desviaciones del código respecto del PRD) y **1 defecto observado** (BUG-37, pendiente de evaluar si se aplica). Seguimiento de defectos que el dueño reconoce en el producto actual. Las mejoras que **no** son defectos —el comportamiento es intencional, corregirlo cambiaría un contrato, o son ideas evaluadas y documentadas— se registran como solicitudes de mejora en [FEATURE-REQUESTS](FEATURE-REQUESTS.md) (prefijo `FR-`; antes `OBS-`/`PROP-` en este documento). Este documento no cambia el PRD: [PRD](prd/00-indice.md) describe el comportamiento actual y enlaza cada defecto como "Pendiente conocido".
+Estado (auditado el 2026-12-04 contra el código de `3.0.0a6`): **29 defectos abiertos** —de los cuales BUG-28 y BUG-29 quedaron reducidos a su residual tras las correcciones del 2026-12-01 y 2026-12-03—, **10 cerrados** (BUG-01, BUG-02 y BUG-04 corregidos; BUG-19, BUG-25, BUG-27, BUG-32, BUG-34, BUG-35 y BUG-36 fusionados en BUG-14, BUG-13, BUG-40, BUG-03 y BUG-24, respectivamente) y **1 retirado** (BUG-37: no es un defecto, es una propuesta de contrato, reclasificada como [FR-09](FEATURE-REQUESTS.md)). Seguimiento de defectos que el dueño reconoce en el producto actual. Las mejoras que **no** son defectos —el comportamiento es intencional, corregirlo cambiaría un contrato, o son ideas evaluadas y documentadas— se registran como solicitudes de mejora en [FEATURE-REQUESTS](FEATURE-REQUESTS.md) (prefijo `FR-`; antes `OBS-`/`PROP-` en este documento). Este documento no cambia el PRD: [PRD](prd/00-indice.md) describe el comportamiento actual y enlaza cada defecto como "Pendiente conocido".
 
 **Tabla: Índice de defectos**
 
@@ -8,7 +8,7 @@ Estado: **36 defectos abiertos** (BUG-03 a BUG-40 menos BUG-04, cerrado el 2026-
 |----|--------|--------|------------|
 | BUG-01 | `attachment` no extrae adjuntos de plugins `attachments: "remote"` | Cerrado el 2026-11-14 | 2026-11-12 |
 | BUG-02 | El skill no enseña `show UID --fields body_text` y `--fields` se lee como exclusivo de `search` | Cerrado el 2026-11-26 | 2026-11-16 |
-| BUG-03 | "Qué mejoraría del skill": afirmaciones no verificadas y semánticas ausentes | Abierto | 2026-11-16 |
+| BUG-03 | "Qué mejoraría del skill": afirmaciones no verificadas y semánticas ausentes (absorbe BUG-32) | Abierto (AC-03.1 y AC-03.5 pendientes) | 2026-11-16 |
 | BUG-04 | `mailbox` se repite completo en cada fila de `search` (24 veces, 3 valores) | Cerrado el 2026-11-29 (RF-92) | 2026-11-16 |
 | BUG-05 | Correos masivos: `to`/`cc` entregan la lista completa de cientos de destinatarios | Abierto | 2026-11-17 |
 | BUG-06 | `attachment --all`: el tope de `[attachments].timeout_seconds` no es por adjunto | Abierto | 2026-11-18 |
@@ -18,34 +18,34 @@ Estado: **36 defectos abiertos** (BUG-03 a BUG-40 menos BUG-04, cerrado el 2026-
 | BUG-10 | Un plugin puede disparar `W_HIDDEN_CONTENT`, `W_SENDER_AUTH_FAILED` y `W_REPLY_TO_MISMATCH` | Abierto | 2026-11-18 |
 | BUG-11 | Apple Mail: una parte `text/html` vacía recurre al texto plano sin `W_HTML_NO_TEXT` | Abierto | 2026-11-18 |
 | BUG-12 | `doctor`: fallos de un plugin fuera de `doctor_checks()` mal clasificados | Abierto | 2026-11-18 |
-| BUG-13 | `doctor` en texto repite `Plugins:` antes de cada plugin | Abierto | 2026-11-18 |
-| BUG-14 | `not_downloaded` tiene dos mensajes distintos según la ruta del código | Abierto | 2026-11-18 |
+| BUG-13 | `doctor` en texto: formato del informe (cabeceras `Plugins:` repetidas y líneas sin sangría; absorbe BUG-25) | Abierto | 2026-11-18 |
+| BUG-14 | Plantillas de mensaje de los errores de adjuntos: duplicadas y sin datos (absorbe BUG-19) | Abierto | 2026-11-18 |
 | BUG-15 | El registro no comprueba ninguna operación de `MailBackend` al cargar un plugin | Abierto | 2026-11-18 |
 | BUG-16 | La pantalla de *magic bytes* y el staging leen flujos distintos del adjunto | Abierto | 2026-11-18 |
 | BUG-17 | Outlook: item con solo cabeceras y adjuntos da `E_ATTACHMENT_UNREADABLE` en vez de `not_downloaded` | Abierto | 2026-11-18 |
 | BUG-18 | Uid de un plugin: `describe()` se llama antes de `parse_native_id` | Abierto | 2026-11-18 |
-| BUG-19 | Outlook: los errores del flujo de un adjunto no usan la plantilla de mensaje del núcleo | Abierto | 2026-11-18 |
+| BUG-19 | Outlook: los errores del flujo de un adjunto no usan la plantilla de mensaje del núcleo | Fusionado en BUG-14 el 2026-12-04 | 2026-11-18 |
 | BUG-20 | Apple Mail recorta y reemplaza el nombre del adjunto antes de las reglas del núcleo; Outlook no | Abierto | 2026-11-18 |
 | BUG-21 | Windows acepta `[scope."apple_mail:…"]` y falla después con `E_STORE_NOT_FOUND` | Abierto | 2026-11-18 |
 | BUG-22 | El hint de `E_DRIVER_UNKNOWN` no lista los drivers instalados en el uid ni en `[scope]` | Abierto | 2026-11-18 |
 | BUG-23 | Los subcomandos aceptan opciones abreviadas | Abierto | 2026-11-18 |
-| BUG-24 | Ayuda: colores en Python ≥ 3.14 y textos que contradicen el PRD | Abierto | 2026-11-18 |
-| BUG-25 | `doctor --failures` en texto: líneas de primer nivel sin sangría | Abierto | 2026-11-18 |
+| BUG-24 | Ayuda: colores en Python ≥ 3.14 y textos que contradicen el PRD (absorbe BUG-34, BUG-35 y BUG-36) | Abierto | 2026-11-18 |
+| BUG-25 | `doctor --failures` en texto: líneas de primer nivel sin sangría | Fusionado en BUG-13 el 2026-12-04 | 2026-11-18 |
 | BUG-26 | `W_NO_ACCOUNTS` dice que no hay cuentas declaradas cuando todas están excluidas | Abierto | 2026-11-18 |
-| BUG-27 | Los comodines `*` y `?` no cruzan saltos de línea | Abierto | 2026-11-18 |
-| BUG-28 | `--limit`, `--since`/`--until` e `--include-mailbox` vacío se validan después de abrir el cliente | Abierto | 2026-11-18 |
-| BUG-29 | `--text`: warnings del cuerpo de candidatos que no coinciden y candidatos ilegibles descartados en silencio | Abierto | 2026-11-18 |
+| BUG-27 | Los comodines `*` y `?` no cruzan saltos de línea | Fusionado en BUG-40 el 2026-12-04 | 2026-11-18 |
+| BUG-28 | `--limit` e `--include-mailbox` vacío se validan después de abrir el cliente | Abierto (residual; lo demás corregido el 2026-12-01) | 2026-11-18 |
+| BUG-29 | `--text`: candidatos ilegibles descartados en silencio | Abierto (residual; lo demás corregido el 2026-12-03) | 2026-11-18 |
 | BUG-30 | `body.truncated` y `snippet` colapsan espacios en blanco de forma distinta | Abierto | 2026-11-18 |
 | BUG-31 | Docstrings y comentarios del código inexactos | Abierto | 2026-11-18 |
-| BUG-32 | Rango de un día: `--since D --until D` devuelve 0 y no está documentado en el skill, los README ni la ayuda | Abierto | 2026-11-18 |
+| BUG-32 | Rango de un día: `--since D --until D` devuelve 0 y no está documentado en el skill, los README ni la ayuda | Fusionado en BUG-03 el 2026-12-04 | 2026-11-18 |
 | BUG-33 | Los avisos de contenido de cada mensaje van en `warnings[]` como texto, separados del mensaje y con el uid completo | Abierto | 2026-11-18 |
-| BUG-34 | `search --help`: `--since`/`--until` no documentan todas las fechas relativas | Abierto | 2026-11-18 |
-| BUG-35 | `search --help`: la nota de URLs cita cabeceras, que `search` no devuelve, y omite el extracto | Abierto | 2026-11-18 |
-| BUG-36 | Ayuda de opciones: `--fields`, `--group-by` y `--count` usan la tercera persona y el resto el imperativo | Abierto | 2026-11-18 |
-| BUG-37 | Las respuestas JSON incluyen propiedades nulas y colecciones vacías | Observado | 2026-11-18 |
+| BUG-34 | `search --help`: `--since`/`--until` no documentan todas las fechas relativas | Fusionado en BUG-24 el 2026-12-04 | 2026-11-18 |
+| BUG-35 | `search --help`: la nota de URLs cita cabeceras, que `search` no devuelve, y omite el extracto | Fusionado en BUG-24 el 2026-12-04 | 2026-11-18 |
+| BUG-36 | Ayuda de opciones: `--fields`, `--group-by` y `--count` usan la tercera persona y el resto el imperativo | Fusionado en BUG-24 el 2026-12-04 | 2026-11-18 |
+| BUG-37 | Las respuestas JSON incluyen propiedades nulas y colecciones vacías | Retirado el 2026-12-04: reclasificado como FR-09 en FEATURE-REQUESTS.md | 2026-11-18 |
 | BUG-38 | El error `E_CLIENT_TIMEOUT` del watchdog de Outlook sale indentado aun con `--compact` | Abierto | 2026-11-30 |
-| BUG-39 | `INTERFACES.md` y `ROADMAP.md` siguen citando el código retirado `E_UNBOUNDED_SCAN` | Abierto | 2026-12-01 |
-| BUG-40 | `--text` con `*` en los extremos: el `.*` del regex hace la coincidencia ~65 veces más lenta | Abierto | 2026-12-01 |
+| BUG-39 | `INTERFACES.md`, `ROADMAP.md` y `docs/recipes/` siguen citando el código retirado `E_UNBOUNDED_SCAN` | Abierto | 2026-12-01 |
+| BUG-40 | Comodines: `*`/`?` no cruzan saltos de línea y el `.*` de los extremos hace la coincidencia ~67 veces más lenta (absorbe BUG-27) | Abierto | 2026-12-01 |
 
 ---
 
@@ -136,24 +136,28 @@ Registrarlos por separado crearía cinco entradas con el mismo origen, el mismo 
 el mismo estado. Por eso este es un defecto *paraguas* con criterios de aceptación
 numerados, uno por síntoma, de forma que cada uno se pueda cerrar por separado.
 BUG-02 se mantiene como entrada propia porque ya estaba registrado como reclamación
-concreta y conserva su remediación; AC-03.3 lo cierra desde el skill.
+concreta y conserva su remediación; AC-03.3 lo cierra desde el skill. BUG-32 se fusionó
+aquí el 2026-12-04: era el mismo síntoma 1 extendido a los README y la ayuda, con la
+misma causa y la misma remediación.
 
-### Síntoma 1 — `--until` es exclusivo y el skill no lo dice
+### Síntoma 1 — `--until` es exclusivo y ni el skill, los README ni la ayuda lo enseñan (absorbe BUG-32)
 
-**Comportamiento esperado:** el skill describe la semántica temporal de `--since`/`--until`,
-porque "ayer" se escribe de forma natural como `--since AYER --until AYER`, y esa forma
-devuelve 0 mensajes.
+**Comportamiento esperado:** el skill, ambos README y la ayuda de `search` describen la
+semántica temporal de `--since`/`--until`, porque "ayer" se escribe de forma natural como
+`--since AYER --until AYER`, y esa forma devuelve 0 mensajes.
 
-**Comportamiento observado (2026-11-16, `mailquery` 3.0.0):**
+**Comportamiento observado (re-auditado el 2026-12-04 sobre `3.0.0a6`):**
 
 ```
 mailquery search --since 2026-11-15 --until 2026-11-15 --count   → 0
 mailquery search --since 2026-11-15 --until 2026-11-16 --count   → 15
 ```
 
-- El CLI lo dice (`--until TIME  received before TIME (exclusive)`), así que la ayuda es correcta.
-- `SKILL.md` líneas 74–78 solo enumera `--since`, `--until` entre los filtros, y los ejemplos 153–156 no muestran **ni un solo** rango con ambos: la forma que falla es justo la que el skill no ejemplifica.
-- El `hint` de 0 resultados agrava el diagnóstico: sugiere `run "mailquery mailboxes"` en lugar de señalar que el rango está vacío.
+- El CLI lo dice (`--until TIME  received before TIME (exclusive)`), así que la semántica es correcta; falta documentarla.
+- `SKILL.md` enumera `--since`/`--until` entre los filtros (líneas 109 y 143–149) sin la semántica inclusivo/exclusivo ni ejemplo de rango de un día. Avance parcial: la sección de paginación (línea 257) ahora menciona "`--until` (exclusive)", pero la enumeración de filtros sigue sin semántica y no hay ejemplo.
+- `README.md:606` y `README.es.md:620` dicen "`--since` is inclusive and `--until` exclusive" / "`--since` incluye y `--until` excluye", pero no dicen qué vale una fecha sin hora ni muestran un día completo, así que la consecuencia (`--since D --until D` = 0) no se deduce.
+- La ayuda de `search` (`cli.py:554` y `559`; epílogo en `cli_help.py:26-44`) tampoco trae el ejemplo de día completo ni "00:00 local".
+- El `hint` de 0 resultados no señala el rango vacío y sugiere `mailquery mailboxes` (`search.py:3254`).
 
 **Impacto medido:** 2 llamadas perdidas en la tarea del 2026-11-15 y una pista de
 diagnóstico engañosa que llevó a buscar carpetas en vez de corregir el rango.
@@ -199,11 +203,13 @@ con una suite en verde: la prueba verifica presencia, no correspondencia.
 respuesta que hubo que corregir ante el dueño. El síntoma 4 es lo que permite que
 vuelvan a aparecer.
 
-**Origen:**
+**Origen (re-auditoría 2026-12-04):**
 
-- `skills/mailquery/SKILL.md:74-78` (enumeración de filtros sin semántica), `:153-156` (ejemplos sin rango de un día), `:81-90` (bloque de `--fields`).
-- `src/mailquery/search.py:63-114` (`SEARCH_ROW_FIELDS` y `SHOW_FIELDS`, fuente de las listas).
-- `tests/test_fields.py:872-896` (DOC-10.02/10.03: presencia, no correspondencia).
+- `skills/mailquery/SKILL.md:109` (enumeración de filtros sin semántica), `:143-149` (ventana temporal), `:335-342` (ejemplos sin rango de un día), `:81-90` (bloque de `--fields`).
+- `README.md:606` y `README.es.md:620` (regla inclusivo/exclusivo sin fecha sin hora ni ejemplo).
+- `src/mailquery/cli.py:554` y `559` (ayuda de `--since`/`--until`), epílogo en `src/mailquery/cli_help.py:26-44`.
+- `src/mailquery/search.py` (`SEARCH_ROW_FIELDS` y `SHOW_FIELDS`, fuente de las listas de campos).
+- `tests/test_fields.py` (DOC-10.02/10.03: presencia, no correspondencia).
 
 ### Criterios de aceptación
 
@@ -215,6 +221,8 @@ vuelvan a aparecer.
 | AC-03.4 | Todo nombre de campo citado en el skill existe en la lista `-h` del comando al que se atribuye | `DOC-11.04`, parametrizado sobre `SEARCH_FIELDS_TEXT` y `SHOW_FIELDS_TEXT` |
 | AC-03.5 | El comportamiento de `--include-mailbox` con carpeta vacía está documentado, o la respuesta lo avisa | `DOC-11.05` o un caso `UT-SRCH-…` |
 | AC-03.6 | `pytest -k "DOC_10 or DOC_11"` en verde sin modificar los casos existentes | suite completa |
+| AC-03.7 | `README.md` y `README.es.md` contienen la regla de la fecha sin hora (00:00 local) y el mismo ejemplo de día completo (ex AC-32.2) | caso `DOC-…` |
+| AC-03.8 | `search -h` contiene el ejemplo de día completo y "00:00 local" (ex AC-32.3) | caso `DOC-10.…` |
 
 **Cumplidos el 2026-11-26:** AC-03.2, AC-03.3 y AC-03.4, con los casos DOC-10.05 a DOC-10.08 de `docs/tests/docs-packaging.md`, y AC-03.6. El defecto sigue abierto por AC-03.1 y AC-03.5.
 
@@ -363,16 +371,17 @@ Mensaje de 106 destinatarios en `To`, 0 en `Cc` y un cuerpo de 1.116 chars:
 | `body_text` (el contenido útil) | 1.116 | 5,6 % |
 | payload con `to` y `headers.To` vacíos | 2.887 | 14,5 % |
 
-- `show` sin `--fields` entrega todos los campos de `SHOW_FIELDS`, incluidos `to`, `cc` y `headers`. Así, la lista se paga **dos veces** (objeto y cabecera).
-- En `search`/`new`, `to`/`cc` no están en la fila por defecto, pero `--fields to,cc` o `--fields all` multiplican el tamaño de la fila (×14,5 en este caso) por cada mensaje masivo del listado.
+- **Nota de re-auditoría (2026-12-04):** la viñeta original "`show` sin `--fields` entrega todos los campos de `SHOW_FIELDS`, incluidos `to`, `cc` y `headers`" ya no aplica: con la salida compacta (RF-92/93), la fila mínima de `show` es `SHOW_DEFAULT_FIELDS` (`search.py:196-206`: uid, subject, from, date_received, body_text, body_truncated, quoted_chars, attachments) y no incluye `to`, `cc` ni `headers`. La medición de 19.906 chars corresponde a los defaults previos.
+- **Residual vigente:** en `search`/`new`, `--fields to,cc` o `--fields all` siguen multiplicando el tamaño de la fila (×14,5 en el caso medido) por cada mensaje masivo del listado, sin tope y sin aviso; `--fields to,cc` en `show` también entrega la lista completa.
 - El filtro `--to` necesita la lista completa para buscar coincidencias, y debe seguir usándola. El defecto está en lo que se **entrega**, no en lo que se lee.
 
-**Origen:**
+**Origen (re-auditoría 2026-12-04, `3.0.0a6`):**
 
-- `src/mailquery/search.py:1541-1563` (`_recipient_lists` / `_sanitized_recipients`): copian todas las entradas sin límite.
-- `src/mailquery/search.py:2632` (`_show_headers`): construye `headers.To`/`Cc` uniendo la lista completa.
-- `src/mailquery/search.py:167-177` (`show_message_fields`): sin `--fields`, `show` entrega `to`, `cc` y `headers` a la vez.
-- `src/mailquery/backends/outlook.py:743-773` (`recipients`): en Outlook, además, abre cada destinatario por COM (`PropertyAccessor` por entrada), así que el coste también crece en tiempo. No está medido.
+- `src/mailquery/search.py:1655-1677` (`_recipient_lists` / `_sanitized_recipients`): copian todas las entradas sin límite; por fila en `search.py:2093` y en la vía de `show` (`search.py:1140`, `1946-1947`).
+- `_show_headers` construye `headers.To`/`Cc` uniendo la lista completa; `to`/`cc` y `headers` ya no están en el default de `show` (solo vía `--fields`), pero la lista completa se entrega al pedirla.
+- `src/mailquery/backends/outlook.py` (`recipients`): en Outlook, además, abre cada destinatario por COM (`PropertyAccessor` por entrada), así que el coste también crece en tiempo. No está medido.
+
+**Nota de auditoría (2026-12-04):** sin tope, sin `to_count`/`cc_count`, sin `W_RECIPIENTS_TRUNCATED` y sin `--recipients` en todo `src/`: la remediación propuesta no se implementó.
 
 **Impacto:** en la tarea, ≈17.000 chars (≈4.600 tokens) de un solo `show` no aportaron nada.
 Para crear el evento bastaban el cuerpo y la fecha. Las invitaciones, los comunicados y los
@@ -406,6 +415,8 @@ aunque `headers` pase a ser opt-in.
 | AC-05.7 | Sobre el mensaje de 106 destinatarios, `show` sin `--fields` pesa ≤25 % del payload actual (medido: el piso sin listas es 14,5 %) | `UT-RCP-07` |
 | AC-05.8 | `[content].max_recipients`, `--recipients all` y `W_RECIPIENTS_TRUNCATED` quedan en `INTERFACES.md`, el PRD (nota de versión) y `SKILL.md`; suite en verde | suite, `DOC-11.…` |
 
+**Nota de re-auditoría (2026-12-04):** con la fila mínima actual de `show` (RF-92/93), AC-05.7 ya se cumple de facto; el criterio relevante pasa a ser `--fields to,cc` y `--fields all`, tanto en `search`/`new` como en `show`.
+
 **Decisión pendiente del dueño:** el valor de `N` (10 es la propuesta) y si `cc` comparte el
 tope con `to` o tiene uno propio.
 
@@ -419,7 +430,7 @@ tope con `to` o tiene uno propio.
 
 **Comportamiento observado:** el plazo de cada adjunto empieza cuando su flujo se abre para la revisión previa (`screen`), que abre todos los adjuntos antes de extraer ninguno. El plazo del adjunto N incluye la extracción de los adjuntos 1..N-1, así que todo `--all` debe caber en un solo tope. Con un driver de prueba, 3 adjuntos de 6 s y un tope de 10 s dan `E_CLIENT_TIMEOUT` en el adjunto 1.
 
-**Origen:** `src/mailquery/attachments/engine.py:241-245` (`_Deadlines.start()`), `515-517`, `538` y `583-585` (el `tracker.start()` posterior no reinicia el plazo).
+**Origen (re-auditoría 2026-12-04):** `src/mailquery/attachments/engine.py:241-245` (`_Deadlines.start()`, una vez por corrida), `489`, `515-516` y `538` (el `tracker.start()` posterior no reinicia el plazo: `index in self._instants`).
 
 ---
 
@@ -431,7 +442,7 @@ tope con `to` o tiene uno propio.
 
 **Comportamiento observado:** si no se lee ninguna cuenta (ninguna declarada o todas excluidas) o ninguna carpeta está permitida, la salida es `count, truncated, hint, messages, scan, warnings` con `messages: []` y sin `groups`.
 
-**Origen:** `src/mailquery/search.py:582-593` sale por `_empty_search_result` (`search.py:2897-2907`) antes de las ramas de `--count` y `--group-by` (`search.py:660`, `672`).
+**Origen (re-auditoría 2026-12-04):** `src/mailquery/search.py:637-651` sale por `_empty_search_result` (`search.py:3230-3240`) antes de las ramas de `--count` y `--group-by`.
 
 ---
 
@@ -443,7 +454,7 @@ tope con `to` o tiene uno propio.
 
 **Comportamiento observado:** la importación del plugin, la lectura de sus metadatos, el constructor, `close()` y el `close()` del iterador de bytes se ejecutan sin plazo. Un plugin que se cuelga en el constructor cuelga `doctor` y todos los comandos de datos.
 
-**Origen:** `src/mailquery/backends/registry.py:243`, `268-273`, `321-328`; `src/mailquery/cli.py:2178`, `2219`, `2389`; `src/mailquery/plugins/api.py:524-530`.
+**Origen (re-auditoría 2026-12-04):** `src/mailquery/backends/registry.py:321-340` (`_load_raw`), `371-382` (`_import_target`), `342-368` (`_plugin_metadata`) y `268-280` (`open`); `src/mailquery/cli.py:1384-1402` (`_close_backend` / `_close_native_id_access`, usados en `cli.py:1691` y `2878`); `src/mailquery/plugins/api.py:541-546` (`AttachmentStreamGuard._bounded`). El corte duro de 30 s existe solo para las operaciones del protocolo: `src/mailquery/plugins/api.py:444-473` y `690-731` (`METADATA_TIMEOUT_SECONDS` en `api.py:73`).
 
 ---
 
@@ -455,7 +466,7 @@ tope con `to` o tiene uno propio.
 
 **Comportamiento observado:** para un item con solo cabeceras locales (`W_BODY_NOT_LOCAL`), `_load_body` vuelve antes de leer `PR_TRANSPORT_MESSAGE_HEADERS` y entrega `headers: {}`, `authentication_results: None` y `reply_to: None`. El mismo mensaje emite `W_SENDER_AUTH_FAILED` con la fila por defecto (que usa `load_headers`) y no lo emite con `--fields snippet`, `--fields body` ni en `show`.
 
-**Origen:** `src/mailquery/backends/outlook.py:1062-1066` y `1962-1971`; `load_headers` (`outlook.py:1018-1044`) sí lee las cabeceras.
+**Origen (re-auditoría 2026-12-04):** `src/mailquery/backends/outlook.py:1311-1317` (`_load_body`) y `2349-2351` (`_unavailable_body`: entrega `headers: {}`, `authentication_results: None` y `reply_to: None`); `load_headers` (`outlook.py:1264-1290`) sí lee las cabeceras.
 
 ---
 
@@ -467,7 +478,7 @@ tope con `to` o tiene uno propio.
 
 **Comportamiento observado:** el núcleo toma `hidden_chars`, `authentication_results` y `reply_to` de la fila de cualquier driver y llama al `load_headers` de un plugin si lo define. La validación del cuerpo de un plugin no quita esas claves, y `METADATA_OPERATIONS` incluye `load_headers` y `mailboxes_without_counters`.
 
-**Origen:** `src/mailquery/search.py:2522-2536` (`_received_body`), `2580-2605` (`_headers_body`), `2588`; `src/mailquery/plugins/api.py:87`, `98`, `624-643` (`_valid_body`).
+**Origen (re-auditoría 2026-12-04):** `src/mailquery/search.py:2844-2857` (`_received_body`), `2906-2931` (`_headers_body`); `src/mailquery/plugins/api.py:640-659` (`_valid_body`: no quita esas claves), `85-107` (`METADATA_OPERATIONS`, con `load_headers` en la línea 100) y `792-816` (`_DriverCallProxy.__getattr__`); avisos emitidos en `src/mailquery/output.py:1790-1802`.
 
 ---
 
@@ -479,7 +490,7 @@ tope con `to` o tiene uno propio.
 
 **Comportamiento observado:** en Apple Mail, una parte `text/html` con solo espacios en blanco se descarta y el cuerpo sale de la parte `text/plain`, sin `W_HTML_NO_TEXT`. Las dos plataformas dan resultados distintos para el mismo mensaje.
 
-**Origen:** `src/mailquery/emlx.py:461-464` y `474`.
+**Origen (re-auditoría 2026-12-04):** `src/mailquery/emlx.py:484-487` (una parte `text/html` con solo espacios en blanco se descarta) y `502-504` (`W_HTML_NO_TEXT` solo si había HTML no vacío; el cuerpo sale de la parte `text/plain`).
 
 ---
 
@@ -495,31 +506,42 @@ tope con `to` o tiene uno propio.
 - El prefijo `E_PLUGIN_FAILED:` se usa también cuando el código mapeado es `E_PERMISSION`, `E_CLIENT_BUSY` o `E_PLUGIN_INCOMPATIBLE`.
 - Un `PluginError(reason="timeout")` del propio plugin se muestra con el texto del corte de 30 s.
 
-**Origen:** `src/mailquery/cli.py:2188-2194`, `2250-2257`, `2278-2280`; `src/mailquery/plugins/api.py:385-393`.
+**Origen (re-auditoría 2026-12-04):** `src/mailquery/cli.py:2919-2957` (`_plugin_config_check`: un `MailqueryError` de `accounts()`/`mailboxes()`/`resolve_mailbox()` se muestra dentro del chequeo `config`, sin añadir el chequeo `plugin`), `2909-2916` (`_plugin_failure_detail`: prefija `E_PLUGIN_FAILED:` a cualquier error no-timeout, incluidos `E_PERMISSION`, `E_CLIENT_BUSY` y `E_PLUGIN_INCOMPATIBLE`), `2840` y `2852`; mapeos en `src/mailquery/plugins/api.py:239-241`.
 
 ---
 
-## BUG-13 — `doctor` en texto repite `Plugins:` antes de cada plugin
+## BUG-13 — `doctor` en texto: formato del informe (cabeceras `Plugins:` repetidas y líneas sin sangría)
 
-**Registrado:** 2026-11-18, en la revisión de la conciliación de `PRD.md` v2.2.
+**Registrado:** 2026-11-18, en la revisión de la conciliación de `PRD.md` v2.2. **Ampliado el 2026-12-04:** absorbe BUG-25 (mismo renderer de texto del doctor).
 
-**Comportamiento esperado:** RF-79 y el ejemplo de §12.8: después de `Checks:` sale una sola sección `Plugins:` con el nombre de cada driver y sus filas debajo.
+**Comportamiento esperado:** RF-79 y el ejemplo de §12.8: después de `Checks:` sale una sola sección `Plugins:` con el nombre de cada driver y sus filas debajo. RF-74: el informe de `--failures` conserva el formato del informe de texto, con las líneas de cada sección bajo su cabecera.
 
-**Comportamiento observado:** con dos o más plugins declarados, el informe imprime una cabecera `Plugins:` antes de cada plugin, también con `--failures`.
+**Comportamiento observado:**
 
-**Origen:** `src/mailquery/cli.py:1862-1865` y `1924`.
+- Con dos o más plugins declarados, el informe imprime una cabecera `Plugins:` antes de cada plugin, también con `--failures` (ex BUG-13).
+- En `--failures`, las líneas `not evaluated: <nombres>` y `all checks passed` salen en la columna 0 bajo `Checks:`, mientras que las filas de chequeos y la línea `not evaluated:` de un plugin llevan sangría (ex BUG-25).
+
+**Origen (re-auditoría 2026-12-04):** `src/mailquery/cli.py:2519-2530` (informe completo: una cabecera `Plugins:` por plugin) y `2570-2583` (`--failures`: líneas de primer nivel sin sangría y cabeceras por plugin).
 
 ---
 
-## BUG-14 — `not_downloaded` tiene dos mensajes distintos según la ruta del código
+## BUG-14 — Plantillas de mensaje de los errores de adjuntos: duplicadas y sin datos
 
-**Registrado:** 2026-11-18, en la revisión de la conciliación de `PRD.md` v2.2.
+**Registrado:** 2026-11-18, en la revisión de la conciliación de `PRD.md` v2.2. **Ampliado el 2026-12-04:** absorbe BUG-19 (misma regla de propiedad de plantillas del núcleo, §12.6).
 
-**Comportamiento esperado:** el mismo `reason` da el mismo `message` en el motor de adjuntos y en la envoltura del plugin; §12.6 asigna la plantilla al núcleo (regla de propiedad), aunque su lista de plantillas no dice cuál corresponde a cada `reason`.
+**Comportamiento esperado:** §12.6 asigna al núcleo la plantilla de `message` de los errores de adjuntos: el mismo `reason` da el mismo `message` en cualquier ruta, y el texto incluye índice, nombre y uid del adjunto (`attachment <i> ('<nombre>') of message <uid> …`).
 
-**Comportamiento observado:** para `not_downloaded`, el motor de adjuntos dice `is not available in the local store` y la envoltura del plugin dice `could not be retrieved from its origin`.
+**Comportamiento observado:**
 
-**Origen:** `src/mailquery/attachments/engine.py:108` y `114`; `src/mailquery/plugins/api.py:247-248`.
+- Para `not_downloaded`, el motor de adjuntos dice `is not available in the local store` y la envoltura del plugin dice `could not be retrieved from its origin`: el mismo `reason` con dos mensajes (ex BUG-14).
+- Los errores del flujo de adjuntos de Outlook ya son `MailqueryError` con el texto del backend —`the attachment is corrupt or unreadable`, `the attachment is not available in the local store`— y el motor los propaga sin cambios: sin índice, nombre ni uid (ex BUG-19).
+
+**Origen (re-auditoría 2026-12-04):**
+
+- `src/mailquery/attachments/engine.py:106-117`: plantillas del motor (`not_downloaded` → `is not available in the local store`).
+- `src/mailquery/plugins/api.py:264`: plantilla de la envoltura del plugin (`not_downloaded` → `could not be retrieved from its origin`).
+- `src/mailquery/backends/outlook.py:1094-1118` y `2171-2179`: errores de flujo sin índice/nombre/uid.
+- `src/mailquery/attachments/engine.py:659-668` (`_driver_error`): devuelve el `MailqueryError` del driver tal cual, sin aplicarle la plantilla del núcleo.
 
 ---
 
@@ -531,7 +553,7 @@ tope con `to` o tiene uno propio.
 
 **Comportamiento observado:** el registro solo valida `driver`, `plugin_api` y las capacidades; no comprueba que exista ninguna operación de `MailBackend` (`doctor_checks`, `parse_native_id`, `accounts`, `mailboxes`, `query`, `attachments`, …). Un plugin sin `doctor_checks()` pasa el chequeo `driver` y solo falla en `doctor` como un chequeo `plugin` con `E_PLUGIN_FAILED`. Un plugin sin `parse_native_id` recibe su `<native_id>` sin validar en `show` y `attachment`. Un plugin sin otra operación falla en tiempo de ejecución, cuando el proxy del driver la pide, con un `AttributeError` en lugar de `E_PLUGIN_INCOMPATIBLE`.
 
-**Origen:** `src/mailquery/backends/registry.py:342-368` (`_plugin_metadata`); `src/mailquery/cli.py:941-950` (`_validate_command_native_id`); `src/mailquery/plugins/api.py:740-742` (`_DriverCallProxy.__getattr__`).
+**Origen (re-auditoría 2026-12-04):** `src/mailquery/backends/registry.py:342-368` (`_plugin_metadata`: solo valida `driver`, `plugin_api` y capacidades); `src/mailquery/cli.py:1487-1496` y `1153-1156` (un plugin sin `parse_native_id` recibe su `<native_id>` sin validar); `src/mailquery/plugins/api.py:792-796` (`_DriverCallProxy.__getattr__` devuelve un `AttributeError` en vez de `E_PLUGIN_INCOMPATIBLE`).
 
 ---
 
@@ -543,7 +565,7 @@ tope con `to` o tiene uno propio.
 
 **Comportamiento observado:** la pantalla abre un flujo del driver y lee su primer bloque; la extracción abre después un flujo nuevo del mismo adjunto y lo escribe en staging sin volver a clasificar su primer bloque. Un plugin remoto, o una segunda materialización de Outlook con `SaveAsFile`, puede entregar en el segundo flujo bytes distintos de los inspeccionados.
 
-**Origen:** `src/mailquery/attachments/engine.py:518` y `527` (pantalla), `540` (`extract` abre otro `driver_stream`); `src/mailquery/attachments/screening.py:133-134`.
+**Origen (re-auditoría 2026-12-04):** `src/mailquery/attachments/engine.py:508-513` (`driver_stream` abre un flujo nuevo en cada llamada), `533` y `540` (`extract` abre otro flujo del mismo adjunto); `src/mailquery/attachments/screening.py:134` y `153` (la pantalla abre su propio flujo y el primer bloque de la extracción no se vuelve a clasificar).
 
 ---
 
@@ -555,7 +577,7 @@ tope con `to` o tiene uno propio.
 
 **Comportamiento observado:** para un item de Outlook que no está descargado completo y señala adjuntos, `attachments()` lanza `E_ATTACHMENT_UNREADABLE` (`the attachments are not available in the local store and cannot be listed without downloading the message`).
 
-**Origen:** `src/mailquery/backends/outlook.py:817-823`.
+**Origen (re-auditoría 2026-12-04):** `src/mailquery/backends/outlook.py:1050-1057` (`attachments()`). Nota de auditoría: `attachment_stream` (`outlook.py:1093-1098`) sí devuelve `not_downloaded` para el mismo caso; solo la vía de listado clasifica mal.
 
 ---
 
@@ -567,19 +589,7 @@ tope con `to` o tiene uno propio.
 
 **Comportamiento observado:** en `show` y `attachment` con el uid de un plugin, el núcleo llama a `describe()` del driver (la llamada con la que abre el backend y registra su estrategia) antes de validar el `<native_id>` con `parse_native_id`; un uid inválido llega al plugin después de abrir su backend.
 
-**Origen:** `src/mailquery/cli.py:1018` y `921` (`show`: `describe` al abrir los drivers), `1027-1030` (`attachment`), `1032` (`show`); `_log_backend_connection` en `cli.py:1516-1525`.
-
----
-
-## BUG-19 — Outlook: los errores del flujo de un adjunto no usan la plantilla de mensaje del núcleo
-
-**Registrado:** 2026-11-18, en la revisión completa de `PRD.md` v2.2.
-
-**Comportamiento esperado:** RF-50 y §12.6: el núcleo posee la plantilla de `message` de los errores de adjuntos (`attachment <i> ('<nombre>') of message <uid> …`).
-
-**Comportamiento observado:** los errores del flujo de Outlook ya son `MailqueryError` con el texto del backend y el motor los propaga sin cambios; por ejemplo, `the attachment is corrupt or unreadable` o `the attachment is not available in the local store`, sin índice, nombre ni uid.
-
-**Origen:** `src/mailquery/backends/outlook.py:861-865`, `876-885` y `1823-1831`; `src/mailquery/attachments/engine.py:667-668` (`_driver_error` devuelve el `MailqueryError` tal cual).
+**Origen (re-auditoría 2026-12-04):** `src/mailquery/cli.py:1621` (`show`: `_open_drivers` con `describe`), `1630-1633` (`attachment`: `_log_backend_connection` antes de `_validate_command_native_id`) y `1635` (`show` valida después); `_log_backend_connection` en `cli.py:1467` y `2126`; la construcción del backend ocurre en `cli.py:1463`.
 
 ---
 
@@ -591,7 +601,7 @@ tope con `to` o tiene uno propio.
 
 **Comportamiento observado:** Apple Mail aplica `.strip()` al nombre (que quita también controles en los extremos, como `\t` o `\n`) y sustituye los surrogates sueltos por `U+FFFD` antes de que el núcleo lo vea, así que esos nombres no se bloquean por controles. Outlook entrega el nombre sin cambios. El mismo adjunto puede bloquearse en Windows y no en macOS.
 
-**Origen:** `src/mailquery/emlx.py:742-749` (`_attachment_part_name`) y `885-890` (`_clean_text`); `src/mailquery/backends/outlook.py:827` y `1644-1645` (`_text`).
+**Origen (re-auditoría 2026-12-04):** `src/mailquery/emlx.py:777-784` (`_attachment_part_name`) y `920-925` (`_clean_text`); `src/mailquery/backends/outlook.py:1060` y `1983-1984` (`_text` devuelve el nombre sin cambios).
 
 ---
 
@@ -603,7 +613,7 @@ tope con `to` o tiene uno propio.
 
 **Comportamiento observado:** en Windows, `[scope."apple_mail:…"]` supera la validación de la configuración porque el registro considera instalado el backend interno en cualquier plataforma; los comandos de datos fallan después al abrir el store de Apple Mail con `E_STORE_NOT_FOUND` (exit 3).
 
-**Origen:** `src/mailquery/backends/registry.py:203-205` (`is_installed` no filtra por plataforma, a diferencia de `versions`, `207-215`); `src/mailquery/config.py:568-569`.
+**Origen (re-auditoría 2026-12-04):** `src/mailquery/backends/registry.py:204-206` (`is_installed` no filtra por plataforma, a diferencia de `versions`, `208-215`, que usa `_internal_available`); `src/mailquery/config.py:736-737`.
 
 ---
 
@@ -615,7 +625,7 @@ tope con `to` o tiene uno propio.
 
 **Comportamiento observado:** el prefijo desconocido de un uid y el de un bloque `[scope]` usan un hint que indica `pipx inject mailquery <package>`, declarar la cuenta y el formato `[a-z0-9_]{1,64}`, sin la lista de drivers instalados. Solo el registro, al cargar un driver, da `installed drivers: ...`.
 
-**Origen:** `src/mailquery/uid.py:134-142` (`driver_unknown`), usado por `uid.py:118`, `config.py:558` y `569`, `cli.py:1400` y `search.py:374`, `940`; la lista solo está en `src/mailquery/backends/registry.py:127-133`.
+**Origen (re-auditoría 2026-12-04):** `src/mailquery/uid.py:135-143` (`driver_unknown`), usado por `config.py:726` y `737`, `search.py:385` y `1104`, y `cli.py:1999`; la lista solo está en `src/mailquery/backends/registry.py:127-133`.
 
 ---
 
@@ -627,39 +637,30 @@ tope con `to` o tiene uno propio.
 
 **Comportamiento observado:** los parsers de `doctor`, `mailboxes`, `search`, `new` y `show` no pasan `allow_abbrev=False`; por ejemplo, `mailquery doctor --fail --js` se acepta como `--failures --json`.
 
-**Origen:** `src/mailquery/cli.py:409`, `429`, `448`, `549` y `584`.
+**Origen (re-auditoría 2026-12-04):** `src/mailquery/cli.py:433` (`doctor`), `453` (`mailboxes`), `472` (`search`), `617` (`new`) y `662` (`show`) no pasan `allow_abbrev=False`; solo la raíz (`cli.py:403`) y `attachment` (`cli.py:717`) lo desactivan. **Verificado en runtime (2026-12-04):** `build_parser().parse_args(["doctor", "--fail", "--js"])` se acepta como `--failures --json`.
 
 ---
 
-## BUG-24 — Ayuda: colores en Python ≥ 3.14 y textos que contradicen el PRD
+## BUG-24 — Ayuda: colores en Python ≥ 3.14 y textos que contradicen el PRD (absorbe BUG-34, BUG-35 y BUG-36)
 
-**Registrado:** 2026-11-18, en la revisión completa de `PRD.md` v2.2.
+**Registrado:** 2026-11-18, en la revisión de la conciliación de `PRD.md` v2.2. **Ampliado el 2026-12-04:** absorbe BUG-34 (fechas relativas incompletas), BUG-35 (nota de URLs) y BUG-36 (tercera persona), de la misma familia "la ayuda contradice el PRD".
 
-**Comportamiento esperado:** §12.7: la ayuda no tiene colores y ningún texto de ayuda contradice el PRD. RF-39 y §12.9: `-v` imprime también los drivers. §12.6: exit 1 es `E_INTERNAL`. RF-25 y RF-38: el uid es `"<driver>:<native_id>"`; el legado solo se acepta en la entrada. §10.3.3 y RF-43: `sanitized_name` ya incluye el prefijo `<index:02d>_`.
+**Comportamiento esperado:** §12.7: la ayuda no tiene colores, es texto para humanos en inglés con secciones uniformes, y ningún texto de ayuda contradice el PRD. RF-39 y §12.9: `-v` imprime también los drivers. §12.6: exit 1 es `E_INTERNAL`. RF-25 y RF-38: el uid es `"<driver>:<native_id>"`; el legado solo se acepta en la entrada. §10.3.3 y RF-43: `sanitized_name` ya incluye el prefijo `<index:02d>_`. RF-11: la ayuda de `--since`/`--until` documenta todas las fechas relativas. RF-54 y RF-68: las notas de URLs de `search` citan los campos que la fila de `search` devuelve.
 
-**Comportamiento observado:**
+**Comportamiento observado (re-auditado el 2026-12-04):**
 
-- Con Python ≥ 3.14 en una terminal, `argparse` colorea la ayuda: el parser no pasa `color=False`.
-- La línea de `-v` dice `print the version, backend, Python and platform, then exit`, sin los drivers.
-- `Exit codes:` de la ayuda raíz omite el exit 1.
-- `show --help` usa `UID`, la sección `Arguments:` y ejemplos con uids legados (`mailquery show 83143`); `attachment --help` usa `<uid>`, `Positional arguments:` y uids prefijados.
-- Las notas de `attachment --help` dan la ruta `~/.mailquery/attachments/<driver>/<native_id>/<index:02d>_<sanitized_name>`, que se lee como un prefijo doble.
+- Con Python ≥ 3.14 en una terminal, `argparse` colorea la ayuda: el parser no pasa `color=False` (cero usos de `color=` en `cli.py:397-404`).
+- La línea de `-v` dice `print the version, backend, Python and platform, then exit` (`cli.py:410`), sin los drivers. Nota de auditoría: `_version_line` (`cli.py:360-379`) **sí** imprime `drivers: …`; el texto de ayuda quedó desfasado respecto del código.
+- `Exit codes:` de la ayuda raíz omite el exit 1 (`_ROOT_EPILOG`, `cli.py:143-145`: lista 0, 2, 3, 4, 5 y 6).
+- `show --help` usa `UID` (`cli.py:705`), la sección `Arguments:` y ejemplos con uids legados (`_SHOW_EPILOG`, `cli.py:257-260`, y el epílogo raíz `cli.py:132`); `attachment --help` usa `<uid>` (`cli.py:743`), `Positional arguments:` (`cli.py:722`) y uids prefijados.
+- Las notas de `attachment --help` dan la ruta `~/.mailquery/attachments/<driver>/<native_id>/<index:02d>_<sanitized_name>` (`cli.py:161`), que se lee como un prefijo doble.
+- (ex BUG-34) `--since`/`--until` de `search --help` dicen `ISO 8601, 7d, 2w, 1mo, today...` (`cli.py:554` y `559`): faltan las unidades `min`, `h` e `y`, la forma general `<N><unidad>` y las palabras clave `now` y `yesterday`; el epílogo (`cli_help.py:37-44`) tampoco las enumera. El hint de `E_BAD_TIME` sí las enumera (`errors.py:128-133`), igual que `README.md:605`.
+- (ex BUG-35) Las notas de `search --help` citan `the headers`, que la fila de `search` no devuelve, y omiten el extracto (`snippet`): `cli_help.py:51-54`. La misma frase en el epílogo de `show` (`cli.py:273-275`) sí es correcta: es un calco.
+- (ex BUG-36) `--fields`, `--group-by` y `--count` usan la tercera persona (`cli.py:468`, `599`, `608`, `614`, `656`, `686`: "adds…", "groups…", "returns…", "selects…") mientras el resto usa el imperativo (`cli.py:586`, `629`, `450`: "replace…", "return…", "show…"), también en las notas del epílogo (`cli_help.py:55`, `58`, `62`).
 
 El ejemplo de §12.7 reproduce la ayuda actual y no cambia.
 
-**Origen:** `src/mailquery/cli.py:379-385` (sin `color=False`), `392`, `135-137` (`_ROOT_EPILOG`), `152-153` (`_ATTACHMENT_EPILOG`), `254-257` (`_SHOW_EPILOG`), `592` y `606` (`show`) frente a `620` y `639-644` (`attachment`).
-
----
-
-## BUG-25 — `doctor --failures` en texto: líneas de primer nivel sin sangría
-
-**Registrado:** 2026-11-18, en la revisión completa de `PRD.md` v2.2.
-
-**Comportamiento esperado:** RF-74: el informe de `--failures` conserva el formato del informe de texto, con las líneas de cada sección bajo su cabecera.
-
-**Comportamiento observado:** bajo `Checks:`, las líneas `not evaluated: <nombres>` y `all checks passed` salen en la columna 0, mientras que las filas de chequeos y la línea `not evaluated:` de un plugin llevan sangría.
-
-**Origen:** `src/mailquery/cli.py:1913` y `1926`.
+**Origen (re-auditoría 2026-12-04):** `src/mailquery/cli.py:397-404` (sin `color=False`), `410` (`-v`), `143-145` (`_ROOT_EPILOG`), `161` (`_ATTACHMENT_EPILOG`), `257-260` (`_SHOW_EPILOG`), `705`/`722`/`743` (asimetría `show`/`attachment`), `554`/`559` (fechas relativas) y `468`/`599`/`608`/`614`/`656`/`686` (tercera persona); `src/mailquery/cli_help.py:51-54` (nota de URLs) y `37-44` (epílogo de `search`).
 
 ---
 
@@ -671,43 +672,35 @@ El ejemplo de §12.7 reproduce la ayuda actual y no cambia.
 
 **Comportamiento observado:** `W_NO_ACCOUNTS` siempre dice `no accounts are declared in config.toml; nothing is observed`, también cuando hay cuentas declaradas y todas resuelven a stores excluidos.
 
-**Origen:** `src/mailquery/search.py:133-135` (`NO_ACCOUNTS_WARNING`).
+**Origen (re-auditoría 2026-12-04):** `src/mailquery/search.py:158-160` (`NO_ACCOUNTS_WARNING`), usado en `search.py:640`, `869` y `1263`.
 
 ---
 
-## BUG-27 — Los comodines `*` y `?` no cruzan saltos de línea
+## BUG-28 — `--limit` e `--include-mailbox` vacío se validan después de abrir el cliente
 
-**Registrado:** 2026-11-18, en la revisión completa de `PRD.md` v2.2.
-
-**Comportamiento esperado:** §12.2, RF-08 y RF-09: `*` es cualquier secuencia y `?` un carácter.
-
-**Comportamiento observado:** el patrón se traduce a `.*` y `.` y se busca sin `re.DOTALL`, así que ninguno coincide con `\n`; `--text "pago*factura"` no encuentra un cuerpo en el que las dos palabras están en líneas distintas.
-
-**Origen:** `src/mailquery/search.py:286-313` (`wildcard_to_regex`, `matches`).
-
----
-
-## BUG-28 — `--limit`, `--since`/`--until` e `--include-mailbox` vacío se validan después de abrir el cliente
-
-**Registrado:** 2026-11-18, en la revisión completa de `PRD.md` v2.2.
+**Registrado:** 2026-11-18, en la revisión completa de `PRD.md` v2.2. **Re-auditado el 2026-12-04: parcialmente corregido; la entrada queda reducida a su residual.**
 
 **Comportamiento esperado:** §12.12, punto 7: `--limit` se valida con los demás argumentos, antes de crear `~/.mailquery` y de abrir el store.
 
-**Comportamiento observado:** el rango de `--limit` sin `--group-by` (`search` y `new`), `--since`/`--until` (`E_BAD_TIME`) y un `--include-mailbox` vacío se validan dentro de `_execute`, después de crear `~/.mailquery`, cargar `config.toml`, tomar el lock y abrir los drivers (`describe()`).
+**Corregido (2026-12-01, commits `f11274c` y `6f7788c`):** `--since`/`--until` (`E_BAD_TIME`) y `[search].max_age` (`E_TIME_OUT_OF_RANGE`) ya se validan antes de crear el home y abrir los drivers (`src/mailquery/cli.py:854-860` y `1566-1571`); el `--limit` de `--group-by` se valida en la pre-validación (`_grouping_selection`, `cli.py:834-839`; `src/mailquery/cli_validation.py:75-81`).
 
-**Origen:** `src/mailquery/cli.py:1123-1127` y `1547-1553` (`_build_filters`), llamados desde `cli.py:1045`, después de `963`, `976`, `1004` y `1011-1021`.
+**Residual abierto:** el rango de `--limit` sin `--group-by` (`search` y `new`) y un `--include-mailbox` vacío se siguen validando dentro de `_execute`, después de crear `~/.mailquery`, cargar `config.toml`, tomar el lock y abrir los drivers (`describe()`).
+
+**Origen (residual, re-auditoría 2026-12-04):** `src/mailquery/cli.py:2229-2238` (`_validate_limit`) y `2241-2256` (`_parse_include_mailboxes`), llamados desde `_build_filters` (`cli.py:2202-2203`) en `_execute` (`cli.py:1764`), tras `ensure_app_home` (`1548`), `load_config` (`1561`), `RunLock` (`1599`) y `_open_drivers` (`1612`).
 
 ---
 
-## BUG-29 — `--text`: warnings del cuerpo de candidatos que no coinciden y candidatos ilegibles descartados en silencio
+## BUG-29 — `--text`: candidatos ilegibles descartados en silencio (residual)
 
-**Registrado:** 2026-11-18, en la revisión completa de `PRD.md` v2.2.
+**Registrado:** 2026-11-18, en la revisión completa de `PRD.md` v2.2. **Re-auditado el 2026-12-04: corregido en su mayor parte; la entrada queda reducida a su residual.**
 
 **Comportamiento esperado:** RF-72 y las reglas comunes de §6.8: los warnings del estado del cuerpo se emiten por mensaje devuelto, en el orden de `messages[]`. RF-15: nunca resultados parciales silenciosos.
 
-**Comportamiento observado:** con `--text` y `snippet` o `body`, los warnings del estado del cuerpo salen para cada candidato leído, también los que no coinciden, en el orden de lectura y antes de `W_RESULTS_TRUNCATED`. Sin campos de cuerpo, un candidato cuyo cuerpo no se puede leer se descarta sin ningún aviso.
+**Corregido (2026-12-03, commit `0005346`, PR #33):** los warnings del cuerpo ya no son una lista global: cada fila coincidente lleva `_scan_body_warnings` y solo se emiten para las filas entregadas (páginas y grupos), con los casos UT-SR-30.11–.13. La primera mitad del defecto —avisos de candidatos leídos que no coinciden— está cerrada.
 
-**Origen:** `src/mailquery/search.py:644-650` y `1651-1658` (`_scan_bodies`).
+**Residual abierto:** sin campos de cuerpo, un candidato cuyo cuerpo no se puede leer se descarta sin ningún aviso.
+
+**Origen (residual, re-auditoría 2026-12-04):** `src/mailquery/search.py:1798-1799` (`_scan_bodies`: `continue` sin aviso cuando el cuerpo no se puede leer y no se entregan campos de cuerpo); el motor corregido está en `search.py:1769-1814` y la emisión por fila entregada en `search.py:2210-2272`.
 
 ---
 
@@ -717,9 +710,9 @@ El ejemplo de §12.7 reproduce la ayuda actual y no cambia.
 
 **Comportamiento esperado:** §12.5: `body.truncated` indica que el `snippet` se cortó a 200 caracteres.
 
-**Comportamiento observado:** `body.truncated` colapsa todos los espacios en blanco Unicode antes de medir, mientras que `snippet` solo colapsa `[ \t\f\v]` y los saltos de línea. Con otros espacios (p. ej. `U+00A0` o `U+3000`) repetidos, `body.truncated` puede ser `false` con un `snippet` cortado, o al revés.
+**Comportamiento observado (y reproducido el 2026-12-04 sobre `3.0.0a6`):** `body.truncated` colapsa todos los espacios en blanco Unicode antes de medir, mientras que `make_snippet` solo colapsa `[ \t\f\v]` y los saltos de línea. Reproducción: un cuerpo de 304 caracteres (`"w" + U+00A0×300 + "end"`) da un `snippet` cortado con elipsis (`'w…'`, 2 caracteres) con `body.truncated: false`; un NBSP intermedio da un `snippet` de 101 caracteres donde el mismo texto con espacios simples da 200.
 
-**Origen:** `src/mailquery/search.py:2623-2629` (`_snippet_truncated`); `src/mailquery/output.py:348-362` (`make_snippet`).
+**Origen (re-auditoría 2026-12-04):** `src/mailquery/search.py:2950-2956` (`_snippet_truncated`: `" ".join(rendered.split())` colapsa todo el espacio en blanco Unicode); `make_snippet` ahora vive en `src/mailquery/matches.py:169-186` y usa `_MULTI_SPACE = re.compile(r"[ \t\f\v]+")` (`src/mailquery/output.py:41`).
 
 ---
 
@@ -735,45 +728,7 @@ El ejemplo de §12.7 reproduce la ayuda actual y no cambia.
 - El docstring del registro dice que el núcleo carga los drivers declarados "or referenced by a uid".
 - El docstring de `state.py` dice que el esquema 2 se persiste en la siguiente corrida de `new` sin `--peek`, sin la condición de emitir al menos un mensaje.
 
-**Origen:** `src/mailquery/__init__.py:1-7`; `src/mailquery/backends/registry.py:16`; `src/mailquery/state.py:8`.
-
----
-
-## BUG-32 — Rango de un día: `--since D --until D` devuelve 0 y no está documentado en el skill, los README ni la ayuda
-
-**Registrado:** 2026-11-18, por decisión del dueño.
-
-**Comportamiento esperado:** el comportamiento es el del PRD y no cambia: una fecha sin hora vale las 00:00 locales (RF-11) y `--since` incluye mientras `--until` excluye (§11.3, tabla de filtros). Lo que falta es documentarlo. El skill, ambos README y la ayuda de `search` deben decir, cada uno en su texto:
-
-- que `--since D --until D` es un rango vacío y devuelve 0 mensajes;
-- que un día completo se pide con `--since D --until D+1`, o `--since yesterday --until today` para ayer;
-- un ejemplo con esa forma.
-
-**Comportamiento observado:**
-
-- `skills/mailquery/SKILL.md:76` enumera `--since` y `--until` sin semántica ni ejemplo de rango de un día (BUG-03 síntoma 1).
-- `README.md:497` y `README.es.md:505` dicen "`--since` is inclusive and `--until` exclusive" / "`--since` incluye y `--until` excluye", pero no dicen qué vale una fecha sin hora ni muestran un día completo, así que la consecuencia (`--since D --until D` = 0) no se deduce.
-- `search -h` (`src/mailquery/cli.py:496-501`) dice "received at or after TIME (inclusive)" y "received before TIME (exclusive)", sin ejemplo de un día.
-- El `hint` de cero resultados no señala el rango vacío y sugiere `mailquery mailboxes`.
-
-**Impacto:** en una tarea real (BUG-03), 2 llamadas perdidas y una pista que llevó a buscar carpetas en lugar de corregir el rango.
-
-**Relación con otras entradas:** BUG-03 síntoma 1 registra la omisión solo en el skill; esta entrada la extiende a los README y a la ayuda. AC-03.1 cubre solo el skill.
-
-**Remediación propuesta:**
-
-1. Skill: el bloque de BUG-03 síntoma 1 (`--since` inclusivo, `--until` exclusivo, `--since D --until D+1`).
-2. `README.md` y `README.es.md`, en la misma sección de filtros y en el mismo cambio: una fecha sin hora es 00:00 local, `--since D --until D` devuelve 0, y el ejemplo `mailquery search --since 2026-11-15 --until 2026-11-16`.
-3. Ayuda de `search`: un ejemplo de día completo en el epílogo (`mailquery search --since 2026-11-15 --until 2026-11-16`) y "a date without time is 00:00 local" en la ayuda de `--since`/`--until`.
-
-**Criterios de aceptación propuestos:**
-
-| AC | Criterio verificable | Prueba |
-|----|----------------------|--------|
-| AC-32.1 | `SKILL.md` contiene "`--until` is exclusive", "`--since` is inclusive" y una línea `mailquery search --since D --until D+1` | `DOC-11.01` (AC-03.1) |
-| AC-32.2 | `README.md` y `README.es.md` contienen la regla de la fecha sin hora y el mismo ejemplo de día completo | caso `DOC-…` |
-| AC-32.3 | `search -h` contiene el ejemplo de día completo y "00:00 local" | caso `DOC-10.…` |
-| AC-32.4 | Suite en verde | suite |
+**Origen (re-auditoría 2026-12-04):** `src/mailquery/__init__.py:1-6`; `src/mailquery/backends/registry.py:16`; `src/mailquery/state.py:8` (la condición de "al menos un mensaje" está en `state.py:119-125` y `cli.py:2743-2744`).
 
 ---
 
@@ -834,11 +789,13 @@ Problemas concretos:
 4. **Peso.** Cada aviso ocupa ~200 B, de los que el 65–70 % es el uid (148 caracteres en Outlook). En la captura real `search --group-by from,week --limit 1` (50 grupos), 5 avisos de remitente suman ~1.000 B; en el ejemplo de arriba, `warnings[]` pesa más que las dos filas juntas.
 5. **Mezcla de niveles.** En la misma lista conviven avisos de la respuesta (`W_RESULTS_TRUNCATED`, `W_STORE_EXCLUDED`, `W_NO_ACCOUNTS`) y avisos de un mensaje concreto.
 
-**Origen:**
+**Mitigación parcial (2026-12-03, PR #33):** `src/mailquery/warnings.py` (`group_warnings`, `assemble_search_warnings`; commits `6bf984e` y `86acdf9`, aplicado en `src/mailquery/output.py:1885`) colapsa los avisos repetidos en `W_CODE (N): …` y fija su orden. Reduce el peso en bytes, pero no cambia la estructura del problema: la asociación sigue siendo por texto, con el uid dentro de la frase.
 
-- `src/mailquery/output.py:874-887`: plantillas de los avisos de contenido con `{uid}` en el texto.
-- `src/mailquery/backends/outlook.py:122-123`: `W_BODY_UNREADABLE` de S/MIME sin uid.
-- `src/mailquery/backends/outlook.py:1064`: `W_BODY_NOT_LOCAL` con el EntryID sin prefijo (golden `tests/fixtures/expected/outlook/show_header_only.json`).
+**Origen (re-auditoría 2026-12-04):**
+
+- `src/mailquery/output.py:1758-1771`: plantillas de los avisos de contenido con `{uid}` en el texto, formateadas en `output.py:1790+`.
+- `src/mailquery/backends/outlook.py:143-144`: `W_BODY_UNREADABLE` de S/MIME sin uid.
+- `W_BODY_NOT_LOCAL` con el EntryID sin prefijo (golden `tests/fixtures/expected/outlook/show_header_only.json`).
 
 **Impacto:** coste de parseo y de contexto en cada listado con correos masivos o sospechosos, que son justo los que más avisos generan. El aviso más útil para la seguridad del usuario (`W_SENDER_AUTH_FAILED`) es el más difícil de asociar a su mensaje.
 
@@ -850,112 +807,6 @@ Problemas concretos:
 
 ---
 
-## BUG-34 — `search --help`: `--since`/`--until` no documentan todas las fechas relativas
-
-**Registrado:** 2026-11-18, en la revisión de la ayuda de la CLI.
-
-**Comportamiento esperado:** §12.7: `mailquery search --help` documenta las fechas relativas. RF-11 las define como `<N><unidad>` (unidades `min`, `h`, `d`, `w`, `mo`, `y`) y las palabras clave `now`, `today` y `yesterday`. El hint de `E_BAD_TIME` ya las enumera: `use ISO 8601 (2026-11-01) or a relative value: 30min, 24h, 7d, 2w, 1mo, 6mo, 1y, today, yesterday, now`.
-
-**Comportamiento observado:** `search --help` muestra:
-
-```text
-  --since TIME            received at or after TIME (inclusive): ISO 8601, 7d, 2w, 1mo, today...
-  --until TIME            received before TIME (exclusive): ISO 8601, 7d, 2w, 1mo, today...
-```
-
-Faltan las unidades `min`, `h` e `y`, la forma general `<N><unit>` y las palabras clave `now` y `yesterday`; el epílogo tampoco las enumera.
-
-**Relación con otras entradas:** BUG-32 registra solo la regla de la fecha sin hora (00:00 local) y el ejemplo de un día completo en la misma ayuda.
-
-**Origen:** `src/mailquery/cli.py:493-502` (ayuda de `--since` y `--until`); el hint completo está en `src/mailquery/errors.py:130-131`.
-
----
-
-## BUG-35 — `search --help`: la nota de URLs cita cabeceras, que `search` no devuelve, y omite el extracto
-
-**Registrado:** 2026-11-18, en la revisión de la ayuda de la CLI.
-
-**Comportamiento esperado:** RF-54: el modo de URL afecta a `subject`, `from.name`, `to[].name`, `cc[].name`, los valores de `headers`, `body_text` y `snippet`. RF-68: la fila de `search` no tiene `headers` (sus campos son `uid`, `message_id`, `duplicate_count`, `subject`, `from`, `to`, `cc`, `date_sent`, `date_received`, `mailbox`, `is_read`, `is_flagged`, `has_attachments`, `size_bytes`, `snippet`, `body`). En `search` la lista correcta es el asunto, los nombres, el extracto y el cuerpo.
-
-**Comportamiento observado:** las notas de `search --help` dicen:
-
-```text
-  URLs in the subject, the names, the headers and the body are neutralized by
-  default ([content].url_display = "keep" keeps the exact text); --strip-links
-  replaces every URL with [link omitted].
-```
-
-Cita `the headers`, que `search` nunca devuelve, y omite el extracto (`snippet`).
-
-**Origen:** `src/mailquery/cli.py:214-217` (notas del epílogo de `search`).
-
----
-
-## BUG-36 — Ayuda de opciones: `--fields`, `--group-by` y `--count` usan la tercera persona y el resto el imperativo
-
-**Registrado:** 2026-11-18, en la revisión de la ayuda de la CLI.
-
-**Comportamiento esperado:** §12.7: la ayuda es texto para humanos, en inglés y con secciones uniformes; RF-73 pide describir `--fields`, `--group-by` y `--count`. El PRD no fija la forma verbal; la del resto de las opciones, incluida la de `argparse` (`show this help message and exit`), es el imperativo, y las líneas de opción usan una sola forma.
-
-**Comportamiento observado:**
-
-- Tercera persona: `mailboxes --fields` "adds name, url, total and unread to every folder…"; `search --fields` y `new --fields` "adds fields to the default row…"; `search --group-by` "groups the results by up to two keys…"; `search --count` "returns only the number of matching messages, without messages"; `show --fields` "selects the fields of message (uid is always included)…".
-- Imperativo en el resto: `--strip-links` "replace every URL with [link omitted]…", `new --peek` "return the new messages without advancing the cursor", `doctor --failures` "show only the checks that fail and the ones not evaluated", `doctor --json` "print the machine-readable JSON payload instead of the human report", `attachment --all` "recover all attachments of the message…".
-
-**Origen:** `src/mailquery/cli.py:444` (`mailboxes --fields`), `532` (`search --fields`), `540` (`--group-by`), `546` (`--count`), `579` (`new --fields`) y `602` (`show --fields`).
-
----
-
-## BUG-37 — Las respuestas JSON incluyen propiedades nulas y colecciones vacías
-
-**Registrado:** 2026-11-18, por decisión del dueño. **Estado:** Observado: se evaluará si se aplica; hasta entonces no se implementa ni cambia el contrato.
-
-**Comportamiento esperado:** en toda la aplicación, ninguna respuesta JSON incluye una propiedad cuyo valor sea `null`, una lista vacía (`[]`), un objeto vacío (`{}`) o una cadena vacía (`""`). La regla se aplica a cualquier nivel: raíz, objetos anidados y elementos de listas. Una propiedad ausente significa "sin valor" o "vacía".
-
-**Comportamiento observado (2026-11-18, `mailquery` 3.0.0a1, Windows/Outlook):** en 35 capturas reales, las propiedades nulas o vacías aparecen así:
-
-| Propiedad | Valor | Apariciones | Comandos |
-|---|---|---|---|
-| `warnings` | `[]` | 13 | todos los de éxito |
-| `hint` | `null` | 6 | `search`, `new` |
-| `excluded_stores[].path` | `null` | 4 | `mailboxes` |
-| `plugins` | `[]` | 2 | `doctor` |
-| `cursor.previous`, `cursor.current` | `null` | 2 cada una | `new --peek` (primera corrida) |
-| `message.attachments[].cached_path` | `null` | 2 | `show` |
-| `message.source.emlx_path` | `null` | 2 | `show` (siempre `null` en Windows) |
-| `checks`, `not_evaluated` | `[]` | 1 cada una | `doctor --json --failures` sin fallos |
-| `messages` | `[]` | 1 | `search` sin resultados |
-
-`cc: []` y `attachments: []` aparecen en las mismas condiciones en mensajes sin copia o sin adjuntos. `command` nunca está vacío: el ejemplo `command: ""` no ocurre.
-
-**Impacto medido:** omitirlas reduce el JSON minificado un 0,5 % en el total de las capturas, pero en respuestas cortas la reducción es mayor: 44 % en `doctor --json --failures` sin fallos (131 → 73 B), 6 % en `new --peek` y 5 % en `search` sin resultados. El valor principal es de forma: el consumidor no recibe claves que no aportan información.
-
-**Origen:** `src/mailquery/output.py:969` (`write_json`): serializa el payload tal como lo construye cada comando, sin filtrar valores vacíos.
-
-**Alcance:** no cubre `false` ni `0`, que siguen siendo valores (`truncated: false`, `count: 0`).
-
-**Ejemplo:** `doctor --json --failures` sin fallos hoy entrega `checks`, `not_evaluated`, `plugins` y `warnings` vacíos (131 B minificado). Con la regla queda `{"ok":true,"command":"doctor","generated_at":"…"}` (73 B). El dueño observó que, aun así, es demasiado texto para "todo bien". Quitar también `command` y `generated_at` dejaría `{"ok":true}` (11 B), pero eso cambia la envoltura común de todas las respuestas y queda fuera de esta entrada.
-
-**Riesgos:**
-
-- **Contrato de salida:** es un cambio incompatible. Un consumidor que hoy lee `payload["warnings"]` o `payload["messages"]` sin valor por defecto falla con `KeyError`. Afecta al skill, a scripts de terceros y a los plugins que comparan la salida.
-- **Ausencia ambigua:** hoy "ausente" puede significar "no pedido con `--fields`" (por ejemplo `cc` fuera de la fila mínima). Con la regla, `cc` ausente también significa "sin copia". El consumidor ya no distingue "no lo pedí" de "está vacío" sin recordar qué pidió. Lo mismo con `headers` o `attachments` en `show --fields`.
-- **`null` con significado:** algunos `null` son información, no vacío: `cursor.previous: null` es "primera corrida" y `cached_path: null` es "todavía no extraído". Omitirlos obliga a documentar qué significa cada ausencia, propiedad por propiedad.
-- **Esquema y validación:** cada propiedad pasa a ser opcional en `INTERFACES.md`, el PRD y en cualquier esquema JSON; el contrato pierde la garantía de forma fija que hoy permite leer la salida sin comprobaciones.
-- **Pruebas:** todos los goldens de `tests/fixtures/expected/` (macOS y Outlook) cambian; las pruebas que comparan claves exactas deben reescribirse.
-- **Plugins:** la regla debe aplicarse en el núcleo al serializar (`write_json`), no en cada driver, para que un plugin externo no pueda saltársela.
-
-**Conflictos con otras entradas:**
-
-- **[FR-02](FEATURE-REQUESTS.md) hallazgo 6** descartó omitir valores por defecto (≈1 % de ahorro y "obliga a cada consumidor a asumir ausente = default"). Esta entrada lo contradice para `null`, colecciones y cadenas vacías; si se aprueba, FR-02 #6 debe actualizarse.
-- **BUG-05** (propuesta, no aprobada) añade `recipients_truncated` y `to_count` solo cuando hay recorte; es coherente con esta regla.
-- **BUG-07** (forma de `--count` y `--group-by`): si `messages` puede omitirse, la forma de cada modo debe quedar definida por las claves presentes, no por `messages: []`.
-- **BUG-33** (avisos de contenido en `warnings[]`): con la regla, `warnings` desaparece en la mayoría de las respuestas; la decisión sobre dónde van los avisos de cada mensaje debe tomarse junto con esta.
-
-**Alternativas a evaluar:** (1) aplicar la regla completa; (2) aplicarla solo a las colecciones de la envoltura (`warnings`, `plugins`, `checks`, `not_evaluated`) y conservar los `null` con significado; (3) no aplicarla y reducir el sobre con salida minificada sin TTY ([FR-02](FEATURE-REQUESTS.md) #1), que ahorra más (10–44 %) sin cambiar el contrato.
-
----
-
 ## BUG-38 — El error `E_CLIENT_TIMEOUT` del watchdog de Outlook sale indentado aun con `--compact`
 
 **Registrado:** 2026-11-30, por decisión del dueño en la auditoría posterior a la implementación de los 7 planes. Se encontró en la ronda de corrección del PR #28; el dueño decidió registrarlo como defecto conocido en lugar de corregirlo ahora.
@@ -964,7 +815,7 @@ Cita `the headers`, que `search` nunca devuelve, y omite el extracto (`snippet`)
 
 **Comportamiento observado:** cuando una llamada COM supera `CALL_TIMEOUT_SECONDS` (30 s), por ejemplo por un aviso de seguridad de Outlook, el manejador efectivo del watchdog `default_on_expire` llama a `cli._report_error(error, command)` sin el indicador de compacto; el error `E_CLIENT_TIMEOUT` (exit 3) sale con la indentación de 2 espacios aunque el comando del driver de Outlook se haya lanzado con `--compact`. Por MCP, ese texto multilínea llega tal cual a `content[0].text`: `json.loads` tolera los espacios en blanco, así que la llamada no falla, pero se incumple AC-109(3).
 
-**Origen:** `src/mailquery/backends/outlook_com.py:487` (`default_on_expire`, que llama a `cli._report_error(error, command)` sin compacto). El watchdog efectivo se construye en `outlook_com.py:509` (`WATCHDOG = Watchdog()`, sin `on_expire`) y el plazo es `outlook_com.py:56` (`CALL_TIMEOUT_SECONDS = 30.0`). El backend recibe `command` por `src/mailquery/backends/outlook.py:464-466` y `src/mailquery/cli.py:1477`, pero no existe un canal análogo para el indicador `--compact`.
+**Origen (re-auditoría 2026-12-04):** `src/mailquery/backends/outlook_com.py:487` (`default_on_expire`, que llama a `cli._report_error(error, command)` sin compacto), `509` (`WATCHDOG = Watchdog()`, sin `on_expire`) y `56` (`CALL_TIMEOUT_SECONDS = 30.0`). `_report_error` ya acepta `compact` (`src/mailquery/cli.py:3177-3182`), pero el módulo no tiene ningún canal para el indicador `--compact` (cero menciones de "compact" en `outlook_com.py`); el canal de `command` llega por `src/mailquery/backends/outlook.py` y `src/mailquery/cli.py`.
 
 **Impacto:** es solo de espacios en blanco: el mismo objeto JSON, el mismo exit 3 y el mismo código `E_CLIENT_TIMEOUT`; no hay pérdida de datos. Reproducirlo exige que una llamada COM se cuelgue 30 s, que no es un caso de uso normal.
 
@@ -978,32 +829,40 @@ Cita `the headers`, que `search` nunca devuelve, y omite el extracto (`snippet`)
 
 ---
 
-## BUG-39 — `INTERFACES.md` y `ROADMAP.md` siguen citando el código retirado `E_UNBOUNDED_SCAN`
+## BUG-39 — `INTERFACES.md`, `ROADMAP.md` y `docs/recipes/` siguen citando el código retirado `E_UNBOUNDED_SCAN`
 
 **Registrado:** 2026-12-01, como deuda documental registrada al cerrar la implementación del retiro de `E_UNBOUNDED_SCAN` (sustituido por `E_TIME_OUT_OF_RANGE`, exit 4, con `[search].max_age`). El código ya no emite `E_UNBOUNDED_SCAN`: fue retirado de `search.py` y `errors.py` en el PR #30.
 
 **Comportamiento esperado:** los documentos permanentes describen el producto actual (CLAUDE.md: "Permanent documents describe the product as it is"), sin códigos de error retirados.
 
-**Comportamiento observado:** cinco menciones obsoletas:
+**Comportamiento observado (re-auditado el 2026-12-04):** **nueve menciones obsoletas** —la auditoría encontró 4 más en `docs/recipes/` que la entrada original no listaba—. El commit `41da891` (alineación de `INTERFACES.md`) no tocó ninguna:
+
+**Tabla: Menciones obsoletas de `E_UNBOUNDED_SCAN`**
 
 | Archivo | Línea | Contexto |
 |---|---|---|
-| `docs/INTERFACES.md` | ~270 | catálogo de códigos de error de salida 4 |
-| `docs/INTERFACES.md` | ~2461 | ejemplo JSON de error de `search` |
-| `docs/INTERFACES.md` | ~2548 | reglas de `--text`: "fuera del alcance ⇒ `E_UNBOUNDED_SCAN`" |
-| `docs/ROADMAP.md` | ~81 | protección contra escaneos ilimitados |
-| `docs/ROADMAP.md` | ~144 | fila de tabla sobre el índice FTS opcional |
+| `docs/INTERFACES.md` | 271 | catálogo de códigos de error de salida 4 |
+| `docs/INTERFACES.md` | 2488 | ejemplo JSON de error de `search` |
+| `docs/INTERFACES.md` | 2581 | reglas de `--text`: "fuera del alcance ⇒ `E_UNBOUNDED_SCAN`" |
+| `docs/ROADMAP.md` | 81 | protección contra escaneos ilimitados |
+| `docs/ROADMAP.md` | 144 | fila de tabla sobre el índice FTS opcional |
+| `docs/recipes/02-search-invoices.md` | 106 | "sin acotamiento ⇒ `E_UNBOUNDED_SCAN`" |
+| `docs/recipes/02-search-invoices.md` | 113 | "falla con `E_UNBOUNDED_SCAN` también con `--to`" |
+| `docs/recipes/02-search-invoices.md` | 254 | tabla de códigos de salida: fila `E_UNBOUNDED_SCAN` |
+| `docs/recipes/01-new-mail-digest.md` | 208 | tabla de códigos de salida: fila `E_UNBOUNDED_SCAN` |
 
-**Impacto:** solo documental; la CLI, el MCP server y los tests ya usan `E_TIME_OUT_OF_RANGE`. Ningún consumidor programa contra `E_UNBOUNDED_SCAN`.
+No cuentan (legítimas): las menciones negadas de `docs/tests/` ("no contiene `E_UNBOUNDED_SCAN`") y los registros históricos (`docs/tests/retired.md`, `docs/prd/22-versiones.md`, `docs/prd/anexos/D-registro-decisiones.md`, `docs/archive/`).
 
-**Remediación propuesta (no implementada):** reemplazar las cinco menciones por `E_TIME_OUT_OF_RANGE`/`max_age` donde corresponda, o por `E_SCAN_TOO_LARGE`/`max_scan` donde el texto se refiere al tope de escaneo (que sí sigue vivo).
+**Impacto:** solo documental; la CLI, el MCP server y los tests ya usan `E_TIME_OUT_OF_RANGE`. Ningún consumidor programa contra `E_UNBOUNDED_SCAN`. Las recetas de `docs/recipes/` son lo más grave: enseñan el código retirado como comportamiento vigente al harness.
+
+**Remediación propuesta (no implementada):** reemplazar las nueve menciones por `E_TIME_OUT_OF_RANGE`/`max_age` donde corresponda, o por `E_SCAN_TOO_LARGE`/`max_scan` donde el texto se refiere al tope de escaneo (que sí sigue vivo). Las recetas de `docs/recipes/` van primero: enseñan el código retirado como vigente.
 ---
 
-## BUG-40 — `--text` con `*` en los extremos: el `.*` del regex hace la coincidencia ~65 veces más lenta
+## BUG-40 — Comodines: `*`/`?` no cruzan saltos de línea y el `.*` de los extremos hace la coincidencia ~67 veces más lenta
 
-**Registrado:** 2026-12-01, por decisión del dueño. Detectado en una tarea real (buscar en el INBOX correos de los últimos 2 meses con credenciales de `admin.webcasts.com`), al medir por qué cada `search --text` tardaba ~13 s.
+**Registrado:** 2026-12-01, por decisión del dueño. Detectado en una tarea real (buscar en el INBOX correos de los últimos 2 meses con credenciales de `admin.webcasts.com`), al medir por qué cada `search --text` tardaba ~13 s. **Ampliado el 2026-12-04:** absorbe BUG-27 (los comodines no cruzan saltos de línea): misma función, misma corrección.
 
-**Comportamiento esperado:** RF-08 y RF-09: `--text` es una búsqueda de subcadena con comodines. Un `*` al inicio o al final del patrón no cambia qué mensajes coinciden, así que tampoco debería cambiar el costo. El tiempo de una búsqueda de texto debe estar dominado por la lectura de los cuerpos, no por la coincidencia.
+**Comportamiento esperado:** RF-08 y RF-09: `--text` es una búsqueda de subcadena con comodines; `*` es cualquier secuencia —incluidos los saltos de línea— y `?` un carácter. Un `*` al inicio o al final del patrón no cambia qué mensajes coinciden, así que tampoco debería cambiar el costo. El tiempo de una búsqueda de texto debe estar dominado por la lectura de los cuerpos, no por la coincidencia.
 
 **Comportamiento observado (2026-12-01, `mailquery` 3.0.0a5, Windows/Outlook, 644 candidatos, ~1,0 M caracteres de cuerpo):**
 
@@ -1027,13 +886,15 @@ Micro-benchmark de `matches()` sobre el mismo texto sintético (~64 k caracteres
 
 Las dos formas devuelven el mismo resultado. Más de la mitad del tiempo de la búsqueda se va en el comodín de los extremos, que no aporta nada. Los ejemplos del skill (`--text "*invoice*"`) y los agentes usan justo esa forma.
 
-**Causa:** `wildcard_to_regex` traduce cada `*` a `.*`, incluidos los de los extremos, y `matches()` usa `re.search` sin anclar. Con un `.*` al inicio, por cada posición de arranque el motor recorre hasta el fin de la línea y retrocede: el costo crece con el cuadrado del largo de cada línea. Los cuerpos HTML convertidos a texto tienen líneas largas.
+**Síntoma del ex BUG-27 (reproducido el 2026-12-04 en runtime, venv del repo):** `matches("pago*factura", "pago\nfactura")` es `False` (con las palabras en la misma línea, `True`): los comodines no cruzan saltos de línea. El mismo micro-benchmark anterior dio 0,221 s frente a 0,0033 s (ratio ~67×), consistente con el perfil original.
 
-**Origen:** `src/mailquery/search.py:314-329` (`wildcard_to_regex`) y `332-349` (`matches`). Los consumidores de `matches()` son el filtro `--text` (`search.py:3174`, `_matches_all_terms`), los filtros de campos (`search.py:3195`) y `--not-from` (`search.py:1771`).
+**Causa:** `wildcard_to_regex` traduce cada `*` a `.*`, incluidos los de los extremos, y `matches()` usa `re.search` sin anclar y sin `re.DOTALL` (por eso ningún comodín cruza `\n`). Con un `.*` al inicio, por cada posición de arranque el motor recorre hasta el fin de la línea y retrocede: el costo crece con el cuadrado del largo de cada línea. Los cuerpos HTML convertidos a texto tienen líneas largas.
+
+**Origen (re-auditoría 2026-12-04):** el motor de coincidencia ahora vive en `src/mailquery/matches.py`: `wildcard_to_regex` (`matches.py:86-102`: `.*` y `.` codiciosos, sin `re.DOTALL`) y `matches` (`matches.py:125-142`: `re.search` sin anclar), reexportadas por `src/mailquery/search_filters.py:26-46`. Consumidores: `--text`/`--text-any` (`search.py:3085`, `_terms_match_any`; `search_filters.py:75-80`), los filtros de campos y `--not-from` (`search.py:1708`). Nota: `match_regex` (`matches.py:105-122`, usada solo por los fragmentos de `--matches`) **ya** quita los `*` de los extremos y usa `.*?`: la corrección existe en el módulo, pero no está conectada al filtrado.
 
 **Impacto:** cada `search --text` con `*` en los extremos paga ~8 s de más sobre ~645 candidatos (2 meses de INBOX), y el exceso crece con el tamaño de los cuerpos. En la tarea que lo detectó, 8 búsquedas tardaron ~100 s, de los que ~55 s fueron coincidencia de patrón. También empuja a los agentes a buscar menos variantes de las que harían falta.
 
-**Relación con BUG-27:** BUG-27 (los comodines no cruzan saltos de línea) se corrige en la misma función. Agregar `re.DOTALL` sin quitar los `*` de los extremos convierte el costo cuadrático por línea en cuadrático sobre todo el cuerpo, así que las dos correcciones deben ir juntas.
+**Relación con BUG-27 (fusionado aquí el 2026-12-04):** los comodines que no cruzan saltos de línea se corrigen en la misma función. Agregar `re.DOTALL` sin quitar los `*` de los extremos convierte el costo cuadrático por línea en cuadrático sobre todo el cuerpo, así que las dos correcciones van juntas.
 
 **Remediación propuesta (no implementada):**
 
@@ -1049,6 +910,6 @@ Las dos formas devuelven el mismo resultado. Más de la mitad del tiempo de la b
 | AC-40.2 | El patrón `*` solo y el patrón vacío coinciden con cualquier texto, igual que hoy | `UT-MATCH-…` |
 | AC-40.3 | `?` en los extremos sigue exigiendo un carácter: `matches("?x?", "x")` es `False` | `UT-MATCH-…` |
 | AC-40.4 | `matches("*x*", t)` con `t` de 100 k caracteres en una sola línea y sin `x` tarda menos de 10 ms | `UT-MATCH-…` de rendimiento |
-| AC-40.5 | Con la remediación 2, `matches("pago*factura", "pago\nfactura")` es `True` (cierra BUG-27) | `UT-MATCH-…` |
+| AC-40.5 | Con la remediación 2, `matches("pago*factura", "pago\nfactura")` es `True` (cierra el ex BUG-27, fusionado aquí) | `UT-MATCH-…` |
 | AC-40.6 | La búsqueda de la tarea de origen (644 candidatos) baja de ~13 s a ≤ 7 s sin cambiar `count` ni los uids devueltos | medición manual registrada en esta entrada |
 
