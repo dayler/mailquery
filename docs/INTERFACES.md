@@ -29,6 +29,7 @@ mailquery/                          # raíz del repo (https://github.com/dayler/
 │   ├── INTERFACES.md               # este documento
 │   ├── tests/                      # catálogo de pruebas: índice TEST-CATALOG.md y un archivo por área
 │   ├── KNOWN-DEFECTS.md            # defectos abiertos
+│   ├── FEATURE-REQUESTS.md         # solicitudes de mejora (antes OBS/PROP)
 │   ├── PERFORMANCE-BACKLOG.md      # deuda de rendimiento
 │   ├── ROADMAP.md                  # evolución del producto y pendientes del release
 │   ├── config.example.toml         # configuración completa de ejemplo

@@ -18,6 +18,7 @@ mailquery/
 │   ├── prd/                        # este documento, un archivo por sección (portada: 00-indice.md)
 │   ├── INTERFACES.md               # contratos de implementación entre módulos y API de plugins
 │   ├── KNOWN-DEFECTS.md            # defectos conocidos
+│   ├── FEATURE-REQUESTS.md         # solicitudes de mejora
 │   ├── PERFORMANCE-BACKLOG.md      # pendientes de rendimiento
 │   ├── ROADMAP.md                  # ideas no vinculantes
 │   ├── config.example.toml
