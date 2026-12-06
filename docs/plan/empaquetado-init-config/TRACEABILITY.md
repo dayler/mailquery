@@ -5,10 +5,10 @@
 | AC | Parte | Milestone | Tests | Estado |
 |---|---|---|---|---|
 | AC-146 | Recursos embebidos `config.example.toml` y `SKILL.md` vía `importlib.resources` y paridad byte a byte desde paquete aislado | M01 | `PKG-04.01`, `PKG-04.02` (`tests/test_packaging.py`) | 🟢 |
-| AC-147 | `mailquery mcp install` texto por defecto (sin escribir en disco) y `--json` (con y sin `--compact`, `resolved_command` resuelto y `null`, sin `config.toml` ni cliente de correo) | M02 | `UT-CLI-23.01`, `UT-CLI-23.02`, `UT-CLI-23.03` (`tests/test_harness_install.py`) | ⚪ |
-| AC-148 | `mailquery skill install` texto por defecto (sin escribir en disco) y `--json` (con y sin `--compact`) | M02 | `UT-CLI-23.04`, `UT-CLI-23.05` (`tests/test_harness_install.py`) | ⚪ |
-| AC-149 | `mailquery skill install --print` (UTF-8 exacto de `SKILL.md`) y `--json --print` (`E_USAGE`, exit `2`) | M02 | `UT-CLI-23.06`, `UT-CLI-23.07` (`tests/test_harness_install.py`) | ⚪ |
-| AC-150 | Ayudas `--help` de `mcp`, `mcp install`, `skill`, `skill install` (§12.7) y exclusión en `tools/list` de `mcp serve` (exactamente 6 herramientas) | M02 | `UT-MCP-24.01`, `UT-MCP-24.02` (`tests/test_harness_install.py`) | ⚪ |
+| AC-147 | `mailquery mcp install` texto por defecto (sin escribir en disco) y `--json` (con y sin `--compact`, `resolved_command` resuelto y `null`, sin `config.toml` ni cliente de correo) | M02 | `UT-CLI-23.01`, `UT-CLI-23.02`, `UT-CLI-23.03` (`tests/test_harness_install.py`) | 🟢 |
+| AC-148 | `mailquery skill install` texto por defecto (sin escribir en disco) y `--json` (con y sin `--compact`) | M02 | `UT-CLI-23.04`, `UT-CLI-23.05` (`tests/test_harness_install.py`) | 🟢 |
+| AC-149 | `mailquery skill install --print` (UTF-8 exacto de `SKILL.md`) y `--json --print` (`E_USAGE`, exit `2`) | M02 | `UT-CLI-23.06`, `UT-CLI-23.07` (`tests/test_harness_install.py`) | 🟢 |
+| AC-150 | Ayudas `--help` de `mcp`, `mcp install`, `skill`, `skill install` (§12.7) y exclusión en `tools/list` de `mcp serve` (exactamente 6 herramientas) | M02 | `UT-MCP-24.01`, `UT-MCP-24.02` (`tests/test_harness_install.py`) | 🟢 |
 | AC-151 | Aviso de deprecación en los 5 scripts (`scripts/install.{sh,ps1,bat}`, `skills/install.{sh,ps1}`) y docs (`README.md`, `README.es.md`, `SKILL.md`, `skills/README.md`, `INTERFACES.md`) | M03, M04 | `UT-INS-02.01`…`UT-INS-02.05` (`tests/test_install_scripts.py`), `DOC-30.01`…`DOC-30.03` (`tests/test_harness_docs.py`) | ⚪ |
 | AC-152 | `mailquery mailboxes --account` (JSON y `--text`, errores estándar exit `2`) y `mailquery mailboxes --text` (texto agrupado, `*`, `excluded_stores`) | M06 | `UT-MBX-06.01`…`UT-MBX-06.06` (`tests/test_mailboxes_cli.py`) | ⚪ |
 | AC-153 | `mailquery config path`, `list` (texto y `--json`) y `get <key>` (texto y `--json`); clave desconocida ⇒ `E_CONFIG_INVALID` (exit `2`) | M07 | `UT-CFG-10.01`…`UT-CFG-10.04` (`tests/test_config_cli.py`) | ⚪ |

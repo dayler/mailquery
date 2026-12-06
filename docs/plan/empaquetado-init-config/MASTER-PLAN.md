@@ -25,7 +25,7 @@ Ninguna.
 | Milestone | Estado | Depende de | Unidad que completa | ACs | Ola | Lote |
 |---|---|---|---|---|---|---|
 | [M01 — Recursos embebidos en el wheel](M01-recursos-embebidos.md) | 🟢 | — | — (contribuye a `empaquetado-e-instaladores-harness`) | AC-146 | 1 | 1 |
-| [M02 — Comandos `mcp install` y `skill install`](M02-comandos-mcp-skill-install.md) | ⚪ | M01 | — (contribuye a `empaquetado-e-instaladores-harness`) | AC-147, AC-148, AC-149, AC-150 | 2 | 1 |
+| [M02 — Comandos `mcp install` y `skill install`](M02-comandos-mcp-skill-install.md) | 🟢 | M01 | — (contribuye a `empaquetado-e-instaladores-harness`) | AC-147, AC-148, AC-149, AC-150 | 2 | 1 |
 | [M03 — Deprecación de scripts de instalación](M03-deprecacion-scripts-y-docs-empaquetado.md) | ⚪ | M02 | — (contribuye a `empaquetado-e-instaladores-harness`) | AC-151 (scripts) | 3 | 1 |
 | [M04 — Docs de empaquetado/harness y promoción de `skill`](M04-docs-empaquetado-y-promocion-skill.md) | ⚪ | M02 | `empaquetado-e-instaladores-harness` (junto con M03) | AC-151 (docs) | 3 | 1 |
 | [M05 — Escritor atómico y validador de `config.toml`](M05-escritor-atomico-config.md) | ⚪ | M01 | — (contribuye a `init-y-config-cli`) | AC-155 (núcleo) | 4 | 2 |
