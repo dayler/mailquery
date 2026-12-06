@@ -30,7 +30,14 @@ from mailquery.attachments.paths import message_dir
 from mailquery.backends import backend_class, get_backend
 from mailquery.backends.base import ExcludedStoreError, MessageNotFound
 from mailquery.backends.registry import BackendRegistry, package_version
-from mailquery.cli_help import _SEARCH_EPILOG
+from mailquery.cli_help import (
+    _MCP_EPILOG,
+    _MCP_INSTALL_EPILOG,
+    _MCP_SERVE_EPILOG,
+    _SEARCH_EPILOG,
+    _SKILL_EPILOG,
+    _SKILL_INSTALL_EPILOG,
+)
 from mailquery.cli_validation import (
     _SEARCH_GROUP_KEYS_TEXT,
     _grouping_selection,
@@ -53,6 +60,11 @@ from mailquery.config import (
     resolve_scope,
 )
 from mailquery.errors import MailqueryError, error_detail
+from mailquery.harness_install import (
+    register_mcp_install_and_skill_parsers,
+    run_mcp_install,
+    run_skill_install,
+)
 from mailquery.logging_setup import (
     active_log_filename,
     get_logger,
@@ -94,6 +106,7 @@ from mailquery.search import (
 from mailquery.state import RunLock, StateStore
 
 COMMANDS = ("doctor", "mailboxes", "search", "new", "show", "attachment", "mcp")
+_ALL_COMMANDS = (*COMMANDS, "skill")
 # Backend check that the resolution of the ``[scope]`` blocks depends on, by
 # backend name.
 _RESOLUTION_DEPENDENCY = {"apple_mail": "schema", "outlook": "stores"}
@@ -136,8 +149,9 @@ Configuration: ~/.mailquery/config.toml (optional; see README.md)
 Lock: a busy run lock is retried 5 times, pausing 150 ms and doubling each time
       ([lock] in config.toml)
 Output: one JSON object on stdout for every command, in UTF-8 (this help,
-        --version, the default doctor report and the MCP protocol of
-        mcp serve are the only non-JSON output);
+        --version, the default doctor report, the MCP protocol of mcp serve,
+        the default mcp install and skill install, and skill install --print
+        are the only non-JSON output);
         logs go to ~/.mailquery/logs/mailquery.log (text) or
         ~/.mailquery/logs/mailquery.jsonl with [logging].json = true
 Exit codes: 0 ok | 2 usage or config error | 3 environment error
@@ -191,41 +205,6 @@ Notes:
   total and unread are added only when requested with --fields. Counters are
   calculated from the mail store only with --fields total or unread, because the
   mail client's own counters are not reliable.
-"""
-
-_MCP_EPILOG = """\
-Examples:
-  mailquery mcp serve
-
-Notes:
-  Starts a JSON-RPC server on stdin and stdout and serves the read commands as
-  MCP tools. Register it once with Claude Code:
-    claude mcp add --scope user mailquery -- mailquery mcp serve
-  Generic mcpServers entry:
-    {"mailquery": {"command": "mailquery", "args": ["mcp", "serve"]}}
-  Each call runs one child `mailquery` process with empty stdin; the server
-  never reads mail, state or drivers itself. Every child runs with `--compact`
-  and delivers its JSON in compact form, on success and on error. The server
-  writes its own events to the active log file and never lets a log failure
-  reach stdout or stderr.
-"""
-
-_MCP_SERVE_EPILOG = """\
-Examples:
-  mailquery mcp serve
-
-Notes:
-  Serves initialize, ping, tools/list and tools/call over stdin and stdout.
-  The tools are search, new, show, attachment, mailboxes and doctor; each call
-  is one `mailquery` child process that runs with `--compact`, and the JSON of
-  the tool is delivered in compact form (one line, no indentation), on success
-  and on error. `compact` is not a tool parameter: the server always sets it.
-  Register it once with Claude Code:
-    claude mcp add --scope user mailquery -- mailquery mcp serve
-  Generic mcpServers entry:
-    {"mailquery": {"command": "mailquery", "args": ["mcp", "serve"]}}
-  The harness closes stdin to stop the server. Registration and permissions
-  are documented in README.md.
 """
 
 _NEW_EPILOG = """\
@@ -747,7 +726,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     mcp_parser = subparsers.add_parser(
         "mcp",
-        help="serve the read commands as MCP tools over stdio",
+        help="serve the read commands as MCP tools over stdio (serve, install)",
         description="Serve the read commands as MCP tools over stdio.",
         epilog=_MCP_EPILOG,
         formatter_class=_HelpFormatter,
@@ -766,6 +745,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     serve_parser.set_defaults(command="mcp", mcp_command="serve")
     _style_parser(serve_parser, root=False)
+
+    register_mcp_install_and_skill_parsers(
+        mcp_subparsers, subparsers, _HelpFormatter, _style_parser
+    )
 
     return parser
 
@@ -825,6 +808,13 @@ def _main(
 
     command = str(args.command)
     compact = bool(getattr(args, "compact", False))
+    if command == "skill" or getattr(args, "mcp_command", None) == "install":
+        try:
+            if command == "skill":
+                return run_skill_install(args, compact=compact)
+            return run_mcp_install(args, compact=compact)
+        except MailqueryError as exc:
+            return _report_error(exc, command, compact=compact)
     if command in ("search", "new", "show", "mailboxes"):
         # Before the home exists, the config is read or the store is opened.
         try:
@@ -962,7 +952,7 @@ def _show_command_index(argv: Sequence[str]) -> int | None:
         if token == "--log-level":
             skipping_value = True
             continue
-        if token in COMMANDS:
+        if token in _ALL_COMMANDS:
             return index if token == "show" else None
     return None
 
@@ -3323,6 +3313,6 @@ def _wants_compact(raw_argv: Sequence[str]) -> bool:
 
 def _guess_command(argv: Sequence[str]) -> str:
     for token in argv:
-        if token in COMMANDS:
+        if token in _ALL_COMMANDS:
             return token
     return "-"
