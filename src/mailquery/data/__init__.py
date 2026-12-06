@@ -1,0 +1,1 @@
+"""Static resources shipped with the package and read at runtime."""
