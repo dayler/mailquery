@@ -4,7 +4,7 @@
 
 | AC | Parte | Milestone | Tests | Estado |
 |---|---|---|---|---|
-| AC-146 | Recursos embebidos `config.example.toml` y `SKILL.md` vía `importlib.resources` y paridad byte a byte desde paquete aislado | M01 | `PKG-04.01`, `PKG-04.02` (`tests/test_packaging.py`) | ⚪ |
+| AC-146 | Recursos embebidos `config.example.toml` y `SKILL.md` vía `importlib.resources` y paridad byte a byte desde paquete aislado | M01 | `PKG-04.01`, `PKG-04.02` (`tests/test_packaging.py`) | 🟢 |
 | AC-147 | `mailquery mcp install` texto por defecto (sin escribir en disco) y `--json` (con y sin `--compact`, `resolved_command` resuelto y `null`, sin `config.toml` ni cliente de correo) | M02 | `UT-CLI-23.01`, `UT-CLI-23.02`, `UT-CLI-23.03` (`tests/test_harness_install.py`) | ⚪ |
 | AC-148 | `mailquery skill install` texto por defecto (sin escribir en disco) y `--json` (con y sin `--compact`) | M02 | `UT-CLI-23.04`, `UT-CLI-23.05` (`tests/test_harness_install.py`) | ⚪ |
 | AC-149 | `mailquery skill install --print` (UTF-8 exacto de `SKILL.md`) y `--json --print` (`E_USAGE`, exit `2`) | M02 | `UT-CLI-23.06`, `UT-CLI-23.07` (`tests/test_harness_install.py`) | ⚪ |
