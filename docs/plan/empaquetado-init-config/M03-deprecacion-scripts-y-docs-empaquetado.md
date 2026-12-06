@@ -65,9 +65,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Añadir avisos de deprecación en los 5 scripts y validar sintaxis (`sh -n` / `shellcheck`) | ⚪ |
-| 2 | Añadir `UT-INS-02` en `tests/test_install_scripts.py` y ejecutar `run-test.py one` | ⚪ |
-| 3 | Compuerta final (`suite`, `verify-milestone.py`), evidencia y propuestas | ⚪ |
+| 1 | Añadir avisos de deprecación en los 5 scripts y validar sintaxis (`sh -n` / `shellcheck`) | 🟢 |
+| 2 | Añadir `UT-INS-02` en `tests/test_install_scripts.py` y ejecutar `run-test.py one` | 🟢 |
+| 3 | Compuerta final (`suite`, `verify-milestone.py`), evidencia y propuestas | 🟢 |
 
 ## Pruebas
 
@@ -105,3 +105,4 @@ La requerida en `RULES.md`, más: resultado de `sh -n` / `shellcheck` y conteo d
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-06 | 1–3 | Avisos en los 5 scripts, `UT-INS-02.01`–`.05`, `sh -n` válido, `shellcheck` no disponible. Suite `Ran 2173 tests — FAILED (failures=14, errors=2, skipped=12)`, solo los 16 fallos conocidos D-09; evidencia en `evidence/M03.md` y propuestas en `work/M03-proposals.md`. |
