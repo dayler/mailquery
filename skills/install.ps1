@@ -53,6 +53,11 @@ $SkillSrc = Join-Path (Join-Path $ScriptDir $SkillName) 'SKILL.md'
 $DshHome = if ($env:DSH_HOME) { $env:DSH_HOME } else { Join-Path $env:USERPROFILE '.dsh' }
 $ClaudeHome = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $env:USERPROFILE '.claude' }
 
+[Console]::Error.WriteLine("warning: this installer is deprecated.")
+[Console]::Error.WriteLine("  Install mailquery from PyPI with 'pipx install mailquery'")
+[Console]::Error.WriteLine("  or 'uv tool install mailquery', then use 'mailquery init',")
+[Console]::Error.WriteLine("  'mailquery mcp install' and 'mailquery skill install'.")
+
 function Show-Usage {
     Write-Host @'
 Install the mailquery skill into a local AI harness.

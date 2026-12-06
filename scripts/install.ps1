@@ -92,6 +92,11 @@ $script:PythonExe = if ($Python) { $Python } elseif (Get-Command py -ErrorAction
 $ConfigCreated = $false
 $script:LockedFileDetected = $false
 
+[Console]::Error.WriteLine("warning: this installer is deprecated.")
+[Console]::Error.WriteLine("  Install mailquery from PyPI with 'pipx install mailquery'")
+[Console]::Error.WriteLine("  or 'uv tool install mailquery', then use 'mailquery init',")
+[Console]::Error.WriteLine("  'mailquery mcp install' and 'mailquery skill install'.")
+
 function Write-Log {
     param([string]$Message)
     Write-Host $Message
