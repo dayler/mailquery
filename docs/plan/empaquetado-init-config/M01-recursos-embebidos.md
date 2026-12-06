@@ -68,9 +68,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Crear `src/mailquery/data/` y `src/mailquery/resources.py`, actualizar `pyproject.toml` | ⚪ |
-| 2 | Añadir `PKG-04` en `tests/test_packaging.py` y ejecutar `run-test.py one` | ⚪ |
-| 3 | Compuerta final (`suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | ⚪ |
+| 1 | Crear `src/mailquery/data/` y `src/mailquery/resources.py`, actualizar `pyproject.toml` | 🟢 |
+| 2 | Añadir `PKG-04` en `tests/test_packaging.py` y ejecutar `run-test.py one` | 🟢 |
+| 3 | Compuerta final (`suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | 🟢 |
 
 ## Pruebas
 
@@ -110,3 +110,6 @@ La requerida en `RULES.md`, más: listado de recursos confirmados dentro del whe
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-06 | 1 | Recursos copiados byte a byte, `resources.py` y `package-data` añadidos (`c03db30`). |
+| 2026-12-06 | 2 | `PKG-04.01` y `PKG-04.02` en `tests/test_packaging.py`; `Ran 2 tests` OK. |
+| 2026-12-06 | 3 | Suite `Ran 2159 tests` con solo los 16 fallos base y 12 skips; cobertura `resources.py` 90 %; evidencia y propuestas escritas. |
