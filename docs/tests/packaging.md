@@ -38,3 +38,15 @@ Requisitos: AC-36 · Archivo: `tests/test_packaging.py`
 | .02 | N | `pywin32` es la única dependencia con marcador `sys_platform == "win32"`. |
 | .03 | P | `[tool.coverage.report].fail_under = 85` y `[tool.coverage.run].branch = true`; `coverage` no está en `[project].dependencies`. |
 
+
+#### PKG-04 — Recursos embebidos
+
+Requisitos: AC-146, RF-101 · Archivo: `tests/test_packaging.py`
+
+**Tabla: Casos de PKG-04**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `read_config_example()` y `read_skill_markdown()` devuelven byte a byte `docs/config.example.toml` y `skills/mailquery/SKILL.md`; `skill_resource_path()` devuelve una ruta de archivo existente. |
+| .02 | P | `[tool.setuptools.package-data]` declara ambos recursos para `mailquery.data`; un árbol temporal con solo `.py` y los archivos declarados, importado desde fuera del repositorio, lee los mismos bytes; si `setuptools.build_meta` y `wheel` están disponibles, el wheel generado contiene `mailquery/data/config.example.toml` y `mailquery/data/SKILL.md` con los mismos bytes. |
+
