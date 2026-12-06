@@ -47,6 +47,7 @@ Saltos permitidos (los únicos):
 
 - `InstallShTest` sin `sh` e `InstallPs1Test` sin PowerShell.
 - UT-INS-01 fuera de `win32`.
+- UT-INS-02 `.02`/`.05` validan el parser de PowerShell solo cuando `pwsh` está disponible (la comprobación del contenido del aviso corre siempre); `.01`/`.04` requieren `sh`.
 - OL-05.02 fuera de Windows.
 - Aserciones de permisos POSIX fuera de POSIX, y enlaces simbólicos donde el sistema no los permite.
 - Casos de entry points cuando el paquete no está instalado.

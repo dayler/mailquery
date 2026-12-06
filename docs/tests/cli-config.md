@@ -212,6 +212,20 @@ Solo en `win32`, con `pipx` y `mailquery` falsos al inicio del `PATH`.
 | .02 | N | `mailquery -v` falla o no muestra `backend outlook` ⇒ ídem. |
 | .03 | P | Todo bien ⇒ exit 0 y `config.toml` sembrado con la ACL restringida. |
 
+#### UT-INS-02 — Aviso de deprecación de los instaladores
+
+Requisitos: RF-101, AC-151 · Archivo: `tests/test_install_scripts.py`
+
+**Tabla: Casos de UT-INS-02**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `scripts/install.sh` contiene el aviso de deprecación con `pipx install mailquery`, `uv tool install mailquery`, `mailquery init`, `mailquery mcp install` y `mailquery skill install`; `sh -n`, `--help` y `--dry-run --no-config` siguen funcionando y el aviso aparece en la salida del dry-run. |
+| .02 | P | `scripts/install.ps1` contiene el mismo aviso y el parser de PowerShell no reporta errores cuando `pwsh` está disponible. |
+| .03 | P | `scripts/install.bat` contiene el mismo aviso y sigue delegando en `install.ps1`. |
+| .04 | P | `skills/install.sh` contiene el mismo aviso; `sh -n`, `--help` y `--dry-run --path DIR` siguen funcionando y el aviso aparece en la salida del dry-run. |
+| .05 | P | `skills/install.ps1` contiene el mismo aviso y el parser de PowerShell no reporta errores cuando `pwsh` está disponible. |
+
 #### UT-CLI-16 — Varios uids en `show`
 
 Requisitos: RF-90, AC-85, AC-86, AC-87, AC-88, AC-91, AC-92 · Archivo: `tests/test_cli.py`
