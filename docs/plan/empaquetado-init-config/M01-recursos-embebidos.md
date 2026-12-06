@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/empaquetado-e-instaladores-harness.md` (contribuye sin completarla sola).
 - **Ola / lote:** 1 / 1. **Rama de lote:** `feature/empaquetado-init-config-batch-1`. **Rama de milestone:** `feature/empaquetado-init-config-m01`, creada desde el tip del lote.
-- **Commit base:** (entregado por el orquestador al lanzar; copiarlo aquí en tu primer commit). **Línea base de suite:** (entregada por el orquestador al lanzar; copiarla aquí).
+- **Commit base:** `73d29cb`. **Línea base de suite:** `Ran 2157 tests in 149.579s — FAILED (failures=14, errors=2, skipped=12)` (develop @ `73d29cb`; los 16 fallos/errores son los conocidos de `tests/test_smoke.py` por permisos de macOS).
 - **Depende de:** —. **Usado por:** M02, M05.
 - **ACs:** AC-146 (completo: recursos embebidos `config.example.toml` y `SKILL.md` leídos vía `importlib.resources` desde wheel aislado, idénticos byte a byte a los del repositorio).
 
