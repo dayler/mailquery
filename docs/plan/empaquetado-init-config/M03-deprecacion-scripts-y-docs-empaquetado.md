@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/empaquetado-e-instaladores-harness.md` (contribuye junto con M04 a completarla).
 - **Ola / lote:** 3 / 1. **Rama de lote:** `feature/empaquetado-init-config-batch-1`. **Rama de milestone:** `feature/empaquetado-init-config-m03`, creada desde el tip del lote.
-- **Commit base:** (entregado por el orquestador al lanzar; copiarlo aquí en tu primer commit). **Línea base de suite:** (entregada por el orquestador al lanzar; copiarla aquí).
+- **Commit base:** `7105bca` (tip de `feature/empaquetado-init-config-batch-1`). **Línea base de suite:** `Ran 2168 tests — FAILED (failures=14, errors=2, skipped=11)`; los 16 fallos son los conocidos de `tests/test_smoke.py` por permisos de Full Disk Access en macOS (D-09).
 - **Depende de:** M02 (ejecutable en paralelo con M04). **Usado por:** — (cierra scripts de Lote 1).
 - **ACs:** AC-151 (parte de scripts: aviso de deprecación en los 5 scripts de instalación del repositorio).
 

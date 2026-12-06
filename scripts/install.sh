@@ -94,6 +94,10 @@ pipx_cmd() {
     fi
 }
 
+log "warning: this installer is deprecated."
+log "  Install mailquery from PyPI with 'pipx install mailquery' or 'uv tool install mailquery',"
+log "  then use 'mailquery init', 'mailquery mcp install' and 'mailquery skill install'."
+
 while [ "$#" -gt 0 ]; do
     case "$1" in
         -h|--help)
