@@ -4,48 +4,48 @@ Estado (auditado el 2026-12-04 contra el código de `3.0.0a6`): **29 defectos ab
 
 **Tabla: Índice de defectos**
 
-| ID | Título | Estado | Registrado |
-|----|--------|--------|------------|
-| BUG-01 | `attachment` no extrae adjuntos de plugins `attachments: "remote"` | Cerrado el 2026-11-14 | 2026-11-12 |
-| BUG-02 | El skill no enseña `show UID --fields body_text` y `--fields` se lee como exclusivo de `search` | Cerrado el 2026-11-26 | 2026-11-16 |
-| BUG-03 | "Qué mejoraría del skill": afirmaciones no verificadas y semánticas ausentes (absorbe BUG-32) | Abierto (AC-03.1 y AC-03.5 pendientes) | 2026-11-16 |
-| BUG-04 | `mailbox` se repite completo en cada fila de `search` (24 veces, 3 valores) | Cerrado el 2026-11-29 (RF-92) | 2026-11-16 |
-| BUG-05 | Correos masivos: `to`/`cc` entregan la lista completa de cientos de destinatarios | Abierto | 2026-11-17 |
-| BUG-06 | `attachment --all`: el tope de `[attachments].timeout_seconds` no es por adjunto | Abierto | 2026-11-18 |
-| BUG-07 | `search --count` y `--group-by` sin alcance devuelven la forma de `messages[]` | Abierto | 2026-11-18 |
-| BUG-08 | Llamadas a un plugin sin el corte duro de 30 s | Abierto | 2026-11-18 |
-| BUG-09 | Outlook: un item con solo cabeceras pierde los avisos del remitente cuando se pide el cuerpo | Abierto | 2026-11-18 |
-| BUG-10 | Un plugin puede disparar `W_HIDDEN_CONTENT`, `W_SENDER_AUTH_FAILED` y `W_REPLY_TO_MISMATCH` | Abierto | 2026-11-18 |
-| BUG-11 | Apple Mail: una parte `text/html` vacía recurre al texto plano sin `W_HTML_NO_TEXT` | Abierto | 2026-11-18 |
-| BUG-12 | `doctor`: fallos de un plugin fuera de `doctor_checks()` mal clasificados | Abierto | 2026-11-18 |
-| BUG-13 | `doctor` en texto: formato del informe (cabeceras `Plugins:` repetidas y líneas sin sangría; absorbe BUG-25) | Abierto | 2026-11-18 |
-| BUG-14 | Plantillas de mensaje de los errores de adjuntos: duplicadas y sin datos (absorbe BUG-19) | Abierto | 2026-11-18 |
-| BUG-15 | El registro no comprueba ninguna operación de `MailBackend` al cargar un plugin | Abierto | 2026-11-18 |
-| BUG-16 | La pantalla de *magic bytes* y el staging leen flujos distintos del adjunto | Abierto | 2026-11-18 |
-| BUG-17 | Outlook: item con solo cabeceras y adjuntos da `E_ATTACHMENT_UNREADABLE` en vez de `not_downloaded` | Abierto | 2026-11-18 |
-| BUG-18 | Uid de un plugin: `describe()` se llama antes de `parse_native_id` | Abierto | 2026-11-18 |
-| BUG-19 | Outlook: los errores del flujo de un adjunto no usan la plantilla de mensaje del núcleo | Fusionado en BUG-14 el 2026-12-04 | 2026-11-18 |
-| BUG-20 | Apple Mail recorta y reemplaza el nombre del adjunto antes de las reglas del núcleo; Outlook no | Abierto | 2026-11-18 |
-| BUG-21 | Windows acepta `[scope."apple_mail:…"]` y falla después con `E_STORE_NOT_FOUND` | Abierto | 2026-11-18 |
-| BUG-22 | El hint de `E_DRIVER_UNKNOWN` no lista los drivers instalados en el uid ni en `[scope]` | Abierto | 2026-11-18 |
-| BUG-23 | Los subcomandos aceptan opciones abreviadas | Abierto | 2026-11-18 |
-| BUG-24 | Ayuda: colores en Python ≥ 3.14 y textos que contradicen el PRD (absorbe BUG-34, BUG-35 y BUG-36) | Abierto | 2026-11-18 |
-| BUG-25 | `doctor --failures` en texto: líneas de primer nivel sin sangría | Fusionado en BUG-13 el 2026-12-04 | 2026-11-18 |
-| BUG-26 | `W_NO_ACCOUNTS` dice que no hay cuentas declaradas cuando todas están excluidas | Abierto | 2026-11-18 |
-| BUG-27 | Los comodines `*` y `?` no cruzan saltos de línea | Fusionado en BUG-40 el 2026-12-04 | 2026-11-18 |
-| BUG-28 | `--limit` e `--include-mailbox` vacío se validan después de abrir el cliente | Abierto (residual; lo demás corregido el 2026-12-01) | 2026-11-18 |
-| BUG-29 | `--text`: candidatos ilegibles descartados en silencio | Abierto (residual; lo demás corregido el 2026-12-03) | 2026-11-18 |
-| BUG-30 | `body.truncated` y `snippet` colapsan espacios en blanco de forma distinta | Abierto | 2026-11-18 |
-| BUG-31 | Docstrings y comentarios del código inexactos | Abierto | 2026-11-18 |
-| BUG-32 | Rango de un día: `--since D --until D` devuelve 0 y no está documentado en el skill, los README ni la ayuda | Fusionado en BUG-03 el 2026-12-04 | 2026-11-18 |
-| BUG-33 | Los avisos de contenido de cada mensaje van en `warnings[]` como texto, separados del mensaje y con el uid completo | Abierto | 2026-11-18 |
-| BUG-34 | `search --help`: `--since`/`--until` no documentan todas las fechas relativas | Fusionado en BUG-24 el 2026-12-04 | 2026-11-18 |
-| BUG-35 | `search --help`: la nota de URLs cita cabeceras, que `search` no devuelve, y omite el extracto | Fusionado en BUG-24 el 2026-12-04 | 2026-11-18 |
-| BUG-36 | Ayuda de opciones: `--fields`, `--group-by` y `--count` usan la tercera persona y el resto el imperativo | Fusionado en BUG-24 el 2026-12-04 | 2026-11-18 |
-| BUG-37 | Las respuestas JSON incluyen propiedades nulas y colecciones vacías | Retirado el 2026-12-04: reclasificado como FR-09 en FEATURE-REQUESTS.md | 2026-11-18 |
-| BUG-38 | El error `E_CLIENT_TIMEOUT` del watchdog de Outlook sale indentado aun con `--compact` | Abierto | 2026-11-30 |
-| BUG-39 | `INTERFACES.md`, `ROADMAP.md` y `docs/recipes/` siguen citando el código retirado `E_UNBOUNDED_SCAN` | Abierto | 2026-12-01 |
-| BUG-40 | Comodines: `*`/`?` no cruzan saltos de línea y el `.*` de los extremos hace la coincidencia ~67 veces más lenta (absorbe BUG-27) | Abierto | 2026-12-01 |
+| ID     | Título                                                                                                                           | Estado                                                                  | Registrado |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ---------- |
+| BUG-01 | `attachment` no extrae adjuntos de plugins `attachments: "remote"`                                                               | Cerrado el 2026-11-14                                                   | 2026-11-12 |
+| BUG-02 | El skill no enseña `show UID --fields body_text` y `--fields` se lee como exclusivo de `search`                                  | Cerrado el 2026-11-26                                                   | 2026-11-16 |
+| BUG-03 | "Qué mejoraría del skill": afirmaciones no verificadas y semánticas ausentes (absorbe BUG-32)                                    | Abierto (AC-03.1 y AC-03.5 pendientes)                                  | 2026-11-16 |
+| BUG-04 | `mailbox` se repite completo en cada fila de `search` (24 veces, 3 valores)                                                      | Cerrado el 2026-11-29 (RF-92)                                           | 2026-11-16 |
+| BUG-05 | Correos masivos: `to`/`cc` entregan la lista completa de cientos de destinatarios                                                | Abierto                                                                 | 2026-11-17 |
+| BUG-06 | `attachment --all`: el tope de `[attachments].timeout_seconds` no es por adjunto                                                 | Abierto                                                                 | 2026-11-18 |
+| BUG-07 | `search --count` y `--group-by` sin alcance devuelven la forma de `messages[]`                                                   | Abierto                                                                 | 2026-11-18 |
+| BUG-08 | Llamadas a un plugin sin el corte duro de 30 s                                                                                   | Abierto                                                                 | 2026-11-18 |
+| BUG-09 | Outlook: un item con solo cabeceras pierde los avisos del remitente cuando se pide el cuerpo                                     | Abierto                                                                 | 2026-11-18 |
+| BUG-10 | Un plugin puede disparar `W_HIDDEN_CONTENT`, `W_SENDER_AUTH_FAILED` y `W_REPLY_TO_MISMATCH`                                      | Abierto                                                                 | 2026-11-18 |
+| BUG-11 | Apple Mail: una parte `text/html` vacía recurre al texto plano sin `W_HTML_NO_TEXT`                                              | Abierto                                                                 | 2026-11-18 |
+| BUG-12 | `doctor`: fallos de un plugin fuera de `doctor_checks()` mal clasificados                                                        | Abierto                                                                 | 2026-11-18 |
+| BUG-13 | `doctor` en texto: formato del informe (cabeceras `Plugins:` repetidas y líneas sin sangría; absorbe BUG-25)                     | Abierto                                                                 | 2026-11-18 |
+| BUG-14 | Plantillas de mensaje de los errores de adjuntos: duplicadas y sin datos (absorbe BUG-19)                                        | Abierto                                                                 | 2026-11-18 |
+| BUG-15 | El registro no comprueba ninguna operación de `MailBackend` al cargar un plugin                                                  | Abierto                                                                 | 2026-11-18 |
+| BUG-16 | La pantalla de *magic bytes* y el staging leen flujos distintos del adjunto                                                      | Abierto                                                                 | 2026-11-18 |
+| BUG-17 | Outlook: item con solo cabeceras y adjuntos da `E_ATTACHMENT_UNREADABLE` en vez de `not_downloaded`                              | Abierto                                                                 | 2026-11-18 |
+| BUG-18 | Uid de un plugin: `describe()` se llama antes de `parse_native_id`                                                               | Abierto                                                                 | 2026-11-18 |
+| BUG-19 | Outlook: los errores del flujo de un adjunto no usan la plantilla de mensaje del núcleo                                          | Fusionado en BUG-14 el 2026-12-04                                       | 2026-11-18 |
+| BUG-20 | Apple Mail recorta y reemplaza el nombre del adjunto antes de las reglas del núcleo; Outlook no                                  | Abierto                                                                 | 2026-11-18 |
+| BUG-21 | Windows acepta `[scope."apple_mail:…"]` y falla después con `E_STORE_NOT_FOUND`                                                  | Abierto                                                                 | 2026-11-18 |
+| BUG-22 | El hint de `E_DRIVER_UNKNOWN` no lista los drivers instalados en el uid ni en `[scope]`                                          | Abierto                                                                 | 2026-11-18 |
+| BUG-23 | Los subcomandos aceptan opciones abreviadas                                                                                      | Abierto                                                                 | 2026-11-18 |
+| BUG-24 | Ayuda: colores en Python ≥ 3.14 y textos que contradicen el PRD (absorbe BUG-34, BUG-35 y BUG-36)                                | Abierto                                                                 | 2026-11-18 |
+| BUG-25 | `doctor --failures` en texto: líneas de primer nivel sin sangría                                                                 | Fusionado en BUG-13 el 2026-12-04                                       | 2026-11-18 |
+| BUG-26 | `W_NO_ACCOUNTS` dice que no hay cuentas declaradas cuando todas están excluidas                                                  | Abierto                                                                 | 2026-11-18 |
+| BUG-27 | Los comodines `*` y `?` no cruzan saltos de línea                                                                                | Fusionado en BUG-40 el 2026-12-04                                       | 2026-11-18 |
+| BUG-28 | `--limit` e `--include-mailbox` vacío se validan después de abrir el cliente                                                     | Abierto (residual; lo demás corregido el 2026-12-01)                    | 2026-11-18 |
+| BUG-29 | `--text`: candidatos ilegibles descartados en silencio                                                                           | Abierto (residual; lo demás corregido el 2026-12-03)                    | 2026-11-18 |
+| BUG-30 | `body.truncated` y `snippet` colapsan espacios en blanco de forma distinta                                                       | Abierto                                                                 | 2026-11-18 |
+| BUG-31 | Docstrings y comentarios del código inexactos                                                                                    | Abierto                                                                 | 2026-11-18 |
+| BUG-32 | Rango de un día: `--since D --until D` devuelve 0 y no está documentado en el skill, los README ni la ayuda                      | Fusionado en BUG-03 el 2026-12-04                                       | 2026-11-18 |
+| BUG-33 | Los avisos de contenido de cada mensaje van en `warnings[]` como texto, separados del mensaje y con el uid completo              | Abierto                                                                 | 2026-11-18 |
+| BUG-34 | `search --help`: `--since`/`--until` no documentan todas las fechas relativas                                                    | Fusionado en BUG-24 el 2026-12-04                                       | 2026-11-18 |
+| BUG-35 | `search --help`: la nota de URLs cita cabeceras, que `search` no devuelve, y omite el extracto                                   | Fusionado en BUG-24 el 2026-12-04                                       | 2026-11-18 |
+| BUG-36 | Ayuda de opciones: `--fields`, `--group-by` y `--count` usan la tercera persona y el resto el imperativo                         | Fusionado en BUG-24 el 2026-12-04                                       | 2026-11-18 |
+| BUG-37 | Las respuestas JSON incluyen propiedades nulas y colecciones vacías                                                              | Retirado el 2026-12-04: reclasificado como FR-09 en FEATURE-REQUESTS.md | 2026-11-18 |
+| BUG-38 | El error `E_CLIENT_TIMEOUT` del watchdog de Outlook sale indentado aun con `--compact`                                           | Abierto                                                                 | 2026-11-30 |
+| BUG-39 | `INTERFACES.md`, `ROADMAP.md` y `docs/recipes/` siguen citando el código retirado `E_UNBOUNDED_SCAN`                             | Abierto                                                                 | 2026-12-01 |
+| BUG-40 | Comodines: `*`/`?` no cruzan saltos de línea y el `.*` de los extremos hace la coincidencia ~67 veces más lenta (absorbe BUG-27) | Abierto                                                                 | 2026-12-01 |
 
 ---
 
