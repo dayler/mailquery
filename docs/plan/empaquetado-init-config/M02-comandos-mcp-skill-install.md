@@ -77,7 +77,7 @@ Rangos de `docs/changes/empaquetado-e-instaladores-harness.md`:
 | 1 | Mover epílogos MCP a `cli_help.py` y crear `src/mailquery/harness_install.py` | 🟢 |
 | 2 | Cablear `mcp install` y `skill install` en `cli.py` (crecimiento neto `<= 0`) | 🟢 |
 | 3 | Crear `tests/test_harness_install.py` (`UT-CLI-23`, `UT-MCP-24`) y verificar con `run-test.py one` | 🟢 |
-| 4 | Compuerta final (`suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | ⚪ |
+| 4 | Compuerta final (`suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | 🟢 |
 
 ## Pruebas
 
@@ -125,3 +125,7 @@ La requerida en `RULES.md`, más: conteo de líneas de `src/mailquery/cli.py` an
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-06 | 1 | Epílogos MCP movidos a `cli_help.py`; creado `src/mailquery/harness_install.py`. |
+| 2026-12-06 | 2 | `mcp install` y `skill install` cableados y despachados antes de `app_home()`; `cli.py` en 3.318 líneas (antes 3.328). |
+| 2026-12-06 | 3 | `tests/test_harness_install.py` con 9 casos (`UT-CLI-23`, `UT-MCP-24`) en verde. |
+| 2026-12-06 | 4 | Suite 2168 tests con los 16 fallos conocidos; cobertura 100 %; `verify-milestone` de código `PASS`. |
