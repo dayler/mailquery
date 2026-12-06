@@ -72,9 +72,9 @@ Ninguno (eliminar `_ALL_COMMANDS` en `cli.py` reduce líneas).
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Actualizar `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `src/mailquery/data/SKILL.md`, `skills/README.md`, `docs/INTERFACES.md` | ⚪ |
-| 2 | Promover `"skill"` a `cli.COMMANDS`, actualizar `test_integration.py` (2 líneas), crear `tests/test_harness_docs.py` (`DOC-30`) | ⚪ |
-| 3 | Compuerta final (`suite`, `verify-milestone.py`), evidencia y propuestas de cierre de unidad 1 | ⚪ |
+| 1 | Actualizar `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `src/mailquery/data/SKILL.md`, `skills/README.md`, `docs/INTERFACES.md` | 🟢 |
+| 2 | Promover `"skill"` a `cli.COMMANDS`, actualizar `test_integration.py` (2 líneas), crear `tests/test_harness_docs.py` (`DOC-30`) | 🟢 |
+| 3 | Compuerta final (`suite`, `verify-milestone.py`), evidencia y propuestas de cierre de unidad 1 | 🟢 |
 
 ## Pruebas
 
@@ -115,3 +115,6 @@ La requerida en `RULES.md`, más: confirmación de que `PKG-04` sigue verde tras
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-06 | 1 | READMEs, SKILL, skills/README e INTERFACES actualizados; `src/mailquery/data/SKILL.md` sincronizado byte a byte; PKG-04 verde tras el cambio. |
+| 2026-12-06 | 2 | `"skill"` promovido a `cli.COMMANDS` (8 comandos); `_ALL_COMMANDS` eliminado; `len(COMMANDS)` 7⇒8 en dos líneas; `DOC-30` creado. |
+| 2026-12-06 | 3 | Suite, cobertura y verificación consolidada ejecutadas; evidencia y propuestas registradas. |
