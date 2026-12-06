@@ -2187,7 +2187,7 @@ class HelpDocumentationTest(_DocumentationCase):
             with self.subTest(argv=argv):
                 text = _help_text(argv)
                 self.assertTrue(text.strip())
-        self.assertEqual(len(COMMANDS), 7)
+        self.assertEqual(len(COMMANDS), 8)
 
     def test_doc_05_04_help_has_no_stale_terms(self) -> None:
         """DOC-05.04: no help mentions five commands or an integer uid (module docstring included)."""
@@ -2394,7 +2394,7 @@ class UserDocumentationTest(_DocumentationCase):
 
     def test_tc_07_01_root_and_all_helps_parse(self) -> None:
         """TC-07.01: the root help, seven subcommand helps and mcp serve (9) parse."""
-        self.assertEqual(len(COMMANDS), 7)
+        self.assertEqual(len(COMMANDS), 8)
         for argv in (
             ["--help"],
             *([command, "--help"] for command in COMMANDS),

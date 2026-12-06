@@ -3,7 +3,7 @@
 Only this module writes to ``stdout``/``stderr``. It parses ``argv`` with
 ``argparse`` (``-h``/``--help`` is the documented non-JSON exception), loads
 the configuration, sets up logging, takes the run lock, dispatches one of the
-seven commands and renders either success or a JSON error object.
+eight commands and renders either success or a JSON error object.
 """
 
 from __future__ import annotations
@@ -105,8 +105,7 @@ from mailquery.search import (
 )
 from mailquery.state import RunLock, StateStore
 
-COMMANDS = ("doctor", "mailboxes", "search", "new", "show", "attachment", "mcp")
-_ALL_COMMANDS = (*COMMANDS, "skill")
+COMMANDS = ("doctor", "mailboxes", "search", "new", "show", "attachment", "mcp", "skill")
 # Backend check that the resolution of the ``[scope]`` blocks depends on, by
 # backend name.
 _RESOLUTION_DEPENDENCY = {"apple_mail": "schema", "outlook": "stores"}
@@ -952,7 +951,7 @@ def _show_command_index(argv: Sequence[str]) -> int | None:
         if token == "--log-level":
             skipping_value = True
             continue
-        if token in _ALL_COMMANDS:
+        if token in COMMANDS:
             return index if token == "show" else None
     return None
 
@@ -3313,6 +3312,6 @@ def _wants_compact(raw_argv: Sequence[str]) -> bool:
 
 def _guess_command(argv: Sequence[str]) -> str:
     for token in argv:
-        if token in _ALL_COMMANDS:
+        if token in COMMANDS:
             return token
     return "-"
