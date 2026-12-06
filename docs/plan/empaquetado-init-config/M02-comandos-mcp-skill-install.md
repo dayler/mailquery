@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/empaquetado-e-instaladores-harness.md` (contribuye sin completarla sola).
 - **Ola / lote:** 2 / 1. **Rama de lote:** `feature/empaquetado-init-config-batch-1`. **Rama de milestone:** `feature/empaquetado-init-config-m02`, creada desde el tip del lote.
-- **Commit base:** (entregado por el orquestador al lanzar; copiarlo aquí en tu primer commit). **Línea base de suite:** (entregada por el orquestador al lanzar; copiarla aquí).
+- **Commit base:** 5495abf (tip del lote 1, con M01). **Línea base de suite:** `Ran 2159 tests — FAILED (failures=14, errors=2, skipped=11)`.
 - **Depende de:** M01 (`mailquery.resources.read_skill_markdown`, `skill_resource_path`). **Usado por:** M03, M04, M08.
 - **ACs:** AC-147, AC-148, AC-149, AC-150 (completos).
 
@@ -74,9 +74,9 @@ Rangos de `docs/changes/empaquetado-e-instaladores-harness.md`:
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Mover epílogos MCP a `cli_help.py` y crear `src/mailquery/harness_install.py` | ⚪ |
-| 2 | Cablear `mcp install` y `skill install` en `cli.py` (crecimiento neto `<= 0`) | ⚪ |
-| 3 | Crear `tests/test_harness_install.py` (`UT-CLI-23`, `UT-MCP-24`) y verificar con `run-test.py one` | ⚪ |
+| 1 | Mover epílogos MCP a `cli_help.py` y crear `src/mailquery/harness_install.py` | 🟢 |
+| 2 | Cablear `mcp install` y `skill install` en `cli.py` (crecimiento neto `<= 0`) | 🟢 |
+| 3 | Crear `tests/test_harness_install.py` (`UT-CLI-23`, `UT-MCP-24`) y verificar con `run-test.py one` | 🟢 |
 | 4 | Compuerta final (`suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | ⚪ |
 
 ## Pruebas
