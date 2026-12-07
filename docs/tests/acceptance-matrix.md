@@ -28,7 +28,7 @@ Cada criterio de §20 con los grupos que lo verifican.
 | AC-18 | `doctor` con `driver`; `--version` con drivers | UT-PL-03, UT-DRV-05, PKG-02 | `doctor` |
 | AC-19 | Logs `backend=`/`drivers=`, conteos de `attachment`, sin datos personales | UT-MD-06, UT-ERR-02, UT-ATC-08, UT-OL-ATT-04 | — |
 | AC-20 | Caché best-effort, borrado concurrente, sin barrido ni purga | UT-ATT-10, SMOKE-ATT-AM, SMOKE-ATT-OL | — |
-| AC-21 | Ayuda raíz con siete comandos, ayuda de `attachment` y línea de exits | UT-ATC-09, UT-CLI-14, DOC-01 a DOC-06, DOC-17, TC-07 | — |
+| AC-21 | Ayuda raíz con los comandos declarados, ayuda de `attachment` y línea de exits | UT-ATC-09, UT-CLI-14, DOC-01 a DOC-06, DOC-17, TC-07 | — |
 | AC-22 | A2 en los campos de contenido; identificadores intactos | UT-CNT-01 (parcial; completa con UT-CW-01, UT-CW-02) | — |
 | AC-23 | `\n`/`\t`, CRLF, idempotencia y determinismo | UT-CNT-01, UT-CNT-06, UT-CW-13 | — |
 | AC-24 | Búsqueda con A2 a ambos lados; bloqueo, `sanitized_name` y caché sin cambios con nombres con `Cf` o controles | UT-CW-03, UT-CW-04 | — |
@@ -168,4 +168,4 @@ Cada criterio de §20 con los grupos que lo verifican.
 | AC-158 | `init` con plugin fallido muestra su `hint`, no toca `<driver>.toml` y continúa; cuenta sin `INBOX` muestra aviso hacia `mailboxes --text --account` y `config add` | UT-CLI-25.08–.09 | — |
 | AC-159 | El cierre de `init` incluye el hint de carpetas adicionales y los bloques opcionales de MCP y de skill con `mailquery mcp install` / `mailquery skill install` seguidos de sus prompts | UT-CLI-26.01 | — |
 | AC-160 | `mailquery init --help`, `mailquery config --help` y `mailquery config <subcommand> --help` para los seis subcomandos salen con exit `0` y siguen §12.7 | UT-CLI-24.01, UT-CLI-26.02 | — |
-| AC-161 | `tools/list` sigue exponiendo las 6 herramientas de lectura sin `init`/`config`, y el esquema de `mailboxes` no incluye `text`; READMEs, `SKILL.md` y la versión alpha documentan los cambios | UT-MCP-25.01–.02, UT-MCP-24.02 | Parcial: M06 cubre `mailboxes`; M07–M09 completan la fila |
+| AC-161 | `tools/list` sigue exponiendo las 6 herramientas de lectura sin `init`/`config`/`skill`/`mcp install`, el esquema de `mailboxes` no incluye `text`, `build_argv` rechaza `init`/`config` con `E_USAGE`; `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `skills/README.md`, `docs/INTERFACES.md` y la versión alpha (`3.0.0a7`, derivada del paquete) documentan los cambios | UT-MCP-25.01–.02, UT-MCP-24.02, UT-MCP-26.01–.02, DOC-31.01–.03 | — |

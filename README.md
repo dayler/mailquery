@@ -69,7 +69,10 @@ mailquery`, `mailquery doctor`, `mailquery mcp install` and `mailquery skill
 install`. They are kept in the repository and still automate `pipx` and seed
 `~/.mailquery/config.toml` from
 [`docs/config.example.toml`](docs/config.example.toml) **only if it does not
-exist** (the application never creates or modifies the configuration):
+exist**. The data commands, `doctor`, `mcp` and `skill` never create or modify
+the configuration; only `mailquery init` and `mailquery config set/add/remove`
+do, after validating it, keeping a timestamped backup and writing it atomically
+(mode `0600`):
 
 ```bash
 scripts/install.sh [--dry-run]          # macOS
@@ -276,7 +279,8 @@ Conventions (case-ID names, goldens, fake Outlook, CI): see
 ## Getting started
 
 ```bash
-# 1. declare at least one account in ~/.mailquery/config.toml
+# 1. create the initial config (guided) or declare an account by hand
+mailquery init
 mailquery search --since 1w            # 2. the usual request
 mailquery attachment apple_mail:83143 --index 1   # recover one local attachment
 # Diagnosis only, after a failure: mailquery doctor --json --failures
@@ -292,7 +296,10 @@ diagnosis after a failure; it is not required before every use.
 
 It is **optional** and its format is identical on both platforms. Only declared
 accounts are read; inside each one, `INBOX` is always included and
-`mailbox_list` adds extra folders. A `mailbox_list` item is the folder `path`
+`mailbox_list` adds extra folders. Only the operator commands `mailquery init`
+and `mailquery config set/add/remove` create or modify this file; `search`,
+`new`, `show`, `attachment`, `mailboxes`, `doctor`, `mcp` and `skill` leave it
+untouched. A `mailbox_list` item is the folder `path`
 shown by `mailquery mailboxes`; the folder `name` or `url` shown by
 `mailquery mailboxes --fields name,url` also work. An unknown key gives
 `E_CONFIG_INVALID`
@@ -596,6 +603,56 @@ With `--fields total,unread` each folder adds its counters
 The fields always come in the order `name`, `path`, `url`, `total`, `unread`,
 `included`, and `--fields all` is not accepted: request each folder field by
 name.
+
+`--account "<account>"` filters the JSON and the text view to one account; it
+accepts the label, a unique email, a full UUID or a prefix of at least eight
+characters, with an optional `<driver>:` prefix. An unknown or ambiguous
+account fails with `E_CONFIG_ACCOUNT_UNKNOWN` or `E_ACCOUNT_AMBIGUOUS`
+(exit 2). `--text` prints a grouped, human-readable view instead of JSON, with
+the exact `path` of every folder and a `*` on the included ones, plus
+`excluded_stores` when present. `mailquery mailboxes --text --account
+"<account>"` is the operator's way to find a folder path before
+`mailquery config add`; the MCP `mailboxes` tool never exposes `text`.
+
+### `mailquery init`
+
+Guided creation or update of `~/.mailquery/config.toml`. It runs the `doctor`
+checks, lists accounts from the native backend and from healthy plugins, and
+never lists folders: each selected account is declared with `INBOX` only. In a
+re-run it preserves existing `mailbox_list` entries and sections and prints a
+unified diff (`No changes.` when nothing changes). `--dry-run` prints the file
+or diff without writing; `--yes --account "<account>"` (repeatable) runs
+non-interactively and fails with `E_USAGE` (exit 2) without a TTY or flags;
+`--advanced` also asks for `search.max_age`, `attachments.enabled` and
+`content.url_display`. Every write validates the result in memory, keeps a
+timestamped `config.toml.bak-<YYYYMMDDHHMMSS>` backup, writes atomically with
+mode `0600` in a `0700` directory and finishes with `doctor`. It never modifies
+a mail store or `~/.mailquery/<driver>.toml`, and `mailquery mcp serve` never
+exposes it.
+
+### `mailquery config`
+
+Inspects and edits `~/.mailquery/config.toml` without editing TOML by hand.
+
+**Table: mailquery config subcommands**
+
+| Subcommand | Purpose |
+| --- | --- |
+| `mailquery config path` | print the path of `config.toml` and whether it exists |
+| `mailquery config list [--json]` | declared accounts and effective options |
+| `mailquery config get <key> [--json]` | effective value of one documented key |
+| `mailquery config set <key> <value> [--dry-run]` | update one scalar key, validating type and range |
+| `mailquery config add <account> [<folder> …] [--dry-run]` | declare an account with `INBOX` or add folders after validating them |
+| `mailquery config remove <account> [<folder> …] [--dry-run]` | remove folders or the whole account block |
+
+All subcommands accept `-h`/`--help`. `path`, `list` and `get` are read-only.
+`set`, `add` and `remove` validate the resulting TOML in memory, create a
+backup only when the file changes and replace it atomically with mode `0600`
+(directory `0700`); `--dry-run` prints the new content or a unified diff without
+writing. An unknown key fails with `E_CONFIG_INVALID` (exit 2); `remove` fails
+with `E_USAGE` (exit 2) when the account or folder is not declared. `config`
+never reads or writes `~/.mailquery/<driver>.toml`, and `mailquery mcp serve`
+never exposes it.
 
 ### `mailquery search`
 
@@ -1198,7 +1255,7 @@ text and `--print` are non-JSON exceptions. The embedded document is the same as
 
 ### `mailquery <command> --help`
 
-Each subcommand documents its own options; `mailquery --help` lists the eight
+Each subcommand documents its own options; `mailquery --help` lists the ten
 commands, the `Lock:` line with the defaults of the run lock retry and the exit
 code line below.
 

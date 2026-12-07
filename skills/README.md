@@ -81,8 +81,8 @@ sharing them across harnesses); Claude Code only reads `~/.claude/skills` and
   `mailquery -v` and `mailquery doctor`, and `show`/`attachment` route the `uid` by its
   `<driver>:` prefix.
 
-The skill documents the eight commands (`doctor`, `mailboxes`, `search`, `new`, `show`,
-`attachment`, `mcp`, `skill`), the opaque `uid` string, `show.attachments` and the
+The skill documents the ten commands (`doctor`, `mailboxes`, `search`, `new`, `show`,
+`attachment`, `mcp`, `skill`, `config`, `init`), the opaque `uid` string, `show.attachments` and the
 local attachment recovery contract (blocked whole message, cache under
 `~/.mailquery/attachments/`, never open or execute the recovered files).
 
