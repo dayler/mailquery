@@ -32,7 +32,7 @@ Ninguna.
 | [M06 — `mailboxes --text`/`--account` y exclusión MCP](M06-mailboxes-texto-y-cuenta.md) | 🟢 | M04 | — (contribuye a `init-y-config-cli`) | AC-152, AC-161 (parcial: MCP `mailboxes`) | 4 | 2 |
 | [M07 — Comando `mailquery config`](M07-comando-config.md) | 🟢 | M05, M06 | — (contribuye a `init-y-config-cli`) | AC-153, AC-154, AC-155 (CLI), AC-160 (parcial: `config`) | 5 | 2 |
 | [M08 — Asistente `mailquery init`](M08-asistente-init.md) | 🟢 | M02, M05, M07 | — (contribuye a `init-y-config-cli`) | AC-156, AC-157, AC-158, AC-159, AC-160 (parcial: `init`) | 6 | 3 |
-| [M09 — Versión `3.0.0a7`, verificación MCP y docs `init`/`config`](M09-version-mcp-y-docs-init-config.md) | ⚪ | M06, M07, M08 | `init-y-config-cli` | AC-161 (completo) | 7 | 3 |
+| [M09 — Versión `3.0.0a7`, verificación MCP y docs `init`/`config`](M09-version-mcp-y-docs-init-config.md) | 🟢 | M06, M07, M08 | `init-y-config-cli` | AC-161 (completo) | 7 | 3 |
 
 ## Dependencias y olas
 
@@ -83,7 +83,7 @@ graph LR
 | Fase | Contenido | Estado |
 |---|---|---|
 | 0 Preparación | Unidades de cambio aprobadas y confirmadas en `develop`, plan validado y aprobado por el dueño, línea base tomada, sonda de infraestructura, rama `feature/empaquetado-init-config` creada | ⚪ |
-| 1 Implementación | Olas 1 a 7 (M01 a M09) | ⚪ |
+| 1 Implementación | Olas 1 a 7 (M01 a M09) | 🟢 |
 | 2 Integración | Lotes 1 a 3 cerrados, verificación independiente local, conciliación de ambas unidades en orden de IDs, PR único a `develop`, matriz CI verde | ⚪ |
 | 3 Cierre | Estado de ambas unidades `conciliado`, comprobaciones manuales/smoke si aplica, merge a `develop` según `--merge` | ⚪ |
 
