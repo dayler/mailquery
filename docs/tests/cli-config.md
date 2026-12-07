@@ -342,3 +342,23 @@ Requisitos: RF-102, RF-103, AC-147, AC-148, AC-149 · Archivo: `tests/test_harne
 | .05 | P | `skill install --json` y `--compact`: JSON válido con `ok: true`, `command`, `skill` (`name`, `version`, `filename`, `source_path`, `print_command`), `common_targets` y `notes`. |
 | .06 | P | `skill install --print`: exit `0`, `stdout` idéntico byte a byte (UTF-8) a `skills/mailquery/SKILL.md`, sin cabeceras. |
 | .07 | N | `skill install --json --print`: exit `2`, JSON de error con `code: "E_USAGE"` y `command: "skill"`. |
+
+
+#### UT-CFG-09 — Escritor atómico y validador de `config.toml`
+
+Requisitos: RF-105, AC-155 · Archivo: `tests/test_config_writer.py`
+
+**Tabla: Casos de UT-CFG-09**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Primera creación en `home` inexistente: `home` `0700` y `config.toml` `0600` (POSIX), sin `.bak-*`. |
+| .02 | P | Modificación de `config.toml`: respaldo `config.toml.bak-<YYYYMMDDHHMMSS>` (`0600`) con el contenido anterior y reemplazo atómico (`0600`). |
+| .03 | P | Sin cambios efectivos: `changed=False`, sin respaldo, `mtime_ns` intacto. |
+| .04 | P | `dry_run`: preview completo (primera vez) o diff unificado (modificación) sin crear respaldo ni tocar disco. |
+| .05 | N | Validación en memoria: TOML inválido, tipo o rango fuera de §15.1 fallan con `E_CONFIG_INVALID` sin tocar `config.toml`. |
+| .06 | N | Aislamiento de plugins: `~/.mailquery/<driver>.toml` preexistente no se lee ni se escribe (byte a byte intacto). |
+| .07 | N | Catálogo escalar `CONFIG_KEYS`: tipos, rangos y `E_CONFIG_INVALID` ante clave, tipo o rango inválidos. |
+| .08 | P | Serializador determinista: preserva secciones (`[scope."..."]`, `[search]`, `[new]`, `[attachments]`, `[content]`, `[logging]`, `[lock]`) y escapa nombres TOML. |
+| .09 | N | `load_raw_config`: archivo ausente ⇒ `{}`; TOML inválido o ilegible ⇒ `E_CONFIG_INVALID`. |
+| .10 | N | Fallos de respaldo o de reemplazo atómico se reportan como `E_CONFIG_INVALID`. |
