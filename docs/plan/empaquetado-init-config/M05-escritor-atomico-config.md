@@ -66,9 +66,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Implementar `src/mailquery/config_writer.py` (catálogo §15.1, serializador, validador en memoria y escritor atómico) | ⚪ |
-| 2 | Crear `tests/test_config_writer.py` (`UT-CFG-09`) y verificar con `run-test.py one` | ⚪ |
-| 3 | Compuerta final (`suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | ⚪ |
+| 1 | Implementar `src/mailquery/config_writer.py` (catálogo §15.1, serializador, validador en memoria y escritor atómico) | 🟢 |
+| 2 | Crear `tests/test_config_writer.py` (`UT-CFG-09`) y verificar con `run-test.py one` | 🟢 |
+| 3 | Compuerta final (`suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | 🟢 |
 
 ## Pruebas
 
@@ -111,3 +111,4 @@ La requerida en `RULES.md`, más: verificación de permisos `0700`/`0600` en POS
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-06 | 1–3 | `config_writer.py` (500 líneas) y `UT-CFG-09.01`–`.10`; suite `Ran 2187 — FAILED (failures=14, errors=2, skipped=11)` solo D-09; cobertura 96.1 %; `verify-milestone` código `PASS`; evidencia `evidence/M05.md`, propuestas `work/M05-proposals.md`. |
