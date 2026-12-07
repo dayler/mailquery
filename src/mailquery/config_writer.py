@@ -471,9 +471,7 @@ def _write_backup(path: Path, data: bytes) -> Path:
 def _atomic_write(path: Path, data: bytes) -> None:
     home = path.parent
     try:
-        descriptor, temporary = tempfile.mkstemp(
-            prefix=f".{path.name}.", suffix=".tmp", dir=str(home)
-        )
+        descriptor, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(home))
     except OSError as exc:
         raise _invalid(
             f"cannot create a temporary file in {home}: {exc.strerror or exc}",
