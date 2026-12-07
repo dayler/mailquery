@@ -71,6 +71,7 @@ from mailquery.logging_setup import (
     log_event,
     setup_logging,
 )
+from mailquery.mailboxes_text import MAILBOXES_EPILOG, filter_mailboxes_payload, render_mailboxes_text
 from mailquery.native_ids import PluginNativeIds
 from mailquery.output import (
     CONTENT_NOTICE,
@@ -189,21 +190,6 @@ Notes:
   checks with ok = false, plus a Result line with the failed count. With
   --failures only the checks that fail (and the ones not evaluated) are shown.
   Declared external plugins add their own checks under a Plugins section.
-"""
-
-_MAILBOXES_EPILOG = """\
-Examples:
-  mailquery mailboxes
-  mailquery mailboxes --fields name,url
-  mailquery mailboxes --fields total,unread
-
-Notes:
-  Each account lists its folders once, and a folder is included when its account
-  is declared in ~/.mailquery/config.toml and the folder is INBOX or listed in
-  mailbox_list. Every folder shows its path and whether it is included; name, url,
-  total and unread are added only when requested with --fields. Counters are
-  calculated from the mail store only with --fields total or unread, because the
-  mail client's own counters are not reliable.
 """
 
 _NEW_EPILOG = """\
@@ -434,7 +420,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="List accounts and their folders, and whether they are included\n"
         "in the configured scope. Counters are calculated only with --fields total\n"
         "or unread.",
-        epilog=_MAILBOXES_EPILOG,
+        epilog=MAILBOXES_EPILOG,
         formatter_class=_HelpFormatter,
     )
     mailboxes_parser.set_defaults(command="mailboxes")
@@ -445,6 +431,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="LIST",
         help="adds name, url, total and unread to every folder; comma-separated "
         f"or repeatable: {_MAILBOX_FIELDS_TEXT}",
+    )
+    mailboxes_parser.add_argument(
+        "--account", metavar="ACCOUNT", help="filter the output to one account"
+    )
+    mailboxes_parser.add_argument(
+        "--text", action="store_true", help="print a human-readable view instead of JSON"
     )
 
     search_parser = subparsers.add_parser(
@@ -1657,6 +1649,10 @@ def _run_command(
                 )
             if command != "show":
                 payload = _with_count(payload)
+            if command == "mailboxes" and getattr(args, "account", None):
+                payload = filter_mailboxes_payload(
+                    payload, str(args.account), opened=opened, native_name=native_name, registry=registry
+                )
     except MailqueryError as exc:
         _log_error(logger, command, exc)
         return _report_error(exc, command, compact=_compact(args))
@@ -1681,10 +1677,14 @@ def _run_command(
         for context in contexts.values():
             _close_native_id_access(context)
 
-    write_json(
-        _success_payload(command, payload, generated_at=generated_at),
-        bool(getattr(args, "compact", False)),
-    )
+    if command == "mailboxes" and getattr(args, "text", False):
+        sys.stdout.write(render_mailboxes_text(payload) + "\n")
+        sys.stdout.flush()
+    else:
+        write_json(
+            _success_payload(command, payload, generated_at=generated_at),
+            bool(getattr(args, "compact", False)),
+        )
     duration_ms = int((time.perf_counter() - started) * 1000)
     if command == "attachment":
         attachments = payload.get("attachments") or ()

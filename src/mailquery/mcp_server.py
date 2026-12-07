@@ -43,6 +43,7 @@ TOOL_NAMES = ("search", "new", "show", "attachment", "mailboxes", "doctor")
 #: Parameters that are not exposed, by tool.
 _HIDDEN_PARAMETERS: dict[str, frozenset[str]] = {
     "doctor": frozenset({"json"}),
+    "mailboxes": frozenset({"text"}),
     "show": frozenset({"show_native_id"}),
 }
 
