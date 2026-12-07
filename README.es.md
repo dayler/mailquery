@@ -10,7 +10,8 @@ para que un harness de agentes la invoque **bajo demanda** y consuma su salida.
 - **Un único objeto JSON por ejecución** en `stdout` (no existe `--format`).
   Excepciones: `--help`, `--version`, el informe de texto de `doctor`, el
   protocolo MCP de `mcp serve`, la salida por defecto de `mcp install` y
-  `skill install`, y `skill install --print`.
+  `skill install`, `skill install --print`, `mailquery init`, `mailquery config`
+  sin `--json` y `mailboxes --text`.
 - **Solo lectura** (invariante I-1): no marca leído, no mueve, no borra, no
   envía, no descarga cuerpos desde el servidor y **no lanza** Mail.app ni
   Outlook. Solo escribe dentro de `~/.mailquery` (estado, logs, locks, staging,
@@ -35,7 +36,7 @@ La recuperación de adjuntos, el motor multi-driver, el servidor MCP de
 `develop` anuncia una pre-release de 3.0.0 (`3.0.0aN`) en `--version`, pero
 no publica nada: sin tag, sin release y sin merge a `main`.
 
-Referencias: [`docs/prd/`](docs/prd/00-indice.md) (contrato del producto, v2.3),
+Referencias: [`docs/prd/`](docs/prd/00-indice.md) (contrato del producto, v2.22),
 [`docs/recipes/`](docs/recipes/) (recetas para el harness),
 [`docs/config.example.toml`](docs/config.example.toml) y
 [`docs/INTERFACES.md`](docs/INTERFACES.md) (desarrollo y pruebas),
@@ -67,8 +68,8 @@ En un clon de desarrollo, instala el checkout desde la raíz del repositorio con
 `pipx install .` (macOS o Windows).
 
 Los instaladores `scripts/install.*` están deprecados: prefiere `pipx install
-mailquery`, `mailquery doctor`, `mailquery mcp install` y `mailquery skill
-install`. Se mantienen en el repositorio y siguen automatizando `pipx` y
+mailquery`, `mailquery doctor`, `mailquery init`, `mailquery mcp install` y
+`mailquery skill install`. Se mantienen en el repositorio y siguen automatizando `pipx` y
 sembrando `~/.mailquery/config.toml` desde
 [`docs/config.example.toml`](docs/config.example.toml) **solo si no existe**.
 Los comandos de datos, `doctor`, `mcp` y `skill` nunca crean ni modifican la
@@ -106,7 +107,8 @@ mailquery -v            # lista los drivers instalados
 ```
 
 ```bash
-git pull && pipx reinstall mailquery      # actualizar; luego: mailquery doctor
+pipx upgrade mailquery                        # actualizar (o: uv tool upgrade mailquery)
+git pull && pipx reinstall .                  # actualizar desde un clon; luego: mailquery doctor
 pipx uninject mailquery <paquete-del-plugin>  # desinstalar un plugin
 pipx uninstall mailquery                  # desinstalar el comando
 rm -rf ~/.mailquery                       # opcional: borra estado, logs y las dos cachés
@@ -470,7 +472,9 @@ caracteres UTF-8. Aplica a todos los comandos, a `doctor --json` y a los errores
 JSON, incluidos los errores de uso previos al despacho. Es una opción global, así
 que va antes del subcomando, en cualquier orden con `--log-level`; después del
 subcomando es `E_USAGE` (exit 2). No tiene efecto ni da error en las salidas de
-texto (`-h`, `-v`, `doctor` sin `--json`) ni en `mcp serve`. Sin ella la CLI
+texto (`-h`, `-v`, `doctor` sin `--json`, salida por defecto de `mcp install` y
+`skill install`, `skill install --print`, `mailboxes --text`, `init` y `config`
+sin `--json`) ni en `mcp serve`. Sin ella la CLI
 mantiene la indentación de 2 espacios, y un consumidor parsea el mismo objeto en
 ambos casos:
 
@@ -1522,8 +1526,8 @@ abren ni ejecutan los archivos recuperados.
 |---------|-------|-----------|
 | `mailquery: command not found` / `pipx: command not found` | El directorio de `pipx` no está en el `PATH` de la sesión | `pipx ensurepath` y abre una terminal nueva |
 | El comando usa otro Python o falla con `ModuleNotFoundError` | `pipx` instaló la app con otro intérprete | `pipx list`; `pipx reinstall --python <python> mailquery` |
-| `Failed to delete ...\pipx\trash\...`, `symlink missing or pointing to unexpected location` o `Access to the path ... is denied` en `mailquery.exe` (Windows) | Un proceso `mailquery` en ejecución (normalmente `mailquery mcp serve` lanzado por un cliente MCP como Claude Code o Antigravity) bloquea `mailquery.exe` y el venv de `pipx`, impidiendo que `pipx` o `Remove-Item` los reemplacen incluso como Administrador | Cierra los clientes MCP (o desactiva el servidor MCP de `mailquery`), luego ejecuta `Stop-Process -Name mailquery -Force -ErrorAction SilentlyContinue`, `Remove-Item -Force "$HOME\.local\bin\mailquery.exe"`, `Remove-Item -Recurse -Force "$env:LOCALAPPDATA\pipx\pipx\trash\*mailquery*"` y `.\scripts\install.ps1` |
-| `count: 0` y `W_NO_ACCOUNTS` | No hay cuentas declaradas | Declara una cuenta en `config.toml` (ver `mailquery mailboxes`) |
+| `Failed to delete ...\pipx\trash\...`, `symlink missing or pointing to unexpected location` o `Access to the path ... is denied` en `mailquery.exe` (Windows) | Un proceso `mailquery` en ejecución (normalmente `mailquery mcp serve` lanzado por un cliente MCP como Claude Code o Antigravity) bloquea `mailquery.exe` y el venv de `pipx`, impidiendo que `pipx` o `Remove-Item` los reemplacen incluso como Administrador | Cierra los clientes MCP (o desactiva el servidor MCP de `mailquery`), luego ejecuta `Stop-Process -Name mailquery -Force -ErrorAction SilentlyContinue`, `Remove-Item -Force "$HOME\.local\bin\mailquery.exe"`, `Remove-Item -Recurse -Force "$env:LOCALAPPDATA\pipx\pipx\trash\*mailquery*"` y `pipx reinstall mailquery` |
+| `count: 0` y `W_NO_ACCOUNTS` | No hay cuentas declaradas | Ejecuta `mailquery init` o `mailquery config add "<cuenta>"` (ver `mailquery mailboxes --text`) |
 | `count: 0` sin warnings | Rango de fechas, patrón o carpeta | Revisa `--since`/`--until`, prueba un patrón más corto y mira `included` en `mailboxes`; el `hint` dice cuántas carpetas y cuentas se buscaron, y `mailquery mailboxes` o `--include-mailbox` amplían el alcance; `new` no emite histórico: usa `search` |
 | `W_STORE_EXCLUDED` (Windows) | La cuenta declarada es un store excluido (compartido, online, ruta de red…) | Mira el motivo en `mailboxes` → `excluded_stores` |
 | `E_PERMISSION` (3) | Falta FDA en macOS, o no hay permiso sobre el home o sobre una caché | Ver [Permisos](#permisos) |

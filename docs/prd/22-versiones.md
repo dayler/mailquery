@@ -75,7 +75,7 @@ Por ADR-16, la versión 2.0.0 cambia en macOS exactamente esto; todo lo demás d
 | Skill y ayuda de `doctor` | `doctor` y `mailboxes` antes de usar `mailquery` en cada sesión; `doctor` como *preflight* | Sin *preflight*: `doctor` y `mailboxes` solo para diagnosticar; `doctor` como diagnóstico |
 | Warnings del estado del cuerpo en `search` y `new` (`W_BODY_UNREADABLE`, `W_EMLX_MISSING`, `W_EMLX_CORRUPT`, `W_BODY_NOT_LOCAL`, `W_HTML_NO_TEXT`) | Siempre que el cuerpo falla | Solo con `--fields snippet`, `body` o `all` |
 | Salida de `mailboxes` | `accounts[]` y un `mailboxes[]` de primer nivel con `account`, `name`, `path`, `url`, `total`, `unread` e `included` en cada carpeta | Cada cuenta de `accounts[]` con su `mailboxes[]`, cada carpeta con `path` e `included`; `name`, `url`, `total` y `unread` con `--fields` |
-| Opciones de `mailboxes` | — | `--fields` (sin `all`) |
+| Opciones de `mailboxes` | — | `--fields` (sin `all`), `--account` y `--text` |
 | Comandos | — | `mcp serve`: servidor MCP por stdio con una herramienta por comando de lectura (RF-84–RF-87) |
 | Lock de ejecución ocupado | `E_LOCKED` (exit 5) al instante | Hasta 5 reintentos con pausas crecientes (4,65 s como mucho) antes de `E_LOCKED`; configurables en `[lock]` con `retries`, `initial_delay_ms` y `backoff_factor` (RF-89) |
 | `config.toml` y logs | — | `[logging].json` (por defecto `false`, sin cambio en el log); con `true`, el log va a `mailquery.jsonl` en JSON Lines (RF-88) |
@@ -88,7 +88,7 @@ Por ADR-16, la versión 2.0.0 cambia en macOS exactamente esto; todo lo demás d
 | Comandos de instalación para el harness | Solo scripts externos (`scripts/install.*`, `skills/install.*`, `claude mcp add`) | `mailquery mcp install` imprime instrucciones y especificación JSON para registrar el servidor MCP en cualquier harness; `mailquery skill install` imprime instrucciones, metadatos JSON y el contenido íntegro de `SKILL.md` para instalar la skill (RF-102, RF-103) |
 | Scripts de instalación del repositorio | Método principal para instalar y configurar el paquete y la skill | Deprecados: se mantienen funcionales y actualizados, pero muestran un aviso recomendando la instalación desde PyPI y los comandos de la CLI (RF-101) |
 | Instalación del paquete | `pipx install .` desde el repositorio clonado | `pipx install mailquery` o `uv tool install mailquery` desde PyPI como canal principal; `pipx install .` como opción de desarrollo (§13.2) |
-| `mailboxes --text` y `--account` | Solo salida JSON con `--json`; sin filtro de cuenta | `mailquery mailboxes --text` imprime una vista tabular en texto en inglés con los `path` exactos y marcador `*` en las carpetas incluidas; `--account <account>` filtra la salida a una cuenta (RF-104) |
+| `mailboxes --text` y `--account` | Solo salida JSON; sin filtro de cuenta | `mailquery mailboxes --text` imprime una vista tabular en texto en inglés con los `path` exactos y marcador `*` en las carpetas incluidas; `--account <account>` filtra la salida a una cuenta (RF-104) |
 | Comando `init` | — | `mailquery init` ejecuta el preflight, selecciona cuentas del backend nativo y de los plugins instalados, y genera `~/.mailquery/config.toml` de forma guiada o no interactiva (RF-106) |
 | Comando `config` | — | `mailquery config` consulta y edita `~/.mailquery/config.toml` de forma validada y atómica: `path`, `list`, `get`, `set`, `add` y `remove`, con respaldo y escritura atómica `0600` (RF-105) |
 
@@ -107,7 +107,7 @@ Por ADR-16, la versión 2.0.0 cambia en macOS exactamente esto; todo lo demás d
 | `[scope]` | `[scope."<cuenta>"]` | `[scope."<driver>:<cuenta>"]` (el prefijo puede omitirse) |
 | `doctor` | `python`, `home`, chequeos, `config`, `state`, `lock` | `python`, `home`, `driver`, chequeos, `config`, `state`, `lock` |
 | `--version` | `... (backend apple_mail; Python x; macOS y)` | `... (backend apple_mail; Python x; macOS y; drivers: ...)` |
-| Ayuda raíz | Cinco comandos | Siete comandos (`attachment` y `mcp`) |
+| Ayuda raíz | Cinco comandos | Diez comandos (`attachment`, `mcp`, `skill`, `config` e `init`) |
 | `uid` en `new` (`cursor.previous/current.last_uid`) | Entero | String `"apple_mail:<n>"` |
 | Logs | `backend=` | `backend=` (nativo) y `drivers=` (lista declarada) |
 | Errores nuevos | — | §12.6 (incluye `E_ATTACHMENT_UNAVAILABLE` y `E_IO`) |
@@ -129,7 +129,7 @@ Todo lo demás de macOS debe quedar idéntico.
 | Warnings de un mensaje en `search`, `new` y `show` | Nombran la parte nativa (`for uid 83143`) o ningún uid | Nombran el uid completo del mensaje (`for uid apple_mail:83143`), el mismo valor de su campo `uid` |
 | `doctor` | `python`, `home`, chequeos, `config`, `state`, `lock` | `python`, `home`, `driver`, chequeos, `config`, `state`, `lock` |
 | `--version` | `... (backend outlook; Python x; Windows y)` | `... (backend outlook; Python x; Windows y; drivers: ...)` |
-| Ayuda raíz | Cinco comandos | Siete comandos (`attachment` y `mcp`) |
+| Ayuda raíz | Cinco comandos | Diez comandos (`attachment`, `mcp`, `skill`, `config` e `init`) |
 | Logs | `backend=` | `backend=` (nativo) y `drivers=` (lista declarada) |
 | Errores nuevos | — | §12.6 (incluye `E_ATTACHMENT_UNAVAILABLE` y `E_IO`) |
 | `from`, `to` y `cc` del usuario de una cuenta Exchange | `address: ""` cuando el item no trae la dirección SMTP del remitente o del destinatario | La dirección de esa cuenta; el resto sigue con la dirección del item o `""` (§11.3) |

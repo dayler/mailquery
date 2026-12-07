@@ -307,6 +307,25 @@ class ConfigWriterTest(unittest.TestCase):
         self.assertEqual(no_replace.exception.code, "E_CONFIG_INVALID")
         self.assertEqual(list(fresh.glob("*.tmp")), [])
 
+    def test_ut_cfg_09_11_apply_config_change_forwards_custom_registry(self) -> None:
+        """UT-CFG-09.11: apply_config_change forwards registry to validation."""
+        from mailquery.backends.registry import BackendRegistry
+        from tests.fakes.plugin import (
+            ACCOUNT_LABEL as PLUGIN_ACCOUNT_LABEL,
+            DRIVER as PLUGIN_DRIVER,
+            FakeEntryPoint,
+            FakePluginBackend,
+            internal_entry_points,
+        )
+
+        points = [*internal_entry_points(), FakeEntryPoint(PLUGIN_DRIVER, plugin=FakePluginBackend())]
+        registry = BackendRegistry(platform=sys.platform, entry_points=points)
+        plugin_home = Path(self._tmp.name) / "plugin-home"
+        text = f'[scope."{PLUGIN_DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n'
+        result = apply_config_change(plugin_home, text, registry=registry)
+        self.assertTrue(result.changed)
+        self.assertEqual((plugin_home / CONFIG_FILENAME).read_text(encoding="utf-8"), text)
+
 
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()

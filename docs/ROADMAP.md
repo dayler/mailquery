@@ -142,7 +142,7 @@ por un adaptador MCP por stdio, y por backends instalables.
 | ~~Agregar~~ | ~~Descarga de adjuntos (ver §6)~~ | ~~Carencia más citada frente a los MCP servers~~ |
 | Cambiar | Publicar en PyPI (`pipx install mailquery`) | Hoy exige clonar; el nombre está libre |
 | ~~Cambiar~~ | ~~`search --text` sobre un índice local opcional (SQLite FTS)~~ | ~~Evita `E_UNBOUNDED_SCAN` en la mayoría de casos~~ |
-| Quitar | `scripts/install.sh` e `install.ps1` | Con PyPI sobran; la siembra del config pasa a `doctor --init` |
+| Deprecar | `scripts/install.sh` e `install.ps1` | Con PyPI (`pipx`/`uv`) quedan en segundo plano; `mailquery init`, `mailquery mcp install` y `mailquery skill install` cubren el alta |
 | ~~Quitar~~ | ~~`README.es.md` como copia paralela~~ | ~~Dos READMEs se desincronizan; inglés canónico y enlace a docs en español~~ |
 
 Ya en 3.0.0, además del adaptador MCP: el log del núcleo puede ser JSON Lines

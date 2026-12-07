@@ -2,10 +2,12 @@
 # mailquery — example configuration (version 3.0.0 of the PRD, not yet
 # released, macOS and Windows)
 #
-# The installers (`scripts/install.sh` or `scripts/install.ps1`) copy this file
-# to `~/.mailquery/config.toml` when that file does not exist yet. The
-# application never creates or modifies the configuration: only the installer
-# seeds it, and only when it is missing.
+# Generate or update `~/.mailquery/config.toml` interactively with
+# `mailquery init`, manage it with `mailquery config`, or copy this file
+# manually. Read commands (`search`, `new`, `show`, `attachment`, `mailboxes`),
+# `doctor`, `mcp`, and `skill` never modify `config.toml`; only `mailquery init`
+# and `mailquery config set/add/remove` write to it (with validation, a
+# timestamped backup, and mode `0600`).
 #
 # An account is read ONLY if you declare it with a
 # [scope."<driver>:<account>"] block; without the driver prefix the native

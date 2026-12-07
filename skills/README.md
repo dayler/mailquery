@@ -102,6 +102,7 @@ and `mailquery attachment --help` with `skills/mailquery/SKILL.md`.
 ## Maintenance
 
 `skills/mailquery/SKILL.md` is the source of truth: edit it, copy it byte for byte to
-`src/mailquery/data/SKILL.md` (the embedded resource), re-run the installer (`--force`
-if the destination already existed) and restart the session. The harness copy is not
-committed: `.dsh/` is in `.gitignore`.
+`src/mailquery/data/SKILL.md` (the embedded resource), update your harness copy from
+`mailquery skill install --print` (or re-run the deprecated installer with `--force` if
+you use a clone) and restart the session. The harness copy is not committed: `.dsh/` is
+in `.gitignore`.

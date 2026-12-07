@@ -3,7 +3,7 @@
 Only this module writes to ``stdout``/``stderr``. It parses ``argv`` with
 ``argparse`` (``-h``/``--help`` is the documented non-JSON exception), loads
 the configuration, sets up logging, takes the run lock, dispatches one of the
-eight commands and renders either success or a JSON error object.
+ten commands and renders either success or a JSON error object.
 """
 
 from __future__ import annotations

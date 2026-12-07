@@ -9,8 +9,9 @@ meant for an agent harness to invoke it **on demand** and consume its output.
 
 - **One JSON object per run** on `stdout` (there is no `--format`).
   Exceptions: `--help`, `--version`, the `doctor` text report, the MCP protocol
-  of `mcp serve`, the default output of `mcp install` and `skill install`, and
-  `skill install --print`.
+  of `mcp serve`, the default output of `mcp install` and `skill install`,
+  `skill install --print`, `mailquery init`, `mailquery config` without `--json`,
+  and `mailboxes --text`.
 - **Read-only** (invariant I-1): it does not mark as read, move, delete, send,
   download bodies from the server or **launch** Mail.app or Outlook. It only
   writes inside `~/.mailquery` (state, logs, locks, staging, the attachment
@@ -33,7 +34,7 @@ and the JSON log are part of the future 3.0.0, not yet released. `develop`
 reports a 3.0.0 pre-release (`3.0.0aN`) from `--version`, but
 publishes nothing: no tag, no release and no `main` merge.
 
-References: [`docs/prd/`](docs/prd/00-indice.md) (product contract, v2.3),
+References: [`docs/prd/`](docs/prd/00-indice.md) (product contract, v2.22),
 [`docs/recipes/`](docs/recipes/) (recipes for the harness),
 [`docs/config.example.toml`](docs/config.example.toml) and
 [`docs/INTERFACES.md`](docs/INTERFACES.md) (development and tests),
@@ -65,8 +66,8 @@ In a development clone, install the checkout from the repository root with
 `pipx install .` (macOS or Windows).
 
 The `scripts/install.*` installers are deprecated: prefer `pipx install
-mailquery`, `mailquery doctor`, `mailquery mcp install` and `mailquery skill
-install`. They are kept in the repository and still automate `pipx` and seed
+mailquery`, `mailquery doctor`, `mailquery init`, `mailquery mcp install` and
+`mailquery skill install`. They are kept in the repository and still automate `pipx` and seed
 `~/.mailquery/config.toml` from
 [`docs/config.example.toml`](docs/config.example.toml) **only if it does not
 exist**. The data commands, `doctor`, `mcp` and `skill` never create or modify
@@ -104,7 +105,8 @@ mailquery -v            # lists the installed drivers
 ```
 
 ```bash
-git pull && pipx reinstall mailquery    # upgrade; then: mailquery doctor
+pipx upgrade mailquery                    # upgrade (or: uv tool upgrade mailquery)
+git pull && pipx reinstall .              # upgrade from a git clone; then: mailquery doctor
 pipx uninject mailquery <plugin-package>  # uninstall a plugin
 pipx uninstall mailquery                # uninstall the command
 rm -rf ~/.mailquery                     # optional: remove state, logs and both caches
@@ -455,8 +457,6 @@ each call then returns its command's `E_CONFIG_INVALID`.
 
 Global options: `-h`/`--help` (also per command), `-v`/`--version` (only before
 the subcommand), `--log-level {error,warning,info,debug}` and `--compact`.
-There is no `--format`, `--config`, `--home` or `--backend`. The examples are
-trimmed with `…`; values always follow the current contract.
 
 `--compact` serializes every JSON output as one single line without indentation
 and without spaces after `,` or `:`, keeping the key order and the UTF-8
@@ -464,14 +464,19 @@ characters. It applies to every command, to `doctor --json` and to the JSON
 errors, including the usage errors reported before a command is dispatched. It
 is a global option, so it goes before the subcommand, in either order with
 `--log-level`; after the subcommand it is `E_USAGE` (exit 2). It has no effect
-and gives no error on the text outputs (`-h`, `-v`, `doctor` without `--json`)
-or on `mcp serve`. Without it the CLI keeps the 2-space indentation, and a
-consumer parses the same object either way:
+and gives no error on the text outputs (`-h`, `-v`, `doctor` without `--json`,
+default `mcp install` and `skill install`, `skill install --print`,
+`mailboxes --text`, `init`, and `config` without `--json`) or on `mcp serve`.
+Without it the CLI keeps the 2-space indentation, and a consumer parses the
+same object either way:
 
 ```bash
 mailquery --compact search --since 1w --fields mailbox
 mailquery --log-level debug --compact doctor --json
 ```
+
+There is no `--format`, `--config`, `--home` or `--backend`. The examples are
+trimmed with `…`; values always follow the current contract.
 
 Every successful `search`, `new`, `show` and `attachment` response carries
 `content_notice` immediately after `generated_at`, with a fixed text: a
@@ -1494,8 +1499,8 @@ recovered files.
 |---------|-------|------------|
 | `mailquery: command not found` / `pipx: command not found` | The `pipx` directory is not on the session `PATH` | `pipx ensurepath` and open a new terminal |
 | The command uses another Python or fails with `ModuleNotFoundError` | `pipx` installed the app with another interpreter | `pipx list`; `pipx reinstall --python <python> mailquery` |
-| `Failed to delete ...\pipx\trash\...`, `symlink missing or pointing to unexpected location`, or `Access to the path ... is denied` on `mailquery.exe` (Windows) | A running `mailquery` process (typically `mailquery mcp serve` hosted by an MCP client such as Claude Code or Antigravity) locks `mailquery.exe` and the `pipx` venv, preventing `pipx` or `Remove-Item` from replacing them even as Administrator | Close the MCP clients (or disable the `mailquery` MCP server), then run `Stop-Process -Name mailquery -Force -ErrorAction SilentlyContinue`, `Remove-Item -Force "$HOME\.local\bin\mailquery.exe"`, `Remove-Item -Recurse -Force "$env:LOCALAPPDATA\pipx\pipx\trash\*mailquery*"` and `.\scripts\install.ps1` |
-| `count: 0` and `W_NO_ACCOUNTS` | No declared accounts | Declare an account in `config.toml` (see `mailquery mailboxes`) |
+| `Failed to delete ...\pipx\trash\...`, `symlink missing or pointing to unexpected location`, or `Access to the path ... is denied` on `mailquery.exe` (Windows) | A running `mailquery` process (typically `mailquery mcp serve` hosted by an MCP client such as Claude Code or Antigravity) locks `mailquery.exe` and the `pipx` venv, preventing `pipx` or `Remove-Item` from replacing them even as Administrator | Close the MCP clients (or disable the `mailquery` MCP server), then run `Stop-Process -Name mailquery -Force -ErrorAction SilentlyContinue`, `Remove-Item -Force "$HOME\.local\bin\mailquery.exe"`, `Remove-Item -Recurse -Force "$env:LOCALAPPDATA\pipx\pipx\trash\*mailquery*"` and `pipx reinstall mailquery` |
+| `count: 0` and `W_NO_ACCOUNTS` | No declared accounts | Run `mailquery init` or `mailquery config add "<account>"` (see `mailquery mailboxes --text`) |
 | `count: 0` with no warnings | Date range, pattern or folder | Check `--since`/`--until`, try a shorter pattern and check `included` in `mailboxes`; the `hint` says how many folders and accounts were searched, and `mailquery mailboxes` or `--include-mailbox` widen the scope; `new` does not emit history: use `search` |
 | `W_STORE_EXCLUDED` (Windows) | The declared account is an excluded store (shared, online, network path…) | See the reason in `mailboxes` → `excluded_stores` |
 | `E_PERMISSION` (3) | FDA missing on macOS, or no permission on the home or on a cache | See [Permissions](#permissions) |
