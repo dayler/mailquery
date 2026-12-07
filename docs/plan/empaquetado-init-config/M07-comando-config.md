@@ -23,7 +23,7 @@ Implementar el comando de operador `mailquery config` con sus 6 subcomandos (`pa
     - `remove <account> [<folder> ...] [--dry-run]`: sin carpetas elimina `[scope."<account>"]`; con carpetas elimina esas carpetas de `mailbox_list` (si queda vacío elimina la clave `mailbox_list` conservando la cuenta). Si la cuenta no está declarada o alguna carpeta no está en `mailbox_list` ⇒ `E_USAGE` (exit `2`) sin modificar el archivo.
 - Refactor compensatorio en `src/mailquery/cli.py` + `src/mailquery/cli_help.py`:
   - Mover `_DOCTOR_EPILOG` (~14 líneas) de `src/mailquery/cli.py` a `src/mailquery/cli_help.py` para compensar el cableado de `config` en `build_parser()` y `_main()`.
-  - Añadir `"config"` a `_ALL_COMMANDS` en `cli.py` (sin tocar `COMMANDS` todavía, D-05).
+  - Declarar en `cli.py` `_ALL_COMMANDS = (*COMMANDS, "config")` y usarlo en `_guess_command`/`_show_command_index` (M04 eliminó el alias al promover `skill` a `COMMANDS`; sin tocar `COMMANDS` todavía, D-05).
 - Crear `tests/test_config_cli.py` con grupos `UT-CFG-10` y `UT-CLI-24`.
 
 ## Fuera de alcance
@@ -64,7 +64,7 @@ Rangos de `docs/changes/init-y-config-cli.md`:
 ## Decisiones aplicables
 
 - **D-04 (Contención de archivos legacy).** `src/mailquery/cli.py` no crece; toda la lógica de `mailquery config` vive en `src/mailquery/config_cli.py`.
-- **D-05 (Promoción diferida de `cli.COMMANDS`).** Usar `_ALL_COMMANDS = (*COMMANDS, "config")` en M07; M09 promueve `config` e `init` a `COMMANDS`.
+- **D-05 (Promoción diferida de `cli.COMMANDS`), revisada tras M04.** `COMMANDS` tiene 8 elementos (`skill` promovido en M04). M07 reintroduce `_ALL_COMMANDS = (*COMMANDS, "config")` para `_guess_command`/`_show_command_index` sin tocar `COMMANDS`; M09 promueve `config` e `init` a `COMMANDS` (10) y actualiza in-place las dos aserciones `len(COMMANDS)` de 8 a 10.
 
 ## Fases
 

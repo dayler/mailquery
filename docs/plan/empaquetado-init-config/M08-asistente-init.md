@@ -26,7 +26,7 @@ Implementar el asistente `mailquery init` sin dependencias externas de runtime (
       3. Bloque opcional de la skill con `mailquery skill install` seguido inmediatamente del prompt de `harness_install.skill_install_prompt()`.
 - Refactor compensatorio en `src/mailquery/cli.py` + `src/mailquery/cli_help.py`:
   - Mover `_NEW_EPILOG` (~22 líneas) de `src/mailquery/cli.py` a `src/mailquery/cli_help.py`, y actualizar la línea `Output:` de `_ROOT_EPILOG` para incluir `init`, `config` y `mailboxes --text` entre las excepciones no-JSON (manteniendo `"only non-JSON output"` y sin añadir nuevos comandos a la sección `Examples:` de `_ROOT_EPILOG`, por D-06; evitar términos prohibidos por D-08 en todas las ayudas `--help`).
-  - Cablear `init` en `build_parser()` y `_main()`, añadiendo `"init"` a `_ALL_COMMANDS` (sin modificar `COMMANDS` todavía, D-05), con crecimiento neto `<= 0` en `cli.py`.
+  - Cablear `init` en `build_parser()` y `_main()`, extendiendo el alias de M07 a `_ALL_COMMANDS = (*COMMANDS, "config", "init")` (sin modificar `COMMANDS` todavía, D-05), con crecimiento neto `<= 0` en `cli.py`.
 - Crear `tests/test_init_wizard.py` con grupos `UT-CLI-25` y `UT-CLI-26`.
 
 ## Fuera de alcance
@@ -65,7 +65,7 @@ Rangos de `docs/changes/init-y-config-cli.md`:
 ## Decisiones aplicables
 
 - **D-04 (Contención de archivos legacy).** `src/mailquery/cli.py` no crece; todo el asistente vive en `src/mailquery/init_wizard.py` sin dependencias externas.
-- **D-05 (Promoción diferida de `cli.COMMANDS`).** Añadir `"init"` a `_ALL_COMMANDS`; M09 promueve `config` e `init` a `COMMANDS`.
+- **D-05 (Promoción diferida de `cli.COMMANDS`), revisada tras M04.** `COMMANDS` tiene 8 (`skill` promovido en M04). M08 extiende el alias de M07 a `_ALL_COMMANDS = (*COMMANDS, "config", "init")`; M09 promueve `config` e `init` a `COMMANDS` (10), elimina el alias y actualiza in-place las aserciones `len(COMMANDS)` de 8 a 10.
 - **D-06 (Paridad de ayuda raíz con `tests/test_cli.py`).** Actualizar solo la línea `Output:` de `_ROOT_EPILOG` (conservando `"only non-JSON output"`); no añadir nuevos comandos a `Examples:`.
 - **D-08 (Términos prohibidos por `_STALE_TEXT_PATTERNS`).** No usar la palabra `preflight` ni las frases `standard library only` / `solo biblioteca estándar` en `--help` ni en docstrings de `cli.py` (usar "environment checks" / "doctor checks" y "no external runtime dependencies").
 
