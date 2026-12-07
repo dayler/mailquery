@@ -29,7 +29,7 @@ Ninguna.
 | [M03 — Deprecación de scripts de instalación](M03-deprecacion-scripts-y-docs-empaquetado.md) | 🟢 | M02 | — (contribuye a `empaquetado-e-instaladores-harness`) | AC-151 (scripts) | 3 | 1 |
 | [M04 — Docs de empaquetado/harness y promoción de `skill`](M04-docs-empaquetado-y-promocion-skill.md) | 🟢 | M02 | `empaquetado-e-instaladores-harness` (junto con M03) | AC-151 (docs) | 3 | 1 |
 | [M05 — Escritor atómico y validador de `config.toml`](M05-escritor-atomico-config.md) | 🟢 | M01 | — (contribuye a `init-y-config-cli`) | AC-155 (núcleo) | 4 | 2 |
-| [M06 — `mailboxes --text`/`--account` y exclusión MCP](M06-mailboxes-texto-y-cuenta.md) | ⚪ | M04 | — (contribuye a `init-y-config-cli`) | AC-152, AC-161 (parcial: MCP `mailboxes`) | 4 | 2 |
+| [M06 — `mailboxes --text`/`--account` y exclusión MCP](M06-mailboxes-texto-y-cuenta.md) | 🟢 | M04 | — (contribuye a `init-y-config-cli`) | AC-152, AC-161 (parcial: MCP `mailboxes`) | 4 | 2 |
 | [M07 — Comando `mailquery config`](M07-comando-config.md) | ⚪ | M05, M06 | — (contribuye a `init-y-config-cli`) | AC-153, AC-154, AC-155 (CLI), AC-160 (parcial: `config`) | 5 | 2 |
 | [M08 — Asistente `mailquery init`](M08-asistente-init.md) | ⚪ | M02, M05, M07 | — (contribuye a `init-y-config-cli`) | AC-156, AC-157, AC-158, AC-159, AC-160 (parcial: `init`) | 6 | 3 |
 | [M09 — Versión `3.0.0a7`, verificación MCP y docs `init`/`config`](M09-version-mcp-y-docs-init-config.md) | ⚪ | M06, M07, M08 | `init-y-config-cli` | AC-161 (completo) | 7 | 3 |
