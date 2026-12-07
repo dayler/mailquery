@@ -13,7 +13,7 @@ tags: [cambio]
 
 ## Estado
 
-aprobado
+conciliado (2026-12-06)
 
 ## Contexto
 
@@ -202,24 +202,24 @@ Sin cambios
 
 | ID | Contrato | Archivo | Ancla | Qué cambia | Estado |
 |---|---|---|---|---|---|
-| RC-01 | Excepciones de salida no-JSON | `06-requisitos-funcionales.md` | RF-16 | Añadir `mcp install` sin `--json`, `skill install` sin `--json` y `skill install --print` a las excepciones documentadas de RF-16 | pendiente |
-| RC-02 | Nuevos requisitos funcionales | `06-requisitos-funcionales.md` | después de RF-100 | Añadir subsección con RF-101, RF-102 y RF-103 | pendiente |
-| RC-03 | Despliegue con paquete desde PyPI | `08-adr.md` | ADR-08 | Actualizar ADR-08 para reflejar la instalación desde PyPI (`pipx` / `uv`) además de `pipx install .` en desarrollo | pendiente |
-| RC-04 | Nueva decisión de arquitectura | `08-adr.md` | después de ADR-53 | Añadir fila de ADR-54 | pendiente |
-| RC-05 | Tabla de comandos de la CLI | `12-cli.md` | `` `mcp serve` `` | Actualizar `mcp` para incluir `mcp install` y añadir la fila de `skill install` | pendiente |
-| RC-06 | Ayuda raíz y de `mcp` / `skill` | `12.07-ayuda.md` | `La ayuda es texto para humanos` ; `` `mailquery mcp --help` `` | Actualizar el conteo de comandos, la ayuda raíz (comandos, salida no-JSON), la ayuda de `mcp` (`serve` e `install`) y añadir la ayuda de `skill` | pendiente |
-| RC-07 | Instalación y scripts deprecados | `13-despliegue.md` | `### 13.2 Instalación` | Documentar la instalación desde PyPI (`pipx` / `uv`), los recursos embebidos en el paquete y la deprecación de `scripts/install.*` y `skills/install.*` | pendiente |
-| RC-08 | Nuevos criterios de aceptación | `20-criterios-aceptacion.md` | después de AC-145 | Añadir AC-146, AC-147, AC-148, AC-149, AC-150 y AC-151 | pendiente |
-| RC-09 | Registro MCP e instalación de la skill | `21-harness.md` | `### 21.4 Servidor MCP` | Documentar `mailquery mcp install` y `mailquery skill install`, su exclusión de `tools/list` y la regla de no modificar `config.toml` | pendiente |
-| RC-10 | Cambios visibles de 3.0.0 | `22-versiones.md` | `**Tabla: Cambios visibles de 3.0.0 en ambas plataformas**` | Añadir filas de recursos embebidos, `mcp install`, `skill install` y deprecación de scripts | pendiente |
+| RC-01 | Excepciones de salida no-JSON | `06-requisitos-funcionales.md` | RF-16 | Añadir `mcp install` sin `--json`, `skill install` sin `--json` y `skill install --print` a las excepciones documentadas de RF-16 | conciliado |
+| RC-02 | Nuevos requisitos funcionales | `06-requisitos-funcionales.md` | después de RF-100 | Añadir subsección con RF-101, RF-102 y RF-103 | conciliado |
+| RC-03 | Despliegue con paquete desde PyPI | `08-adr.md` | ADR-08 | Actualizar ADR-08 para reflejar la instalación desde PyPI (`pipx` / `uv`) además de `pipx install .` en desarrollo | conciliado |
+| RC-04 | Nueva decisión de arquitectura | `08-adr.md` | después de ADR-53 | Añadir fila de ADR-54 | conciliado |
+| RC-05 | Tabla de comandos de la CLI | `12-cli.md` | `` `mcp serve` `` | Actualizar `mcp` para incluir `mcp install` y añadir la fila de `skill install` | conciliado |
+| RC-06 | Ayuda raíz y de `mcp` / `skill` | `12.07-ayuda.md` | `La ayuda es texto para humanos` ; `` `mailquery mcp --help` `` | Actualizar el conteo de comandos, la ayuda raíz (comandos, salida no-JSON), la ayuda de `mcp` (`serve` e `install`) y añadir la ayuda de `skill` | conciliado |
+| RC-07 | Instalación y scripts deprecados | `13-despliegue.md` | `### 13.2 Instalación` | Documentar la instalación desde PyPI (`pipx` / `uv`), los recursos embebidos en el paquete y la deprecación de `scripts/install.*` y `skills/install.*` | conciliado |
+| RC-08 | Nuevos criterios de aceptación | `20-criterios-aceptacion.md` | después de AC-145 | Añadir AC-146, AC-147, AC-148, AC-149, AC-150 y AC-151 | conciliado |
+| RC-09 | Registro MCP e instalación de la skill | `21-harness.md` | `### 21.4 Servidor MCP` | Documentar `mailquery mcp install` y `mailquery skill install`, su exclusión de `tools/list` y la regla de no modificar `config.toml` | conciliado |
+| RC-10 | Cambios visibles de 3.0.0 | `22-versiones.md` | `**Tabla: Cambios visibles de 3.0.0 en ambas plataformas**` | Añadir filas de recursos embebidos, `mcp install`, `skill install` y deprecación de scripts | conciliado |
 
 ## Documentos consumidores
 
-- `README.md`: pendiente
-- `README.es.md`: pendiente
-- `skills/mailquery/SKILL.md`: pendiente
-- `skills/README.md`: pendiente
-- `docs/INTERFACES.md`: pendiente
+- `README.md`: actualizado
+- `README.es.md`: actualizado
+- `skills/mailquery/SKILL.md`: actualizado
+- `skills/README.md`: actualizado
+- `docs/INTERFACES.md`: actualizado
 
 ## Checklist de conciliación
 
@@ -227,15 +227,15 @@ Sin cambios
 
 | ID | Ítem | Cómo se verifica | Estado |
 |---|---|---|---|
-| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | pendiente |
-| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | pendiente |
-| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | pendiente |
-| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | pendiente |
-| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | pendiente |
-| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: "de los siete comandos"; "son la única salida no-JSON" sin incluir `mcp install` ni `skill install` | Búsqueda de cada texto | pendiente |
+| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | cumplido |
+| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | cumplido |
+| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | cumplido |
+| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | cumplido |
+| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | cumplido |
+| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: "de los siete comandos"; "son la única salida no-JSON" sin incluir `mcp install` ni `skill install` | Búsqueda de cada texto | cumplido |
 | CL-07 | El defecto registrado está cerrado | Su entrada de `docs/KNOWN-DEFECTS.md` | no aplica |
-| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | pendiente |
-| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | pendiente |
+| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | cumplido |
+| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | cumplido |
 
 ## Desviaciones aprobadas
 

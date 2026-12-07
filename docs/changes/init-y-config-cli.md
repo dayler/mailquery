@@ -204,7 +204,7 @@ Sin cambios
 | RC-06 | Ayuda raíz y de nuevos comandos | `12.07-ayuda.md` | `La ayuda es texto para humanos` | Actualizar el conteo de comandos, la ayuda raíz (comandos, ejemplos y excepciones no-JSON) y añadir la ayuda de `init`, `config` y `mailboxes --text`/`--account` | pendiente |
 | RC-07 | Paso posterior a la instalación | `13-despliegue.md` | `Después de instalar, declara al menos una cuenta` | Indicar `mailquery init` como vía guiada para crear `~/.mailquery/config.toml` y `mailquery config` para gestionarlo | pendiente |
 | RC-08 | Excepción controlada para modificar `config.toml` | `15-configuracion.md` | `- La aplicación **nunca** modifica este archivo.` | Precisar que los comandos de datos, `doctor`, `mcp` y `skill` nunca modifican `config.toml`, y que solo `mailquery init` y `mailquery config set/add/remove` pueden crearlo o editarlo con validación, respaldo y escritura atómica `0600` | pendiente |
-| RC-09 | Nuevos criterios de aceptación | `20-criterios-aceptacion.md` | después de AC-151 | Añadir AC-152 a AC-161 | pendiente |
+| RC-09 | Nuevos criterios de aceptación | `20-2-criterios-aceptacion.md` | después de AC-151 | Añadir AC-152 a AC-161 | pendiente |
 | RC-10 | Frontera operador vs. harness | `21-harness.md` | `### 21.4 Servidor MCP` | Precisar que `init` y `config` no se exponen en `tools/list`, que `mailboxes` en MCP no expone `text` y que el agente nunca ejecuta comandos de escritura de configuración | pendiente |
 | RC-11 | Cambios visibles de 3.0.0 | `22-versiones.md` | `**Tabla: Cambios visibles de 3.0.0 en ambas plataformas**` | Añadir filas de `mailquery init`, `mailquery config` y `mailquery mailboxes --text`/`--account` | pendiente |
 

@@ -20,7 +20,11 @@ tags: [prd]
 
 ### 13.2 Instalación
 
-Se instala con `pipx install .` desde la raíz del repositorio en ambas plataformas (ADR-08); el paquete registra los backends internos en el grupo de entry points `mailquery.backends` y un plugin externo se añade al mismo entorno con `pipx inject mailquery <paquete>` (RF-33); cualquier comando crea `~/.mailquery` y sus subdirectorios si no existen (los instaladores ya lo crean al sembrar `config.toml`); `mailquery doctor` valida el entorno. Los instaladores `scripts/install.sh` (macOS/Linux) y `scripts/install.ps1` / `install.bat` (Windows) automatizan `pipx` y siembran `config.toml` desde `docs/config.example.toml` si no existe.
+El canal principal de distribución es PyPI: se instala con `pipx install mailquery` o `uv tool install mailquery` en ambas plataformas (ADR-08). La instalación desde el repositorio clonado con `pipx install .` queda como opción de desarrollo. El paquete registra los backends internos en el grupo de entry points `mailquery.backends` y un plugin externo se añade al mismo entorno con `pipx inject mailquery <paquete>` (RF-33); cualquier comando crea `~/.mailquery` y sus subdirectorios si no existen (los instaladores ya lo crean al sembrar `config.toml`); `mailquery doctor` valida el entorno.
+
+El paquete Python incluye como recursos embebidos accesibles en ejecución mediante `importlib.resources` la plantilla de configuración (`config.example.toml`) y la skill del harness (`SKILL.md`), sincronizadas con `docs/config.example.toml` y `skills/mailquery/SKILL.md` respectivamente (RF-101). Estos recursos permiten que `mailquery init`, `mailquery mcp install` y `mailquery skill install` funcionen sin el repositorio clonado.
+
+Los scripts de instalación del repositorio —`scripts/install.sh`, `scripts/install.ps1`, `scripts/install.bat`, `skills/install.sh` y `skills/install.ps1`— se mantienen funcionales y actualizados, pero quedan **deprecados**: muestran un aviso en su salida indicando que el método recomendado es instalar desde PyPI y usar `mailquery init`, `mailquery mcp install` y `mailquery skill install` (RF-101).
 
 Al terminar, `install.ps1` comprueba que `pywin32` quedó instalado y que `mailquery -v` muestra `backend outlook`; si la comprobación falla, muestra el problema con el hint `pipx reinstall mailquery` y termina con un código distinto de 0.
 
@@ -28,7 +32,7 @@ Después de instalar, declara al menos una cuenta en `~/.mailquery/config.toml` 
 
 ### 13.3 Actualización y desinstalación
 
-Se actualiza con `pipx reinstall mailquery` tras actualizar el repositorio y se desinstala con `pipx uninstall mailquery`. Desinstalar no borra `~/.mailquery` (estado, logs, caché de adjuntos, caché de ids nativos y configuración); el usuario puede borrarlo a mano o con `scripts/install.sh --uninstall --purge` (macOS/Linux) o `scripts\install.ps1 -Uninstall -Purge` (Windows).
+Se actualiza con `pipx reinstall mailquery` o `pipx upgrade mailquery` (o `uv tool upgrade mailquery`) y se desinstala con `pipx uninstall mailquery`. Desinstalar no borra `~/.mailquery` (estado, logs, caché de adjuntos, caché de ids nativos y configuración); el usuario puede borrarlo a mano o con `scripts/install.sh --uninstall --purge` (macOS/Linux) o `scripts\install.ps1 -Uninstall -Purge` (Windows).
 
 Actualizar un plugin dentro de la API 1 no cambia `config.toml`, `state.json` ni la caché de adjuntos. Desinstalarlo deja sus bloques `[scope]` en `E_DRIVER_UNKNOWN` y su cursor en `E_STATE_CORRUPT`; el anillo se poda, y la caché de adjuntos y sus filas de la caché de ids nativos se conservan (§11.2).
 
