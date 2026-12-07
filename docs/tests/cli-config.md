@@ -393,3 +393,33 @@ Requisitos: RF-105, AC-160 · Archivo: `tests/test_config_cli.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `mailquery config --help` y `mailquery config <subcommand> --help` para `path`, `list`, `get`, `set`, `add` y `remove` terminan con exit `0`, sin ANSI y con `Options:`, `Examples:` y `Notes:`, líneas ≤ 100 y sin los términos prohibidos de D-08. |
+
+
+#### UT-CLI-25 — Asistente `mailquery init`
+
+Requisitos: RF-106, AC-156, AC-157, AC-158 · Archivo: `tests/test_init_wizard.py`
+
+**Tabla: Casos de UT-CLI-25**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Primera ejecución `init --yes --account`: comprobaciones de entorno, `config.toml` `0600` con solo `INBOX` (sin `mailbox_list`), verificación `doctor`, store de correo intacto, exit `0`. |
+| .02 | P | `--dry-run` muestra el contenido completo propuesto y no escribe. |
+| .03 | N | Sin TTY ni `--yes`/`--account`, `--yes` sin `--account`, sin cuentas o sin selección: `E_USAGE` (exit `2`). |
+| .04 | N | Entorno no utilizable aborta sin crear `config.toml`; en interactivo permite reintento y continúa; verificación final reportada. |
+| .05 | P | Re-ejecución: diff unificado al añadir cuenta o `No changes.`, preselecciona y preserva `mailbox_list` y secciones, sin `.bak-*` si no hay cambios. |
+| .06 | P/N | `--advanced` actualiza `search.max_age`, `attachments.enabled` y `content.url_display` validando §15.1 y rechaza entradas inválidas. |
+| .07 | P | Re-ejecución con cambios crea respaldo `.bak-<ts>` `0600` y escribe atómicamente `0600`. |
+| .08 | N | Plugin con `accounts()` fallido muestra su `hint`, no toca `<driver>.toml` y continúa con nativo y plugins sanos; plugin sano declarable. |
+| .09 | P | Cuenta sin `INBOX`: aviso con `mailquery mailboxes --text --account` y `mailquery config add`. |
+
+#### UT-CLI-26 — Cierre y ayuda de `mailquery init`
+
+Requisitos: RF-106, AC-159, AC-160 · Archivo: `tests/test_init_wizard.py`
+
+**Tabla: Casos de UT-CLI-26**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Salida de cierre con hint de carpetas adicionales y bloques MCP (`mailquery mcp install` + su prompt inmediato) y skill (`mailquery skill install` + su prompt inmediato). |
+| .02 | P | `mailquery init --help`: exit `0`, texto plano sin ANSI, secciones `Options:`, `Examples:` y `Notes:` (§12.7). |
