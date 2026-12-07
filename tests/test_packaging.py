@@ -943,7 +943,11 @@ class EmbeddedResourcesPackagingTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         import zipfile
 
-        with zipfile.ZipFile(wheel_dir / result.stdout.strip()) as archive:
+        # build_wheel prints the wheel name on the last stdout line; some
+        # setuptools versions log the build steps to stdout before it.
+        lines = [line for line in result.stdout.splitlines() if line.strip()]
+        self.assertTrue(lines, result.stdout)
+        with zipfile.ZipFile(wheel_dir / lines[-1].strip()) as archive:
             names = archive.namelist()
             return {
                 member: archive.read(f"mailquery/data/{member}")
