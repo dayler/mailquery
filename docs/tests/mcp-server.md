@@ -342,3 +342,15 @@ Requisitos: RF-104, AC-161 · Archivo: `tests/test_mailboxes_cli.py`
 |---|---|---|
 | .01 | P | El esquema de la herramienta `mailboxes` en `tool_definitions` no contiene `text` y sí expone `account`. |
 | .02 | N | `build_argv("mailboxes", {"text": True})` falla con `E_USAGE`; `build_argv("mailboxes", {"account": "Work"})` genera `mailboxes --account=Work`. |
+
+
+#### UT-MCP-26 — Exclusión de `init` y `config` en la superficie MCP
+
+Requisitos: RF-105, RF-106, AC-161 · Archivo: `tests/test_harness_docs.py`
+
+**Tabla: Casos de UT-MCP-26**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `tools/list` de `mailquery mcp serve` expone solo las 6 herramientas de lectura (`search`, `new`, `show`, `attachment`, `mailboxes`, `doctor`), sin `init`, `config`, `skill` ni `mcp install`, y `mailboxes` no incluye `text`. |
+| .02 | N | `build_argv("init", {})` y `build_argv("config", {})` fallan con `E_USAGE` (exit `2`). |
