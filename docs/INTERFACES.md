@@ -1720,6 +1720,16 @@ excepción del servidor termina con exit 1 sin escribir traceback en stdout ni
 en stderr. La ayuda raíz lista `mcp` entre los comandos y advierte que la
 salida de `mcp serve` es el protocolo, no el JSON de un comando.
 
+**Comandos `mcp install` y `skill install`.** `mailquery mcp install` y
+`mailquery skill install` son de solo lectura: no crean `~/.mailquery`, no leen
+`config.toml`, no toman el lock, no abren el backend ni escriben archivos.
+`main` los despacha antes de construir el home o el backend: `mcp install
+[--json]` imprime las instrucciones para registrar el servidor MCP o su
+especificación JSON, y `skill install [--json | --print]` imprime las
+instrucciones, los metadatos o el `SKILL.md` embebido. `--json` y `--print`
+juntos fallan con `E_USAGE` (exit 2). La salida por defecto de ambos comandos y
+`skill install --print` son excepciones no-JSON documentadas.
+
 ### `mcp_server.py`
 
 Servidor MCP por stdio: habla el subconjunto de MCP que necesita un servidor de
@@ -2482,6 +2492,27 @@ aquí. Si todos los bloques son de plugins, el detalle es
 dependencias (`not evaluated: <chequeo> failed`, `ok=false`). Distingue config ausente de config
 presente sin `[scope]` y, cuando no hay cuentas declaradas, lista las disponibles con el formato
 `0 account block(s) declared; available: <label>, ...` sin activarlas.
+
+### `mcp install` y `skill install` (salida informativa)
+
+`mcp install` sin `--json` imprime un prompt de copiar y pegar para cualquier
+harness; `skill install` sin flags imprime su prompt equivalente y `--print`
+emite el `SKILL.md` embebido byte a byte. Son las excepciones no-JSON de la
+tabla de salida, junto con la ayuda, la versión y el informe de `doctor`.
+
+Con `--json` devuelven un único objeto en `stdout` (exit 0), fuera del sobre
+`ok`/`command` de los comandos de datos:
+
+```json
+{"ok": true, "command": "mcp install", "server": {"name": "mailquery", "transport": "stdio", "command": "<command>", "resolved_command": "<ruta>", "args": ["mcp", "serve"]}, "mcp_servers": {}, "examples": [], "notes": []}
+```
+
+```json
+{"ok": true, "command": "skill install", "skill": {"name": "mailquery", "version": "<versión>", "filename": "SKILL.md", "source_path": "<ruta>", "print_command": "mailquery skill install --print"}, "common_targets": [], "notes": []}
+```
+
+`--compact` aplica a ambos objetos. `--json` y `--print` a la vez en
+`skill install` ⇒ `E_USAGE` (exit 2).
 
 ### Error
 ```json
