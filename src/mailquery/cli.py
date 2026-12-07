@@ -110,18 +110,7 @@ from mailquery.search import (
 )
 from mailquery.state import RunLock, StateStore
 
-COMMANDS = (
-    "doctor",
-    "mailboxes",
-    "search",
-    "new",
-    "show",
-    "attachment",
-    "mcp",
-    "skill",
-    "config",
-    "init",
-)
+COMMANDS = ("doctor", "mailboxes", "search", "new", "show", "attachment", "mcp", "skill", "config", "init")
 # Backend check that the resolution of the ``[scope]`` blocks depends on, by
 # backend name.
 _RESOLUTION_DEPENDENCY = {"apple_mail": "schema", "outlook": "stores"}
