@@ -125,4 +125,4 @@ La requerida en `RULES.md`, más: conteo de líneas de `src/mailquery/cli.py` (`
 
 | Fecha | Fase | Nota |
 |---|---|---|
-| 2026-12-06 | 1–4 | `config_cli.py` (679 líneas), `cli.py` 3317→3315, `_DOCTOR_EPILOG` movido; 12 tests nuevos (`UT-CFG-10` 11, `UT-CLI-24` 1); suite 2207 con los 16 fallos D-09; cobertura `config_cli.py` 89.5%. |
+| 2026-12-06 | 1–4 | `config_cli.py` (680 líneas), `cli.py` 3317→3315, `_DOCTOR_EPILOG` movido; 12 tests nuevos (`UT-CFG-10` 11, `UT-CLI-24` 1); suite 2207 con los 16 fallos D-09; cobertura `config_cli.py` 89.5%. |
