@@ -114,7 +114,7 @@ If the tools are not available, use the CLI exactly as described here.
 | Command | Purpose |
 | --- | --- |
 | `mailquery doctor [--json] [--failures]` | environment, drivers and read-only diagnosis (always exits 0) |
-| `mailquery mailboxes [--fields LIST] [--account NAME] [--text]` | accounts and their folders, with included flags and excluded stores (counters with `--fields`; `--text` and `--account` are operator-facing) |
+| `mailquery mailboxes [--fields LIST]` | accounts and their folders, with included flags and excluded stores (counters with `--fields`; also `--account NAME` and `--text` for the operator) |
 | `mailquery search --since TIME [filters] [--matches] [--fields LIST] [--group-by KEYS] [--count] [--max-bytes N] [--strip-links]` | search metadata and body |
 | `mailquery new [--peek] [--limit N] [--fields LIST] [--max-bytes N] [--strip-links]` | messages since the last run (persistent cursor) |
 | `mailquery show UID [UID …] [--fields LIST] [--max-bytes N] [--strip-links]` | one or more messages in one run (minimal row; up to 50 uids and 60,000 chars of body) |
