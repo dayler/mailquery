@@ -53,6 +53,10 @@ force_menu=0
 force=0
 dry_run=0
 
+warn "this installer is deprecated."
+warn "  Install mailquery from PyPI with 'pipx install mailquery' or 'uv tool install mailquery',"
+warn "  then use 'mailquery init', 'mailquery mcp install' and 'mailquery skill install'."
+
 while [ $# -gt 0 ]; do
     case "$1" in
         --harness)

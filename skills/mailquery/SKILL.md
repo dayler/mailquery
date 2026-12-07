@@ -10,6 +10,20 @@ Windows, with the same commands and JSON contract. It never mutates mail: it doe
 mark read, flag, move, delete, reply, send, download bodies from the server, or open
 Mail/Outlook. The client's own store is the only source of truth.
 
+## Installation
+
+The operator installs the published package with `pipx install mailquery` (or
+`uv tool install mailquery`); in a development clone, `pipx install .`.
+Register the MCP server and install this skill without editing third-party
+configs:
+
+```bash
+mailquery mcp install            # copy-and-paste MCP registration prompt
+mailquery mcp install --json     # machine-readable specification
+mailquery skill install          # copy-and-paste skill installation prompt
+mailquery skill install --print  # this document, byte for byte
+```
+
 ## Before using it
 
 1. **The harness must be allowed to run `mailquery` and write `~/.mailquery`** (logs,
@@ -44,7 +58,8 @@ Mail/Outlook. The client's own store is the only source of truth.
 ## Output contract
 
 - **stdout:** exactly **one JSON object** per command run, success or error. Exceptions:
-  `-v`/`--version`, `--help` and `doctor` without `--json` print human text.
+  `-v`/`--version`, `--help`, `doctor` without `--json`, `mailquery init`,
+  `mailquery config` without `--json` and `mailquery mailboxes --text` print human text.
 - No `--format` flag; parse stdout as JSON. Add the global `--compact` (before the
   subcommand) when the output is consumed by a model or a script: the same object in
   one line without indentation, also for `doctor --json` and for JSON errors. Without
@@ -79,8 +94,9 @@ Mail/Outlook. The client's own store is the only source of truth.
 ## MCP tools
 
 If the harness exposes the `mailquery` MCP server (registered with
-`claude mcp add --scope user mailquery -- mailquery mcp serve`, or the equivalent
-`mcpServers` entry), **use its tools instead of the CLI**: `search`, `new`, `show`,
+`mailquery mcp install`, `claude mcp add --scope user mailquery -- mailquery mcp
+serve`, or the equivalent `mcpServers` entry), **use its tools instead of the
+CLI**: `search`, `new`, `show`,
 `attachment`, `mailboxes` and `doctor`. The tools take the same parameters as the CLI
 options (`include_mailbox` is `--include-mailbox`), return the same JSON in a `text`
 block and set `isError` when the child exits non-zero. With MCP, deduce the exit code
@@ -98,12 +114,19 @@ If the tools are not available, use the CLI exactly as described here.
 | Command | Purpose |
 | --- | --- |
 | `mailquery doctor [--json] [--failures]` | environment, drivers and read-only diagnosis (always exits 0) |
-| `mailquery mailboxes [--fields LIST]` | accounts and their folders, with included flags and excluded stores (counters with `--fields`) |
+| `mailquery mailboxes [--fields LIST]` | accounts and their folders, with included flags and excluded stores (counters with `--fields`; also `--account NAME` and `--text` for the operator) |
 | `mailquery search --since TIME [filters] [--matches] [--fields LIST] [--group-by KEYS] [--count] [--max-bytes N] [--strip-links]` | search metadata and body |
 | `mailquery new [--peek] [--limit N] [--fields LIST] [--max-bytes N] [--strip-links]` | messages since the last run (persistent cursor) |
 | `mailquery show UID [UID …] [--fields LIST] [--max-bytes N] [--strip-links]` | one or more messages in one run (minimal row; up to 50 uids and 60,000 chars of body) |
 | `mailquery attachment UID (--index N \| --all) [--force]` | recover the attachments of one message |
+| `mailquery init [--dry-run] [--yes --account NAME] [--advanced]` | operator only: guided creation or update of `~/.mailquery/config.toml`; never run it |
+| `mailquery config path\|list\|get\|set\|add\|remove …` | operator only: inspect or edit `~/.mailquery/config.toml`; never run `set`, `add` or `remove` |
 | `mailquery mcp serve` | serve the read commands as MCP tools over stdin and stdout |
+| `mailquery mcp install [--json]` | print instructions and the JSON specification to register the MCP server |
+| `mailquery skill install [--json \| --print]` | print instructions, metadata or the embedded `SKILL.md` |
+
+`mailquery init` and the write subcommands of `mailquery config` are operator
+commands: the agent never runs them (see "Rules for the agent").
 
 Search filters (`search -h`): `--subject`, `--text`, `--text-any`, `--from`,
 `--to`, `--cc`, `--not-from`, `--not-subject`, `--since`, `--until`, `--unread`,
@@ -272,6 +295,9 @@ the user needs the counters, because counting is the expensive part; add
 in the order `name`, `path`, `url`, `total`, `unread`, `included`, and there is
 no `--fields all`. `mailbox_list` and `--include-mailbox` accept the `path`
 shown by `mailquery mailboxes` (or the name/URL shown by `--fields name,url`).
+`mailquery mailboxes --text [--account NAME]` prints a grouped, human-readable
+view for the operator, with `*` on the included folders and the exact `path` of
+each one; the MCP `mailboxes` tool never exposes `text`.
 
 ## Search strategy
 
@@ -375,6 +401,14 @@ mailquery mailboxes --fields total,unread   # counters, only when needed
   explicitly asks.
 - Never reply, forward, archive, flag or delete anything. Also never propose write
   operations: the tool cannot perform them by design.
+- **Never modify `~/.mailquery/config.toml` and never run operator configuration
+  commands.** In particular, never run `mailquery init` or the write subcommands
+  of `mailquery config` (`set`, `add`, `remove`): configuration is an operator
+  task, so ask the user to change it with those commands. `mailquery config
+  path/list/get` and `mailquery mailboxes --text --account` are read-only and
+  may be used to inspect the current configuration. The install commands
+  (`mcp install`, `skill install`) only print instructions and never write
+  files.
 - Keep digests short (sender, subject, received date, short excerpt). Read full bodies
   with `show UID` only when the user asks for detail.
 - `E_PERMISSION` on macOS means the harness app lacks Full Disk Access;

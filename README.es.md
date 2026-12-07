@@ -8,8 +8,9 @@ modificar nada**: Apple Mail en macOS y Outlook clásico en Windows. Está pensa
 para que un harness de agentes la invoque **bajo demanda** y consuma su salida.
 
 - **Un único objeto JSON por ejecución** en `stdout` (no existe `--format`).
-  Excepciones: `--help`, `--version`, el informe de texto de `doctor` y el
-  protocolo MCP de `mcp serve`.
+  Excepciones: `--help`, `--version`, el informe de texto de `doctor`, el
+  protocolo MCP de `mcp serve`, la salida por defecto de `mcp install` y
+  `skill install`, y `skill install --print`.
 - **Solo lectura** (invariante I-1): no marca leído, no mueve, no borra, no
   envía, no descarga cuerpos desde el servidor y **no lanza** Mail.app ni
   Outlook. Solo escribe dentro de `~/.mailquery` (estado, logs, locks, staging,
@@ -57,14 +58,23 @@ otros clientes. Linux solo sirve para desarrollo y CI.
 ## Instalar, actualizar y desinstalar
 
 ```bash
-pipx install .          # desde la raíz del repo (macOS o Windows)
+pipx install mailquery  # o: uv tool install mailquery
 mailquery --help
 mailquery doctor        # crea ~/.mailquery y valida el entorno
 ```
 
-Los instaladores automatizan `pipx` y siembran `~/.mailquery/config.toml` desde
-[`docs/config.example.toml`](docs/config.example.toml) **solo si no existe** (la
-aplicación nunca crea ni modifica la configuración):
+En un clon de desarrollo, instala el checkout desde la raíz del repositorio con
+`pipx install .` (macOS o Windows).
+
+Los instaladores `scripts/install.*` están deprecados: prefiere `pipx install
+mailquery`, `mailquery doctor`, `mailquery mcp install` y `mailquery skill
+install`. Se mantienen en el repositorio y siguen automatizando `pipx` y
+sembrando `~/.mailquery/config.toml` desde
+[`docs/config.example.toml`](docs/config.example.toml) **solo si no existe**.
+Los comandos de datos, `doctor`, `mcp` y `skill` nunca crean ni modifican la
+configuración; solo `mailquery init` y `mailquery config set/add/remove` lo
+hacen, tras validarla, guardar una copia con marca de tiempo y escribirla de
+forma atómica (permisos `0600`):
 
 ```bash
 scripts/install.sh [--dry-run]          # macOS
@@ -161,22 +171,24 @@ consulta `pip-audit`, y puede que no indique la versión corregida.
 
 ## Skill para harnesses de IA (`skills/`)
 
-El repositorio incluye un skill listo para harnesses (DeepSeek Harness, Claude
-Code) que enseña al agente a usar el CLI: contrato JSON, reglas de solo lectura y
-cuerpos no confiables. No forma parte del paquete Python ni hace falta para usar
-la app.
+El repositorio y el paquete instalado incluyen un skill listo para harnesses
+(DeepSeek Harness, Claude Code) que enseña al agente a usar el CLI: contrato
+JSON, reglas de solo lectura y cuerpos no confiables. El paquete embebe el mismo
+`SKILL.md` como recurso, así que está disponible sin clonar el repositorio y no
+hace falta para usar la app.
 
 ```bash
-# macOS / Linux
-./skills/install.sh
-# Windows (PowerShell)
-powershell -ExecutionPolicy Bypass -File skills\install.ps1
+mailquery skill install          # prompt para copiar y pegar en cualquier harness
+mailquery skill install --json   # metadatos: nombre, versión y ruta de origen
+mailquery skill install --print  # el SKILL.md embebido
 ```
 
-Detecta los harnesses instalados, muestra un menú (cada harness detectado, una
-ruta personalizada o instalar en todos) y copia `skills/mailquery/SKILL.md` a la
-raíz de skills del harness. Modo no interactivo: `./skills/install.sh --harness
-dsh --scope project`, `--all`, `--path DIR`, `--dry-run`, `--force`. Detalle en
+Los scripts `skills/install.*` están deprecados: prefiere `mailquery skill
+install`. Se mantienen en el repositorio y detectan los harnesses instalados,
+muestran un menú (cada harness detectado, una ruta personalizada o instalar en
+todos) y copian `skills/mailquery/SKILL.md` a la raíz de skills del harness.
+Modo no interactivo: `./skills/install.sh --harness dsh --scope project`,
+`--all`, `--path DIR`, `--dry-run`, `--force`. Detalle en
 [`skills/README.md`](skills/README.md). Las reglas del agente del skill
 complementan los controles del operador de
 [Seguridad para quien opera el harness](#seguridad-para-quien-opera-el-harness).
@@ -270,7 +282,8 @@ Convenciones (nombres por ID de caso, goldens, Outlook falso, CI): ver
 ## Primeros pasos
 
 ```bash
-# 1. declara al menos una cuenta en ~/.mailquery/config.toml
+# 1. crea la configuración inicial (guiada) o declara una cuenta a mano
+mailquery init
 mailquery search --since 1w            # 2. la petición habitual
 mailquery attachment apple_mail:83143 --index 1   # recupera un adjunto local
 # Diagnóstico solo tras un fallo: mailquery doctor --json --failures
@@ -286,7 +299,10 @@ diagnóstico tras un fallo; no hace falta antes de cada comando.
 
 Es **opcional** y su formato es idéntico en ambas plataformas. Solo se leen las
 cuentas declaradas; dentro de cada una, `INBOX` se incluye siempre y
-`mailbox_list` añade carpetas extra. Un elemento de `mailbox_list` es el `path`
+`mailbox_list` añade carpetas extra. Solo los comandos de operador
+`mailquery init` y `mailquery config set/add/remove` crean o modifican este
+archivo; `search`, `new`, `show`, `attachment`, `mailboxes`, `doctor`, `mcp` y
+`skill` no lo tocan. Un elemento de `mailbox_list` es el `path`
 de la carpeta que muestra `mailquery mailboxes`; el `name` o la `url` que
 muestra `mailquery mailboxes --fields name,url` también sirven. Una clave
 desconocida da `E_CONFIG_INVALID`
@@ -600,6 +616,56 @@ Con `--fields total,unread`, cada carpeta añade sus contadores
 Los campos salen siempre en el orden `name`, `path`, `url`, `total`, `unread`,
 `included`, y `--fields all` no se acepta: cada campo de carpeta se pide por su
 nombre.
+
+`--account "<cuenta>"` filtra el JSON y la vista de texto a una sola cuenta;
+acepta la etiqueta, un email único, un UUID completo o un prefijo de al menos
+ocho caracteres, con prefijo `<driver>:` opcional. Una cuenta desconocida o
+ambigua falla con `E_CONFIG_ACCOUNT_UNKNOWN` o `E_ACCOUNT_AMBIGUOUS` (exit 2).
+`--text` imprime una vista agrupada y legible en lugar de JSON, con el `path`
+exacto de cada carpeta y un `*` en las incluidas, más `excluded_stores` cuando
+existe. `mailquery mailboxes --text --account "<cuenta>"` es la vía del operador
+para encontrar el `path` de una carpeta antes de `mailquery config add`; la
+herramienta MCP `mailboxes` nunca expone `text`.
+
+### `mailquery init`
+
+Creación o actualización guiada de `~/.mailquery/config.toml`. Ejecuta las
+comprobaciones de `doctor`, lista cuentas del backend nativo y de los plugins
+sanos y nunca lista carpetas: cada cuenta seleccionada se declara solo con
+`INBOX`. En una re-ejecución conserva los `mailbox_list` y las secciones
+existentes e imprime un diff unificado (`No changes.` cuando no hay cambios).
+`--dry-run` imprime el archivo o el diff sin escribir; `--yes --account
+"<cuenta>"` (repetible) ejecuta sin interacción y falla con `E_USAGE` (exit 2)
+si no hay TTY ni flags; `--advanced` pregunta además por `search.max_age`,
+`attachments.enabled` y `content.url_display`. Toda escritura valida el
+resultado en memoria, guarda una copia `config.toml.bak-<AAAAMMDDhhmmss>`,
+escribe de forma atómica con permisos `0600` en un directorio `0700` y termina
+con `doctor`. Nunca modifica un store de correo ni `~/.mailquery/<driver>.toml`,
+y `mailquery mcp serve` nunca lo expone.
+
+### `mailquery config`
+
+Consulta y edita `~/.mailquery/config.toml` sin tocar el TOML a mano.
+
+**Tabla: Subcomandos de mailquery config**
+
+| Subcomando | Propósito |
+| --- | --- |
+| `mailquery config path` | imprime la ruta de `config.toml` y si existe |
+| `mailquery config list [--json]` | cuentas declaradas y opciones efectivas |
+| `mailquery config get <clave> [--json]` | valor efectivo de una clave documentada |
+| `mailquery config set <clave> <valor> [--dry-run]` | actualiza una clave escalar, validando tipo y rango |
+| `mailquery config add <cuenta> [<carpeta> …] [--dry-run]` | declara una cuenta con `INBOX` o añade carpetas tras validarlas |
+| `mailquery config remove <cuenta> [<carpeta> …] [--dry-run]` | elimina carpetas o el bloque completo de la cuenta |
+
+Todos los subcomandos aceptan `-h`/`--help`. `path`, `list` y `get` son de solo
+lectura. `set`, `add` y `remove` validan el TOML resultante en memoria, crean
+una copia solo cuando el archivo cambia y lo reemplazan de forma atómica con
+permisos `0600` (directorio `0700`); `--dry-run` imprime el contenido nuevo o un
+diff unificado sin escribir. Una clave desconocida falla con `E_CONFIG_INVALID`
+(exit 2); `remove` falla con `E_USAGE` (exit 2) si la cuenta o la carpeta no está
+declarada. `config` nunca lee ni escribe `~/.mailquery/<driver>.toml`, y
+`mailquery mcp serve` nunca lo expone.
 
 ### `mailquery search`
 
@@ -1179,10 +1245,42 @@ Los permisos son de la app que lanza el servidor, no de la terminal: en macOS
 necesita **Acceso total al disco** y en Windows debe correr en la misma sesión y
 con el mismo nivel de integridad que Outlook clásico.
 
+### `mailquery mcp install`
+
+Imprime un prompt para copiar y pegar y la especificación JSON para registrar el
+servidor MCP en cualquier harness. No escribe archivos, no lee `config.toml`, no
+toma el lock de ejecución, no abre el cliente de correo y nunca edita
+configuraciones de terceros:
+
+```bash
+mailquery mcp install          # instrucciones para cualquier harness
+mailquery mcp install --json   # especificación legible por máquina
+```
+
+Con `--json` devuelve `ok`, `command: "mcp install"`, `server`, `mcp_servers`,
+`examples` y `notes`; `--compact` aplica. La salida de texto por defecto es una
+excepción no-JSON.
+
+### `mailquery skill install`
+
+Imprime un prompt para copiar y pegar, metadatos estructurados o el documento de
+skill embebido sin procesar, sin escribir archivos, leer `config.toml`, tomar el
+lock ni abrir el cliente de correo:
+
+```bash
+mailquery skill install          # instrucciones para cualquier harness
+mailquery skill install --json   # metadatos: nombre, versión, archivo y ruta de origen
+mailquery skill install --print  # el SKILL.md embebido, byte a byte
+```
+
+`--json` y `--print` son mutuamente excluyentes (`E_USAGE`, exit 2). La salida de
+texto por defecto y `--print` son excepciones no-JSON. El documento embebido es
+el mismo que `skills/mailquery/SKILL.md`.
+
 ### `mailquery <comando> --help`
 
 Cada subcomando documenta sus propias opciones; `mailquery --help` lista los
-siete comandos, la línea `Lock:` con los valores por defecto del reintento del
+diez comandos, la línea `Lock:` con los valores por defecto del reintento del
 lock de ejecución y la línea de códigos de salida de abajo.
 
 ## Cuerpo y warnings

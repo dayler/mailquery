@@ -3,7 +3,7 @@
 Only this module writes to ``stdout``/``stderr``. It parses ``argv`` with
 ``argparse`` (``-h``/``--help`` is the documented non-JSON exception), loads
 the configuration, sets up logging, takes the run lock, dispatches one of the
-seven commands and renders either success or a JSON error object.
+eight commands and renders either success or a JSON error object.
 """
 
 from __future__ import annotations
@@ -30,7 +30,16 @@ from mailquery.attachments.paths import message_dir
 from mailquery.backends import backend_class, get_backend
 from mailquery.backends.base import ExcludedStoreError, MessageNotFound
 from mailquery.backends.registry import BackendRegistry, package_version
-from mailquery.cli_help import _SEARCH_EPILOG
+from mailquery.cli_help import (
+    _DOCTOR_EPILOG,
+    _MCP_EPILOG,
+    _MCP_INSTALL_EPILOG,
+    _MCP_SERVE_EPILOG,
+    _NEW_EPILOG,
+    _SEARCH_EPILOG,
+    _SKILL_EPILOG,
+    _SKILL_INSTALL_EPILOG,
+)
 from mailquery.cli_validation import (
     _SEARCH_GROUP_KEYS_TEXT,
     _grouping_selection,
@@ -52,13 +61,21 @@ from mailquery.config import (
     require_driver_in_scope,
     resolve_scope,
 )
+from mailquery.config_cli import register_config_parser, run_config
 from mailquery.errors import MailqueryError, error_detail
+from mailquery.harness_install import (
+    register_mcp_install_and_skill_parsers,
+    run_mcp_install,
+    run_skill_install,
+)
+from mailquery.init_wizard import register_init_parser, run_init
 from mailquery.logging_setup import (
     active_log_filename,
     get_logger,
     log_event,
     setup_logging,
 )
+from mailquery.mailboxes_text import MAILBOXES_EPILOG, filter_mailboxes_payload, render_mailboxes_text
 from mailquery.native_ids import PluginNativeIds
 from mailquery.output import (
     CONTENT_NOTICE,
@@ -93,7 +110,7 @@ from mailquery.search import (
 )
 from mailquery.state import RunLock, StateStore
 
-COMMANDS = ("doctor", "mailboxes", "search", "new", "show", "attachment", "mcp")
+COMMANDS = ("doctor", "mailboxes", "search", "new", "show", "attachment", "mcp", "skill", "config", "init")
 # Backend check that the resolution of the ``[scope]`` blocks depends on, by
 # backend name.
 _RESOLUTION_DEPENDENCY = {"apple_mail": "schema", "outlook": "stores"}
@@ -136,8 +153,10 @@ Configuration: ~/.mailquery/config.toml (optional; see README.md)
 Lock: a busy run lock is retried 5 times, pausing 150 ms and doubling each time
       ([lock] in config.toml)
 Output: one JSON object on stdout for every command, in UTF-8 (this help,
-        --version, the default doctor report and the MCP protocol of
-        mcp serve are the only non-JSON output);
+        --version, the default doctor report, the MCP protocol of mcp serve,
+        the default mcp install and skill install, skill install --print,
+        mailquery init, mailquery config without --json, and mailboxes --text
+        are the only non-JSON output);
         logs go to ~/.mailquery/logs/mailquery.log (text) or
         ~/.mailquery/logs/mailquery.jsonl with [logging].json = true
 Exit codes: 0 ok | 2 usage or config error | 3 environment error
@@ -162,95 +181,6 @@ Notes:
 """
 
 _ATTACHMENT_USAGE = "mailquery attachment [-h] (--index N | --all) [--force] <uid>"
-
-_DOCTOR_EPILOG = """\
-Examples:
-  mailquery doctor
-  mailquery doctor --json
-  mailquery doctor --json --failures
-  mailquery --log-level debug doctor
-
-Notes:
-  Prints a human-readable report by default; --json emits the machine-readable
-  payload. Always exits 0 when the diagnosis can run; failures are reported as
-  checks with ok = false, plus a Result line with the failed count. With
-  --failures only the checks that fail (and the ones not evaluated) are shown.
-  Declared external plugins add their own checks under a Plugins section.
-"""
-
-_MAILBOXES_EPILOG = """\
-Examples:
-  mailquery mailboxes
-  mailquery mailboxes --fields name,url
-  mailquery mailboxes --fields total,unread
-
-Notes:
-  Each account lists its folders once, and a folder is included when its account
-  is declared in ~/.mailquery/config.toml and the folder is INBOX or listed in
-  mailbox_list. Every folder shows its path and whether it is included; name, url,
-  total and unread are added only when requested with --fields. Counters are
-  calculated from the mail store only with --fields total or unread, because the
-  mail client's own counters are not reliable.
-"""
-
-_MCP_EPILOG = """\
-Examples:
-  mailquery mcp serve
-
-Notes:
-  Starts a JSON-RPC server on stdin and stdout and serves the read commands as
-  MCP tools. Register it once with Claude Code:
-    claude mcp add --scope user mailquery -- mailquery mcp serve
-  Generic mcpServers entry:
-    {"mailquery": {"command": "mailquery", "args": ["mcp", "serve"]}}
-  Each call runs one child `mailquery` process with empty stdin; the server
-  never reads mail, state or drivers itself. Every child runs with `--compact`
-  and delivers its JSON in compact form, on success and on error. The server
-  writes its own events to the active log file and never lets a log failure
-  reach stdout or stderr.
-"""
-
-_MCP_SERVE_EPILOG = """\
-Examples:
-  mailquery mcp serve
-
-Notes:
-  Serves initialize, ping, tools/list and tools/call over stdin and stdout.
-  The tools are search, new, show, attachment, mailboxes and doctor; each call
-  is one `mailquery` child process that runs with `--compact`, and the JSON of
-  the tool is delivered in compact form (one line, no indentation), on success
-  and on error. `compact` is not a tool parameter: the server always sets it.
-  Register it once with Claude Code:
-    claude mcp add --scope user mailquery -- mailquery mcp serve
-  Generic mcpServers entry:
-    {"mailquery": {"command": "mailquery", "args": ["mcp", "serve"]}}
-  The harness closes stdin to stop the server. Registration and permissions
-  are documented in README.md.
-"""
-
-_NEW_EPILOG = """\
-Examples:
-  mailquery new
-  mailquery new --peek
-  mailquery new --limit 200
-
-Notes:
-  The first run (no saved cursor) emits, oldest first, the messages received in the
-  last [new].lookback before the newest message of the scope (at least that one) and
-  adds W_FIRST_RUN; with a smaller --limit, the most recent ones. Later runs emit what
-  arrived after the cursor. --peek never writes the state.
-  Messages with a null, invalid or future date are ignored until their date is valid.
-  Accounts or folders added to config.toml do not emit their history: use search.
-  URLs and link signals follow the message processing of search: the URLs are
-  neutralized by default ([content].url_display = "keep" keeps the exact text) and
-  --strip-links replaces them with [link omitted].
-  --fields adds fields to the default row (uid, subject, from, date_received,
-  is_read, has_attachments), comma-separated or with the option repeated; --fields
-  all returns the full row.
-  --max-bytes caps the UTF-8 size of the response: a truncated run advances the
-  cursor and the ring only through the delivered messages, and the hint says how
-  to continue.
-"""
 
 _SHOW_EPILOG = """\
 Examples:
@@ -456,7 +386,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="List accounts and their folders, and whether they are included\n"
         "in the configured scope. Counters are calculated only with --fields total\n"
         "or unread.",
-        epilog=_MAILBOXES_EPILOG,
+        epilog=MAILBOXES_EPILOG,
         formatter_class=_HelpFormatter,
     )
     mailboxes_parser.set_defaults(command="mailboxes")
@@ -467,6 +397,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="LIST",
         help="adds name, url, total and unread to every folder; comma-separated "
         f"or repeatable: {_MAILBOX_FIELDS_TEXT}",
+    )
+    mailboxes_parser.add_argument(
+        "--account", metavar="ACCOUNT", help="filter the output to one account"
+    )
+    mailboxes_parser.add_argument(
+        "--text", action="store_true", help="print a human-readable view instead of JSON"
     )
 
     search_parser = subparsers.add_parser(
@@ -747,7 +683,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     mcp_parser = subparsers.add_parser(
         "mcp",
-        help="serve the read commands as MCP tools over stdio",
+        help="serve the read commands as MCP tools over stdio (serve, install)",
         description="Serve the read commands as MCP tools over stdio.",
         epilog=_MCP_EPILOG,
         formatter_class=_HelpFormatter,
@@ -766,6 +702,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     serve_parser.set_defaults(command="mcp", mcp_command="serve")
     _style_parser(serve_parser, root=False)
+
+    register_mcp_install_and_skill_parsers(
+        mcp_subparsers, subparsers, _HelpFormatter, _style_parser
+    )
+    register_config_parser(subparsers, _HelpFormatter, _style_parser)
+    register_init_parser(subparsers, _HelpFormatter, _style_parser)
 
     return parser
 
@@ -825,6 +767,13 @@ def _main(
 
     command = str(args.command)
     compact = bool(getattr(args, "compact", False))
+    if command == "skill" or getattr(args, "mcp_command", None) == "install":
+        try:
+            if command == "skill":
+                return run_skill_install(args, compact=compact)
+            return run_mcp_install(args, compact=compact)
+        except MailqueryError as exc:
+            return _report_error(exc, command, compact=compact)
     if command in ("search", "new", "show", "mailboxes"):
         # Before the home exists, the config is read or the store is opened.
         try:
@@ -896,6 +845,24 @@ def _main(
             log_message="cannot resolve the application home",
         )
         return _report_error(error, command, compact=compact)
+
+    if command == "config":
+        try:
+            return run_config(
+                args, home_path, mail_root=mail_root, accounts_db=accounts_db,
+                backend=backend, registry=registry, compact=compact,
+            )
+        except MailqueryError as exc:
+            return _report_error(exc, command, compact=compact)
+
+    if command == "init":
+        try:
+            return run_init(
+                args, home_path, mail_root=mail_root, accounts_db=accounts_db,
+                backend=backend, registry=registry, compact=compact,
+            )
+        except MailqueryError as exc:
+            return _report_error(exc, command, compact=compact)
 
     if command == "mcp":
         return _run_mcp(home_path, args.log_level)
@@ -1668,6 +1635,10 @@ def _run_command(
                 )
             if command != "show":
                 payload = _with_count(payload)
+            if command == "mailboxes" and getattr(args, "account", None):
+                payload = filter_mailboxes_payload(
+                    payload, str(args.account), opened=opened, native_name=native_name, registry=registry
+                )
     except MailqueryError as exc:
         _log_error(logger, command, exc)
         return _report_error(exc, command, compact=_compact(args))
@@ -1692,10 +1663,14 @@ def _run_command(
         for context in contexts.values():
             _close_native_id_access(context)
 
-    write_json(
-        _success_payload(command, payload, generated_at=generated_at),
-        bool(getattr(args, "compact", False)),
-    )
+    if command == "mailboxes" and getattr(args, "text", False):
+        sys.stdout.write(render_mailboxes_text(payload) + "\n")
+        sys.stdout.flush()
+    else:
+        write_json(
+            _success_payload(command, payload, generated_at=generated_at),
+            bool(getattr(args, "compact", False)),
+        )
     duration_ms = int((time.perf_counter() - started) * 1000)
     if command == "attachment":
         attachments = payload.get("attachments") or ()

@@ -225,7 +225,10 @@ class PrdStructureTests(unittest.TestCase):
                     if match:
                         found.append((match.group(1), rel(path), number))
             for ident, name, line in found:
-                if name != owner:
+                # Accept files with the same numeric prefix as the owner (for split sections)
+                owner_prefix = re.match(r"(\d+-)", owner)
+                ok = name == owner or (owner_prefix and name.startswith(owner_prefix.group(1)))
+                if not ok:
                     problems.append(f"{name}:{line}: {ident} defined outside {owner}")
             idents = [ident for ident, _, _ in found]
             duplicates = sorted({i for i in idents if idents.count(i) > 1})

@@ -1,5 +1,5 @@
-"""TC-06, PKG-01, PKG-02, PKG-03, DOC-07, DOC-16 and DOC-28: packaging,
-dependencies and consumer documents.
+"""TC-06, PKG-01, PKG-02, PKG-03, PKG-04, DOC-07, DOC-16 and DOC-28: packaging,
+dependencies, embedded resources and consumer documents.
 
 ``develop`` carries a development pre-release declared only in
 ``mailquery.__version__``, not yet released: the tests derive every expected
@@ -8,8 +8,13 @@ version from the package instead of pinning a literal (PKG-02).
 
 import contextlib
 import importlib.metadata
+import importlib.util
 import io
+import json
+import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import tomllib
@@ -17,7 +22,7 @@ import unittest
 from pathlib import Path
 
 import mailquery
-from mailquery import cli
+from mailquery import cli, resources
 from mailquery.backends.registry import BackendRegistry, package_version
 
 from tests.fakes.plugin import FakeEntryPoint
@@ -867,6 +872,114 @@ class SearchMatchesDocumentationTests(unittest.TestCase):
             for pattern in self.FORBIDDEN:
                 match = pattern.search(flat)
                 self.assertIsNone(match, f"{name}: {match.group(0) if match else ''}")
+
+
+class EmbeddedResourcesPackagingTests(unittest.TestCase):
+    """PKG-04: embedded resources read through importlib.resources."""
+
+    RESOURCES = {
+        "config.example.toml": ROOT / "docs" / "config.example.toml",
+        "SKILL.md": ROOT / "skills" / "mailquery" / "SKILL.md",
+    }
+
+    def test_pkg_04_01_embedded_resources_match_repo_byte_for_byte(self) -> None:
+        """PKG-04.01: both readers return the repository sources byte for byte."""
+        for name, reader in (
+            ("config.example.toml", resources.read_config_example),
+            ("SKILL.md", resources.read_skill_markdown),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(reader().encode("utf-8"), self.RESOURCES[name].read_bytes())
+        path = resources.skill_resource_path()
+        self.assertTrue(path)
+        self.assertTrue(Path(path).is_file())
+
+    def _copy_package_tree(self, tree: Path, declared: list[str]) -> None:
+        for source in (ROOT / "src" / "mailquery").rglob("*.py"):
+            target = tree / source.relative_to(ROOT / "src")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(source.read_bytes())
+        for name in declared:
+            target = tree / "mailquery" / "data" / name
+            target.write_bytes((ROOT / "src" / "mailquery" / "data" / name).read_bytes())
+
+    def _read_isolated(self, tree: Path, empty: Path, home: Path) -> dict:
+        script = (
+            "import json, mailquery\n"
+            "from mailquery import resources\n"
+            "print(json.dumps({'file': mailquery.__file__, "
+            "'config': resources.read_config_example(), "
+            "'skill': resources.read_skill_markdown(), "
+            "'path': resources.skill_resource_path()}))\n"
+        )
+        env = os.environ.copy()
+        env.update({"PYTHONPATH": str(tree), "HOME": str(home), "USERPROFILE": str(home)})
+        result = subprocess.run(
+            [sys.executable, "-c", script], cwd=empty, env=env,
+            capture_output=True, text=True, encoding="utf-8", check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def _build_wheel_members(self, root: Path) -> dict[str, bytes] | None:
+        try:
+            import setuptools.build_meta  # noqa: F401
+        except ImportError:
+            return None
+        if importlib.util.find_spec("wheel") is None:
+            return None
+        project = root / "project"
+        wheel_dir = root / "wheel"
+        wheel_dir.mkdir()
+        project.mkdir()
+        for name in ("pyproject.toml", "README.md", "LICENSE"):
+            shutil.copy2(ROOT / name, project / name)
+        shutil.copytree(ROOT / "src", project / "src", ignore=shutil.ignore_patterns("__pycache__"))
+        builder = "import sys, setuptools.build_meta as b\nprint(b.build_wheel(sys.argv[1]))\n"
+        result = subprocess.run(
+            [sys.executable, "-c", builder, str(wheel_dir)], cwd=project,
+            capture_output=True, text=True, encoding="utf-8", check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        import zipfile
+
+        # build_wheel prints the wheel name on the last stdout line; some
+        # setuptools versions log the build steps to stdout before it.
+        lines = [line for line in result.stdout.splitlines() if line.strip()]
+        self.assertTrue(lines, result.stdout)
+        with zipfile.ZipFile(wheel_dir / lines[-1].strip()) as archive:
+            names = archive.namelist()
+            return {
+                member: archive.read(f"mailquery/data/{member}")
+                for member in self.RESOURCES
+                if f"mailquery/data/{member}" in names
+            }
+
+    def test_pkg_04_02_built_wheel_reads_resources_isolated(self) -> None:
+        """PKG-04.02: package-data and an isolated tree expose the resources without the repo."""
+        files = _load()["tool"]["setuptools"].get("package-data", {}).get("mailquery.data")
+        self.assertEqual(files, ["config.example.toml", "SKILL.md"])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tree = root / "tree"
+            empty = root / "empty"
+            home = root / "home"
+            empty.mkdir()
+            home.mkdir()
+            self._copy_package_tree(tree, files)
+            payload = self._read_isolated(tree, empty, home)
+            self.assertEqual(Path(payload["file"]).resolve().parent, (tree / "mailquery").resolve())
+            for name, reader in (
+                ("config.example.toml", "config"),
+                ("SKILL.md", "skill"),
+            ):
+                self.assertEqual(payload[reader], self.RESOURCES[name].read_text(encoding="utf-8"))
+            self.assertTrue(payload["path"])
+            members = self._build_wheel_members(root)
+            if members is not None:
+                for name in files:
+                    self.assertIn(name, members)
+                    self.assertEqual(members[name], self.RESOURCES[name].read_bytes())
 
 
 if __name__ == "__main__":

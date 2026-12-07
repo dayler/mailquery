@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/init-y-config-cli.md` (contribuye sin completarla sola).
 - **Ola / lote:** 6 / 3. **Rama de lote:** `feature/empaquetado-init-config-batch-3`. **Rama de milestone:** `feature/empaquetado-init-config-m08`, creada desde el tip del lote.
-- **Commit base:** (entregado por el orquestador al lanzar; copiarlo aquí en tu primer commit). **Línea base de suite:** (entregada por el orquestador al lanzar; copiarla aquí).
+- **Commit base:** `aa494c5`. **Línea base de suite:** `Ran 2207 tests — FAILED (failures=14, errors=2, skipped=12)` @ `aa494c5` (batch-3); los 16 fallos son los smoke tests conocidos por Full Disk Access en macOS (D-09).
 - **Depende de:** M02 (`harness_install.mcp_install_prompt`, `skill_install_prompt`), M05 (`config_writer.py`), M07 (`config_cli.py`). **Usado por:** M09.
 - **ACs:** AC-156, AC-157, AC-158, AC-159 (completos), AC-160 (parcial: `init --help`).
 
@@ -26,7 +26,7 @@ Implementar el asistente `mailquery init` sin dependencias externas de runtime (
       3. Bloque opcional de la skill con `mailquery skill install` seguido inmediatamente del prompt de `harness_install.skill_install_prompt()`.
 - Refactor compensatorio en `src/mailquery/cli.py` + `src/mailquery/cli_help.py`:
   - Mover `_NEW_EPILOG` (~22 líneas) de `src/mailquery/cli.py` a `src/mailquery/cli_help.py`, y actualizar la línea `Output:` de `_ROOT_EPILOG` para incluir `init`, `config` y `mailboxes --text` entre las excepciones no-JSON (manteniendo `"only non-JSON output"` y sin añadir nuevos comandos a la sección `Examples:` de `_ROOT_EPILOG`, por D-06; evitar términos prohibidos por D-08 en todas las ayudas `--help`).
-  - Cablear `init` en `build_parser()` y `_main()`, añadiendo `"init"` a `_ALL_COMMANDS` (sin modificar `COMMANDS` todavía, D-05), con crecimiento neto `<= 0` en `cli.py`.
+  - Cablear `init` en `build_parser()` y `_main()`, extendiendo el alias de M07 a `_ALL_COMMANDS = (*COMMANDS, "config", "init")` (sin modificar `COMMANDS` todavía, D-05), con crecimiento neto `<= 0` en `cli.py`.
 - Crear `tests/test_init_wizard.py` con grupos `UT-CLI-25` y `UT-CLI-26`.
 
 ## Fuera de alcance
@@ -65,7 +65,7 @@ Rangos de `docs/changes/init-y-config-cli.md`:
 ## Decisiones aplicables
 
 - **D-04 (Contención de archivos legacy).** `src/mailquery/cli.py` no crece; todo el asistente vive en `src/mailquery/init_wizard.py` sin dependencias externas.
-- **D-05 (Promoción diferida de `cli.COMMANDS`).** Añadir `"init"` a `_ALL_COMMANDS`; M09 promueve `config` e `init` a `COMMANDS`.
+- **D-05 (Promoción diferida de `cli.COMMANDS`), revisada tras M04.** `COMMANDS` tiene 8 (`skill` promovido en M04). M08 extiende el alias de M07 a `_ALL_COMMANDS = (*COMMANDS, "config", "init")`; M09 promueve `config` e `init` a `COMMANDS` (10), elimina el alias y actualiza in-place las aserciones `len(COMMANDS)` de 8 a 10.
 - **D-06 (Paridad de ayuda raíz con `tests/test_cli.py`).** Actualizar solo la línea `Output:` de `_ROOT_EPILOG` (conservando `"only non-JSON output"`); no añadir nuevos comandos a `Examples:`.
 - **D-08 (Términos prohibidos por `_STALE_TEXT_PATTERNS`).** No usar la palabra `preflight` ni las frases `standard library only` / `solo biblioteca estándar` en `--help` ni en docstrings de `cli.py` (usar "environment checks" / "doctor checks" y "no external runtime dependencies").
 
@@ -75,10 +75,10 @@ Rangos de `docs/changes/init-y-config-cli.md`:
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Implementar `src/mailquery/init_wizard.py` (preflight, cuentas/plugins, `--advanced`, `--yes`, `--dry-run`, cierre) | ⚪ |
-| 2 | Mover `_NEW_EPILOG` a `cli_help.py`, actualizar `_ROOT_EPILOG` y cablear `init` en `cli.py` (crecimiento neto `<= 0`) | ⚪ |
-| 3 | Crear `tests/test_init_wizard.py` (`UT-CLI-25`, `UT-CLI-26`) y verificar con `run-test.py one` | ⚪ |
-| 4 | Compuerta final (`suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | ⚪ |
+| 1 | Implementar `src/mailquery/init_wizard.py` (preflight, cuentas/plugins, `--advanced`, `--yes`, `--dry-run`, cierre) | 🟢 |
+| 2 | Mover `_NEW_EPILOG` a `cli_help.py`, actualizar `_ROOT_EPILOG` y cablear `init` en `cli.py` (crecimiento neto `<= 0`) | 🟢 |
+| 3 | Crear `tests/test_init_wizard.py` (`UT-CLI-25`, `UT-CLI-26`) y verificar con `run-test.py one` | 🟢 |
+| 4 | Compuerta final (`suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | 🟢 |
 
 ## Pruebas
 
@@ -127,3 +127,4 @@ La requerida en `RULES.md`, más: conteo de líneas de `src/mailquery/cli.py` (`
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-06 | 1–4 | `init_wizard.py` (653 líneas), cableado con `cli.py` 3304 (−11 vs base) y 28 tests; suite 2235 con 16 fallos smoke conocidos y 11 skips; cobertura `init_wizard.py` 92.9 %. |

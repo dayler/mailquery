@@ -318,3 +318,39 @@ Requisitos: RF-99, RF-100, AC-145 · Archivo: `tests/test_warnings_integration.p
 | .02 | P | `mailquery mcp serve` (`tools/call` de `show` o `mailboxes`) devuelve `warnings[]` agrupado idéntico al CLI estándar. |
 
 [partición pendiente] Este archivo supera 300 líneas; se recomienda separar los grupos de paridad de salida en un área propia.
+
+
+#### UT-MCP-24 — Ayudas de instalación y superficie de `tools/list`
+
+Requisitos: RF-102, RF-103, AC-150 · Archivo: `tests/test_harness_install.py`
+
+**Tabla: Casos de UT-MCP-24**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `mailquery mcp --help`, `mailquery mcp install --help`, `mailquery skill --help` y `mailquery skill install --help`: exit `0`, texto plano sin ANSI, secciones `Options:`, `Examples:` y `Notes:`, ancho ≤ 100. |
+| .02 | P | `tools/list` de `mailquery mcp serve` devuelve exactamente las 6 herramientas (`search`, `new`, `show`, `attachment`, `mailboxes`, `doctor`) y nunca `mcp install` ni `skill install`. |
+
+
+#### UT-MCP-25 — `mailboxes` oculta `text` y expone `account`
+
+Requisitos: RF-104, AC-161 · Archivo: `tests/test_mailboxes_cli.py`
+
+**Tabla: Casos de UT-MCP-25**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | El esquema de la herramienta `mailboxes` en `tool_definitions` no contiene `text` y sí expone `account`. |
+| .02 | N | `build_argv("mailboxes", {"text": True})` falla con `E_USAGE`; `build_argv("mailboxes", {"account": "Work"})` genera `mailboxes --account=Work`. |
+
+
+#### UT-MCP-26 — Exclusión de `init` y `config` en la superficie MCP
+
+Requisitos: RF-105, RF-106, AC-161 · Archivo: `tests/test_harness_docs.py`
+
+**Tabla: Casos de UT-MCP-26**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `tools/list` de `mailquery mcp serve` expone solo las 6 herramientas de lectura (`search`, `new`, `show`, `attachment`, `mailboxes`, `doctor`), sin `init`, `config`, `skill` ni `mcp install`, y `mailboxes` no incluye `text`. |
+| .02 | N | `build_argv("init", {})` y `build_argv("config", {})` fallan con `E_USAGE` (exit `2`). |

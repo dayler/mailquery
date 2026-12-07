@@ -6,6 +6,21 @@ not grow when the help is refreshed.
 
 from __future__ import annotations
 
+_DOCTOR_EPILOG = """\
+Examples:
+  mailquery doctor
+  mailquery doctor --json
+  mailquery doctor --json --failures
+  mailquery --log-level debug doctor
+
+Notes:
+  Prints a human-readable report by default; --json emits the machine-readable
+  payload. Always exits 0 when the diagnosis can run; failures are reported as
+  checks with ok = false, plus a Result line with the failed count. With
+  --failures only the checks that fail (and the ones not evaluated) are shown.
+  Declared external plugins add their own checks under a Plugins section.
+"""
+
 _SEARCH_EPILOG = """\
 Matching:
   Patterns are case- and accent-insensitive; * matches any sequence and ? one
@@ -74,4 +89,104 @@ Notes:
   candidates are left instead of widening the scan.
   When search finds no messages, hint says how many folders and accounts were
   searched and how to widen the scope.
+"""
+
+_NEW_EPILOG = """\
+Examples:
+  mailquery new
+  mailquery new --peek
+  mailquery new --limit 200
+
+Notes:
+  The first run (no saved cursor) emits, oldest first, the messages received in the
+  last [new].lookback before the newest message of the scope (at least that one) and
+  adds W_FIRST_RUN; with a smaller --limit, the most recent ones. Later runs emit what
+  arrived after the cursor. --peek never writes the state.
+  Messages with a null, invalid or future date are ignored until their date is valid.
+  Accounts or folders added to config.toml do not emit their history: use search.
+  URLs and link signals follow the message processing of search: the URLs are
+  neutralized by default ([content].url_display = "keep" keeps the exact text) and
+  --strip-links replaces them with [link omitted].
+  --fields adds fields to the default row (uid, subject, from, date_received,
+  is_read, has_attachments), comma-separated or with the option repeated; --fields
+  all returns the full row.
+  --max-bytes caps the UTF-8 size of the response: a truncated run advances the
+  cursor and the ring only through the delivered messages, and the hint says how
+  to continue.
+"""
+
+_MCP_EPILOG = """\
+Examples:
+  mailquery mcp serve
+  mailquery mcp install
+  mailquery mcp install --json
+
+Notes:
+  Starts a JSON-RPC server on stdin and stdout and serves the read commands as
+  MCP tools. `mailquery mcp install` prints registration instructions and the
+  JSON specification without writing any file. Register it once with Claude
+  Code:
+    claude mcp add --scope user mailquery -- mailquery mcp serve
+  Generic mcpServers entry:
+    {"mailquery": {"command": "mailquery", "args": ["mcp", "serve"]}}
+  Each call runs one child `mailquery` process with empty stdin; the server
+  never reads mail, state or drivers itself. Every child runs with `--compact`
+  and delivers its JSON in compact form, on success and on error. The server
+  writes its own events to the active log file and never lets a log failure
+  reach stdout or stderr.
+"""
+
+_MCP_SERVE_EPILOG = """\
+Examples:
+  mailquery mcp serve
+
+Notes:
+  Serves initialize, ping, tools/list and tools/call over stdin and stdout.
+  The tools are search, new, show, attachment, mailboxes and doctor; each call
+  is one `mailquery` child process that runs with `--compact`, and the JSON of
+  the tool is delivered in compact form (one line, no indentation), on success
+  and on error. `compact` is not a tool parameter: the server always sets it.
+  Register it once with Claude Code:
+    claude mcp add --scope user mailquery -- mailquery mcp serve
+  Generic mcpServers entry:
+    {"mailquery": {"command": "mailquery", "args": ["mcp", "serve"]}}
+  The harness closes stdin to stop the server. Registration and permissions
+  are documented in README.md.
+"""
+
+_MCP_INSTALL_EPILOG = """\
+Examples:
+  mailquery mcp install
+  mailquery mcp install --json
+  mailquery mcp install --json --compact
+
+Notes:
+  The command only prints instructions: it writes no file, takes no run lock,
+  reads no configuration and opens no mail backend. Register the server
+  yourself with the prompt or the JSON specification; it is not exposed as a
+  tool of `mailquery mcp serve`.
+"""
+
+_SKILL_EPILOG = """\
+Examples:
+  mailquery skill install
+  mailquery skill install --json
+  mailquery skill install --print
+
+Notes:
+  The skill is delivered as text: no file, directory or configuration is
+  written. The command is read-only and takes no run lock.
+"""
+
+_SKILL_INSTALL_EPILOG = """\
+Examples:
+  mailquery skill install
+  mailquery skill install --json
+  mailquery skill install --print
+
+Notes:
+  The command only prints: it writes no file, takes no run lock, reads no
+  configuration and opens no mail backend. --json and --print are mutually
+  exclusive and fail with E_USAGE. The skill is not exposed as a tool of
+  `mailquery mcp serve`.
 """

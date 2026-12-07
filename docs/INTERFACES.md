@@ -117,7 +117,8 @@ datos (`doctor`, `mailboxes`, `search`, `new`, `show`, `attachment`) tienen
 todos sus flags en ambos backends; `attachment` solo recupera adjuntos ya
 presentes en el store local. `mcp serve` no consulta ningún driver: expone esos
 comandos como herramientas MCP por stdio y cada llamada ejecuta la CLI como
-proceso hijo.
+proceso hijo. `init` y `config` son comandos de operador: gestionan
+`config.toml` y nunca forman parte de `tools/list`.
 
 **Figura: Contenido del home `~/.mailquery`**
 
@@ -1707,6 +1708,19 @@ de retorno y los nombres reservados. `_bind_doctor_timeout` registra en el backe
 línea `event=end` del log), aplica el mismo filtrado de `--failures` y hace `flush` de `stdout`,
 `stderr` y el log y termina con `os._exit(0)`.
 
+**Comandos `init` y `config`.** `mailquery init` y `mailquery config` se
+registran con `register_init_parser` y `register_config_parser` en el mismo
+`argparse` y se despachan antes de construir el backend. `init` crea o actualiza
+`~/.mailquery/config.toml` de forma guiada (`--dry-run`, `--yes --account`,
+`--advanced`); `config` ofrece `path`, `list`, `get`, `set`, `add` y `remove`,
+estos tres últimos con `--dry-run`. Toda escritura valida el TOML en memoria,
+respalda con marca de tiempo si el archivo existía y reemplaza de forma atómica
+con `0600` (directorio `0700`); sin cambios no escribe y muestra `No changes.`.
+Ninguno se expone en `tools/list`. `mailboxes` además acepta `--account` (filtra
+JSON y texto por etiqueta, email único, UUID o prefijo de al menos ocho
+caracteres) y `--text` (vista legible con `*` en las carpetas incluidas); su
+herramienta MCP nunca expone `text`.
+
 **Comando `mcp serve`.** `mailquery mcp serve` arranca el servidor MCP por
 stdio. `main` despacha `command == "mcp"` a `_run_mcp(home, args.log_level)` sin
 construir backend, abrir lock ni leer el store: `_run_mcp` lee solo `[logging]`
@@ -1719,6 +1733,16 @@ runner=SubprocessToolRunner())` y registra `event=end` en un `finally`; una
 excepción del servidor termina con exit 1 sin escribir traceback en stdout ni
 en stderr. La ayuda raíz lista `mcp` entre los comandos y advierte que la
 salida de `mcp serve` es el protocolo, no el JSON de un comando.
+
+**Comandos `mcp install` y `skill install`.** `mailquery mcp install` y
+`mailquery skill install` son de solo lectura: no crean `~/.mailquery`, no leen
+`config.toml`, no toman el lock, no abren el backend ni escriben archivos.
+`main` los despacha antes de construir el home o el backend: `mcp install
+[--json]` imprime las instrucciones para registrar el servidor MCP o su
+especificación JSON, y `skill install [--json | --print]` imprime las
+instrucciones, los metadatos o el `SKILL.md` embebido. `--json` y `--print`
+juntos fallan con `E_USAGE` (exit 2). La salida por defecto de ambos comandos y
+`skill install --print` son excepciones no-JSON documentadas.
 
 ### `mcp_server.py`
 
@@ -1733,7 +1757,8 @@ Interfaz pública:
   (`2024-11-05`, `2025-03-26`, `2025-06-18` y `2025-11-25`); `initialize`
   responde la pedida si está en la lista y, si no, la última.
 - `TOOL_NAMES`: `search`, `new`, `show`, `attachment`, `mailboxes` y `doctor`,
-  en el orden de `tools/list`.
+  en el orden de `tools/list`. `init` y `config` no están en `TOOL_NAMES` ni en
+  `tool_definitions`; `build_argv` los rechaza con `E_USAGE` (exit 2).
 - `ToolOutcome(stdout, exit_code, duration_ms)` y `ToolRunner` (protocolo con
   `run(argv) -> ToolOutcome`); el ejecutor real es `SubprocessToolRunner`.
 - `serve(stdin, stdout, *, runner) -> int`: atiende líneas hasta el fin de
@@ -2408,6 +2433,11 @@ ni `unread` no se cuenta ningún mensaje. `excluded_stores`
 Apple Mail. En Outlook lista los stores excluidos en el orden del perfil (p. ej.
 `{"label": "Exchange shared (Soporte)", "path": null, "reason":
 "shared_mailbox"}`); `accounts[]` y sus `mailboxes[]` solo traen candidatos.
+`--account` filtra `accounts[]` a la cuenta indicada tanto en JSON como en
+`--text`; una cuenta desconocida o ambigua da `E_CONFIG_ACCOUNT_UNKNOWN` o
+`E_ACCOUNT_AMBIGUOUS` (exit 2). `mailquery mailboxes --text` es una salida
+no-JSON agrupada por cuenta con el `path` exacto y `*` en las incluidas; la
+herramienta MCP `mailboxes` no incluye el parámetro `text`.
 
 ### `doctor`
 Por defecto: **informe de texto human-readable** en `stdout` (mismo estilo que `--help`: cabecera,
@@ -2482,6 +2512,27 @@ aquí. Si todos los bloques son de plugins, el detalle es
 dependencias (`not evaluated: <chequeo> failed`, `ok=false`). Distingue config ausente de config
 presente sin `[scope]` y, cuando no hay cuentas declaradas, lista las disponibles con el formato
 `0 account block(s) declared; available: <label>, ...` sin activarlas.
+
+### `mcp install` y `skill install` (salida informativa)
+
+`mcp install` sin `--json` imprime un prompt de copiar y pegar para cualquier
+harness; `skill install` sin flags imprime su prompt equivalente y `--print`
+emite el `SKILL.md` embebido byte a byte. Son las excepciones no-JSON de la
+tabla de salida, junto con la ayuda, la versión y el informe de `doctor`.
+
+Con `--json` devuelven un único objeto en `stdout` (exit 0), fuera del sobre
+`ok`/`command` de los comandos de datos:
+
+```json
+{"ok": true, "command": "mcp install", "server": {"name": "mailquery", "transport": "stdio", "command": "<command>", "resolved_command": "<ruta>", "args": ["mcp", "serve"]}, "mcp_servers": {}, "examples": [], "notes": []}
+```
+
+```json
+{"ok": true, "command": "skill install", "skill": {"name": "mailquery", "version": "<versión>", "filename": "SKILL.md", "source_path": "<ruta>", "print_command": "mailquery skill install --print"}, "common_targets": [], "notes": []}
+```
+
+`--compact` aplica a ambos objetos. `--json` y `--print` a la vez en
+`skill install` ⇒ `E_USAGE` (exit 2).
 
 ### Error
 ```json

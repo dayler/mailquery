@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/init-y-config-cli.md` (contribuye sin completarla sola).
 - **Ola / lote:** 5 / 2. **Rama de lote:** `feature/empaquetado-init-config-batch-2`. **Rama de milestone:** `feature/empaquetado-init-config-m07`, creada desde el tip del lote.
-- **Commit base:** (entregado por el orquestador al lanzar; copiarlo aquí en tu primer commit). **Línea base de suite:** (entregada por el orquestador al lanzar; copiarla aquí).
+- **Commit base:** `c9a2b39` (tip de `feature/empaquetado-init-config-batch-2`). **Línea base de suite:** `Ran 2195 tests — FAILED (failures=14, errors=2, skipped=11)`; los 16 fallos son los de D-09 (smoke, permisos de Full Disk Access).
 - **Depende de:** M05 (`config_writer.py`), M06 (integración secuencial en `cli.py`). **Usado por:** M08, M09.
 - **ACs:** AC-153 (completo), AC-154 (completo), AC-155 (CLI `--dry-run`, respaldo y `No changes.`), AC-160 (parcial: `config --help` y los 6 subcomandos `--help`).
 
@@ -23,7 +23,7 @@ Implementar el comando de operador `mailquery config` con sus 6 subcomandos (`pa
     - `remove <account> [<folder> ...] [--dry-run]`: sin carpetas elimina `[scope."<account>"]`; con carpetas elimina esas carpetas de `mailbox_list` (si queda vacío elimina la clave `mailbox_list` conservando la cuenta). Si la cuenta no está declarada o alguna carpeta no está en `mailbox_list` ⇒ `E_USAGE` (exit `2`) sin modificar el archivo.
 - Refactor compensatorio en `src/mailquery/cli.py` + `src/mailquery/cli_help.py`:
   - Mover `_DOCTOR_EPILOG` (~14 líneas) de `src/mailquery/cli.py` a `src/mailquery/cli_help.py` para compensar el cableado de `config` en `build_parser()` y `_main()`.
-  - Añadir `"config"` a `_ALL_COMMANDS` en `cli.py` (sin tocar `COMMANDS` todavía, D-05).
+  - Declarar en `cli.py` `_ALL_COMMANDS = (*COMMANDS, "config")` y usarlo en `_guess_command`/`_show_command_index` (M04 eliminó el alias al promover `skill` a `COMMANDS`; sin tocar `COMMANDS` todavía, D-05).
 - Crear `tests/test_config_cli.py` con grupos `UT-CFG-10` y `UT-CLI-24`.
 
 ## Fuera de alcance
@@ -64,7 +64,7 @@ Rangos de `docs/changes/init-y-config-cli.md`:
 ## Decisiones aplicables
 
 - **D-04 (Contención de archivos legacy).** `src/mailquery/cli.py` no crece; toda la lógica de `mailquery config` vive en `src/mailquery/config_cli.py`.
-- **D-05 (Promoción diferida de `cli.COMMANDS`).** Usar `_ALL_COMMANDS = (*COMMANDS, "config")` en M07; M09 promueve `config` e `init` a `COMMANDS`.
+- **D-05 (Promoción diferida de `cli.COMMANDS`), revisada tras M04.** `COMMANDS` tiene 8 elementos (`skill` promovido en M04). M07 reintroduce `_ALL_COMMANDS = (*COMMANDS, "config")` para `_guess_command`/`_show_command_index` sin tocar `COMMANDS`; M09 promueve `config` e `init` a `COMMANDS` (10) y actualiza in-place las dos aserciones `len(COMMANDS)` de 8 a 10.
 
 ## Fases
 
@@ -72,10 +72,10 @@ Rangos de `docs/changes/init-y-config-cli.md`:
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Implementar `src/mailquery/config_cli.py` (parser + 6 subcomandos) | ⚪ |
-| 2 | Mover `_DOCTOR_EPILOG` a `cli_help.py` y cablear `config` en `cli.py` (crecimiento neto `<= 0`) | ⚪ |
-| 3 | Crear `tests/test_config_cli.py` (`UT-CFG-10`, `UT-CLI-24`) y verificar con `run-test.py one` | ⚪ |
-| 4 | Compuerta final (`suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | ⚪ |
+| 1 | Implementar `src/mailquery/config_cli.py` (parser + 6 subcomandos) | 🟢 |
+| 2 | Mover `_DOCTOR_EPILOG` a `cli_help.py` y cablear `config` en `cli.py` (crecimiento neto `<= 0`) | 🟢 |
+| 3 | Crear `tests/test_config_cli.py` (`UT-CFG-10`, `UT-CLI-24`) y verificar con `run-test.py one` | 🟢 |
+| 4 | Compuerta final (`suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | 🟢 |
 
 ## Pruebas
 
@@ -125,3 +125,4 @@ La requerida en `RULES.md`, más: conteo de líneas de `src/mailquery/cli.py` (`
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-06 | 1–4 | `config_cli.py` (680 líneas), `cli.py` 3317→3315, `_DOCTOR_EPILOG` movido; 12 tests nuevos (`UT-CFG-10` 11, `UT-CLI-24` 1); suite 2207 con los 16 fallos D-09; cobertura `config_cli.py` 89.5%. |

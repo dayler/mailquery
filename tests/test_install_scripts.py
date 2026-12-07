@@ -511,5 +511,124 @@ class InstallerSmokeTest(unittest.TestCase):
         self.assertIn("mailquery", skills_sh)
 
 
+# --------------------------------------------------------------------------- #
+# UT-INS-02 — installers show the deprecation notice (AC-151, RF-101)
+# --------------------------------------------------------------------------- #
+
+
+class InstallerDeprecationNoticeTest(unittest.TestCase):
+    """UT-INS-02: the installers point at PyPI and the CLI subcommands."""
+
+    NOTICE_TOKENS = (
+        "pipx install mailquery",
+        "uv tool install mailquery",
+        "mailquery init",
+        "mailquery mcp install",
+        "mailquery skill install",
+    )
+
+    def _assert_notice(self, path: Path) -> None:
+        content = path.read_text(encoding="utf-8")
+        self.assertIn("deprecated", content.lower(), str(path))
+        for token in self.NOTICE_TOKENS:
+            with self.subTest(script=path.name, token=token):
+                self.assertIn(token, content)
+
+    def _run_sh_script(self, script: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+        assert SH is not None
+        return subprocess.run(
+            [SH, str(script), *arguments],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=_env(),
+            timeout=60,
+        )
+
+    def _assert_sh_syntax(self, script: Path) -> None:
+        assert SH is not None
+        result = subprocess.run(
+            [SH, "-n", str(script)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=_env(),
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def _assert_ps1_parses(self, script: Path) -> None:
+        if PWSH is None:
+            return
+        command = (
+            "$errors = $null; "
+            "[void][System.Management.Automation.Language.Parser]::ParseFile("
+            f"'{script}', [ref]$null, [ref]$errors); "
+            "if ($errors.Count -gt 0) { exit 1 }"
+        )
+        result = subprocess.run(
+            [PWSH, "-NoProfile", "-NonInteractive", "-Command", command],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=_env(),
+            timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_ut_ins_02_01_scripts_install_sh_deprecation_notice(self) -> None:
+        """UT-INS-02.01: scripts/install.sh carries the notice and keeps help/dry-run."""
+        self._assert_notice(INSTALL_SH)
+        if SH is None:
+            self.skipTest("POSIX shell is not available")
+        self._assert_sh_syntax(INSTALL_SH)
+        help_result = _run_sh("--help")
+        self.assertEqual(help_result.returncode, 0, help_result.stderr)
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp) / "home"
+            home.mkdir()
+            dry = _run_sh("--dry-run", "--no-config", home=home)
+            self.assertEqual(dry.returncode, 0, dry.stderr)
+            combined = dry.stdout + dry.stderr
+            for token in self.NOTICE_TOKENS:
+                with self.subTest(token=token):
+                    self.assertIn(token, combined)
+            self.assertFalse((home / ".mailquery").exists())
+
+    def test_ut_ins_02_02_scripts_install_ps1_deprecation_notice(self) -> None:
+        """UT-INS-02.02: scripts/install.ps1 carries the notice and still parses."""
+        self._assert_notice(INSTALL_PS1)
+        self._assert_ps1_parses(INSTALL_PS1)
+
+    def test_ut_ins_02_03_scripts_install_bat_deprecation_notice(self) -> None:
+        """UT-INS-02.03: scripts/install.bat carries the notice and keeps delegating."""
+        self._assert_notice(INSTALL_BAT)
+        self.assertIn("install.ps1", INSTALL_BAT.read_text(encoding="utf-8"))
+
+    def test_ut_ins_02_04_skills_install_sh_deprecation_notice(self) -> None:
+        """UT-INS-02.04: skills/install.sh carries the notice and keeps help/dry-run."""
+        self._assert_notice(SKILLS_INSTALL_SH)
+        if SH is None:
+            self.skipTest("POSIX shell is not available")
+        self._assert_sh_syntax(SKILLS_INSTALL_SH)
+        help_result = self._run_sh_script(SKILLS_INSTALL_SH, "--help")
+        self.assertEqual(help_result.returncode, 0, help_result.stderr)
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "skills"
+            dry = self._run_sh_script(SKILLS_INSTALL_SH, "--dry-run", "--path", str(target))
+            self.assertEqual(dry.returncode, 0, dry.stderr)
+            combined = dry.stdout + dry.stderr
+            for token in self.NOTICE_TOKENS:
+                with self.subTest(token=token):
+                    self.assertIn(token, combined)
+            self.assertFalse(target.exists())
+
+    def test_ut_ins_02_05_skills_install_ps1_deprecation_notice(self) -> None:
+        """UT-INS-02.05: skills/install.ps1 carries the notice and still parses."""
+        self._assert_notice(SKILLS_INSTALL_PS1)
+        self._assert_ps1_parses(SKILLS_INSTALL_PS1)
+
+
 if __name__ == "__main__":  # pragma: no cover - manual runs
     unittest.main()

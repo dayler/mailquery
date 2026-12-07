@@ -212,6 +212,20 @@ Solo en `win32`, con `pipx` y `mailquery` falsos al inicio del `PATH`.
 | .02 | N | `mailquery -v` falla o no muestra `backend outlook` ⇒ ídem. |
 | .03 | P | Todo bien ⇒ exit 0 y `config.toml` sembrado con la ACL restringida. |
 
+#### UT-INS-02 — Aviso de deprecación de los instaladores
+
+Requisitos: RF-101, AC-151 · Archivo: `tests/test_install_scripts.py`
+
+**Tabla: Casos de UT-INS-02**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `scripts/install.sh` contiene el aviso de deprecación con `pipx install mailquery`, `uv tool install mailquery`, `mailquery init`, `mailquery mcp install` y `mailquery skill install`; `sh -n`, `--help` y `--dry-run --no-config` siguen funcionando y el aviso aparece en la salida del dry-run. |
+| .02 | P | `scripts/install.ps1` contiene el mismo aviso y el parser de PowerShell no reporta errores cuando `pwsh` está disponible. |
+| .03 | P | `scripts/install.bat` contiene el mismo aviso y sigue delegando en `install.ps1`. |
+| .04 | P | `skills/install.sh` contiene el mismo aviso; `sh -n`, `--help` y `--dry-run --path DIR` siguen funcionando y el aviso aparece en la salida del dry-run. |
+| .05 | P | `skills/install.ps1` contiene el mismo aviso y el parser de PowerShell no reporta errores cuando `pwsh` está disponible. |
+
 #### UT-CLI-16 — Varios uids en `show`
 
 Requisitos: RF-90, AC-85, AC-86, AC-87, AC-88, AC-91, AC-92 · Archivo: `tests/test_cli.py`
@@ -311,3 +325,101 @@ Requisitos: RF-96, AC-123, AC-124, AC-126, AC-128 · Archivo: `tests/test_cli.py
 | .05 | N | `search --since 2y` (con default `1y`) ⇒ `E_TIME_OUT_OF_RANGE` (exit 4) antes de abrir el cliente, con el límite activo, recomendación `3mo` y `~/.mailquery/config.toml` en `hint`. |
 | .06 | N | Con `[search].max_age` inválido, un comando de datos (`search --since 1w`) devuelve `E_CONFIG_INVALID` (exit 2) con formato y rango en `hint`, y `doctor --json` hace fallar el chequeo `config`. |
 | .07 | P | `search --help` documenta `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE`, recomendación `3mo`, ejemplos con `--since` y no menciona `E_UNBOUNDED_SCAN`. |
+
+
+#### UT-CLI-23 — Instaladores informativos `mcp install` y `skill install`
+
+Requisitos: RF-102, RF-103, AC-147, AC-148, AC-149 · Archivo: `tests/test_harness_install.py`
+
+**Tabla: Casos de UT-CLI-23**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `mcp install` sin flags: exit `0`, texto inglés exacto con encabezado, nota de no edición, prompt de copiar y pegar y pie con `--json`; no crea archivos en `HOME` ni `~/.mailquery`. |
+| .02 | P | `mcp install --json` y `--compact`: JSON válido con `ok: true`, `command`, `server` (`name`, `transport: "stdio"`, `command`, `resolved_command` resuelto o `null`, `args: ["mcp", "serve"]`), `mcp_servers`, `examples` (`claude_code`, `generic_json`) y `notes`; funciona sin `config.toml`. |
+| .03 | N | `mcp install` con `HOME` inexistente o no escribible no falla ni crea directorios. |
+| .04 | P | `skill install` sin flags: exit `0`, texto inglés exacto con el prompt que invoca `mailquery skill install --print`; no escribe en disco. |
+| .05 | P | `skill install --json` y `--compact`: JSON válido con `ok: true`, `command`, `skill` (`name`, `version`, `filename`, `source_path`, `print_command`), `common_targets` y `notes`. |
+| .06 | P | `skill install --print`: exit `0`, `stdout` idéntico byte a byte (UTF-8) a `skills/mailquery/SKILL.md`, sin cabeceras. |
+| .07 | N | `skill install --json --print`: exit `2`, JSON de error con `code: "E_USAGE"` y `command: "skill"`. |
+
+
+#### UT-CFG-09 — Escritor atómico y validador de `config.toml`
+
+Requisitos: RF-105, AC-155 · Archivo: `tests/test_config_writer.py`
+
+**Tabla: Casos de UT-CFG-09**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Primera creación en `home` inexistente: `home` `0700` y `config.toml` `0600` (POSIX), sin `.bak-*`. |
+| .02 | P | Modificación de `config.toml`: respaldo `config.toml.bak-<YYYYMMDDHHMMSS>` (`0600`) con el contenido anterior y reemplazo atómico (`0600`). |
+| .03 | P | Sin cambios efectivos: `changed=False`, sin respaldo, `mtime_ns` intacto. |
+| .04 | P | `dry_run`: preview completo (primera vez) o diff unificado (modificación) sin crear respaldo ni tocar disco. |
+| .05 | N | Validación en memoria: TOML inválido, tipo o rango fuera de §15.1 fallan con `E_CONFIG_INVALID` sin tocar `config.toml`. |
+| .06 | N | Aislamiento de plugins: `~/.mailquery/<driver>.toml` preexistente no se lee ni se escribe (byte a byte intacto). |
+| .07 | N | Catálogo escalar `CONFIG_KEYS`: tipos, rangos y `E_CONFIG_INVALID` ante clave, tipo o rango inválidos. |
+| .08 | P | Serializador determinista: preserva secciones (`[scope."..."]`, `[search]`, `[new]`, `[attachments]`, `[content]`, `[logging]`, `[lock]`) y escapa nombres TOML. |
+| .09 | N | `load_raw_config`: archivo ausente ⇒ `{}`; TOML inválido o ilegible ⇒ `E_CONFIG_INVALID`. |
+| .10 | N | Fallos de respaldo o de reemplazo atómico se reportan como `E_CONFIG_INVALID`. |
+
+
+#### UT-CFG-10 — Comando `mailquery config`
+
+Requisitos: RF-105, AC-153, AC-154, AC-155 · Archivo: `tests/test_config_cli.py`
+
+**Tabla: Casos de UT-CFG-10**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `config path` imprime la ruta de `config.toml` y si el archivo existe o no. |
+| .02 | P | `config list` (texto, `--json` y `--json --compact`) muestra las cuentas de `[scope]` con su `mailbox_list` y las opciones efectivas frente a los defaults de §15.1. |
+| .03 | P | `config get <key>` (texto y `--json`) devuelve el valor efectivo de las claves documentadas, usando el default cuando el archivo las omite. |
+| .04 | N | Clave desconocida en `get` o `set` ⇒ `E_CONFIG_INVALID` (exit `2`) sin escribir. |
+| .05 | P/N | `set` válido actualiza el valor; tipo o rango inválido, o sección no-tabla, ⇒ `E_CONFIG_INVALID` (exit `2`) sin escribir; repetir el valor da `No changes.`. |
+| .06 | P/N | `add "<account>"` declara `[scope."<account>"]` sin `mailbox_list`; repetirlo (también con `<driver>:`) da `No changes.`; driver, cuenta vacía o `scope` no-tabla fallan con exit `2`. |
+| .07 | P/N | `add "<account>" "<folder>"` valida la cuenta contra el driver y cada carpeta con `resolve_mailbox`, y añade sin duplicados sin distinguir mayúsculas; cuenta o carpeta inválida falla con exit `2` sin escribir. |
+| .08 | P | `remove "<account>" "<folder>"` elimina la carpeta; al quitar la última elimina `mailbox_list` y conserva la cuenta. |
+| .09 | P | `remove "<account>"` elimina el bloque y, si era el único, la sección `scope`. |
+| .10 | N | Cuenta no declarada o carpeta ausente de `mailbox_list` ⇒ `E_USAGE` (exit `2`) sin modificar el archivo. |
+| .11 | P | `--dry-run` en `set`/`add`/`remove` muestra el contenido nuevo o un diff unificado sin crear respaldo ni escribir; una escritura real crea `.bak-<ts>` `0600`, deja `config.toml` `0600` y no toca `<driver>.toml`. |
+
+#### UT-CLI-24 — Ayuda de `mailquery config`
+
+Requisitos: RF-105, AC-160 · Archivo: `tests/test_config_cli.py`
+
+**Tabla: Casos de UT-CLI-24**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `mailquery config --help` y `mailquery config <subcommand> --help` para `path`, `list`, `get`, `set`, `add` y `remove` terminan con exit `0`, sin ANSI y con `Options:`, `Examples:` y `Notes:`, líneas ≤ 100 y sin los términos prohibidos de D-08. |
+
+
+#### UT-CLI-25 — Asistente `mailquery init`
+
+Requisitos: RF-106, AC-156, AC-157, AC-158 · Archivo: `tests/test_init_wizard.py`
+
+**Tabla: Casos de UT-CLI-25**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Primera ejecución `init --yes --account`: comprobaciones de entorno, `config.toml` `0600` con solo `INBOX` (sin `mailbox_list`), verificación `doctor`, store de correo intacto, exit `0`. |
+| .02 | P | `--dry-run` muestra el contenido completo propuesto y no escribe. |
+| .03 | N | Sin TTY ni `--yes`/`--account`, `--yes` sin `--account`, sin cuentas o sin selección: `E_USAGE` (exit `2`). |
+| .04 | N | Entorno no utilizable aborta sin crear `config.toml`; en interactivo permite reintento y continúa; verificación final reportada. |
+| .05 | P | Re-ejecución: diff unificado al añadir cuenta o `No changes.`, preselecciona y preserva `mailbox_list` y secciones, sin `.bak-*` si no hay cambios. |
+| .06 | P/N | `--advanced` actualiza `search.max_age`, `attachments.enabled` y `content.url_display` validando §15.1 y rechaza entradas inválidas. |
+| .07 | P | Re-ejecución con cambios crea respaldo `.bak-<ts>` `0600` y escribe atómicamente `0600`. |
+| .08 | N | Plugin con `accounts()` fallido muestra su `hint`, no toca `<driver>.toml` y continúa con nativo y plugins sanos; plugin sano declarable. |
+| .09 | P | Cuenta sin `INBOX`: aviso con `mailquery mailboxes --text --account` y `mailquery config add`. |
+
+#### UT-CLI-26 — Cierre y ayuda de `mailquery init`
+
+Requisitos: RF-106, AC-159, AC-160 · Archivo: `tests/test_init_wizard.py`
+
+**Tabla: Casos de UT-CLI-26**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Salida de cierre con hint de carpetas adicionales y bloques MCP (`mailquery mcp install` + su prompt inmediato) y skill (`mailquery skill install` + su prompt inmediato). |
+| .02 | P | `mailquery init --help`: exit `0`, texto plano sin ANSI, secciones `Options:`, `Examples:` y `Notes:` (§12.7). |

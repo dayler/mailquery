@@ -2,12 +2,23 @@
 
 `mailquery` ships a *skill* ready for an AI harness (DeepSeek Harness or Claude Code):
 [`skills/mailquery/SKILL.md`](mailquery/SKILL.md) describes the CLI, the JSON contract
-and the usage rules (read-only, untrusted bodies). The skill is **not** part of the
-Python package or the source code: only harnesses consume it.
+and the usage rules (read-only, untrusted bodies). The installed package embeds the
+same document as a data resource, and `skills/mailquery/SKILL.md` remains the
+source of truth. The agent must never modify `~/.mailquery/config.toml` and must
+never run operator configuration commands: configuration is an operator task.
 
 ## Installation
 
-From the repository root:
+Install the skill with the CLI, without cloning the repository:
+
+```bash
+mailquery skill install          # copy-and-paste prompt for any harness
+mailquery skill install --json   # metadata: name, version and source path
+mailquery skill install --print  # the embedded SKILL.md
+```
+
+The `skills/install.*` scripts are deprecated: prefer `mailquery skill install`.
+They are kept in the repository; from the repository root:
 
 ```bash
 # macOS / Linux
@@ -57,8 +68,8 @@ sharing them across harnesses); Claude Code only reads `~/.claude/skills` and
 
 ## Requirements for the skill to work
 
-- `mailquery` installed and on `PATH` (`pipx install .` from the root; see the main
-  README).
+- `mailquery` installed and on `PATH` (`pipx install mailquery`, or `pipx install .`
+  in a development clone; see the main README).
 - macOS: Full Disk Access for the app that runs the harness.
 - Windows: classic Outlook open with the same user; otherwise
   `E_OUTLOOK_NOT_RUNNING` (exit 6).
@@ -70,15 +81,16 @@ sharing them across harnesses); Claude Code only reads `~/.claude/skills` and
   `mailquery -v` and `mailquery doctor`, and `show`/`attachment` route the `uid` by its
   `<driver>:` prefix.
 
-The skill documents the seven commands (`doctor`, `mailboxes`, `search`, `new`, `show`,
-`attachment`, `mcp`), the opaque `uid` string, `show.attachments` and the local
-attachment recovery contract (blocked whole message, cache under
+The skill documents the ten commands (`doctor`, `mailboxes`, `search`, `new`, `show`,
+`attachment`, `mcp`, `skill`, `config`, `init`), the opaque `uid` string, `show.attachments` and the
+local attachment recovery contract (blocked whole message, cache under
 `~/.mailquery/attachments/`, never open or execute the recovered files).
 
 Registering `mailquery` as an MCP server is optional and complements the skill:
-`claude mcp add --scope user mailquery -- mailquery mcp serve` (or the equivalent
-`mcpServers` entry). When the tools are available the skill uses them; otherwise it uses
-the CLI with the same recipes and rules.
+`mailquery mcp install` prints the registration prompt and JSON specification;
+`claude mcp add --scope user mailquery -- mailquery mcp serve` is the Claude Code
+equivalent. When the tools are available the skill uses them; otherwise it uses the
+CLI with the same recipes and rules.
 
 ## Verification
 
@@ -89,6 +101,7 @@ and `mailquery attachment --help` with `skills/mailquery/SKILL.md`.
 
 ## Maintenance
 
-`skills/mailquery/SKILL.md` is the source of truth: edit it, re-run the installer
-(`--force` if the destination already existed) and restart the session. The installed
-copy is not committed: `.dsh/` is in `.gitignore`.
+`skills/mailquery/SKILL.md` is the source of truth: edit it, copy it byte for byte to
+`src/mailquery/data/SKILL.md` (the embedded resource), re-run the installer (`--force`
+if the destination already existed) and restart the session. The harness copy is not
+committed: `.dsh/` is in `.gitignore`.

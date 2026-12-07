@@ -1009,7 +1009,7 @@ def write_config(home: Path, content: str = DEFAULT_CONFIG, filename: str = "con
     home = Path(home)
     home.mkdir(parents=True, exist_ok=True)
     path = home / filename
-    path.write_text(content, encoding="utf-8")
+    path.write_bytes(content.encode("utf-8"))
     return path
 
 

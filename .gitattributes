@@ -2,3 +2,7 @@
 *.sh text eol=lf
 *.ps1 text eol=crlf
 *.bat text eol=crlf
+# Markdown and TOML are compared byte for byte against packaged resources and
+# CLI output; force LF everywhere so packaged bytes match checked-out files.
+*.md text eol=lf
+*.toml text eol=lf
