@@ -346,3 +346,16 @@ Requisitos: RF-99, RF-100, AC-145 · Archivo: `tests/test_warnings_docs.py`
 | .03 | P | `skills/mailquery/SKILL.md` documenta `W_COSTLY_SCAN` (filtrar los resultados recibidos o usar `show`) y el formato `W_CODE (<N>):`. |
 
 [partición pendiente] Este archivo supera 300 líneas; se recomienda mover los grupos de consumidores de `search` a un área propia.
+
+#### DOC-30 — Documentación de empaquetado y de los comandos de instalación
+
+Requisitos: RF-101, RF-102, RF-103, AC-151 · Archivo: `tests/test_harness_docs.py`
+
+**Tabla: Casos de DOC-30**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `README.md` y `README.es.md` documentan la instalación desde PyPI (`pipx install mailquery` / `uv tool install mailquery`), `pipx install .` como desarrollo, `mailquery mcp install`, `mailquery skill install` (`--json`, `--print`) y la deprecación de `scripts/install.*` y `skills/install.*`. |
+| .02 | P | `skills/mailquery/SKILL.md` y `skills/README.md` documentan `mailquery mcp install`, `mailquery skill install` y la regla explícita de no modificar `~/.mailquery/config.toml` ni ejecutar comandos de configuración de operador. |
+| .03 | P | `docs/INTERFACES.md` documenta `mcp install`, `skill install`, `--json`, `--print` y las excepciones no-JSON. |
+| .04 | N | Ningún documento consumidor contiene `preflight`, `standard library only`, `solo biblioteca estándar`, «seven commands» ni «siete comandos». |
