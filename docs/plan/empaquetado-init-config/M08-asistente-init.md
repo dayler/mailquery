@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/init-y-config-cli.md` (contribuye sin completarla sola).
 - **Ola / lote:** 6 / 3. **Rama de lote:** `feature/empaquetado-init-config-batch-3`. **Rama de milestone:** `feature/empaquetado-init-config-m08`, creada desde el tip del lote.
-- **Commit base:** (entregado por el orquestador al lanzar; copiarlo aquí en tu primer commit). **Línea base de suite:** (entregada por el orquestador al lanzar; copiarla aquí).
+- **Commit base:** `aa494c5`. **Línea base de suite:** `Ran 2207 tests — FAILED (failures=14, errors=2, skipped=12)` @ `aa494c5` (batch-3); los 16 fallos son los smoke tests conocidos por Full Disk Access en macOS (D-09).
 - **Depende de:** M02 (`harness_install.mcp_install_prompt`, `skill_install_prompt`), M05 (`config_writer.py`), M07 (`config_cli.py`). **Usado por:** M09.
 - **ACs:** AC-156, AC-157, AC-158, AC-159 (completos), AC-160 (parcial: `init --help`).
 
@@ -75,10 +75,10 @@ Rangos de `docs/changes/init-y-config-cli.md`:
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Implementar `src/mailquery/init_wizard.py` (preflight, cuentas/plugins, `--advanced`, `--yes`, `--dry-run`, cierre) | ⚪ |
-| 2 | Mover `_NEW_EPILOG` a `cli_help.py`, actualizar `_ROOT_EPILOG` y cablear `init` en `cli.py` (crecimiento neto `<= 0`) | ⚪ |
-| 3 | Crear `tests/test_init_wizard.py` (`UT-CLI-25`, `UT-CLI-26`) y verificar con `run-test.py one` | ⚪ |
-| 4 | Compuerta final (`suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | ⚪ |
+| 1 | Implementar `src/mailquery/init_wizard.py` (preflight, cuentas/plugins, `--advanced`, `--yes`, `--dry-run`, cierre) | 🟢 |
+| 2 | Mover `_NEW_EPILOG` a `cli_help.py`, actualizar `_ROOT_EPILOG` y cablear `init` en `cli.py` (crecimiento neto `<= 0`) | 🟢 |
+| 3 | Crear `tests/test_init_wizard.py` (`UT-CLI-25`, `UT-CLI-26`) y verificar con `run-test.py one` | 🟢 |
+| 4 | Compuerta final (`suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | 🟢 |
 
 ## Pruebas
 
@@ -127,3 +127,4 @@ La requerida en `RULES.md`, más: conteo de líneas de `src/mailquery/cli.py` (`
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-06 | 1–4 | `init_wizard.py` (653 líneas), cableado con `cli.py` 3304 (−11 vs base) y 28 tests; suite 2235 con 16 fallos smoke conocidos y 11 skips; cobertura `init_wizard.py` 92.9 %. |

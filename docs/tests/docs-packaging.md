@@ -64,7 +64,7 @@ Requisitos: AC-21 · Archivo: `tests/test_integration.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Contiene los siete comandos y ningún texto con “cinco comandos”/“five commands” ni “seis comandos”/“six commands”. |
+| .01 | P | Contiene todos los comandos declarados en `cli.COMMANDS` y ningún texto con «five commands», «six commands», «seven commands» ni sus equivalentes en español. |
 | .02 | P | Describe el `uid` como string prefijado y la aceptación del uid legado; no hay ejemplos con uid entero. |
 | .03 | P | Documenta `[scope."<driver>:<cuenta>"]`, `[attachments]`, `attachment`, `show.attachments`, `doctor driver`, `--version drivers` y los exit codes/errores nuevos. |
 | .04 | N | No contiene marcas obsoletas: `five commands`, `baseline` como concepto vigente, `retention_days`, uid entero en JSON, `attachments` solo con `name`, `preflight`, `list accounts, folders, counters`, `standard library only`, ni presenta `3.0.0` como versión publicada. |
@@ -114,7 +114,7 @@ Requisitos: AC-21 · Archivo: `tests/test_integration.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | La ayuda raíz lista los siete comandos, la línea de exits de §12.7 y la línea `environment and read-only diagnosis` de `doctor`. |
+| .01 | P | La ayuda raíz lista los comandos declarados en `cli.COMMANDS`, la línea de exits de §12.7 y la línea `environment and read-only diagnosis` de `doctor`. |
 | .02 | P | `attachment --help` coincide con §12.7 (usage, positional, options, examples, notes). |
 | .03 | P | La ayuda raíz, las siete ayudas de subcomando y `mcp serve --help` (9 invocaciones) pasan `parse_args` (sin invocar el store). |
 | .04 | N | Ninguna ayuda menciona cinco comandos, un formato de uid entero, `preflight`, `list accounts, folders, counters` ni `standard library only`. |
@@ -359,3 +359,16 @@ Requisitos: RF-101, RF-102, RF-103, AC-151 · Archivo: `tests/test_harness_docs.
 | .02 | P | `skills/mailquery/SKILL.md` y `skills/README.md` documentan `mailquery mcp install`, `mailquery skill install` y la regla explícita de no modificar `~/.mailquery/config.toml` ni ejecutar comandos de configuración de operador. |
 | .03 | P | `docs/INTERFACES.md` documenta `mcp install`, `skill install`, `--json`, `--print` y las excepciones no-JSON. |
 | .04 | N | Ningún documento consumidor contiene `preflight`, `standard library only`, `solo biblioteca estándar`, «seven commands» ni «siete comandos». |
+
+
+#### DOC-31 — Documentación de `init`, `config` y `mailboxes --text`/`--account`
+
+Requisitos: AC-161 · Archivo: `tests/test_harness_docs.py`
+
+**Tabla: Casos de DOC-31**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `README.md` y `README.es.md` documentan `mailquery init`, `mailquery config` y `mailquery mailboxes --text`/`--account`. |
+| .02 | P | `skills/mailquery/SKILL.md` y `docs/INTERFACES.md` documentan `init`, `config` y `mailboxes --text`/`--account`; la skill prohíbe al agente ejecutar `init` y `config set/add/remove`. |
+| .03 | P | `mailquery.__version__` es la alpha actual (≥ `a7`, derivada del paquete, sin literal fijo) y `mailquery --version` la reporta. |

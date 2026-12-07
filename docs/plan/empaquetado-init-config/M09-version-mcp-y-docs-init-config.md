@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/init-y-config-cli.md` (**completa esta unidad de cambio**).
 - **Ola / lote:** 7 / 3. **Rama de lote:** `feature/empaquetado-init-config-batch-3`. **Rama de milestone:** `feature/empaquetado-init-config-m09`, creada desde el tip del lote.
-- **Commit base:** (entregado por el orquestador al lanzar; copiarlo aquí en tu primer commit). **Línea base de suite:** (entregada por el orquestador al lanzar; copiarla aquí).
+- **Commit base:** `5fb8da0` (tip de `feature/empaquetado-init-config-batch-3`). **Línea base de suite:** `Ran 2235 tests — FAILED (failures=14, errors=2, skipped=11)` en `5fb8da0`; los 16 fallos son los de Full Disk Access de macOS en `tests/test_smoke.py` (D-09).
 - **Depende de:** M06, M07, M08. **Usado por:** — (cierra Lote 3 y la unidad `init-y-config-cli`).
 - **ACs:** AC-161 (completo), manteniendo verde AC-146 (`PKG-04`) tras actualizar `skills/mailquery/SKILL.md`.
 
@@ -73,10 +73,10 @@ Ninguno (eliminar `_ALL_COMMANDS` en `cli.py` reduce líneas).
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Subir `__version__` a `3.0.0a7`, promover `config` e `init` a `cli.COMMANDS` y actualizar `test_integration.py` (2 líneas) | ⚪ |
-| 2 | Actualizar `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `src/mailquery/data/SKILL.md` y `docs/INTERFACES.md` | ⚪ |
-| 3 | Añadir `DOC-31` y `UT-MCP-26` en `tests/test_harness_docs.py` y verificar con `run-test.py one` | ⚪ |
-| 4 | Compuerta final (`suite`, `verify-milestone.py`), evidencia y propuestas de cierre de unidad 2 | ⚪ |
+| 1 | Subir `__version__` a `3.0.0a7`, promover `config` e `init` a `cli.COMMANDS` y actualizar `test_integration.py` (2 líneas) | 🟢 |
+| 2 | Actualizar `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `src/mailquery/data/SKILL.md` y `docs/INTERFACES.md` | 🟢 |
+| 3 | Añadir `DOC-31` y `UT-MCP-26` en `tests/test_harness_docs.py` y verificar con `run-test.py one` | 🟢 |
+| 4 | Compuerta final (`suite`, `verify-milestone.py`), evidencia y propuestas de cierre de unidad 2 | 🟢 |
 
 ## Pruebas
 
@@ -121,3 +121,5 @@ La requerida en `RULES.md`, más: confirmación de `PKG-04` verde tras sincroniz
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-06 | 1–3 | Versión, `COMMANDS` (10), documentación y grupos DOC-31/UT-MCP-26; grupo y PKG-04 verdes. |
+| 2026-12-06 | 4 | Suite 2240 (16 smoke conocidos), `verify-milestone.py` PASS sin log, evidencia y propuestas. |

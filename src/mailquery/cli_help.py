@@ -91,6 +91,30 @@ Notes:
   searched and how to widen the scope.
 """
 
+_NEW_EPILOG = """\
+Examples:
+  mailquery new
+  mailquery new --peek
+  mailquery new --limit 200
+
+Notes:
+  The first run (no saved cursor) emits, oldest first, the messages received in the
+  last [new].lookback before the newest message of the scope (at least that one) and
+  adds W_FIRST_RUN; with a smaller --limit, the most recent ones. Later runs emit what
+  arrived after the cursor. --peek never writes the state.
+  Messages with a null, invalid or future date are ignored until their date is valid.
+  Accounts or folders added to config.toml do not emit their history: use search.
+  URLs and link signals follow the message processing of search: the URLs are
+  neutralized by default ([content].url_display = "keep" keeps the exact text) and
+  --strip-links replaces them with [link omitted].
+  --fields adds fields to the default row (uid, subject, from, date_received,
+  is_read, has_attachments), comma-separated or with the option repeated; --fields
+  all returns the full row.
+  --max-bytes caps the UTF-8 size of the response: a truncated run advances the
+  cursor and the ring only through the delivered messages, and the hint says how
+  to continue.
+"""
+
 _MCP_EPILOG = """\
 Examples:
   mailquery mcp serve
