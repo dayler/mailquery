@@ -190,3 +190,19 @@ Requisitos: AC-60 · Archivo: `tests/test_mailboxes.py`
 |---|---|---|
 | .01 | P | `mailboxes --help` describe `--fields` con `name, path, url, total, unread, included` y que los contadores solo se calculan con `--fields total` o `unread`. |
 | .02 | P | La ayuda general muestra `list accounts and their folders (counters with --fields)` para `mailboxes`. |
+
+
+#### UT-MBX-06 — Vista legible y filtro por cuenta
+
+Requisitos: RF-104, AC-152 · Archivo: `tests/test_mailboxes_cli.py`
+
+**Tabla: Casos de UT-MBX-06**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `mailboxes --account "<label>"` conserva el contrato JSON por defecto (mismas claves de sobre y de cuenta) y deja solo esa cuenta. |
+| .02 | P | `--account` resuelve etiqueta (sin distinguir mayúsculas), email único, UUID completo, prefijo de ≥ 8 caracteres y la forma `<driver>:<cuenta>`. |
+| .03 | P | `mailboxes --text` termina con exit `0`, imprime texto en inglés agrupado por cuenta con el `path` exacto, marca `*` las carpetas incluidas y no emite JSON. |
+| .04 | P | `mailboxes --text --account "<cuenta>"` limita la vista legible a esa única cuenta. |
+| .05 | P | `mailboxes --text` con `excluded_stores` cierra la salida con el bloque de stores excluidos y su motivo. |
+| .06 | N | Cuenta inexistente ⇒ `E_CONFIG_ACCOUNT_UNKNOWN` (exit `2`), cuenta ambigua ⇒ `E_ACCOUNT_AMBIGUOUS` (exit `2`) y driver inexistente ⇒ `E_DRIVER_UNKNOWN` (exit `2`). |

@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/init-y-config-cli.md` (contribuye sin completarla sola).
 - **Ola / lote:** 4 / 2. **Rama de lote:** `feature/empaquetado-init-config-batch-2`. **Rama de milestone:** `feature/empaquetado-init-config-m06`, creada desde el tip del lote.
-- **Commit base:** (entregado por el orquestador al lanzar; copiarlo aquí en tu primer commit). **Línea base de suite:** (entregada por el orquestador al lanzar; copiarla aquí).
+- **Commit base:** `96a2364` (tip de `feature/empaquetado-init-config-batch-2`). **Línea base de suite:** `Ran 2177 tests — FAILED (failures=14, errors=2, skipped=12)` (16 fallos conocidos de `tests/test_smoke.py`, D-09).
 - **Depende de:** M04 (ejecutable en paralelo con M05). **Usado por:** M07, M09.
 - **ACs:** AC-152 (completo), AC-161 (parcial: esquema MCP de `mailboxes` excluye `text` y permite `account`).
 
@@ -69,10 +69,10 @@ Rangos de `docs/changes/init-y-config-cli.md`:
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Crear `src/mailquery/mailboxes_text.py` y actualizar `_HIDDEN_PARAMETERS` en `mcp_server.py` | ⚪ |
-| 2 | Extraer `_MAILBOXES_EPILOG` y cablear `--account` / `--text` en `cli.py` (crecimiento neto `<= 0`) | ⚪ |
-| 3 | Crear `tests/test_mailboxes_cli.py` (`UT-MBX-06`, `UT-MCP-25`) y verificar con `run-test.py one` | ⚪ |
-| 4 | Compuerta final (`suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | ⚪ |
+| 1 | Crear `src/mailquery/mailboxes_text.py` y actualizar `_HIDDEN_PARAMETERS` en `mcp_server.py` | 🟢 |
+| 2 | Extraer `_MAILBOXES_EPILOG` y cablear `--account` / `--text` en `cli.py` (crecimiento neto `<= 0`) | 🟢 |
+| 3 | Crear `tests/test_mailboxes_cli.py` (`UT-MBX-06`, `UT-MCP-25`) y verificar con `run-test.py one` | 🟢 |
+| 4 | Compuerta final (`suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | 🟢 |
 
 ## Pruebas
 
@@ -119,3 +119,5 @@ La requerida en `RULES.md`, más: conteo de líneas de `src/mailquery/cli.py` (`
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-06 | 1–3 | `mailboxes_text.py`, exclusión MCP, cableado en `cli.py` y `tests/test_mailboxes_cli.py`; grupo `UT-MBX-06`/`UT-MCP-25` en verde. |
+| 2026-12-06 | 4 | Suite `Ran 2185 tests — FAILED (failures=14, errors=2, skipped=12)` (solo los 16 fallos conocidos D-09); cobertura y verificación registradas en `evidence/M06.md`. |
