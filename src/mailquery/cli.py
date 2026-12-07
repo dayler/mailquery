@@ -35,6 +35,7 @@ from mailquery.cli_help import (
     _MCP_EPILOG,
     _MCP_INSTALL_EPILOG,
     _MCP_SERVE_EPILOG,
+    _NEW_EPILOG,
     _SEARCH_EPILOG,
     _SKILL_EPILOG,
     _SKILL_INSTALL_EPILOG,
@@ -67,6 +68,7 @@ from mailquery.harness_install import (
     run_mcp_install,
     run_skill_install,
 )
+from mailquery.init_wizard import register_init_parser, run_init
 from mailquery.logging_setup import (
     active_log_filename,
     get_logger,
@@ -109,7 +111,7 @@ from mailquery.search import (
 from mailquery.state import RunLock, StateStore
 
 COMMANDS = ("doctor", "mailboxes", "search", "new", "show", "attachment", "mcp", "skill")
-_ALL_COMMANDS = (*COMMANDS, "config")
+_ALL_COMMANDS = (*COMMANDS, "config", "init")
 # Backend check that the resolution of the ``[scope]`` blocks depends on, by
 # backend name.
 _RESOLUTION_DEPENDENCY = {"apple_mail": "schema", "outlook": "stores"}
@@ -153,7 +155,8 @@ Lock: a busy run lock is retried 5 times, pausing 150 ms and doubling each time
       ([lock] in config.toml)
 Output: one JSON object on stdout for every command, in UTF-8 (this help,
         --version, the default doctor report, the MCP protocol of mcp serve,
-        the default mcp install and skill install, and skill install --print
+        the default mcp install and skill install, skill install --print,
+        mailquery init, mailquery config without --json, and mailboxes --text
         are the only non-JSON output);
         logs go to ~/.mailquery/logs/mailquery.log (text) or
         ~/.mailquery/logs/mailquery.jsonl with [logging].json = true
@@ -179,30 +182,6 @@ Notes:
 """
 
 _ATTACHMENT_USAGE = "mailquery attachment [-h] (--index N | --all) [--force] <uid>"
-
-_NEW_EPILOG = """\
-Examples:
-  mailquery new
-  mailquery new --peek
-  mailquery new --limit 200
-
-Notes:
-  The first run (no saved cursor) emits, oldest first, the messages received in the
-  last [new].lookback before the newest message of the scope (at least that one) and
-  adds W_FIRST_RUN; with a smaller --limit, the most recent ones. Later runs emit what
-  arrived after the cursor. --peek never writes the state.
-  Messages with a null, invalid or future date are ignored until their date is valid.
-  Accounts or folders added to config.toml do not emit their history: use search.
-  URLs and link signals follow the message processing of search: the URLs are
-  neutralized by default ([content].url_display = "keep" keeps the exact text) and
-  --strip-links replaces them with [link omitted].
-  --fields adds fields to the default row (uid, subject, from, date_received,
-  is_read, has_attachments), comma-separated or with the option repeated; --fields
-  all returns the full row.
-  --max-bytes caps the UTF-8 size of the response: a truncated run advances the
-  cursor and the ring only through the delivered messages, and the hint says how
-  to continue.
-"""
 
 _SHOW_EPILOG = """\
 Examples:
@@ -729,6 +708,7 @@ def build_parser() -> argparse.ArgumentParser:
         mcp_subparsers, subparsers, _HelpFormatter, _style_parser
     )
     register_config_parser(subparsers, _HelpFormatter, _style_parser)
+    register_init_parser(subparsers, _HelpFormatter, _style_parser)
 
     return parser
 
@@ -870,6 +850,15 @@ def _main(
     if command == "config":
         try:
             return run_config(
+                args, home_path, mail_root=mail_root, accounts_db=accounts_db,
+                backend=backend, registry=registry, compact=compact,
+            )
+        except MailqueryError as exc:
+            return _report_error(exc, command, compact=compact)
+
+    if command == "init":
+        try:
+            return run_init(
                 args, home_path, mail_root=mail_root, accounts_db=accounts_db,
                 backend=backend, registry=registry, compact=compact,
             )
