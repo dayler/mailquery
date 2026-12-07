@@ -74,8 +74,8 @@ Ninguno (eliminar `_ALL_COMMANDS` en `cli.py` reduce líneas).
 | Fase | Tareas | Estado |
 |---|---|---|
 | 1 | Subir `__version__` a `3.0.0a7`, promover `config` e `init` a `cli.COMMANDS` y actualizar `test_integration.py` (2 líneas) | 🟢 |
-| 2 | Actualizar `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `src/mailquery/data/SKILL.md` y `docs/INTERFACES.md` | ⚪ |
-| 3 | Añadir `DOC-31` y `UT-MCP-26` en `tests/test_harness_docs.py` y verificar con `run-test.py one` | ⚪ |
+| 2 | Actualizar `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `src/mailquery/data/SKILL.md` y `docs/INTERFACES.md` | 🟢 |
+| 3 | Añadir `DOC-31` y `UT-MCP-26` en `tests/test_harness_docs.py` y verificar con `run-test.py one` | 🟢 |
 | 4 | Compuerta final (`suite`, `verify-milestone.py`), evidencia y propuestas de cierre de unidad 2 | ⚪ |
 
 ## Pruebas
