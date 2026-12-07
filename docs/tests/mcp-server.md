@@ -330,3 +330,15 @@ Requisitos: RF-102, RF-103, AC-150 · Archivo: `tests/test_harness_install.py`
 |---|---|---|
 | .01 | P | `mailquery mcp --help`, `mailquery mcp install --help`, `mailquery skill --help` y `mailquery skill install --help`: exit `0`, texto plano sin ANSI, secciones `Options:`, `Examples:` y `Notes:`, ancho ≤ 100. |
 | .02 | P | `tools/list` de `mailquery mcp serve` devuelve exactamente las 6 herramientas (`search`, `new`, `show`, `attachment`, `mailboxes`, `doctor`) y nunca `mcp install` ni `skill install`. |
+
+
+#### UT-MCP-25 — `mailboxes` oculta `text` y expone `account`
+
+Requisitos: RF-104, AC-161 · Archivo: `tests/test_mailboxes_cli.py`
+
+**Tabla: Casos de UT-MCP-25**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | El esquema de la herramienta `mailboxes` en `tool_definitions` no contiene `text` y sí expone `account`. |
+| .02 | N | `build_argv("mailboxes", {"text": True})` falla con `E_USAGE`; `build_argv("mailboxes", {"account": "Work"})` genera `mailboxes --account=Work`. |
