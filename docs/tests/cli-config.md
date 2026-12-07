@@ -342,3 +342,54 @@ Requisitos: RF-102, RF-103, AC-147, AC-148, AC-149 · Archivo: `tests/test_harne
 | .05 | P | `skill install --json` y `--compact`: JSON válido con `ok: true`, `command`, `skill` (`name`, `version`, `filename`, `source_path`, `print_command`), `common_targets` y `notes`. |
 | .06 | P | `skill install --print`: exit `0`, `stdout` idéntico byte a byte (UTF-8) a `skills/mailquery/SKILL.md`, sin cabeceras. |
 | .07 | N | `skill install --json --print`: exit `2`, JSON de error con `code: "E_USAGE"` y `command: "skill"`. |
+
+
+#### UT-CFG-09 — Escritor atómico y validador de `config.toml`
+
+Requisitos: RF-105, AC-155 · Archivo: `tests/test_config_writer.py`
+
+**Tabla: Casos de UT-CFG-09**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Primera creación en `home` inexistente: `home` `0700` y `config.toml` `0600` (POSIX), sin `.bak-*`. |
+| .02 | P | Modificación de `config.toml`: respaldo `config.toml.bak-<YYYYMMDDHHMMSS>` (`0600`) con el contenido anterior y reemplazo atómico (`0600`). |
+| .03 | P | Sin cambios efectivos: `changed=False`, sin respaldo, `mtime_ns` intacto. |
+| .04 | P | `dry_run`: preview completo (primera vez) o diff unificado (modificación) sin crear respaldo ni tocar disco. |
+| .05 | N | Validación en memoria: TOML inválido, tipo o rango fuera de §15.1 fallan con `E_CONFIG_INVALID` sin tocar `config.toml`. |
+| .06 | N | Aislamiento de plugins: `~/.mailquery/<driver>.toml` preexistente no se lee ni se escribe (byte a byte intacto). |
+| .07 | N | Catálogo escalar `CONFIG_KEYS`: tipos, rangos y `E_CONFIG_INVALID` ante clave, tipo o rango inválidos. |
+| .08 | P | Serializador determinista: preserva secciones (`[scope."..."]`, `[search]`, `[new]`, `[attachments]`, `[content]`, `[logging]`, `[lock]`) y escapa nombres TOML. |
+| .09 | N | `load_raw_config`: archivo ausente ⇒ `{}`; TOML inválido o ilegible ⇒ `E_CONFIG_INVALID`. |
+| .10 | N | Fallos de respaldo o de reemplazo atómico se reportan como `E_CONFIG_INVALID`. |
+
+
+#### UT-CFG-10 — Comando `mailquery config`
+
+Requisitos: RF-105, AC-153, AC-154, AC-155 · Archivo: `tests/test_config_cli.py`
+
+**Tabla: Casos de UT-CFG-10**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `config path` imprime la ruta de `config.toml` y si el archivo existe o no. |
+| .02 | P | `config list` (texto, `--json` y `--json --compact`) muestra las cuentas de `[scope]` con su `mailbox_list` y las opciones efectivas frente a los defaults de §15.1. |
+| .03 | P | `config get <key>` (texto y `--json`) devuelve el valor efectivo de las claves documentadas, usando el default cuando el archivo las omite. |
+| .04 | N | Clave desconocida en `get` o `set` ⇒ `E_CONFIG_INVALID` (exit `2`) sin escribir. |
+| .05 | P/N | `set` válido actualiza el valor; tipo o rango inválido, o sección no-tabla, ⇒ `E_CONFIG_INVALID` (exit `2`) sin escribir; repetir el valor da `No changes.`. |
+| .06 | P/N | `add "<account>"` declara `[scope."<account>"]` sin `mailbox_list`; repetirlo (también con `<driver>:`) da `No changes.`; driver, cuenta vacía o `scope` no-tabla fallan con exit `2`. |
+| .07 | P/N | `add "<account>" "<folder>"` valida la cuenta contra el driver y cada carpeta con `resolve_mailbox`, y añade sin duplicados sin distinguir mayúsculas; cuenta o carpeta inválida falla con exit `2` sin escribir. |
+| .08 | P | `remove "<account>" "<folder>"` elimina la carpeta; al quitar la última elimina `mailbox_list` y conserva la cuenta. |
+| .09 | P | `remove "<account>"` elimina el bloque y, si era el único, la sección `scope`. |
+| .10 | N | Cuenta no declarada o carpeta ausente de `mailbox_list` ⇒ `E_USAGE` (exit `2`) sin modificar el archivo. |
+| .11 | P | `--dry-run` en `set`/`add`/`remove` muestra el contenido nuevo o un diff unificado sin crear respaldo ni escribir; una escritura real crea `.bak-<ts>` `0600`, deja `config.toml` `0600` y no toca `<driver>.toml`. |
+
+#### UT-CLI-24 — Ayuda de `mailquery config`
+
+Requisitos: RF-105, AC-160 · Archivo: `tests/test_config_cli.py`
+
+**Tabla: Casos de UT-CLI-24**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `mailquery config --help` y `mailquery config <subcommand> --help` para `path`, `list`, `get`, `set`, `add` y `remove` terminan con exit `0`, sin ANSI y con `Options:`, `Examples:` y `Notes:`, líneas ≤ 100 y sin los términos prohibidos de D-08. |
