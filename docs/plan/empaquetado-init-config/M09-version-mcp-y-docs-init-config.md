@@ -76,7 +76,7 @@ Ninguno (eliminar `_ALL_COMMANDS` en `cli.py` reduce líneas).
 | 1 | Subir `__version__` a `3.0.0a7`, promover `config` e `init` a `cli.COMMANDS` y actualizar `test_integration.py` (2 líneas) | 🟢 |
 | 2 | Actualizar `README.md`, `README.es.md`, `skills/mailquery/SKILL.md`, `src/mailquery/data/SKILL.md` y `docs/INTERFACES.md` | 🟢 |
 | 3 | Añadir `DOC-31` y `UT-MCP-26` en `tests/test_harness_docs.py` y verificar con `run-test.py one` | 🟢 |
-| 4 | Compuerta final (`suite`, `verify-milestone.py`), evidencia y propuestas de cierre de unidad 2 | ⚪ |
+| 4 | Compuerta final (`suite`, `verify-milestone.py`), evidencia y propuestas de cierre de unidad 2 | 🟢 |
 
 ## Pruebas
 
@@ -121,3 +121,5 @@ La requerida en `RULES.md`, más: confirmación de `PKG-04` verde tras sincroniz
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-06 | 1–3 | Versión, `COMMANDS` (10), documentación y grupos DOC-31/UT-MCP-26; grupo y PKG-04 verdes. |
+| 2026-12-06 | 4 | Suite 2240 (16 smoke conocidos), `verify-milestone.py` PASS sin log, evidencia y propuestas. |
