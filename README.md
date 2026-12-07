@@ -8,8 +8,9 @@ modifying anything**: Apple Mail on macOS and classic Outlook on Windows. It is
 meant for an agent harness to invoke it **on demand** and consume its output.
 
 - **One JSON object per run** on `stdout` (there is no `--format`).
-  Exceptions: `--help`, `--version`, the `doctor` text report and the MCP
-  protocol of `mcp serve`.
+  Exceptions: `--help`, `--version`, the `doctor` text report, the MCP protocol
+  of `mcp serve`, the default output of `mcp install` and `skill install`, and
+  `skill install --print`.
 - **Read-only** (invariant I-1): it does not mark as read, move, delete, send,
   download bodies from the server or **launch** Mail.app or Outlook. It only
   writes inside `~/.mailquery` (state, logs, locks, staging, the attachment
@@ -55,12 +56,18 @@ are not supported. Linux is only used for development and CI.
 ## Install, upgrade and uninstall
 
 ```bash
-pipx install .          # from the repository root (macOS or Windows)
+pipx install mailquery  # or: uv tool install mailquery
 mailquery --help
 mailquery doctor        # creates ~/.mailquery and validates the environment
 ```
 
-The installers automate `pipx` and seed `~/.mailquery/config.toml` from
+In a development clone, install the checkout from the repository root with
+`pipx install .` (macOS or Windows).
+
+The `scripts/install.*` installers are deprecated: prefer `pipx install
+mailquery`, `mailquery doctor`, `mailquery mcp install` and `mailquery skill
+install`. They are kept in the repository and still automate `pipx` and seed
+`~/.mailquery/config.toml` from
 [`docs/config.example.toml`](docs/config.example.toml) **only if it does not
 exist** (the application never creates or modifies the configuration):
 
@@ -159,24 +166,26 @@ that `pip-audit` queries, and it may not state the fixed version.
 
 ## Skill for AI harnesses (`skills/`)
 
-The repository ships a skill ready for harnesses (DeepSeek Harness, Claude Code)
-that teaches the agent to use the CLI: JSON contract, read-only rules and
-untrusted bodies. It is not part of the Python package and is not needed to use
-the app.
+The repository and the installed package ship a skill ready for harnesses
+(DeepSeek Harness, Claude Code) that teaches the agent to use the CLI: JSON
+contract, read-only rules and untrusted bodies. The package embeds the same
+`SKILL.md` as a resource, so it is available without a clone and is not needed
+to use the app.
 
 ```bash
-# macOS / Linux
-./skills/install.sh
-# Windows (PowerShell)
-powershell -ExecutionPolicy Bypass -File skills\install.ps1
+mailquery skill install          # copy-and-paste prompt for any harness
+mailquery skill install --json   # metadata: name, version and source path
+mailquery skill install --print  # the embedded SKILL.md
 ```
 
-It detects the installed harnesses, shows a menu (each detected harness, a custom
-path, or install in all) and copies `skills/mailquery/SKILL.md` into the harness
-skill root. Non-interactive mode: `./skills/install.sh --harness dsh --scope
-project`, `--all`, `--path DIR`, `--dry-run`, `--force`. Details in
-[`skills/README.md`](skills/README.md). The agent rules of the skill complement
-the operator controls of [Security for harness operators](#security-for-harness-operators).
+The `skills/install.*` scripts are deprecated: prefer `mailquery skill install`.
+They are kept in the repository and detect the installed harnesses, show a menu
+(each detected harness, a custom path, or install in all) and copy
+`skills/mailquery/SKILL.md` into the harness skill root. Non-interactive mode:
+`./skills/install.sh --harness dsh --scope project`, `--all`, `--path DIR`,
+`--dry-run`, `--force`. Details in [`skills/README.md`](skills/README.md). The
+agent rules of the skill complement the operator controls of
+[Security for harness operators](#security-for-harness-operators).
 
 ## Running the tests
 
@@ -1155,9 +1164,41 @@ Permissions apply to the app that launches the server, not to the terminal: on
 macOS it needs **Full Disk Access**, and on Windows it must run in the same
 session and with the same integrity level as classic Outlook.
 
+### `mailquery mcp install`
+
+Prints a copy-and-paste prompt and the JSON specification to register the MCP
+server in any harness. It writes no files, does not read `config.toml`, does not
+take the run lock, does not open the mail client and never edits third-party
+configurations:
+
+```bash
+mailquery mcp install          # instructions for any harness
+mailquery mcp install --json   # machine-readable specification
+```
+
+With `--json` it returns `ok`, `command: "mcp install"`, `server`, `mcp_servers`,
+`examples` and `notes`; `--compact` applies. The default text output is a
+non-JSON exception.
+
+### `mailquery skill install`
+
+Prints a copy-and-paste prompt, structured metadata or the raw embedded skill
+document, without writing files, reading `config.toml`, taking the lock or
+opening the mail client:
+
+```bash
+mailquery skill install          # instructions for any harness
+mailquery skill install --json   # metadata: name, version, filename and source path
+mailquery skill install --print  # the embedded SKILL.md, byte for byte
+```
+
+`--json` and `--print` are mutually exclusive (`E_USAGE`, exit 2). The default
+text and `--print` are non-JSON exceptions. The embedded document is the same as
+`skills/mailquery/SKILL.md`.
+
 ### `mailquery <command> --help`
 
-Each subcommand documents its own options; `mailquery --help` lists the seven
+Each subcommand documents its own options; `mailquery --help` lists the eight
 commands, the `Lock:` line with the defaults of the run lock retry and the exit
 code line below.
 

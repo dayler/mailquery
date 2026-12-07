@@ -212,6 +212,20 @@ Solo en `win32`, con `pipx` y `mailquery` falsos al inicio del `PATH`.
 | .02 | N | `mailquery -v` falla o no muestra `backend outlook` ⇒ ídem. |
 | .03 | P | Todo bien ⇒ exit 0 y `config.toml` sembrado con la ACL restringida. |
 
+#### UT-INS-02 — Aviso de deprecación de los instaladores
+
+Requisitos: RF-101, AC-151 · Archivo: `tests/test_install_scripts.py`
+
+**Tabla: Casos de UT-INS-02**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `scripts/install.sh` contiene el aviso de deprecación con `pipx install mailquery`, `uv tool install mailquery`, `mailquery init`, `mailquery mcp install` y `mailquery skill install`; `sh -n`, `--help` y `--dry-run --no-config` siguen funcionando y el aviso aparece en la salida del dry-run. |
+| .02 | P | `scripts/install.ps1` contiene el mismo aviso y el parser de PowerShell no reporta errores cuando `pwsh` está disponible. |
+| .03 | P | `scripts/install.bat` contiene el mismo aviso y sigue delegando en `install.ps1`. |
+| .04 | P | `skills/install.sh` contiene el mismo aviso; `sh -n`, `--help` y `--dry-run --path DIR` siguen funcionando y el aviso aparece en la salida del dry-run. |
+| .05 | P | `skills/install.ps1` contiene el mismo aviso y el parser de PowerShell no reporta errores cuando `pwsh` está disponible. |
+
 #### UT-CLI-16 — Varios uids en `show`
 
 Requisitos: RF-90, AC-85, AC-86, AC-87, AC-88, AC-91, AC-92 · Archivo: `tests/test_cli.py`
@@ -311,3 +325,20 @@ Requisitos: RF-96, AC-123, AC-124, AC-126, AC-128 · Archivo: `tests/test_cli.py
 | .05 | N | `search --since 2y` (con default `1y`) ⇒ `E_TIME_OUT_OF_RANGE` (exit 4) antes de abrir el cliente, con el límite activo, recomendación `3mo` y `~/.mailquery/config.toml` en `hint`. |
 | .06 | N | Con `[search].max_age` inválido, un comando de datos (`search --since 1w`) devuelve `E_CONFIG_INVALID` (exit 2) con formato y rango en `hint`, y `doctor --json` hace fallar el chequeo `config`. |
 | .07 | P | `search --help` documenta `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE`, recomendación `3mo`, ejemplos con `--since` y no menciona `E_UNBOUNDED_SCAN`. |
+
+
+#### UT-CLI-23 — Instaladores informativos `mcp install` y `skill install`
+
+Requisitos: RF-102, RF-103, AC-147, AC-148, AC-149 · Archivo: `tests/test_harness_install.py`
+
+**Tabla: Casos de UT-CLI-23**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `mcp install` sin flags: exit `0`, texto inglés exacto con encabezado, nota de no edición, prompt de copiar y pegar y pie con `--json`; no crea archivos en `HOME` ni `~/.mailquery`. |
+| .02 | P | `mcp install --json` y `--compact`: JSON válido con `ok: true`, `command`, `server` (`name`, `transport: "stdio"`, `command`, `resolved_command` resuelto o `null`, `args: ["mcp", "serve"]`), `mcp_servers`, `examples` (`claude_code`, `generic_json`) y `notes`; funciona sin `config.toml`. |
+| .03 | N | `mcp install` con `HOME` inexistente o no escribible no falla ni crea directorios. |
+| .04 | P | `skill install` sin flags: exit `0`, texto inglés exacto con el prompt que invoca `mailquery skill install --print`; no escribe en disco. |
+| .05 | P | `skill install --json` y `--compact`: JSON válido con `ok: true`, `command`, `skill` (`name`, `version`, `filename`, `source_path`, `print_command`), `common_targets` y `notes`. |
+| .06 | P | `skill install --print`: exit `0`, `stdout` idéntico byte a byte (UTF-8) a `skills/mailquery/SKILL.md`, sin cabeceras. |
+| .07 | N | `skill install --json --print`: exit `2`, JSON de error con `code: "E_USAGE"` y `command: "skill"`. |

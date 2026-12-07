@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/empaquetado-e-instaladores-harness.md` (contribuye sin completarla sola).
 - **Ola / lote:** 1 / 1. **Rama de lote:** `feature/empaquetado-init-config-batch-1`. **Rama de milestone:** `feature/empaquetado-init-config-m01`, creada desde el tip del lote.
-- **Commit base:** (entregado por el orquestador al lanzar; copiarlo aquí en tu primer commit). **Línea base de suite:** (entregada por el orquestador al lanzar; copiarla aquí).
+- **Commit base:** `73d29cb`. **Línea base de suite:** `Ran 2157 tests in 149.579s — FAILED (failures=14, errors=2, skipped=12)` (develop @ `73d29cb`; los 16 fallos/errores son los conocidos de `tests/test_smoke.py` por permisos de macOS).
 - **Depende de:** —. **Usado por:** M02, M05.
 - **ACs:** AC-146 (completo: recursos embebidos `config.example.toml` y `SKILL.md` leídos vía `importlib.resources` desde wheel aislado, idénticos byte a byte a los del repositorio).
 
@@ -68,9 +68,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Crear `src/mailquery/data/` y `src/mailquery/resources.py`, actualizar `pyproject.toml` | ⚪ |
-| 2 | Añadir `PKG-04` en `tests/test_packaging.py` y ejecutar `run-test.py one` | ⚪ |
-| 3 | Compuerta final (`suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | ⚪ |
+| 1 | Crear `src/mailquery/data/` y `src/mailquery/resources.py`, actualizar `pyproject.toml` | 🟢 |
+| 2 | Añadir `PKG-04` en `tests/test_packaging.py` y ejecutar `run-test.py one` | 🟢 |
+| 3 | Compuerta final (`suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | 🟢 |
 
 ## Pruebas
 
@@ -110,3 +110,6 @@ La requerida en `RULES.md`, más: listado de recursos confirmados dentro del whe
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-06 | 1 | Recursos copiados byte a byte, `resources.py` y `package-data` añadidos (`c03db30`). |
+| 2026-12-06 | 2 | `PKG-04.01` y `PKG-04.02` en `tests/test_packaging.py`; `Ran 2 tests` OK. |
+| 2026-12-06 | 3 | Suite `Ran 2159 tests` con solo los 16 fallos base y 12 skips; cobertura `resources.py` 90 %; evidencia y propuestas escritas. |

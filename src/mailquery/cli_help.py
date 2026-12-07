@@ -75,3 +75,79 @@ Notes:
   When search finds no messages, hint says how many folders and accounts were
   searched and how to widen the scope.
 """
+
+_MCP_EPILOG = """\
+Examples:
+  mailquery mcp serve
+  mailquery mcp install
+  mailquery mcp install --json
+
+Notes:
+  Starts a JSON-RPC server on stdin and stdout and serves the read commands as
+  MCP tools. `mailquery mcp install` prints registration instructions and the
+  JSON specification without writing any file. Register it once with Claude
+  Code:
+    claude mcp add --scope user mailquery -- mailquery mcp serve
+  Generic mcpServers entry:
+    {"mailquery": {"command": "mailquery", "args": ["mcp", "serve"]}}
+  Each call runs one child `mailquery` process with empty stdin; the server
+  never reads mail, state or drivers itself. Every child runs with `--compact`
+  and delivers its JSON in compact form, on success and on error. The server
+  writes its own events to the active log file and never lets a log failure
+  reach stdout or stderr.
+"""
+
+_MCP_SERVE_EPILOG = """\
+Examples:
+  mailquery mcp serve
+
+Notes:
+  Serves initialize, ping, tools/list and tools/call over stdin and stdout.
+  The tools are search, new, show, attachment, mailboxes and doctor; each call
+  is one `mailquery` child process that runs with `--compact`, and the JSON of
+  the tool is delivered in compact form (one line, no indentation), on success
+  and on error. `compact` is not a tool parameter: the server always sets it.
+  Register it once with Claude Code:
+    claude mcp add --scope user mailquery -- mailquery mcp serve
+  Generic mcpServers entry:
+    {"mailquery": {"command": "mailquery", "args": ["mcp", "serve"]}}
+  The harness closes stdin to stop the server. Registration and permissions
+  are documented in README.md.
+"""
+
+_MCP_INSTALL_EPILOG = """\
+Examples:
+  mailquery mcp install
+  mailquery mcp install --json
+  mailquery mcp install --json --compact
+
+Notes:
+  The command only prints instructions: it writes no file, takes no run lock,
+  reads no configuration and opens no mail backend. Register the server
+  yourself with the prompt or the JSON specification; it is not exposed as a
+  tool of `mailquery mcp serve`.
+"""
+
+_SKILL_EPILOG = """\
+Examples:
+  mailquery skill install
+  mailquery skill install --json
+  mailquery skill install --print
+
+Notes:
+  The skill is delivered as text: no file, directory or configuration is
+  written. The command is read-only and takes no run lock.
+"""
+
+_SKILL_INSTALL_EPILOG = """\
+Examples:
+  mailquery skill install
+  mailquery skill install --json
+  mailquery skill install --print
+
+Notes:
+  The command only prints: it writes no file, takes no run lock, reads no
+  configuration and opens no mail backend. --json and --print are mutually
+  exclusive and fail with E_USAGE. The skill is not exposed as a tool of
+  `mailquery mcp serve`.
+"""

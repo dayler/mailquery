@@ -51,6 +51,10 @@ version = { attr = "mailquery.__version__" }
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+# Static files read at runtime through importlib.resources.
+"mailquery.data" = ["config.example.toml", "SKILL.md"]
+
 [tool.coverage.run]
 # Measure line and branch coverage of the package only.
 branch = true
