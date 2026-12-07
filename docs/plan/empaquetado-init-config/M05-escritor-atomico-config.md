@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/init-y-config-cli.md` (contribuye sin completarla sola).
 - **Ola / lote:** 4 / 2. **Rama de lote:** `feature/empaquetado-init-config-batch-2`. **Rama de milestone:** `feature/empaquetado-init-config-m05`, creada desde el tip del lote.
-- **Commit base:** (entregado por el orquestador al lanzar; copiarlo aquí en tu primer commit). **Línea base de suite:** (entregada por el orquestador al lanzar; copiarla aquí).
+- **Commit base:** `96a2364`. **Línea base de suite:** `Ran 2177 tests — FAILED (failures=14, errors=2, skipped=12)` (batch-2 @ `96a2364`; 16 fallos conocidos de `tests/test_smoke.py` por Full Disk Access en macOS, D-09).
 - **Depende de:** M01 (opcional para referencia de plantilla; ejecutable en paralelo con M06). **Usado por:** M07, M08.
 - **ACs:** AC-155 (núcleo de validación en memoria, detección de sin cambios, `--dry-run`, respaldo `.bak-<YYYYMMDDHHMMSS>` con `0600`, directorio `0700`, escritura atómica `0600` y aislamiento de `<driver>.toml`).
 
