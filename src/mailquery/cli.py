@@ -31,6 +31,7 @@ from mailquery.backends import backend_class, get_backend
 from mailquery.backends.base import ExcludedStoreError, MessageNotFound
 from mailquery.backends.registry import BackendRegistry, package_version
 from mailquery.cli_help import (
+    _DOCTOR_EPILOG,
     _MCP_EPILOG,
     _MCP_INSTALL_EPILOG,
     _MCP_SERVE_EPILOG,
@@ -59,6 +60,7 @@ from mailquery.config import (
     require_driver_in_scope,
     resolve_scope,
 )
+from mailquery.config_cli import register_config_parser, run_config
 from mailquery.errors import MailqueryError, error_detail
 from mailquery.harness_install import (
     register_mcp_install_and_skill_parsers,
@@ -107,6 +109,7 @@ from mailquery.search import (
 from mailquery.state import RunLock, StateStore
 
 COMMANDS = ("doctor", "mailboxes", "search", "new", "show", "attachment", "mcp", "skill")
+_ALL_COMMANDS = (*COMMANDS, "config")
 # Backend check that the resolution of the ``[scope]`` blocks depends on, by
 # backend name.
 _RESOLUTION_DEPENDENCY = {"apple_mail": "schema", "outlook": "stores"}
@@ -176,21 +179,6 @@ Notes:
 """
 
 _ATTACHMENT_USAGE = "mailquery attachment [-h] (--index N | --all) [--force] <uid>"
-
-_DOCTOR_EPILOG = """\
-Examples:
-  mailquery doctor
-  mailquery doctor --json
-  mailquery doctor --json --failures
-  mailquery --log-level debug doctor
-
-Notes:
-  Prints a human-readable report by default; --json emits the machine-readable
-  payload. Always exits 0 when the diagnosis can run; failures are reported as
-  checks with ok = false, plus a Result line with the failed count. With
-  --failures only the checks that fail (and the ones not evaluated) are shown.
-  Declared external plugins add their own checks under a Plugins section.
-"""
 
 _NEW_EPILOG = """\
 Examples:
@@ -740,6 +728,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_mcp_install_and_skill_parsers(
         mcp_subparsers, subparsers, _HelpFormatter, _style_parser
     )
+    register_config_parser(subparsers, _HelpFormatter, _style_parser)
 
     return parser
 
@@ -878,6 +867,15 @@ def _main(
         )
         return _report_error(error, command, compact=compact)
 
+    if command == "config":
+        try:
+            return run_config(
+                args, home_path, mail_root=mail_root, accounts_db=accounts_db,
+                backend=backend, registry=registry, compact=compact,
+            )
+        except MailqueryError as exc:
+            return _report_error(exc, command, compact=compact)
+
     if command == "mcp":
         return _run_mcp(home_path, args.log_level)
 
@@ -943,7 +941,7 @@ def _show_command_index(argv: Sequence[str]) -> int | None:
         if token == "--log-level":
             skipping_value = True
             continue
-        if token in COMMANDS:
+        if token in _ALL_COMMANDS:
             return index if token == "show" else None
     return None
 
@@ -3312,6 +3310,6 @@ def _wants_compact(raw_argv: Sequence[str]) -> bool:
 
 def _guess_command(argv: Sequence[str]) -> str:
     for token in argv:
-        if token in COMMANDS:
+        if token in _ALL_COMMANDS:
             return token
     return "-"
