@@ -6,6 +6,21 @@ not grow when the help is refreshed.
 
 from __future__ import annotations
 
+_DOCTOR_EPILOG = """\
+Examples:
+  mailquery doctor
+  mailquery doctor --json
+  mailquery doctor --json --failures
+  mailquery --log-level debug doctor
+
+Notes:
+  Prints a human-readable report by default; --json emits the machine-readable
+  payload. Always exits 0 when the diagnosis can run; failures are reported as
+  checks with ok = false, plus a Result line with the failed count. With
+  --failures only the checks that fail (and the ones not evaluated) are shown.
+  Declared external plugins add their own checks under a Plugins section.
+"""
+
 _SEARCH_EPILOG = """\
 Matching:
   Patterns are case- and accent-insensitive; * matches any sequence and ? one

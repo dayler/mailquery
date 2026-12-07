@@ -362,3 +362,34 @@ Requisitos: RF-105, AC-155 · Archivo: `tests/test_config_writer.py`
 | .08 | P | Serializador determinista: preserva secciones (`[scope."..."]`, `[search]`, `[new]`, `[attachments]`, `[content]`, `[logging]`, `[lock]`) y escapa nombres TOML. |
 | .09 | N | `load_raw_config`: archivo ausente ⇒ `{}`; TOML inválido o ilegible ⇒ `E_CONFIG_INVALID`. |
 | .10 | N | Fallos de respaldo o de reemplazo atómico se reportan como `E_CONFIG_INVALID`. |
+
+
+#### UT-CFG-10 — Comando `mailquery config`
+
+Requisitos: RF-105, AC-153, AC-154, AC-155 · Archivo: `tests/test_config_cli.py`
+
+**Tabla: Casos de UT-CFG-10**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `config path` imprime la ruta de `config.toml` y si el archivo existe o no. |
+| .02 | P | `config list` (texto, `--json` y `--json --compact`) muestra las cuentas de `[scope]` con su `mailbox_list` y las opciones efectivas frente a los defaults de §15.1. |
+| .03 | P | `config get <key>` (texto y `--json`) devuelve el valor efectivo de las claves documentadas, usando el default cuando el archivo las omite. |
+| .04 | N | Clave desconocida en `get` o `set` ⇒ `E_CONFIG_INVALID` (exit `2`) sin escribir. |
+| .05 | P/N | `set` válido actualiza el valor; tipo o rango inválido, o sección no-tabla, ⇒ `E_CONFIG_INVALID` (exit `2`) sin escribir; repetir el valor da `No changes.`. |
+| .06 | P/N | `add "<account>"` declara `[scope."<account>"]` sin `mailbox_list`; repetirlo (también con `<driver>:`) da `No changes.`; driver, cuenta vacía o `scope` no-tabla fallan con exit `2`. |
+| .07 | P/N | `add "<account>" "<folder>"` valida la cuenta contra el driver y cada carpeta con `resolve_mailbox`, y añade sin duplicados sin distinguir mayúsculas; cuenta o carpeta inválida falla con exit `2` sin escribir. |
+| .08 | P | `remove "<account>" "<folder>"` elimina la carpeta; al quitar la última elimina `mailbox_list` y conserva la cuenta. |
+| .09 | P | `remove "<account>"` elimina el bloque y, si era el único, la sección `scope`. |
+| .10 | N | Cuenta no declarada o carpeta ausente de `mailbox_list` ⇒ `E_USAGE` (exit `2`) sin modificar el archivo. |
+| .11 | P | `--dry-run` en `set`/`add`/`remove` muestra el contenido nuevo o un diff unificado sin crear respaldo ni escribir; una escritura real crea `.bak-<ts>` `0600`, deja `config.toml` `0600` y no toca `<driver>.toml`. |
+
+#### UT-CLI-24 — Ayuda de `mailquery config`
+
+Requisitos: RF-105, AC-160 · Archivo: `tests/test_config_cli.py`
+
+**Tabla: Casos de UT-CLI-24**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `mailquery config --help` y `mailquery config <subcommand> --help` para `path`, `list`, `get`, `set`, `add` y `remove` terminan con exit `0`, sin ANSI y con `Options:`, `Examples:` y `Notes:`, líneas ≤ 100 y sin los términos prohibidos de D-08. |
