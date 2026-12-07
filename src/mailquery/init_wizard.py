@@ -10,7 +10,10 @@ and finishes with the optional next steps. It never reads or writes a
 
 from __future__ import annotations
 
+import re
+import subprocess
 import sys
+import textwrap
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,10 +29,10 @@ from mailquery.config_writer import (
     parse_scalar_text,
     render_config_toml,
 )
-from mailquery.errors import MailqueryError, config_error, usage_error
+from mailquery.errors import CODE_EXIT, MailqueryError, config_error, usage_error
 from mailquery.harness_install import mcp_install_prompt, skill_install_prompt
 from mailquery.plugins import PluginContext
-from mailquery.uid import is_valid_driver, platform_native_driver
+from mailquery.uid import driver_unknown, is_valid_driver, platform_native_driver
 
 _INIT_EPILOG = """\
 Examples:
@@ -61,6 +64,10 @@ _ADVANCED_KEYS = (
 
 #: Code and exit path used when the native environment cannot be used.
 _ENVIRONMENT_CODE = "E_PERMISSION"
+_MACOS_FDA_SETTINGS_URL = (
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
+)
+_ERROR_CODE_RE = re.compile(r"\bE_[A-Z0-9_]+\b")
 
 
 @dataclass
@@ -154,7 +161,6 @@ def run_init(
             "run it in a terminal",
         )
     registry = registry or BackendRegistry()
-    native = _native_driver(backend)
     instance = backend
     if instance is None:
         instance = get_backend(
@@ -163,6 +169,7 @@ def run_init(
             accounts_db=accounts_db,
             tmp_root=home_path / "tmp",
         )
+    native = _native_driver(instance)
     _bind(instance, "command", "init")
     _bind(instance, "home", home_path)
     targets: list[_Target] = []
@@ -176,7 +183,7 @@ def run_init(
             )
         config = load_config(home_path, registry=registry)
         if accounts:
-            selections = _resolve_selection(accounts, targets, native)
+            selections = _resolve_selection(accounts, targets, native, registry)
         else:
             preselected = _declared_selection(config, targets, native)
             selections = _ask_selection(targets, preselected, stdin, stdout)
@@ -190,9 +197,18 @@ def run_init(
         if advanced and interactive:
             _apply_advanced(doc, stdin, stdout)
         _warn_missing_inbox(selections, keys, stdout)
-        code = _commit(home_path, doc, dry_run, yes, interactive, stdin, stdout)
-        if code != 0 or dry_run:
-            return code
+        wrote = _commit(
+            home_path,
+            doc,
+            dry_run,
+            yes,
+            interactive,
+            stdin,
+            stdout,
+            registry=registry,
+        )
+        if not wrote:
+            return 0
         _verify(instance, stdout)
         _closing(stdout, keys)
         return 0
@@ -206,6 +222,40 @@ def run_init(
 # --------------------------------------------------------------------------- #
 # Environment checks
 # --------------------------------------------------------------------------- #
+
+
+def _environment_error_code(failed: Sequence[dict[str, Any]]) -> str:
+    """Choose the documented exit error code matching the failed checks."""
+    found: list[str] = []
+    for check in failed:
+        code = check.get("code")
+        if isinstance(code, str) and code in CODE_EXIT:
+            found.append(code)
+            continue
+        detail = str(check.get("detail") or "")
+        for token in _ERROR_CODE_RE.findall(detail):
+            if token in CODE_EXIT:
+                found.append(token)
+    if "E_OUTLOOK_NOT_RUNNING" in found:
+        return "E_OUTLOOK_NOT_RUNNING"
+    return found[0] if found else _ENVIRONMENT_CODE
+
+
+def _open_macos_fda_settings(stdout: Any) -> None:
+    """Open macOS System Settings to the Full Disk Access pane."""
+    try:
+        subprocess.run(["open", _MACOS_FDA_SETTINGS_URL], check=False)
+    except OSError as exc:
+        _write(stdout, f"Could not open System Settings: {exc}\n")
+
+
+def _abort_environment(code: str) -> MailqueryError:
+    return MailqueryError(
+        code,
+        "the environment is not usable, so config.toml was not written",
+        "fix the reported checks, run `mailquery doctor` and try again",
+        "environment checks failed",
+    )
 
 
 def _run_environment_checks(
@@ -229,21 +279,24 @@ def _run_environment_checks(
             )
         elif sys.platform == "win32":
             _write(stdout, "Open Outlook and allow access when it asks.\n")
+        code = _environment_error_code(failed)
         if not interactive:
-            raise MailqueryError(
-                _ENVIRONMENT_CODE,
-                "the environment is not usable, so config.toml was not written",
-                "fix the reported checks, run `mailquery doctor` and try again",
-                "environment checks failed",
-            )
-        answer = _ask(stdin, stdout, "Retry after fixing it? [Y/n] ")
+            raise _abort_environment(code)
+        prompt = (
+            "Retry after fixing it? [Y/n/o to open System Settings] "
+            if sys.platform == "darwin"
+            else "Retry after fixing it? [Y/n] "
+        )
+        answer = _ask(stdin, stdout, prompt)
         if answer is None or answer.strip().lower() in ("n", "no"):
-            raise MailqueryError(
-                _ENVIRONMENT_CODE,
-                "the environment is not usable, so config.toml was not written",
-                "fix the reported checks, run `mailquery doctor` and try again",
-                "environment checks failed",
+            raise _abort_environment(code)
+        if sys.platform == "darwin" and answer.strip().lower() in ("o", "open"):
+            _open_macos_fda_settings(stdout)
+            follow_up = _ask(
+                stdin, stdout, "Press Enter to retry, or type n to abort [Y/n] "
             )
+            if follow_up is None or follow_up.strip().lower() in ("n", "no"):
+                raise _abort_environment(code)
 
 
 # --------------------------------------------------------------------------- #
@@ -313,12 +366,15 @@ def _declared_selection(
 
 
 def _resolve_selection(
-    accounts: Sequence[str], targets: Sequence[_Target], native: str
+    accounts: Sequence[str],
+    targets: Sequence[_Target],
+    native: str,
+    registry: BackendRegistry,
 ) -> list[tuple[_Target, str]]:
     """Resolve every ``--account`` value against the discovered accounts."""
     selected: list[tuple[_Target, str]] = []
     for raw in accounts:
-        driver, ref = _split_account(str(raw), native)
+        driver, ref = _split_account(str(raw), native, registry)
         pool = [target for target in targets if target.driver == driver]
         if not pool:
             raise MailqueryError(
@@ -398,11 +454,12 @@ def _ask_selection(
     return selected
 
 
-def _split_account(raw: str, native: str) -> tuple[str, str]:
+def _split_account(raw: str, native: str, registry: BackendRegistry) -> tuple[str, str]:
     if ":" in raw:
         prefix, ref = raw.split(":", 1)
-        if is_valid_driver(prefix):
-            return prefix, ref
+        if not is_valid_driver(prefix) or not registry.is_installed(prefix):
+            raise driver_unknown(prefix)
+        return prefix, ref
     return native, raw
 
 
@@ -531,27 +588,29 @@ def _commit(
     interactive: bool,
     stdin: Any,
     stdout: Any,
-) -> int:
+    *,
+    registry: BackendRegistry,
+) -> bool:
     """Preview, confirm and write through the shared safe writer."""
     text = render_config_toml(doc)
-    preview = apply_config_change(home_path, text, dry_run=True)
+    preview = apply_config_change(home_path, text, dry_run=True, registry=registry)
     if not preview.changed:
         _write(stdout, "No changes.\n")
-        return 0
+        return False
     preview_text = preview.preview or ""
     _write(stdout, preview_text if preview_text.endswith("\n") else preview_text + "\n")
     if dry_run:
-        return 0
+        return False
     if interactive and not yes:
         if not _confirm(stdin, stdout, f"Write {home_path / CONFIG_FILENAME}? [y/N] "):
             _write(stdout, "Aborted; nothing was written.\n")
-            return 0
-    result = apply_config_change(home_path, text)
+            return False
+    result = apply_config_change(home_path, text, registry=registry)
     action = "Updated" if result.backup_path is not None else "Created"
     _write(stdout, f"{action} {home_path / CONFIG_FILENAME}\n")
     if result.backup_path is not None:
         _write(stdout, f"Backup: {result.backup_path}\n")
-    return 0
+    return True
 
 
 def _verify(instance: Any, stdout: Any) -> None:
@@ -619,7 +678,7 @@ def _confirm(stdin: Any, stdout: Any, prompt: str) -> bool:
 
 
 def _indented(text: str) -> str:
-    return "    " + text.replace("\n", "\n    ")
+    return textwrap.indent(text.rstrip("\n"), "    ")
 
 
 def _write(stdout: Any, text: str) -> None:

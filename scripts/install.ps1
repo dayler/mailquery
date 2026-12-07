@@ -5,8 +5,8 @@
 .DESCRIPTION
     Copy docs/config.example.toml to ~/.mailquery/config.toml when that file
     does not exist yet (never overwrite it without -ForceConfig, which keeps a
-    timestamped backup first). The application never creates or modifies its
-    configuration.
+    timestamped backup first). Read commands never modify config.toml; operator
+    commands (`mailquery init` and `mailquery config`) manage it safely.
 
     Requirements: Python >= 3.11 and pipx (this script installs pipx when missing).
 
@@ -92,10 +92,12 @@ $script:PythonExe = if ($Python) { $Python } elseif (Get-Command py -ErrorAction
 $ConfigCreated = $false
 $script:LockedFileDetected = $false
 
-[Console]::Error.WriteLine("warning: this installer is deprecated.")
-[Console]::Error.WriteLine("  Install mailquery from PyPI with 'pipx install mailquery'")
-[Console]::Error.WriteLine("  or 'uv tool install mailquery', then use 'mailquery init',")
-[Console]::Error.WriteLine("  'mailquery mcp install' and 'mailquery skill install'.")
+if (-not $env:MAILQUERY_DEPRECATION_SHOWN) {
+    [Console]::Error.WriteLine("warning: this installer is deprecated.")
+    [Console]::Error.WriteLine("  Install mailquery from PyPI with 'pipx install mailquery'")
+    [Console]::Error.WriteLine("  or 'uv tool install mailquery', then use 'mailquery init',")
+    [Console]::Error.WriteLine("  'mailquery mcp install' and 'mailquery skill install'.")
+}
 
 function Write-Log {
     param([string]$Message)

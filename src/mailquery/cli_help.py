@@ -158,7 +158,7 @@ _MCP_INSTALL_EPILOG = """\
 Examples:
   mailquery mcp install
   mailquery mcp install --json
-  mailquery mcp install --json --compact
+  mailquery --compact mcp install --json
 
 Notes:
   The command only prints instructions: it writes no file, takes no run lock,

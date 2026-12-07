@@ -65,7 +65,7 @@ _LIST_EPILOG = """\
 Examples:
   mailquery config list
   mailquery config list --json
-  mailquery config list --json --compact
+  mailquery --compact config list --json
 
 Notes:
   Lists the accounts declared in [scope] with their mailbox_list and the
@@ -281,7 +281,7 @@ def _dispatch(
     if command == "get":
         return _run_get(args, home_path, registry, compact)
     if command == "set":
-        return _run_set(args, home_path, path)
+        return _run_set(args, home_path, path, registry=registry)
     if command == "add":
         return _run_add(
             args, home_path, path,
@@ -289,7 +289,7 @@ def _dispatch(
             backend=backend, registry=registry,
         )
     if command == "remove":
-        return _run_remove(args, home_path, path)
+        return _run_remove(args, home_path, path, registry=registry)
     raise usage_error(
         "missing config subcommand", 'run "mailquery config --help" to list the subcommands'
     )
@@ -373,7 +373,9 @@ def _run_get(
     return 0
 
 
-def _run_set(args: Any, home_path: Path, path: Path) -> int:
+def _run_set(
+    args: Any, home_path: Path, path: Path, *, registry: BackendRegistry
+) -> int:
     spec = lookup_config_key(str(args.key))
     value = parse_scalar_text(str(args.key), str(args.value))
     before = load_raw_config(home_path)
@@ -388,7 +390,7 @@ def _run_set(args: Any, home_path: Path, path: Path) -> int:
             "fix the section before setting its keys",
         )
     section[spec.name] = value
-    return _commit(home_path, path, before, doc, dry_run=bool(args.dry_run))
+    return _commit(home_path, path, before, doc, dry_run=bool(args.dry_run), registry=registry)
 
 
 def _run_add(
@@ -440,10 +442,12 @@ def _run_add(
             )
         if folders:
             block["mailbox_list"] = _merged_refs(block.get("mailbox_list"), folders)
-    return _commit(home_path, path, before, doc, dry_run=bool(args.dry_run))
+    return _commit(home_path, path, before, doc, dry_run=bool(args.dry_run), registry=registry)
 
 
-def _run_remove(args: Any, home_path: Path, path: Path) -> int:
+def _run_remove(
+    args: Any, home_path: Path, path: Path, *, registry: BackendRegistry
+) -> int:
     account_arg = str(args.account)
     before = load_raw_config(home_path)
     scope = before.get("scope")
@@ -471,17 +475,25 @@ def _run_remove(args: Any, home_path: Path, path: Path) -> int:
         )
         if not block["mailbox_list"]:
             del block["mailbox_list"]
-    return _commit(home_path, path, before, doc, dry_run=bool(args.dry_run))
+    return _commit(home_path, path, before, doc, dry_run=bool(args.dry_run), registry=registry)
 
 
 def _commit(
-    home_path: Path, path: Path, before: dict[str, Any], doc: dict[str, Any], *, dry_run: bool
+    home_path: Path,
+    path: Path,
+    before: dict[str, Any],
+    doc: dict[str, Any],
+    *,
+    dry_run: bool,
+    registry: BackendRegistry,
 ) -> int:
     if doc == before:
         sys.stdout.write("No changes.\n")
         sys.stdout.flush()
         return 0
-    result = apply_config_change(home_path, render_config_toml(doc), dry_run=dry_run)
+    result = apply_config_change(
+        home_path, render_config_toml(doc), dry_run=dry_run, registry=registry
+    )
     if not result.changed:
         sys.stdout.write("No changes.\n")
     elif result.preview is not None:

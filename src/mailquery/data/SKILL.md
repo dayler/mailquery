@@ -58,8 +58,10 @@ mailquery skill install --print  # this document, byte for byte
 ## Output contract
 
 - **stdout:** exactly **one JSON object** per command run, success or error. Exceptions:
-  `-v`/`--version`, `--help`, `doctor` without `--json`, `mailquery init`,
-  `mailquery config` without `--json` and `mailquery mailboxes --text` print human text.
+  `-v`/`--version`, `--help`, `doctor` without `--json`, `mcp serve` (JSON-RPC
+  protocol), `mcp install` without `--json`, `skill install` without `--json`,
+  `skill install --print`, `mailquery init`, `mailquery config` without `--json`,
+  and `mailquery mailboxes --text` print non-JSON output.
 - No `--format` flag; parse stdout as JSON. Add the global `--compact` (before the
   subcommand) when the output is consumed by a model or a script: the same object in
   one line without indentation, also for `doctor --json` and for JSON errors. Without

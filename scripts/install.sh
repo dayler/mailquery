@@ -4,8 +4,8 @@
 #
 # Installs (or reinstalls) the `mailquery` command with pipx and, when
 # `~/.mailquery/config.toml` does not exist, creates it from
-# `docs/config.example.toml`. The application never creates or modifies its
-# configuration: only this installer seeds it, and only when missing.
+# `docs/config.example.toml`. Read commands never modify `config.toml`;
+# operator commands (`mailquery init` and `mailquery config`) manage it safely.
 #
 # Requirements: macOS or Linux (Linux is for development/CI only), Python >= 3.11 and pipx
 # (this script installs pipx when missing, via Homebrew or `python3 -m pip --user`).
@@ -43,8 +43,8 @@ Usage: scripts/install.sh [options]
 
 Install or reinstall the mailquery command with pipx and, when it does not
 exist yet, create ~/.mailquery/config.toml from docs/config.example.toml
-(including the documented [attachments] block). The application never
-creates or modifies its configuration: only this installer seeds it.
+(including the documented [attachments] block). Read commands never modify
+config.toml; operator commands (`mailquery init`, `mailquery config`) manage it.
 Backend plugins: `pipx inject mailquery <plugin-package>` after installing.
 
 Options:

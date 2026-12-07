@@ -381,7 +381,11 @@ class WriteResult:
 
 
 def apply_config_change(
-    home: Path, new_text: str, *, dry_run: bool = False
+    home: Path,
+    new_text: str,
+    *,
+    dry_run: bool = False,
+    registry: Any | None = None,
 ) -> WriteResult:
     """Validate ``new_text`` and write it atomically when it changes the file.
 
@@ -394,7 +398,7 @@ def apply_config_change(
     """
     home_path = Path(home)
     path = home_path / CONFIG_FILENAME
-    validate_config_text(new_text, home=home_path)
+    validate_config_text(new_text, home=home_path, registry=registry)
     current = _read_existing(path)
     new_bytes = new_text.encode("utf-8")
     if current is not None and current == new_bytes:

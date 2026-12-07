@@ -329,6 +329,15 @@ class ConfigHelpTests(_ConfigCase):
                 for term in FORBIDDEN_HELP_TERMS:
                     self.assertNotIn(term, stdout.casefold())
 
+    def test_ut_cli_24_02_list_help_compact_example_runs(self) -> None:
+        """UT-CLI-24.02: config list --help uses global --compact before subcommand."""
+        _, help_out, _ = self._run("config", "list", "--help")
+        self.assertNotIn("config list --json --compact", help_out)
+        self.assertIn("--compact config list --json", help_out)
+        code, stdout, stderr = self._run("--compact", "config", "list", "--json")
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertEqual(stdout.count("\n"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

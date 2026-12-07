@@ -1,7 +1,7 @@
 # Interfaz interna y reglas de trabajo — contrato del futuro 3.0.0 (no publicado)
 
 > **Estado del contrato:** implementado en `develop` (plugins de backend y
-> adjuntos, contenido no confiable, salida a medida y servidor MCP; [PRD](prd/00-indice.md) v2.3) y **no publicado**. El paquete anuncia
+> adjuntos, contenido no confiable, salida a medida y servidor MCP; [PRD](prd/00-indice.md) v2.22) y **no publicado**. El paquete anuncia
 > en `develop` una pre-release de 3.0.0 (`3.0.0aN`, PEP 440), declarada solo en
 > `mailquery.__version__`, todavía sin tag de release ni
 > merge a `main`. Este documento describe el contrato tal como está
@@ -19,7 +19,8 @@ concretos entre módulos, el layout del repositorio y las reglas de trabajo
 
 ```text
 mailquery/                          # raíz del repo (https://github.com/dayler/mailquery)
-├── README.md                       # instalación, FDA, ejemplos, contratos (español)
+├── README.md                       # instalación, FDA, ejemplos, contratos (inglés)
+├── README.es.md                    # traducción paralela al español de README.md
 ├── LICENSE                         # MIT (Ariel Dayler Salzar Hinojosa, 2026)
 ├── pyproject.toml                  # console script `mailquery`, entry points `mailquery.backends`, dependencias runtime `css-inline` y `pywin32` (solo Windows)
 ├── .gitignore                      # .obsidian/, __pycache__/, fixtures generados
@@ -47,10 +48,24 @@ mailquery/                          # raíz del repo (https://github.com/dayler/
 │   ├── output.py                   # JSON formateado, snippets, fechas ISO, sanetización, html_to_text
 │   ├── logging_setup.py            # log texto o JSON Lines, rotación por tamaño y log del servidor
 │   ├── config.py                   # config.toml + resolución de alcance (vía MailBackend)
+│   ├── config_writer.py            # catálogo §15.1, validación en memoria, respaldo y escritura atómica 0600
+│   ├── config_cli.py               # subcomando `config` (path, list, get, set, add, remove)
+│   ├── init_wizard.py              # asistente `init` con stdlib (chequeos iniciales, cuentas, --advanced, preview)
+│   ├── harness_install.py          # subcomandos de solo lectura `mcp install` y `skill install`
+│   ├── mailboxes_text.py           # filtro `--account` y vista legible `--text` de `mailboxes`
+│   ├── resources.py                # lectura de recursos embebidos vía importlib.resources
 │   ├── search.py                   # search/new/show/mailboxes (no renderiza JSON; vía MailBackend)
+│   ├── search_filters.py           # validación y evaluación de filtros de búsqueda
+│   ├── matches.py                  # extracción de ventanas de contexto (`--matches`)
+│   ├── warnings.py                 # agrupación homogénea de warnings `W_*`
 │   ├── state.py                    # cursor + anillo + lock
 │   ├── cli.py                      # argparse, dispatch, stdout/stderr, exit codes
+│   ├── cli_help.py                 # textos de ayuda y epílogos (§12.7)
+│   ├── cli_validation.py           # validación de flags y agrupación de CLI
 │   ├── mcp_server.py               # servidor MCP por stdio: protocolo, esquemas y proceso hijo por llamada
+│   ├── data/                       # recursos embebidos en el wheel
+│   │   ├── config.example.toml     # copia sincronizada con docs/config.example.toml
+│   │   └── SKILL.md                # copia sincronizada con skills/mailquery/SKILL.md
 │   ├── accounts.py                 # Apple Mail: etiquetas de cuenta (Accounts4.sqlite ro)
 │   ├── store.py                    # Apple Mail: Envelope Index ro + mapeo de mailboxes
 │   ├── emlx.py                     # Apple Mail: resolución uid->ruta + parseo .emlx
@@ -1785,7 +1800,7 @@ respuesta se escribe como JSON compacto en UTF-8 más `\n` y se vacía el búfer
 opción larga, con el nombre del primer flag largo sin `--` y con `-` cambiado
 por `_`; la descripción es la ayuda de la opción. `log_level` se añade desde el
 parser raíz con su `enum`; `uid` es la posición de `show` y `attachment` y es
-obligatorio. No se exponen `--help`, `doctor --json` ni `show
+obligatorio. No se exponen `--help`, `doctor --json`, `mailboxes --text` ni `show
 --show-native-id`. Los tipos son `boolean` (`store_true`/`store_false`),
 `integer` (`type=int` y `attachment.index`), `enum` (opciones con `choices`),
 `array` de strings (`action="append"`) o `string`; `additionalProperties` es
@@ -2517,14 +2532,16 @@ presente sin `[scope]` y, cuando no hay cuentas declaradas, lista las disponible
 
 `mcp install` sin `--json` imprime un prompt de copiar y pegar para cualquier
 harness; `skill install` sin flags imprime su prompt equivalente y `--print`
-emite el `SKILL.md` embebido byte a byte. Son las excepciones no-JSON de la
-tabla de salida, junto con la ayuda, la versión y el informe de `doctor`.
+emite el `SKILL.md` embebido byte a byte. Forman parte de las excepciones no-JSON
+de la tabla de salida, junto con la ayuda, la versión, el informe de texto de
+`doctor`, el protocolo MCP de `mcp serve`, `mailboxes --text`, `init` y `config`
+sin `--json`.
 
 Con `--json` devuelven un único objeto en `stdout` (exit 0), fuera del sobre
 `ok`/`command` de los comandos de datos:
 
 ```json
-{"ok": true, "command": "mcp install", "server": {"name": "mailquery", "transport": "stdio", "command": "<command>", "resolved_command": "<ruta>", "args": ["mcp", "serve"]}, "mcp_servers": {}, "examples": [], "notes": []}
+{"ok": true, "command": "mcp install", "server": {"name": "mailquery", "transport": "stdio", "command": "<command>", "resolved_command": "<ruta>", "args": ["mcp", "serve"]}, "mcp_servers": {}, "examples": {"claude_code": "...", "generic_json": {"mcpServers": {"mailquery": {"command": "mailquery", "args": ["mcp", "serve"]}}}}, "notes": []}
 ```
 
 ```json
@@ -2533,6 +2550,20 @@ Con `--json` devuelven un único objeto en `stdout` (exit 0), fuera del sobre
 
 `--compact` aplica a ambos objetos. `--json` y `--print` a la vez en
 `skill install` ⇒ `E_USAGE` (exit 2).
+
+### `config list --json` y `config get --json`
+
+Con `--json`, `mailquery config list` y `mailquery config get <key>` usan el
+sobre estándar (`ok`, `command: "config"`, `generated_at`) y respetan el flag
+global `--compact`:
+
+```json
+{"ok": true, "command": "config", "generated_at": "...", "path": "...", "exists": true, "accounts": [{"key": "...", "driver": "...", "mailbox_list": []}], "options": [{"key": "search.max_age", "value": "1y", "default": "1y", "is_default": true}], "warnings": []}
+```
+
+```json
+{"ok": true, "command": "config", "generated_at": "...", "key": "search.max_age", "value": "1y", "warnings": []}
+```
 
 ### Error
 ```json

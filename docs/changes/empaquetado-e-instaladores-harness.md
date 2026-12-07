@@ -209,7 +209,7 @@ Sin cambios
 | RC-05 | Tabla de comandos de la CLI | `12-cli.md` | `` `mcp serve` `` | Actualizar `mcp` para incluir `mcp install` y añadir la fila de `skill install` | conciliado |
 | RC-06 | Ayuda raíz y de `mcp` / `skill` | `12.07-ayuda.md` | `La ayuda es texto para humanos` ; `` `mailquery mcp --help` `` | Actualizar el conteo de comandos, la ayuda raíz (comandos, salida no-JSON), la ayuda de `mcp` (`serve` e `install`) y añadir la ayuda de `skill` | conciliado |
 | RC-07 | Instalación y scripts deprecados | `13-despliegue.md` | `### 13.2 Instalación` | Documentar la instalación desde PyPI (`pipx` / `uv`), los recursos embebidos en el paquete y la deprecación de `scripts/install.*` y `skills/install.*` | conciliado |
-| RC-08 | Nuevos criterios de aceptación | `20-criterios-aceptacion.md` | después de AC-145 | Añadir AC-146, AC-147, AC-148, AC-149, AC-150 y AC-151 | conciliado |
+| RC-08 | Nuevos criterios de aceptación | `20-2-criterios-aceptacion.md` | después de AC-145 | Añadir AC-146, AC-147, AC-148, AC-149, AC-150 y AC-151 | conciliado |
 | RC-09 | Registro MCP e instalación de la skill | `21-harness.md` | `### 21.4 Servidor MCP` | Documentar `mailquery mcp install` y `mailquery skill install`, su exclusión de `tools/list` y la regla de no modificar `config.toml` | conciliado |
 | RC-10 | Cambios visibles de 3.0.0 | `22-versiones.md` | `**Tabla: Cambios visibles de 3.0.0 en ambas plataformas**` | Añadir filas de recursos embebidos, `mcp install`, `skill install` y deprecación de scripts | conciliado |
 

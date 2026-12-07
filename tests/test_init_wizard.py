@@ -324,6 +324,8 @@ class ReExecutionTests(_InitCase):
         )
         self.assertEqual((code, stderr), (0, ""))
         self.assertIn("No changes.", stdout)
+        self.assertNotIn("Verification passed:", stdout)
+        self.assertNotIn("Next steps:", stdout)
         self.assertEqual(self.config_path.read_bytes(), before)
         self.assertEqual(self.config_path.stat().st_mtime_ns, mtime)
         self.assertEqual(self.backups(), backups)
@@ -515,6 +517,8 @@ class SelectionTests(_InitCase):
         )
         self.assertEqual(code, 0)
         self.assertIn("Aborted; nothing was written.", stdout)
+        self.assertNotIn("Verification passed:", stdout)
+        self.assertNotIn("Next steps:", stdout)
         self.assertFalse(self.config_path.exists())
 
     def test_ut_cli_25_05_unknown_account_fails(self) -> None:
@@ -591,6 +595,43 @@ class HelpTests(_InitCase):
         self.assertIn("no external runtime dependencies", stdout)
         for line in stdout.splitlines():
             self.assertLessEqual(len(line), 100, f"line is too long: {line!r}")
+
+    def test_ut_cli_25_04_outlook_not_running_maps_exit_6(self) -> None:
+        """UT-CLI-25.04: E_OUTLOOK_NOT_RUNNING detail keeps exit 6 (RF-106)."""
+        checks = [{"name": "outlook", "ok": False, "detail": "E_OUTLOOK_NOT_RUNNING: closed"}]
+        code, stdout, _ = self.run_cli(
+            "init", "--yes", "--account", ICLOUD_LABEL,
+            backend=_SequenceBackend([checks]),
+        )
+        self.assertEqual(code, 6)
+        self.assertIn("E_OUTLOOK_NOT_RUNNING", stdout)
+        self.assertFalse(self.config_path.exists())
+
+    def test_ut_cli_25_04_macos_option_opens_system_settings(self) -> None:
+        """UT-CLI-25.04: on macOS, typing o opens System Settings and retries."""
+        backend = _SequenceBackend([FAILING_CHECKS, PASSING_CHECKS])
+        with mock.patch.object(init_wizard.sys, "platform", "darwin"), mock.patch.object(
+            init_wizard.subprocess, "run"
+        ) as run_mock:
+            code, stdout = self.run_wizard(
+                ["init", "--account", ICLOUD_LABEL],
+                "o\n\ny\n",
+                backend=backend,
+            )
+        self.assertEqual(code, 0)
+        self.assertIn("o to open System Settings", stdout)
+        run_mock.assert_called_once()
+        cmd = run_mock.call_args.args[0]
+        self.assertEqual(cmd[0], "open")
+        self.assertIn("x-apple.systempreferences:", cmd[1])
+        self.assertTrue(self.config_path.exists())
+
+    def test_ut_cli_25_05_unknown_driver_prefix_fails_with_driver_unknown(self) -> None:
+        """UT-CLI-25.05: an unknown <driver>: prefix fails with E_DRIVER_UNKNOWN."""
+        code, stdout, _ = self.run_cli("init", "--yes", "--account", "unknown_drv:foo")
+        self.assertEqual(code, 2)
+        self.assertIn("E_DRIVER_UNKNOWN", stdout)
+        self.assertFalse(self.config_path.exists())
 
 
 if __name__ == "__main__":

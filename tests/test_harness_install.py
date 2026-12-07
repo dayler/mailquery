@@ -238,6 +238,16 @@ class HelpAndMcpSurfaceTests(_HarnessInstallTestCase):
         self.assertNotIn("mcp install", names)
         self.assertNotIn("skill install", names)
 
+    def test_ut_mcp_24_03_mcp_install_help_compact_example_runs(self) -> None:
+        """UT-MCP-24.03: mcp install --help uses global --compact before subcommand."""
+        _, help_out, _ = self.run_cli(["mcp", "install", "--help"])
+        self.assertNotIn("mcp install --json --compact", help_out)
+        self.assertIn("--compact mcp install --json", help_out)
+        code, stdout, stderr = self.run_cli(["--compact", "mcp", "install", "--json"])
+        self.assertEqual((code, stderr), (0, ""))
+        self.assertEqual(stdout.count("\n"), 1)
+        self.assertTrue(json.loads(stdout)["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()
