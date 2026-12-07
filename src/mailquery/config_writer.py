@@ -451,7 +451,8 @@ def _write_backup(path: Path, data: bytes) -> Path:
     stamp = datetime.now().strftime("%Y%m%d%H%M%S")
     backup = path.with_name(f"{path.name}.bak-{stamp}")
     try:
-        descriptor = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0)
+        descriptor = os.open(backup, flags, 0o600)
         try:
             if sys.platform != "win32":
                 os.fchmod(descriptor, 0o600)

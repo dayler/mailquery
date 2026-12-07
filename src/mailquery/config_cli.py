@@ -403,7 +403,7 @@ def _run_add(
 ) -> int:
     account_arg = str(args.account)
     prefix, ref = _split_account(account_arg, registry)
-    native = _native_driver(backend)
+    native = _native_driver(backend, _platform_override(mail_root, accounts_db))
     driver = prefix or native
     with _open_driver(
         driver, native=native, home_path=home_path,
@@ -508,9 +508,9 @@ def _split_account(account: str, registry: BackendRegistry) -> tuple[str | None,
     return prefix, ref
 
 
-def _native_driver(backend: Any) -> str:
+def _native_driver(backend: Any, platform: str | None = None) -> str:
     driver = str(getattr(backend, "driver", "") or "")
-    return driver or platform_native_driver()
+    return driver or platform_native_driver(platform)
 
 
 def _find_scope_key(
