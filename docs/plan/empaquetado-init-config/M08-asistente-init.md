@@ -75,10 +75,10 @@ Rangos de `docs/changes/init-y-config-cli.md`:
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Implementar `src/mailquery/init_wizard.py` (preflight, cuentas/plugins, `--advanced`, `--yes`, `--dry-run`, cierre) | ⚪ |
-| 2 | Mover `_NEW_EPILOG` a `cli_help.py`, actualizar `_ROOT_EPILOG` y cablear `init` en `cli.py` (crecimiento neto `<= 0`) | ⚪ |
-| 3 | Crear `tests/test_init_wizard.py` (`UT-CLI-25`, `UT-CLI-26`) y verificar con `run-test.py one` | ⚪ |
-| 4 | Compuerta final (`suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | ⚪ |
+| 1 | Implementar `src/mailquery/init_wizard.py` (preflight, cuentas/plugins, `--advanced`, `--yes`, `--dry-run`, cierre) | 🟢 |
+| 2 | Mover `_NEW_EPILOG` a `cli_help.py`, actualizar `_ROOT_EPILOG` y cablear `init` en `cli.py` (crecimiento neto `<= 0`) | 🟢 |
+| 3 | Crear `tests/test_init_wizard.py` (`UT-CLI-25`, `UT-CLI-26`) y verificar con `run-test.py one` | 🟢 |
+| 4 | Compuerta final (`suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | 🟢 |
 
 ## Pruebas
 
@@ -127,3 +127,4 @@ La requerida en `RULES.md`, más: conteo de líneas de `src/mailquery/cli.py` (`
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-06 | 1–4 | `init_wizard.py` (653 líneas), cableado con `cli.py` 3304 (−11 vs base) y 28 tests; suite 2235 con 16 fallos smoke conocidos y 11 skips; cobertura `init_wizard.py` 92.9 %. |
