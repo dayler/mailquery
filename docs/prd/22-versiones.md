@@ -88,6 +88,9 @@ Por ADR-16, la versión 2.0.0 cambia en macOS exactamente esto; todo lo demás d
 | Comandos de instalación para el harness | Solo scripts externos (`scripts/install.*`, `skills/install.*`, `claude mcp add`) | `mailquery mcp install` imprime instrucciones y especificación JSON para registrar el servidor MCP en cualquier harness; `mailquery skill install` imprime instrucciones, metadatos JSON y el contenido íntegro de `SKILL.md` para instalar la skill (RF-102, RF-103) |
 | Scripts de instalación del repositorio | Método principal para instalar y configurar el paquete y la skill | Deprecados: se mantienen funcionales y actualizados, pero muestran un aviso recomendando la instalación desde PyPI y los comandos de la CLI (RF-101) |
 | Instalación del paquete | `pipx install .` desde el repositorio clonado | `pipx install mailquery` o `uv tool install mailquery` desde PyPI como canal principal; `pipx install .` como opción de desarrollo (§13.2) |
+| `mailboxes --text` y `--account` | Solo salida JSON con `--json`; sin filtro de cuenta | `mailquery mailboxes --text` imprime una vista tabular en texto en inglés con los `path` exactos y marcador `*` en las carpetas incluidas; `--account <account>` filtra la salida a una cuenta (RF-104) |
+| Comando `init` | — | `mailquery init` ejecuta el preflight, selecciona cuentas del backend nativo y de los plugins instalados, y genera `~/.mailquery/config.toml` de forma guiada o no interactiva (RF-106) |
+| Comando `config` | — | `mailquery config` consulta y edita `~/.mailquery/config.toml` de forma validada y atómica: `path`, `list`, `get`, `set`, `add` y `remove`, con respaldo y escritura atómica `0600` (RF-105) |
 
 **macOS.** Además de lo que el §22.2 y la tabla común ya listan, `3.0.0` cambia en macOS exactamente esto:
 

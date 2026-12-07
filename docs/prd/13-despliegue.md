@@ -28,7 +28,7 @@ Los scripts de instalación del repositorio —`scripts/install.sh`, `scripts/in
 
 Al terminar, `install.ps1` comprueba que `pywin32` quedó instalado y que `mailquery -v` muestra `backend outlook`; si la comprobación falla, muestra el problema con el hint `pipx reinstall mailquery` y termina con un código distinto de 0.
 
-Después de instalar, declara al menos una cuenta en `~/.mailquery/config.toml` (§15).
+Después de instalar, ejecuta `mailquery init` para crear `~/.mailquery/config.toml` de forma guiada, declarar al menos una cuenta y validar el entorno. Usa `mailquery config` para gestionar cuentas, carpetas adicionales y opciones sin editar TOML a mano (§15, RF-105, RF-106).
 
 ### 13.3 Actualización y desinstalación
 

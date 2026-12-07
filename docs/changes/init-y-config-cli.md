@@ -13,7 +13,7 @@ tags: [cambio]
 
 ## Estado
 
-aprobado
+conciliado (2026-12-06)
 
 ## Contexto
 
@@ -196,24 +196,24 @@ Sin cambios
 
 | ID | Contrato | Archivo | Ancla | Qué cambia | Estado |
 |---|---|---|---|---|---|
-| RC-01 | Excepciones de salida no-JSON | `06-requisitos-funcionales.md` | RF-16 | Añadir `mailboxes --text`, `init` y `config` sin `--json` a las excepciones documentadas de RF-16 | pendiente |
-| RC-02 | Salida de `mailboxes` con `--account` y `--text` | `06-requisitos-funcionales.md` | RF-77 | Referenciar el filtro `--account` y la vista legible `--text` de RF-104 manteniendo JSON por defecto | pendiente |
-| RC-03 | Nuevos requisitos funcionales | `06-requisitos-funcionales.md` | después de RF-103 | Añadir subsección con RF-104, RF-105 y RF-106 | pendiente |
-| RC-04 | Nueva decisión de arquitectura | `08-adr.md` | después de ADR-54 | Añadir fila de ADR-55 | pendiente |
-| RC-05 | Tabla de comandos de la CLI | `12-cli.md` | `` `mailboxes` `` ; `` `mcp serve` `` | Actualizar `mailboxes` con `--text`/`--account` y añadir las filas de `init` y `config` | pendiente |
-| RC-06 | Ayuda raíz y de nuevos comandos | `12.07-ayuda.md` | `La ayuda es texto para humanos` | Actualizar el conteo de comandos, la ayuda raíz (comandos, ejemplos y excepciones no-JSON) y añadir la ayuda de `init`, `config` y `mailboxes --text`/`--account` | pendiente |
-| RC-07 | Paso posterior a la instalación | `13-despliegue.md` | `Después de instalar, declara al menos una cuenta` | Indicar `mailquery init` como vía guiada para crear `~/.mailquery/config.toml` y `mailquery config` para gestionarlo | pendiente |
-| RC-08 | Excepción controlada para modificar `config.toml` | `15-configuracion.md` | `- La aplicación **nunca** modifica este archivo.` | Precisar que los comandos de datos, `doctor`, `mcp` y `skill` nunca modifican `config.toml`, y que solo `mailquery init` y `mailquery config set/add/remove` pueden crearlo o editarlo con validación, respaldo y escritura atómica `0600` | pendiente |
-| RC-09 | Nuevos criterios de aceptación | `20-2-criterios-aceptacion.md` | después de AC-151 | Añadir AC-152 a AC-161 | pendiente |
-| RC-10 | Frontera operador vs. harness | `21-harness.md` | `### 21.4 Servidor MCP` | Precisar que `init` y `config` no se exponen en `tools/list`, que `mailboxes` en MCP no expone `text` y que el agente nunca ejecuta comandos de escritura de configuración | pendiente |
-| RC-11 | Cambios visibles de 3.0.0 | `22-versiones.md` | `**Tabla: Cambios visibles de 3.0.0 en ambas plataformas**` | Añadir filas de `mailquery init`, `mailquery config` y `mailquery mailboxes --text`/`--account` | pendiente |
+| RC-01 | Excepciones de salida no-JSON | `06-requisitos-funcionales.md` | RF-16 | Añadir `mailboxes --text`, `init` y `config` sin `--json` a las excepciones documentadas de RF-16 | conciliado |
+| RC-02 | Salida de `mailboxes` con `--account` y `--text` | `06-requisitos-funcionales.md` | RF-77 | Referenciar el filtro `--account` y la vista legible `--text` de RF-104 manteniendo JSON por defecto | conciliado |
+| RC-03 | Nuevos requisitos funcionales | `06-requisitos-funcionales.md` | después de RF-103 | Añadir subsección con RF-104, RF-105 y RF-106 | conciliado |
+| RC-04 | Nueva decisión de arquitectura | `08-adr.md` | después de ADR-54 | Añadir fila de ADR-55 | conciliado |
+| RC-05 | Tabla de comandos de la CLI | `12-cli.md` | `` `mailboxes` `` ; `` `mcp serve` `` | Actualizar `mailboxes` con `--text`/`--account` y añadir las filas de `init` y `config` | conciliado |
+| RC-06 | Ayuda raíz y de nuevos comandos | `12.07-ayuda.md` | `La ayuda es texto para humanos` | Actualizar el conteo de comandos, la ayuda raíz (comandos, ejemplos y excepciones no-JSON) y añadir la ayuda de `init`, `config` y `mailboxes --text`/`--account` | conciliado |
+| RC-07 | Paso posterior a la instalación | `13-despliegue.md` | `Después de instalar, declara al menos una cuenta` | Indicar `mailquery init` como vía guiada para crear `~/.mailquery/config.toml` y `mailquery config` para gestionarlo | conciliado |
+| RC-08 | Excepción controlada para modificar `config.toml` | `15-configuracion.md` | `- La aplicación **nunca** modifica este archivo.` | Precisar que los comandos de datos, `doctor`, `mcp` y `skill` nunca modifican `config.toml`, y que solo `mailquery init` y `mailquery config set/add/remove` pueden crearlo o editarlo con validación, respaldo y escritura atómica `0600` | conciliado |
+| RC-09 | Nuevos criterios de aceptación | `20-2-criterios-aceptacion.md` | después de AC-151 | Añadir AC-152 a AC-161 | conciliado |
+| RC-10 | Frontera operador vs. harness | `21-harness.md` | `### 21.4 Servidor MCP` | Precisar que `init` y `config` no se exponen en `tools/list`, que `mailboxes` en MCP no expone `text` y que el agente nunca ejecuta comandos de escritura de configuración | conciliado |
+| RC-11 | Cambios visibles de 3.0.0 | `22-versiones.md` | `**Tabla: Cambios visibles de 3.0.0 en ambas plataformas**` | Añadir filas de `mailquery init`, `mailquery config` y `mailquery mailboxes --text`/`--account` | conciliado |
 
 ## Documentos consumidores
 
-- `README.md`: pendiente
-- `README.es.md`: pendiente
-- `skills/mailquery/SKILL.md`: pendiente
-- `docs/INTERFACES.md`: pendiente
+- `README.md`: actualizado
+- `README.es.md`: actualizado
+- `skills/mailquery/SKILL.md`: actualizado
+- `docs/INTERFACES.md`: actualizado
 
 ## Checklist de conciliación
 
@@ -221,15 +221,15 @@ Sin cambios
 
 | ID | Ítem | Cómo se verifica | Estado |
 |---|---|---|---|
-| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | pendiente |
-| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | pendiente |
-| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | pendiente |
-| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | pendiente |
-| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | pendiente |
-| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: "La aplicación **nunca** modifica este archivo" sin la excepción de `init`/`config` | Búsqueda de cada texto | pendiente |
+| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | cumplido |
+| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | cumplido |
+| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | cumplido |
+| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | cumplido |
+| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | cumplido |
+| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: "La aplicación **nunca** modifica este archivo" sin la excepción de `init`/`config` | Búsqueda de cada texto | cumplido |
 | CL-07 | El defecto registrado está cerrado | Su entrada de `docs/KNOWN-DEFECTS.md` | no aplica |
-| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | pendiente |
-| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | pendiente |
+| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | cumplido |
+| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | cumplido |
 
 ## Desviaciones aprobadas
 
