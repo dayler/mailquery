@@ -15,6 +15,7 @@ tags: [prd]
 6. Tratar `uid` según RF-25: string opaco `"<driver>:<native_id>"`.
 7. La herramienta no programa tareas: el harness decide el momento (cron externo, evento, petición del usuario).
 8. Sin *preflight*: `doctor` y `mailboxes` solo para diagnosticar (RF-75).
+9. Alcance de carpetas: el harness se mantiene dentro de las cuentas y carpetas declaradas en `~/.mailquery/config.toml` (`[search].allow_include_mailbox` es `false` por defecto) y nunca usa `--include-mailbox` / `include_mailbox` sin autorización explícita del usuario (RF-107).
 
 ### 21.2 Recetas / preceptos (`docs/recipes/`)
 

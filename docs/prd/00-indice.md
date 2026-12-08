@@ -6,9 +6,9 @@ tags: [prd]
 # PRD — mailquery
 
 **Producto:** `mailquery` — CLI de solo lectura para leer y buscar el correo del cliente de escritorio local desde un harness de agentes (DeepSeek u otro similar): **Apple Mail en macOS** y **Outlook clásico en Windows**, ampliable con plugins de backend.
-**Versión del documento:** 2.22 (un solo PRD para todas las plataformas, en un archivo por sección; incorpora plugins de backend, la recuperación local de adjuntos, el endurecimiento del contenido no confiable, la corrección de defectos de adjuntos, la salida a medida, el id corto de mensaje en Outlook, el servidor MCP por stdio, el log en JSON, la espera del lock de ejecución, la versión del paquete en un solo archivo, los campos de `--fields` documentados en la ayuda, el servidor MCP y la skill, la agrupación por conversación, la dirección del usuario de una cuenta Exchange en Outlook y varios mensajes por llamada en `show` con fila mínima, el cuerpo sin el texto citado por defecto, la salida compacta con `--compact` y en el servidor MCP y el campo `mailbox` como cadena, el tope de bytes por respuesta con `--max-bytes`, los filtros de exclusión en `search` con `--not-from` y `--not-subject`, el `--since` obligatorio con el tope de antigüedad `[search].max_age`, el filtro disyuntivo de cuerpo `--text-any` en `search`, el contexto de coincidencia `--matches` en `search`, el aviso de escaneo costoso `W_COSTLY_SCAN`, la agrupación homogénea de warnings repetidos y los comandos de instalación `mcp install` y `skill install` con recursos embebidos y scripts de instalación deprecados, los comandos `init` y `config` con asistente interactivo y gestión validada de `config.toml`, y `mailboxes --text`/`--account`).
+**Versión del documento:** 2.23 (un solo PRD para todas las plataformas, en un archivo por sección; incorpora plugins de backend, la recuperación local de adjuntos, el endurecimiento del contenido no confiable, la corrección de defectos de adjuntos, la salida a medida, el id corto de mensaje en Outlook, el servidor MCP por stdio, el log en JSON, la espera del lock de ejecución, la versión del paquete en un solo archivo, los campos de `--fields` documentados en la ayuda, el servidor MCP y la skill, la agrupación por conversación, la dirección del usuario de una cuenta Exchange en Outlook y varios mensajes por llamada en `show` con fila mínima, el cuerpo sin el texto citado por defecto, la salida compacta con `--compact` y en el servidor MCP y el campo `mailbox` como cadena, el tope de bytes por respuesta con `--max-bytes`, los filtros de exclusión en `search` con `--not-from` y `--not-subject`, el `--since` obligatorio con el tope de antigüedad `[search].max_age`, el filtro disyuntivo de cuerpo `--text-any` en `search`, el contexto de coincidencia `--matches` en `search`, el aviso de escaneo costoso `W_COSTLY_SCAN`, la agrupación homogénea de warnings repetidos y los comandos de instalación `mcp install` y `skill install` con recursos embebidos y scripts de instalación deprecados, los comandos `init` y `config` con asistente interactivo y gestión validada de `config.toml`, `mailboxes --text`/`--account`, y el control de alcance `[search].allow_include_mailbox` con `E_INCLUDE_MAILBOX_DISABLED` y `W_SCOPE_EXPANDED`).
 **Versión del paquete:** `3.0.0` (en `develop` se anuncia una pre-release de `3.0.0`; sin publicar, §22.3).
-**Fecha:** 2026-12-06.
+**Fecha:** 2026-12-08.
 **Repositorio:** <https://github.com/dayler/mailquery>.
 **Estado:** describe el producto implementado en `develop`; el paquete sigue sin publicar (§22.3). Las aprobaciones y las conciliaciones de cada versión están en [HISTORIAL.md](HISTORIAL.md).
 
@@ -34,9 +34,9 @@ tags: [prd]
 | 3 Objetivos | [03-objetivos.md](03-objetivos.md) | O1…O28 |
 | 4 Garantía de solo lectura | [04-solo-lectura.md](04-solo-lectura.md) | — |
 | 5 Usuarios y casos de uso | [05-usuarios.md](05-usuarios.md) | CU-01…CU-10 |
-| 6 Requisitos funcionales | [06-requisitos-funcionales.md](06-requisitos-funcionales.md) | RF-01…RF-106 |
+| 6 Requisitos funcionales | [06-requisitos-funcionales.md](06-requisitos-funcionales.md) | RF-01…RF-107 |
 | 7 Requisitos no funcionales | [07-requisitos-no-funcionales.md](07-requisitos-no-funcionales.md) | RNF-01…RNF-22 |
-| 8 Decisiones de arquitectura | [08-adr.md](08-adr.md) | ADR-01…ADR-55 |
+| 8 Decisiones de arquitectura | [08-adr.md](08-adr.md) | ADR-01…ADR-56 |
 | 9 Arquitectura | [09-arquitectura.md](09-arquitectura.md) | — |
 | 10 Estructura de carpetas | [10-carpetas-y-cache.md](10-carpetas-y-cache.md) | — |
 | 11 Modelo de datos | [11-modelo-de-datos.md](11-modelo-de-datos.md) | — |
@@ -60,7 +60,7 @@ tags: [prd]
 | 17 Comportamiento ante errores | [17-comportamiento-errores.md](17-comportamiento-errores.md) | — |
 | 18 Procesamiento único e idempotencia | [18-procesamiento-unico.md](18-procesamiento-unico.md) | — |
 | 19 Rendimiento | [19-rendimiento.md](19-rendimiento.md) | — |
-| 20 Criterios de aceptación | [introducción](20-1-criterios-aceptacion.md) · [criterios](20-criterios-aceptacion.md) · [criterios 2](20-2-criterios-aceptacion.md) | AC-01…AC-161 |
+| 20 Criterios de aceptación | [introducción](20-1-criterios-aceptacion.md) · [criterios](20-criterios-aceptacion.md) · [criterios 2](20-2-criterios-aceptacion.md) | AC-01…AC-165 |
 | 21 Operación con el harness | [21-harness.md](21-harness.md) | — |
 | 22 Versiones | [22-versiones.md](22-versiones.md) | — |
 | 23 Riesgos y mitigaciones | [23-riesgos.md](23-riesgos.md) | — |
@@ -83,6 +83,6 @@ El PRD solo cambia al conciliar una unidad de cambio de `docs/changes/`. Cuándo
 
 | O | CU | RF | RNF | ADR | AC |
 |---|---|---|---|---|---|
-| O29 | CU-11 | RF-107 | RNF-23 | ADR-56 | AC-162 |
+| O29 | CU-11 | RF-108 | RNF-23 | ADR-57 | AC-166 |
 
 Esta tabla se actualiza al conciliar una unidad de cambio.
