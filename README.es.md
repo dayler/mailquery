@@ -347,6 +347,7 @@ json = true                    # false (default): texto en mailquery.log
 default_limit = 20             # 1..200
 max_scan = 5000                # 100..50000
 max_age = "1y"                 # "none" o 1d..100y; tope de cuánto puede retroceder la búsqueda
+allow_include_mailbox = false  # true | false (default false): permite search --include-mailbox
 ```
 
 `--since` es **obligatorio** en `search`, y `[search].max_age` es el tope duro
@@ -357,6 +358,15 @@ anulación** en la CLI ni en el servidor MCP: para permitir ventanas más
 antiguas hay que subir `[search].max_age` en `config.toml`. Para el día a día
 empieza con `--since 3mo` y no busques más atrás de 3 meses sin preguntar antes
 al usuario.
+
+`[search].allow_include_mailbox` vale `false` por defecto (sin flag de
+anulación en la CLI ni en el servidor MCP): las búsquedas se quedan dentro de
+las cuentas y carpetas declaradas en `config.toml` (`INBOX` y `mailbox_list`),
+y pasar `--include-mailbox` / `include_mailbox` falla antes de abrir el cliente
+de correo con `E_INCLUDE_MAILBOX_DISABLED` (exit 4). Solo el operador puede
+activarlo (por ejemplo con `mailquery config set search.allow_include_mailbox
+true`), e incluso entonces el agente solo debe usar `--include-mailbox` cuando el
+usuario pida explícitamente buscar fuera de `config.toml`.
 
 ### Recuperación de adjuntos (`[attachments]`)
 
@@ -884,7 +894,7 @@ se parten entre páginas. Si no queda nada fuera de la página, `truncated`,
 ```bash
 mailquery search --subject factura --since 6mo --group-by domain,month --limit 1
 mailquery search --from proveedor --since 3mo --group-by from
-mailquery search --since 2w --include-mailbox Sent --group-by thread --limit 1 --fields mailbox
+mailquery search --since 2w --include-mailbox Sent --group-by thread --limit 1 --fields mailbox   # requiere allow_include_mailbox = true y petición del usuario
 mailquery search --since 3mo --unread --count
 ```
 
@@ -906,12 +916,13 @@ Salida del primer comando, abreviada (`ok`, `command`, `generated_at` y
 ```
 
 Cuando `search` no encuentra nada (`count: 0`), `hint` dice cuántas carpetas y
-cuentas se buscaron y cómo ampliar el alcance, sin nombres de carpetas ni de
-cuentas: `no messages matched in 2 folder(s) of 2 account(s); run "mailquery
-mailboxes" to see other folders, or add --include-mailbox`. Un store excluido
-no cuenta; si no se lee ninguna cuenta (ninguna declarada o todas excluidas),
-`hint` sigue en `null` y aparece `W_NO_ACCOUNTS`. `new` sin correo nuevo
-mantiene `hint: null`.
+cuentas se buscaron sin nombres de carpetas ni de cuentas:
+`no messages matched in 2 folder(s) of 2 account(s) configured in config.toml`
+(o `no messages matched in 2 folder(s) of 2 account(s); ask the user before
+searching other folders` cuando `[search].allow_include_mailbox = true`). Un
+store excluido no cuenta; si no se lee ninguna cuenta (ninguna declarada o
+todas excluidas), `hint` sigue en `null` y aparece `W_NO_ACCOUNTS`. `new` sin
+correo nuevo mantiene `hint: null`.
 
 `--text` y `--text-any` leen el cuerpo de cada candidato en una sola pasada, así
 que multiplican el trabajo: mantén su ventana pequeña (`--since 3mo` salvo que
@@ -920,7 +931,11 @@ el usuario pida más). Toda búsqueda de `search` está acotada por `--since` y
 5000), falla con `E_SCAN_TOO_LARGE` (exit 4) nombrando `--text-any` cuando es
 uno de los filtros. En Windows, `--to` y `--cc` **no acotan** `--text` ni
 `--text-any` (comprobarlos obliga a abrir cada mensaje); en macOS sí.
-`--include-mailbox` solo acepta carpetas de cuentas declaradas. `scan.mode` es
+`--include-mailbox` solo acepta carpetas de cuentas declaradas, está
+deshabilitado por defecto (`[search].allow_include_mailbox = false`, fallando
+con `E_INCLUDE_MAILBOX_DISABLED`), requiere autorización explícita del usuario
+incluso cuando está habilitado y añade `W_SCOPE_EXPANDED` a `warnings[]`
+cuando se buscan carpetas extra fuera de `config.toml`. `scan.mode` es
 `metadata` o `text`.
 
 **Evita inflar el contexto.** Agrupa sinónimos o variantes idiomáticas con
@@ -1215,7 +1230,11 @@ iniciales y con `-` convertido en `_`: `include_mailbox` es `--include-mailbox`,
 es el argumento posicional de `show` y `attachment` y es obligatorio. Como en
 la CLI, `since` es un parámetro **obligatorio** de la herramienta `search`: una
 llamada sin él falla en la validación de esquema con `E_USAGE`, y un `since` o
-`until` anterior a `[search].max_age` falla con `E_TIME_OUT_OF_RANGE` (exit 4). `doctor`
+`until` anterior a `[search].max_age` falla con `E_TIME_OUT_OF_RANGE` (exit 4).
+`include_mailbox` obedece a `[search].allow_include_mailbox` (por defecto
+`false`, fallando con `E_INCLUDE_MAILBOX_DISABLED`, exit 4), y las
+instrucciones del servidor exigen quedarse dentro de `config.toml` salvo que el
+usuario pida lo contrario explícitamente. `doctor`
 se ejecuta siempre con `--json`; `json` no es un parámetro. La llamada
 `{"since": "1w", "unread": true, "fields": ["snippet"]}` de `search` es
 exactamente `mailquery search --since=1w --unread --fields=snippet`. `search`
@@ -1528,7 +1547,7 @@ abren ni ejecutan los archivos recuperados.
 | El comando usa otro Python o falla con `ModuleNotFoundError` | `pipx` instaló la app con otro intérprete | `pipx list`; `pipx reinstall --python <python> mailquery` |
 | `Failed to delete ...\pipx\trash\...`, `symlink missing or pointing to unexpected location` o `Access to the path ... is denied` en `mailquery.exe` (Windows) | Un proceso `mailquery` en ejecución (normalmente `mailquery mcp serve` lanzado por un cliente MCP como Claude Code o Antigravity) bloquea `mailquery.exe` y el venv de `pipx`, impidiendo que `pipx` o `Remove-Item` los reemplacen incluso como Administrador | Cierra los clientes MCP (o desactiva el servidor MCP de `mailquery`), luego ejecuta `Stop-Process -Name mailquery -Force -ErrorAction SilentlyContinue`, `Remove-Item -Force "$HOME\.local\bin\mailquery.exe"`, `Remove-Item -Recurse -Force "$env:LOCALAPPDATA\pipx\pipx\trash\*mailquery*"` y `pipx reinstall mailquery` |
 | `count: 0` y `W_NO_ACCOUNTS` | No hay cuentas declaradas | Ejecuta `mailquery init` o `mailquery config add "<cuenta>"` (ver `mailquery mailboxes --text`) |
-| `count: 0` sin warnings | Rango de fechas, patrón o carpeta | Revisa `--since`/`--until`, prueba un patrón más corto y mira `included` en `mailboxes`; el `hint` dice cuántas carpetas y cuentas se buscaron, y `mailquery mailboxes` o `--include-mailbox` amplían el alcance; `new` no emite histórico: usa `search` |
+| `count: 0` sin warnings | Rango de fechas, patrón o carpeta | Revisa `--since`/`--until`, prueba un patrón más corto y mira `included` en `mailboxes`; añade carpetas permanentes con `mailquery config add` (o pregunta al usuario antes de usar `--include-mailbox` si `search.allow_include_mailbox = true`); `new` no emite histórico: usa `search` |
 | `W_STORE_EXCLUDED` (Windows) | La cuenta declarada es un store excluido (compartido, online, ruta de red…) | Mira el motivo en `mailboxes` → `excluded_stores` |
 | `E_PERMISSION` (3) | Falta FDA en macOS, o no hay permiso sobre el home o sobre una caché | Ver [Permisos](#permisos) |
 | `E_DEPENDENCY_MISSING` / `E_CLIENT_UNSUPPORTED` (3, Windows) | Falta `pywin32` / no hay Outlook clásico 16.0 | `pipx reinstall mailquery` / instala Outlook clásico |
@@ -1545,6 +1564,7 @@ abren ni ejecutan los archivos recuperados.
 | `E_ATTACHMENT_UNREADABLE` (3) | El adjunto está corrupto o protegido con S/MIME | Revísalo en el cliente de correo; los adjuntos S/MIME no se pueden extraer |
 | `E_IO` (3) | Fallo de E/S de la caché de adjuntos, la caché de ids nativos o el staging (espacio, cuota, sistema de archivos) | Revisa el espacio libre y los permisos de `~/.mailquery`, y reintenta |
 | `E_TIME_OUT_OF_RANGE` / `E_SCAN_TOO_LARGE` (4) | `--since`/`--until` anterior a `[search].max_age` / demasiados candidatos | Busca dentro de `[search].max_age` (empieza con `--since 3mo`) o sube `search.max_age` en `config.toml`; para demasiados candidatos sube `search.max_scan` (máx. 50000) |
+| `E_INCLUDE_MAILBOX_DISABLED` (4) | `--include-mailbox` / `include_mailbox` usado con `[search].allow_include_mailbox = false` (por defecto) | Añade la carpeta con `mailquery config add` o activa `mailquery config set search.allow_include_mailbox true` si quieres permitir ampliaciones puntuales |
 | `E_INTERNAL` (1) | Fallo inesperado | Revisa `~/.mailquery/logs/mailquery.log` (o `mailquery.jsonl` con `[logging].json = true`) con `--log-level debug` |
 
 ## Licencia

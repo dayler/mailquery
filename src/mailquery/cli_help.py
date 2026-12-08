@@ -62,7 +62,10 @@ Notes:
   narrow. With more than [search].max_scan candidates after the filters the
   query fails with E_SCAN_TOO_LARGE (exit 4).
   --include-mailbox takes folders of declared accounts; INBOX is the inbox of the
-  first declared account.
+  first declared account. It is disabled by default ([search].allow_include_mailbox
+  = false, failing with E_INCLUDE_MAILBOX_DISABLED, exit 4, before opening the
+  client); when enabled, adding extra folders emits W_SCOPE_EXPANDED and must only
+  be used when the user explicitly asks to search outside ~/.mailquery/config.toml.
   URLs in the subject, the names, the headers and the body are neutralized by
   default ([content].url_display = "keep" keeps the exact text); --strip-links
   replaces every URL with [link omitted]. The filters always compare the original
@@ -88,7 +91,8 @@ Notes:
   or --group-by to size the result first, and call show once only a few
   candidates are left instead of widening the scan.
   When search finds no messages, hint says how many folders and accounts were
-  searched and how to widen the scope.
+  searched and reminds the caller to stay within config.toml (or ask the user
+  before searching other folders when allow_include_mailbox = true).
 """
 
 _NEW_EPILOG = """\

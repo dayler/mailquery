@@ -34,7 +34,10 @@ SERVER_INSTRUCTIONS = (
     "synonyms or spelling variants, pass them together in `text_any` (one call matches "
     "any of its values) instead of running one search per variant. Keep `limit` small "
     "in exploratory searches or use `count` or `group_by` to size the result first, "
-    "and call `show` once the candidate set is small instead of widening the scan."
+    "and call `show` once the candidate set is small instead of widening the scan. "
+    "Stay within the folders configured in ~/.mailquery/config.toml: include_mailbox "
+    "is disabled by default ([search].allow_include_mailbox = false), and even when "
+    "enabled use it only when the user explicitly asks to search outside config.toml."
 )
 
 #: Tools exposed by the server, in ``tools/list`` order.

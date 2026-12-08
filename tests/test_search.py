@@ -972,8 +972,7 @@ class SearchTextTest(SearchFixtureTest):
         self.assertFalse(result["truncated"])
         self.assertEqual(
             result["hint"],
-            'no messages matched in 4 folder(s) of 3 account(s); run "mailquery '
-            'mailboxes" to see other folders, or add --include-mailbox',
+            "no messages matched in 4 folder(s) of 3 account(s) configured in config.toml",
         )
         self.assertEqual(result["scan"]["mode"], "text")
 
@@ -3314,8 +3313,7 @@ class ExclusionFiltersTest(unittest.TestCase):
         self.assertEqual(payload["messages"], [])
         self.assertEqual(
             payload["hint"],
-            'no messages matched in 1 folder(s) of 1 account(s); run "mailquery '
-            'mailboxes" to see other folders, or add --include-mailbox',
+            "no messages matched in 1 folder(s) of 1 account(s) configured in config.toml",
         )
 
     def test_ut_sr_23_12_excluded_rows_are_not_candidates_or_read(self) -> None:

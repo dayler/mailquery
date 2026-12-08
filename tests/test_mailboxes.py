@@ -314,6 +314,7 @@ class ReferenceTests(_AppleCase):
 
     def test_ut_mbx_02_01_copied_path_resolves(self) -> None:
         """UT-MBX-02.01: a copied ``path`` resolves in ``mailbox_list`` and ``--include-mailbox``."""
+        write_config(self.home, '[search]\nallow_include_mailbox = true\n\n' + DEFAULT_CONFIG)
         path = self.folder(ACCOUNT_ICLOUD, "Archivo")["path"]
         included = self.run_ok("search", "--since", "1y", "--include-mailbox", path)
         self.assertGreaterEqual(included["count"], 1)
@@ -326,6 +327,7 @@ class ReferenceTests(_AppleCase):
         folder = self.folder(ACCOUNT_ICLOUD, "Archivo")
         for ref in (folder["name"], folder["url"]):
             with self.subTest(ref=ref):
+                write_config(self.home, '[search]\nallow_include_mailbox = true\n\n' + DEFAULT_CONFIG)
                 payload = self.run_ok("search", "--since", "1y", "--include-mailbox", ref)
                 self.assertGreaterEqual(payload["count"], 1)
                 write_config(

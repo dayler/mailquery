@@ -1284,7 +1284,7 @@ Esquema cerrado de `config.toml`, resolución de alcance por driver y
 `[attachments]` y `[lock]` (PRD §6.5 RF-34, §6.6 RF-40, RF-47, RF-49, RF-89, §15).
 
 Tipos: `LoggingConfig(level, max_size_mb, json)`, `SearchConfig(default_limit,
-max_scan, max_age, max_age_seconds)`, `NewConfig(default_limit, lookback, lookback_seconds)`,
+max_scan, max_age, max_age_seconds, allow_include_mailbox)`, `NewConfig(default_limit, lookback, lookback_seconds)`,
 `AttachmentsConfig(enabled, max_file_size_mb, max_total_size_mb, max_count,
 timeout_seconds)`,
 `ContentConfig(url_display)`, `LockConfig(retries, initial_delay_ms,
@@ -1445,8 +1445,7 @@ ascendentes con `null` al final (`mailbox` como cadena). Más de 50 grupos ⇒
 `count`, `run_search` devuelve `{count, hint, warnings, scan}` sin `messages` ni
 `truncated`, con solo warnings de alcance y, si `scan.mode == "text"` supera el umbral de RF-99,
 `W_COSTLY_SCAN`, sin leer cabeceras ni entregar cuerpos. El `hint` de un
-`search` con `count: 0` es `no messages matched in <n> folder(s) of <m> account(s); run
-"mailquery mailboxes" to see other folders, or add --include-mailbox`: `<m>` son las cuentas
+`search` con `count: 0` es `no messages matched in <n> folder(s) of <m> account(s) configured in config.toml` (o `no messages matched in <n> folder(s) of <m> account(s); ask the user before searching other folders` cuando `[search].allow_include_mailbox = true`): `<m>` son las cuentas
 de `resolved` (nunca las excluidas) y `<n>` sus carpetas únicas (INBOX, `mailbox_list` y
 `--include-mailbox`); sin cuentas leídas es `null`. Se calcula del alcance ya resuelto, sin
 llamadas nuevas al driver. Las filas emitidas son las únicas que se leen (cabeceras de A6 o
@@ -2339,8 +2338,7 @@ uid>"` (Windows). `hint` (RF-14) es `null` cuando hay resultados y `truncated=fa
 --limit (máx. 200)"`, y además se emite
 `W_RESULTS_TRUNCATED: <N> more messages match; refine the filters or raise --limit`. Con
 `count: 0` y al menos una cuenta leída, `hint` es
-`no messages matched in <n> folder(s) of <m> account(s); run "mailquery mailboxes" to see
-other folders, or add --include-mailbox` (sin nombres y sin llamadas nuevas al driver); sin
+`no messages matched in <n> folder(s) of <m> account(s) configured in config.toml` (o `no messages matched in <n> folder(s) of <m> account(s); ask the user before searching other folders` si `[search].allow_include_mailbox = true`, sin nombres y sin llamadas nuevas al driver); sin
 cuentas leídas es `null` y aparece `W_NO_ACCOUNTS`.
 
 Con `--group-by`, `messages[]` se sustituye por `groups[]` (RF-70):

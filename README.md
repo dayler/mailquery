@@ -343,6 +343,7 @@ json = true                    # false (default): text in mailquery.log
 default_limit = 20             # 1..200
 max_scan = 5000                # 100..50000
 max_age = "1y"                 # "none" or 1d..100y; ceiling on how far back the search may go
+allow_include_mailbox = false  # true | false (default false): allow search --include-mailbox
 ```
 
 `--since` is **mandatory** in `search`, and `[search].max_age` is the hard
@@ -353,6 +354,15 @@ override flag** in the CLI or the MCP server: to allow older windows, raise
 `[search].max_age` in `config.toml`. For day-to-day use start with
 `--since 3mo` and do not search further back than 3 months without asking the
 user first.
+
+`[search].allow_include_mailbox` defaults to `false` (no CLI or MCP override
+flag): searches stay inside the accounts and folders declared in
+`config.toml` (`INBOX` and `mailbox_list`), and `--include-mailbox` /
+`include_mailbox` fails before opening the mail client with
+`E_INCLUDE_MAILBOX_DISABLED` (exit 4). Only the operator can enable it (for
+example with `mailquery config set search.allow_include_mailbox true`), and
+even then agents must only use `--include-mailbox` when the user explicitly
+asks to search outside `config.toml`.
 
 ### Attachment recovery (`[attachments]`)
 
@@ -867,7 +877,7 @@ between pages. If nothing is left out of the page, `truncated`, `warnings[]` and
 ```bash
 mailquery search --subject factura --since 6mo --group-by domain,month --limit 1
 mailquery search --from proveedor --since 3mo --group-by from
-mailquery search --since 2w --include-mailbox Sent --group-by thread --limit 1 --fields mailbox
+mailquery search --since 2w --include-mailbox Sent --group-by thread --limit 1 --fields mailbox   # requires allow_include_mailbox = true and user request
 mailquery search --since 3mo --unread --count
 ```
 
@@ -889,12 +899,13 @@ Output of the first command, abbreviated (`ok`, `command`, `generated_at` and
 ```
 
 When `search` finds nothing (`count: 0`), `hint` says how many folders and
-accounts were searched and how to widen the scope, without folder or account
-names: `no messages matched in 2 folder(s) of 2 account(s); run "mailquery
-mailboxes" to see other folders, or add --include-mailbox`. Excluded stores do
-not count; when no account is read (none declared, or all of them excluded),
-`hint` stays `null` and `W_NO_ACCOUNTS` appears. `new` without new mail keeps
-`hint: null`.
+accounts were searched without folder or account names:
+`no messages matched in 2 folder(s) of 2 account(s) configured in config.toml`
+(or `no messages matched in 2 folder(s) of 2 account(s); ask the user before
+searching other folders` when `[search].allow_include_mailbox = true`). Excluded
+stores do not count; when no account is read (none declared, or all of them
+excluded), `hint` stays `null` and `W_NO_ACCOUNTS` appears. `new` without new
+mail keeps `hint: null`.
 
 `--text` and `--text-any` read the body of every candidate in a single pass, so
 they multiply the work: keep their window small (`--since 3mo` unless the user
@@ -903,8 +914,11 @@ if more than `[search].max_scan` candidates remain (default 5000), it fails with
 `E_SCAN_TOO_LARGE` (exit 4) naming `--text-any` when it is one of the filters.
 On Windows, `--to` and `--cc` **do not narrow** `--text` or `--text-any`
 (checking them forces opening every message); on macOS they do.
-`--include-mailbox` only accepts folders of declared accounts. `scan.mode` is
-`metadata` or `text`.
+`--include-mailbox` only accepts folders of declared accounts, is disabled by
+default (`[search].allow_include_mailbox = false`, failing with
+`E_INCLUDE_MAILBOX_DISABLED`), requires explicit user authorization even when
+enabled, and adds `W_SCOPE_EXPANDED` to `warnings[]` whenever extra folders
+outside `config.toml` are searched. `scan.mode` is `metadata` or `text`.
 
 **Avoid context bloat.** Group synonyms or language variants with `--text-any`
 (`text_any` in MCP) instead of running a search per term: one scan covers them
@@ -1194,6 +1208,9 @@ removed and `-` replaced by `_`: `include_mailbox` is `--include-mailbox`,
 Like in the CLI, `since` is a **required** parameter of the `search` tool: a
 call without it fails at schema validation with `E_USAGE`, and a `since` or
 `until` older than `[search].max_age` fails with `E_TIME_OUT_OF_RANGE` (exit 4).
+`include_mailbox` obeys `[search].allow_include_mailbox` (default `false`,
+failing with `E_INCLUDE_MAILBOX_DISABLED`, exit 4), and server instructions
+require staying within `config.toml` unless the user explicitly asks otherwise.
 `doctor` always runs with `--json`; `json` is not a parameter. The call
 `{"since": "1w", "unread": true, "fields": ["snippet"]}` on `search` is exactly
 `mailquery search --since=1w --unread --fields=snippet`. `search` also takes the
@@ -1501,7 +1518,7 @@ recovered files.
 | The command uses another Python or fails with `ModuleNotFoundError` | `pipx` installed the app with another interpreter | `pipx list`; `pipx reinstall --python <python> mailquery` |
 | `Failed to delete ...\pipx\trash\...`, `symlink missing or pointing to unexpected location`, or `Access to the path ... is denied` on `mailquery.exe` (Windows) | A running `mailquery` process (typically `mailquery mcp serve` hosted by an MCP client such as Claude Code or Antigravity) locks `mailquery.exe` and the `pipx` venv, preventing `pipx` or `Remove-Item` from replacing them even as Administrator | Close the MCP clients (or disable the `mailquery` MCP server), then run `Stop-Process -Name mailquery -Force -ErrorAction SilentlyContinue`, `Remove-Item -Force "$HOME\.local\bin\mailquery.exe"`, `Remove-Item -Recurse -Force "$env:LOCALAPPDATA\pipx\pipx\trash\*mailquery*"` and `pipx reinstall mailquery` |
 | `count: 0` and `W_NO_ACCOUNTS` | No declared accounts | Run `mailquery init` or `mailquery config add "<account>"` (see `mailquery mailboxes --text`) |
-| `count: 0` with no warnings | Date range, pattern or folder | Check `--since`/`--until`, try a shorter pattern and check `included` in `mailboxes`; the `hint` says how many folders and accounts were searched, and `mailquery mailboxes` or `--include-mailbox` widen the scope; `new` does not emit history: use `search` |
+| `count: 0` with no warnings | Date range, pattern or folder | Check `--since`/`--until`, try a shorter pattern and check `included` in `mailboxes`; add permanent folders with `mailquery config add` (or ask the user before using `--include-mailbox` when `search.allow_include_mailbox = true`); `new` does not emit history: use `search` |
 | `W_STORE_EXCLUDED` (Windows) | The declared account is an excluded store (shared, online, network path…) | See the reason in `mailboxes` → `excluded_stores` |
 | `E_PERMISSION` (3) | FDA missing on macOS, or no permission on the home or on a cache | See [Permissions](#permissions) |
 | `E_DEPENDENCY_MISSING` / `E_CLIENT_UNSUPPORTED` (3, Windows) | `pywin32` missing / not classic Outlook 16.0 | `pipx reinstall mailquery` / install classic Outlook |
@@ -1518,6 +1535,7 @@ recovered files.
 | `E_ATTACHMENT_UNREADABLE` (3) | The attachment is corrupt or S/MIME-protected | Inspect it in the mail client; S/MIME attachments cannot be extracted |
 | `E_IO` (3) | I/O failure of the attachment cache, the native id cache or staging (space, quota, file system) | Check free space and permissions of `~/.mailquery`, then retry |
 | `E_TIME_OUT_OF_RANGE` / `E_SCAN_TOO_LARGE` (4) | `--since`/`--until` older than `[search].max_age` / too many candidates | Search inside `[search].max_age` (start with `--since 3mo`) or raise `search.max_age` in `config.toml`; raise `search.max_scan` for too many candidates (max 50000) |
+| `E_INCLUDE_MAILBOX_DISABLED` (4) | `--include-mailbox` / `include_mailbox` used while `[search].allow_include_mailbox = false` (default) | Add the folder via `mailquery config add` or enable `mailquery config set search.allow_include_mailbox true` if you want ad-hoc expansion |
 | `E_INTERNAL` (1) | Unexpected failure | Check `~/.mailquery/logs/mailquery.log` (or `mailquery.jsonl` with `[logging].json = true`) with `--log-level debug` |
 
 ## License
