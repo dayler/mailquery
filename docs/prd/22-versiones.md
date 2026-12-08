@@ -91,6 +91,7 @@ Por ADR-16, la versión 2.0.0 cambia en macOS exactamente esto; todo lo demás d
 | `mailboxes --text` y `--account` | Solo salida JSON; sin filtro de cuenta | `mailquery mailboxes --text` imprime una vista tabular en texto en inglés con los `path` exactos y marcador `*` en las carpetas incluidas; `--account <account>` filtra la salida a una cuenta (RF-104) |
 | Comando `init` | — | `mailquery init` ejecuta el preflight, selecciona cuentas del backend nativo y de los plugins instalados, y genera `~/.mailquery/config.toml` de forma guiada o no interactiva (RF-106) |
 | Comando `config` | — | `mailquery config` consulta y edita `~/.mailquery/config.toml` de forma validada y atómica: `path`, `list`, `get`, `set`, `add` y `remove`, con respaldo y escritura atómica `0600` (RF-105) |
+| Control de `--include-mailbox` | `--include-mailbox` disponible sin restricción; `hint` sin resultados lo sugiere | `[search].allow_include_mailbox` (default `false`, sin flag de anulación, editable con `mailquery config set`); si es `false` falla con `E_INCLUDE_MAILBOX_DISABLED` (exit 4) antes de abrir el cliente; si es `true` y añade carpetas externas emite `W_SCOPE_EXPANDED`; `hint` sin resultados y reglas de skill/MCP prohíben ampliar sin autorización (RF-107) |
 
 **macOS.** Además de lo que el §22.2 y la tabla común ya listan, `3.0.0` cambia en macOS exactamente esto:
 

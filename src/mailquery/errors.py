@@ -45,6 +45,7 @@ _EXIT_ERRORS: Final[dict[int, tuple[str, ...]]] = {
     4: (
         "E_TIME_OUT_OF_RANGE",
         "E_SCAN_TOO_LARGE",
+        "E_INCLUDE_MAILBOX_DISABLED",
         "E_ATTACHMENT_BLOCKED",
         "E_ATTACHMENT_TOO_LARGE",
     ),

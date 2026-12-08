@@ -70,6 +70,12 @@ _KEY_SPECS = (
     _key("search", "max_scan", "int", _config.DEFAULT_SEARCH_MAX_SCAN,
          _config.MIN_SEARCH_MAX_SCAN, _config.MAX_SEARCH_MAX_SCAN),
     _key("search", "max_age", "max_age", _config.DEFAULT_SEARCH_MAX_AGE),
+    _key(
+        "search",
+        "allow_include_mailbox",
+        "bool",
+        _config.DEFAULT_SEARCH_ALLOW_INCLUDE_MAILBOX,
+    ),
     _key("new", "default_limit", "int", _config.DEFAULT_NEW_LIMIT,
          _config.MIN_NEW_LIMIT, _config.MAX_NEW_LIMIT),
     _key("new", "lookback", "duration", _config.DEFAULT_LOOKBACK),

@@ -38,9 +38,11 @@
 # max_scan = 5000                # 100..50000
 # max_age = "1y"                 # "none" or 1d..100y; hard ceiling: --since and
 #                                # --until may not go back further (no override flag)
+# allow_include_mailbox = false  # true allows search --include-mailbox (default false;
+#                                # no override flag in CLI or MCP)
 # `mailquery search` always requires --since; for day-to-day use start with
 # --since 3mo and do not search further back than 3 months without asking the
-# user first.
+# user first. Keep searches within the folders declared in [scope.*].
 
 # [new]
 # default_limit = 100            # 1..500

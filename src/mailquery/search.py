@@ -38,13 +38,14 @@ from mailquery.search_filters import (
     _fold,
     _matches_all_terms,
     _matches_any_term,
+    _no_results_hint,
     _not_subject_groups,
     _scan_too_large,
     matches,
     wildcard_to_regex,
 )
 from mailquery.state import Cursor, EmittedUid
-from mailquery.warnings import assemble_search_warnings
+from mailquery.warnings import assemble_search_warnings, scope_expanded_warning
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from mailquery.backends.base import AccountRow, BodyRow, MailBackend, MailboxRow
@@ -400,14 +401,24 @@ def _driver_runs(
 def _apply_include_mailboxes(
     runs: "Mapping[str, _DriverRun]",
     includes: "Sequence[tuple[str, MailboxRow]]",
-) -> None:
-    """Add the ``--include-mailbox`` folders to the run of their own driver."""
+) -> list[str]:
+    """Add the ``--include-mailbox`` folders to the run of their own driver.
+
+    Returns ``"<account label>/<path>"`` labels of folders not already in scope.
+    """
+    added: list[str] = []
     for driver, mailbox in includes:
         run = runs.get(driver)
         if run is None:  # pragma: no cover - includes resolve inside declared scopes
             continue
+        if mailbox["id"] in run.allowed_ids:
+            continue
         run.allowed_ids = frozenset((*run.allowed_ids, mailbox["id"]))
         run.mailbox_map.setdefault(mailbox["id"], mailbox)
+        label = _mailbox_label_path(run.accounts, mailbox)
+        if label:
+            added.append(label)
+    return added
 
 
 def _include_rows(
@@ -573,6 +584,7 @@ def run_search(
     max_bytes: int | None = None,
     compact: bool = False,
     generated_at: str | None = None,
+    allow_include_mailbox: bool = False,
 ) -> dict:
     """Return the ``search`` payload.
 
@@ -629,22 +641,19 @@ def run_search(
     )
     scope_warnings = _activation_warnings(warning_backends, excluded)
 
+    allow_include = bool(getattr(config.search, "allow_include_mailbox", False))
     includes = _include_entries(
         backend, resolved, filters.include_mailboxes, drivers=drivers, native=native_name
     )
     scope_size = _scope_size(resolved, includes)
     if not resolved and not includes:
-        return _empty_search_result(
-            mode,
-            started,
-            [NO_ACCOUNTS_WARNING, *scope_warnings],
-            _no_results_hint(*scope_size),
-        )
-    _apply_include_mailboxes(runs, includes)
+        hint = _no_results_hint(*scope_size, allow_include_mailbox=allow_include)
+        return _empty_search_result(mode, started, [NO_ACCOUNTS_WARNING, *scope_warnings], hint)
+    if expanded_warning := scope_expanded_warning(_apply_include_mailboxes(runs, includes)):
+        scope_warnings.append(expanded_warning)
     if not any(run.allowed_ids for run in runs.values()):
-        return _empty_search_result(
-            mode, started, scope_warnings, _no_results_hint(*scope_size)
-        )
+        hint = _no_results_hint(*scope_size, allow_include_mailbox=allow_include)
+        return _empty_search_result(mode, started, scope_warnings, hint)
 
     opened_before = {
         driver: _items_opened(run.backend) for driver, run in runs.items()
@@ -706,35 +715,18 @@ def run_search(
         scan = _scan_dict(
             mode, candidates, _counted_reads(runs, opened_before, scan_reads, {}), started
         )
-        return {
-            "count": len(merged),
-            "hint": _no_results_hint(*scope_size) if not merged else None,
-            "warnings": assemble_search_warnings(scope_warnings, scan),
-            "scan": scan,
-        }
+        hint = None if merged else _no_results_hint(*scope_size, allow_include_mailbox=allow_include)
+        warnings = assemble_search_warnings(scope_warnings, scan)
+        return {"count": len(merged), "hint": hint, "warnings": warnings, "scan": scan}
     if group_keys:
         return _grouped_search(
-            merged,
-            runs,
-            group_keys,
-            fields=delivered,
-            limit=filters.limit,
-            loads_body=loads_body,
-            cached_bodies=reads_bodies,
-            url_mode=url_mode,
-            keep_quoted=keep_quoted,
-            include_matches=include_matches,
-            patterns=text_terms,
-            mode=mode,
-            candidates=candidates,
-            started=started,
-            scope_warnings=scope_warnings,
-            scope_size=scope_size,
-            opened_before=opened_before,
-            scan_reads=scan_reads,
-            max_bytes=max_bytes,
-            compact=compact,
-            generated_at=generated_at,
+            merged, runs, group_keys, fields=delivered, limit=filters.limit,
+            loads_body=loads_body, cached_bodies=reads_bodies, url_mode=url_mode,
+            keep_quoted=keep_quoted, include_matches=include_matches, patterns=text_terms,
+            mode=mode, candidates=candidates, started=started,
+            scope_warnings=scope_warnings, scope_size=scope_size,
+            opened_before=opened_before, scan_reads=scan_reads, max_bytes=max_bytes,
+            compact=compact, generated_at=generated_at, allow_include_mailbox=allow_include,
         )
     limit = _search_limit(config, filters.limit)
     page = merged[:limit]
@@ -769,7 +761,11 @@ def run_search(
         return {
             "count": len(messages),
             "truncated": truncated,
-            "hint": _search_hint(truncated) if merged else _no_results_hint(*scope_size),
+            "hint": (
+                _search_hint(truncated)
+                if merged
+                else _no_results_hint(*scope_size, allow_include_mailbox=allow_include)
+            ),
             "messages": messages,
             "scan": scan,
             "warnings": standard_warnings,
@@ -825,6 +821,7 @@ def run_new(
     max_bytes: int | None = None,
     compact: bool = False,
     generated_at: str | None = None,
+    allow_include_mailbox: bool = False,
 ) -> dict:
     """Return ``{"count", "messages", "truncated", "scan", "cursor", "warnings"}``.
 
@@ -2189,6 +2186,7 @@ def _grouped_search(
     max_bytes: int | None = None,
     compact: bool = False,
     generated_at: str | None = None,
+    allow_include_mailbox: bool = False,
 ) -> dict:
     """Build the grouped response of ``search``.
 
@@ -2245,7 +2243,11 @@ def _grouped_search(
         _counted_reads(runs, opened_before, scan_reads, reads),
         started,
     )
-    no_results_hint = None if rows else _no_results_hint(*scope_size)
+    no_results_hint = (
+        None
+        if rows
+        else _no_results_hint(*scope_size, allow_include_mailbox=allow_include_mailbox)
+    )
 
     def _standard_payload() -> dict:
         standard_warnings = assemble_search_warnings(
@@ -3238,21 +3240,6 @@ def _empty_search_result(
         "scan": _scan_dict(mode, 0, 0, started),
         "warnings": list(warnings),
     }
-
-
-def _no_results_hint(accounts: int, folders: int) -> str | None:
-    """``hint`` of a ``search`` without results (``null`` when no account is read).
-
-    Names the folders and accounts searched, without folder or account names,
-    and points to the commands that widen the scope. It is built from the
-    already resolved scope, so it never calls a driver.
-    """
-    if not accounts:
-        return None
-    return (
-        f"no messages matched in {folders} folder(s) of {accounts} account(s); "
-        'run "mailquery mailboxes" to see other folders, or add --include-mailbox'
-    )
 
 
 def _results_bytes_warning(remaining: int) -> str:

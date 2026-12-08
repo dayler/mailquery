@@ -72,11 +72,11 @@ TWO_ACCOUNT_CONFIG = f'[scope."{ICLOUD_LABEL}"]\n\n[scope."{GMAIL_LABEL}"]\n'
 PLUGIN_CONFIG = f'[scope."{DRIVER}:{ACCOUNT_LABEL}"]\n'
 
 
-def _no_results(folders: int, accounts: int) -> str:
-    return (
-        f"no messages matched in {folders} folder(s) of {accounts} account(s); "
-        'run "mailquery mailboxes" to see other folders, or add --include-mailbox'
-    )
+def _no_results(folders: int, accounts: int, *, allow_include_mailbox: bool = False) -> str:
+    prefix = f"no messages matched in {folders} folder(s) of {accounts} account(s)"
+    if allow_include_mailbox:
+        return f"{prefix}; ask the user before searching other folders"
+    return f"{prefix} configured in config.toml"
 
 
 def _warning_codes(warnings) -> list[str]:
@@ -1050,8 +1050,9 @@ class NoResultsHintTests(_AppleCase):
 
     def test_ut_grp_08_02_counts_inbox_mailbox_list_and_include(self) -> None:
         """UT-GRP-08.02: INBOX, ``mailbox_list`` and ``--include-mailbox`` count; also grouped and counted."""
-        self.configure(f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["Facturas"]\n')
-        expected = _no_results(3, 1)
+        cfg = f'[search]\nallow_include_mailbox = true\n\n[scope."{ICLOUD_LABEL}"]\n'
+        self.configure(f'{cfg}mailbox_list = ["Facturas"]\n')
+        expected = _no_results(3, 1, allow_include_mailbox=True)
         for extra in ((), ("--group-by", "from"), ("--count",)):
             with self.subTest(extra=extra):
                 payload = self.run_ok(
@@ -1119,12 +1120,13 @@ class NoResultsHintTests(_AppleCase):
     def test_ut_grp_08_07_each_folder_counts_once_per_account(self) -> None:
         """UT-GRP-08.07: INBOX and a folder repeated in ``mailbox_list``/``--include-mailbox`` count once."""
         self.configure(
+            f'[search]\nallow_include_mailbox = true\n\n'
             f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["INBOX", "Facturas"]\n'
         )
         payload = self.run_ok(
             "search", "--since", "1y", "--subject", "zzz-nothing", "--include-mailbox", "Facturas"
         )
-        self.assertEqual(payload["hint"], _no_results(2, 1))
+        self.assertEqual(payload["hint"], _no_results(2, 1, allow_include_mailbox=True))
 
 
 class NoResultsHintPluginTests(_PluginCase):
@@ -1443,16 +1445,11 @@ class GroupByThreadTests(_AppleCase):
 
     def test_ut_grp_11_05_duplicates_count_once(self) -> None:
         """UT-GRP-11.05: a message duplicated in two folders counts once in its thread."""
+        self.configure('[search]\nmax_age = "none"\nallow_include_mailbox = true\n\n' + DEFAULT_CONFIG)
         _set_conversation_ids(self.fx.envelope_index, {83142: 777, 83143: 777})
         all_mail = MAILBOX_URLS[MAILBOX_GMAIL_ALL_MAIL]
         payload = self.run_ok(
-            "search",
-            "--since",
-            "1y",
-            "--include-mailbox",
-            all_mail,
-            "--group-by",
-            "thread",
+            "search", "--since", "1y", "--include-mailbox", all_mail, "--group-by", "thread",
         )
         group = self.thread_group(payload, "apple_mail:777")
         self.assertEqual(group["count"], 1)
@@ -1487,7 +1484,7 @@ class GroupByThreadTests(_AppleCase):
                 (990_102, 9, now - 3600, 991_001),
             ],
         )
-        self.configure(f'[scope."{ICLOUD_LABEL}"]\n')
+        self.configure(f'[search]\nallow_include_mailbox = true\n\n[scope."{ICLOUD_LABEL}"]\n')
         payload = self.run_ok(
             "search", "--since", "1y", "--include-mailbox", "Sent",
             "--group-by", "thread", "--limit", "2",

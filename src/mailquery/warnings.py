@@ -22,6 +22,8 @@ W_COSTLY_SCAN = (
     "W_COSTLY_SCAN: read {messages_read} bodies in {seconds} s; "
     "filter these results or use show UID instead of rescanning"
 )
+#: Warning emitted when ``--include-mailbox`` expands search scope beyond ``config.toml``.
+W_SCOPE_EXPANDED = "W_SCOPE_EXPANDED: searched extra mailbox(es) outside config.toml: {folders}"
 
 _WARNING_CODE_RE = re.compile(r"^\s*(W_[A-Z0-9_]+)(?:\s*\(\d+\))?\s*:")
 
@@ -60,6 +62,14 @@ def warning_code(warning: Any) -> str:
         return ""
     match = _WARNING_CODE_RE.match(warning)
     return match.group(1) if match else ""
+
+
+def scope_expanded_warning(folders: Sequence[str]) -> str | None:
+    """Return ``W_SCOPE_EXPANDED`` when ``folders`` names extra mailboxes, else ``None``."""
+    unique = list(dict.fromkeys(str(folder).strip() for folder in folders if str(folder).strip()))
+    if not unique:
+        return None
+    return W_SCOPE_EXPANDED.format(folders=", ".join(unique))
 
 
 def costly_scan_warning(scan: Mapping[str, Any]) -> str | None:

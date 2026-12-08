@@ -8,7 +8,7 @@ re-exports them, so the public names stay available from that module.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Iterable, Sequence
+from typing import TYPE_CHECKING, Any, Iterable, Sequence
 
 from mailquery import matches as matching
 from mailquery import output
@@ -114,6 +114,27 @@ def _flag_names(flags: Sequence[str]) -> str:
     if len(flags) == 1:
         return flags[0]
     return ", ".join(flags[:-1]) + " and " + flags[-1]
+
+
+def _no_results_hint(
+    accounts: int, folders: int, *, allow_include_mailbox: bool = False
+) -> str | None:
+    """``hint`` of a ``search`` without results (``null`` when no account is read).
+
+    Names the folders and accounts searched, without folder or account names,
+    and avoids suggesting expanding folders on the agent's own initiative.
+    """
+    if not accounts:
+        return None
+    if allow_include_mailbox:
+        return (
+            f"no messages matched in {folders} folder(s) of {accounts} account(s); "
+            "ask the user before searching other folders"
+        )
+    return (
+        f"no messages matched in {folders} folder(s) of {accounts} account(s) "
+        "configured in config.toml"
+    )
 
 
 def _scan_too_large(

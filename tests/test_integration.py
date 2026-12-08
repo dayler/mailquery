@@ -631,7 +631,7 @@ class SearchTest(IntegrationBase):
         self.assertEqual(payload["messages"][0]["snippet"], "Adjuntamos la factura de septiembre.")
 
     def test_search_text_bounded_by_include_mailbox(self) -> None:
-        self.configure(ICLOUD_ONLY_CONFIG)
+        self.configure('[search]\nallow_include_mailbox = true\n\n' + ICLOUD_ONLY_CONFIG)
         payload = self.run_ok("search", "--since", "1y", "--text", "factura", "--include-mailbox", "Facturas")
         self.assertEqual(payload["count"], 1)
         self.assertEqual(payload["messages"][0]["uid"], prefixed_uid(79658))
@@ -1702,10 +1702,8 @@ class RecipeCommandTest(_AttachmentUidMixin, _BothBackendsCase):
         commands = _recipe_commands(name)
         self.assertTrue(commands, f"no mailquery command in {name}")
         if requires_attachment:
-            self.assertTrue(
-                any(command and command[0] == "attachment" for command in commands),
-                f"{name} must show at least one `mailquery attachment` command",
-            )
+            has_att = any(cmd and cmd[0] == "attachment" for cmd in commands)
+            self.assertTrue(has_att, f"{name} must show at least one `mailquery attachment` command")
         for backend in ("apple_mail", "outlook"):
             code, payload, stderr = self.run_backend(backend, *uid_command)
             self.assertEqual(code, 0, f"{backend} {uid_command}: {payload} {stderr}")
@@ -1731,10 +1729,11 @@ class RecipeCommandTest(_AttachmentUidMixin, _BothBackendsCase):
 
     def test_tc_04_02_search_invoices_commands_exit_0_on_both_backends(self) -> None:
         """TC-04.02: each command of 02-search-invoices.md exits 0; `<uid>` has an attachment."""
-        self.assert_recipe(
-            "02-search-invoices.md", ("search", "--since", "1mo", "--has-attachments"),
-            requires_attachment=True,
-        )
+        hdr = "[search]\nallow_include_mailbox = true\n\n"
+        write_config(self.fx.home, hdr + DEFAULT_CONFIG)
+        (self.outlook_home / "config.toml").write_text(hdr + OUTLOOK_ITEMS_CONFIG, encoding="utf-8")
+        self.assert_recipe("02-search-invoices.md", ("search", "--since", "1mo", "--has-attachments"),
+                           requires_attachment=True)
 
     def test_tc_04_03_recipes_do_not_promise_remote_extraction_or_execution(self) -> None:
         """TC-04.03: recipes promise no remote extraction, no `--out` and no file execution."""

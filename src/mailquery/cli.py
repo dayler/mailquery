@@ -44,6 +44,8 @@ from mailquery.cli_validation import (
     _SEARCH_GROUP_KEYS_TEXT,
     _grouping_selection,
     _matches_selection,
+    _parse_include_mailboxes,
+    enforce_include_mailbox_allowed,
 )
 from mailquery.config import (
     APP_HOME_SUBDIRS,
@@ -506,7 +508,9 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         metavar="LIST",
         help="extra folder of a declared account for this run (name, path or URL; "
-        "INBOX is an alias); repeatable or comma-separated",
+        "INBOX is an alias); repeatable or comma-separated; disabled by default "
+        "(requires [search].allow_include_mailbox = true) and must only be used "
+        "when the user explicitly requests searching outside config.toml",
     )
     search_parser.add_argument(
         "--limit",
@@ -1533,6 +1537,7 @@ def _run_command(
     if command == "search":
         try:
             _enforce_search_max_age(args, config)
+            enforce_include_mailbox_allowed(args, config)
         except MailqueryError as exc:
             _log_error(_best_effort_logger(home_path, args.log_level), command, exc)
             return _report_error(exc, command, compact=_compact(args))
@@ -2211,24 +2216,6 @@ def _validate_limit(value: int | None, maximum: int) -> int | None:
             f"valid range: 1..{maximum}",
         )
     return value
-
-
-def _parse_include_mailboxes(values: Sequence[str] | None) -> tuple[str, ...]:
-    refs: list[str] = []
-    for raw in values or ():
-        if not isinstance(raw, str):  # pragma: no cover - argparse guarantees str
-            continue
-        for part in raw.split(","):
-            cleaned = part.strip()
-            if cleaned:
-                refs.append(cleaned)
-    if values and not refs:
-        raise MailqueryError(
-            "E_USAGE",
-            "--include-mailbox requires at least one mailbox",
-            "pass a mailbox name, path or URL, e.g. --include-mailbox Invoices",
-        )
-    return tuple(refs)
 
 
 def _with_count(payload: dict) -> dict:

@@ -107,7 +107,7 @@ def _write_scope(
     ``[search].max_age`` is disabled so the wide ``--since 2020-01-01`` windows
     these cases use stay valid; the suite does not test the age limit here.
     """
-    content = f'[search]\nmax_age = "none"\n\n[scope."{driver}:{account}"]\n'
+    content = f'[search]\nmax_age = "none"\nallow_include_mailbox = true\n\n[scope."{driver}:{account}"]\n'
     if mailbox_list:
         listed = ", ".join(json.dumps(name, ensure_ascii=False) for name in mailbox_list)
         content += f"mailbox_list = [{listed}]\n"

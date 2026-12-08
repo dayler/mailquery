@@ -32,6 +32,7 @@ tags: [prd]
 | `search.default_limit` | entero | No | `20` | 1–200 | `50` | Límite por defecto de `search`; `--limit` lo sobrescribe; no aplica con `--group-by` (RF-70). |
 | `search.max_scan` | entero | No | `5000` | 100–50000 | `10000` | Candidatos máximos al leer contenido: `--text` y, en Windows, `--to`/`--cc` (RF-15). |
 | `search.max_age` | string | No | `"1y"` | `"none"` o `<N>(d\|w\|mo\|y)` (sin distinguir mayúsculas; `w` = 7 días, `mo` = 30 días, `y` = 365 días), entre `1d` y `100y` inclusive | `"3mo"` | Tope duro de antigüedad de `search`: `--since`/`--until` no pueden ser anteriores a `now − max_age`; `"none"` lo desactiva. Sin flag de anulación en CLI ni MCP (RF-96). |
+| `search.allow_include_mailbox` | booleano | No | `false` | `true`, `false` | `true` | Permite `--include-mailbox` en CLI (`include_mailbox` en MCP); por defecto `false` (`E_INCLUDE_MAILBOX_DISABLED`, exit 4). Sin flag de anulación en CLI ni MCP (RF-107). |
 | `[new]` | tabla TOML | No | — | — | `[new]` | Defaults de `new`. |
 | `new.default_limit` | entero | No | `100` | 1–500 | `200` | Límite por defecto de `new`; `--limit` lo sobrescribe. |
 | `new.lookback` | string | No | `"10min"` | duración (`min`, `h`, `d`), 1 min–1 día | `"15min"` | Solape del cursor al buscar mensajes nuevos. |
@@ -154,6 +155,7 @@ json = false                   # true: JSON Lines en mailquery.jsonl
 default_limit = 20             # 1..200
 max_scan = 5000                # 100..50000
 max_age = "1y"                 # "none" o 1d..100y; tope duro de --since/--until (RF-96)
+allow_include_mailbox = false  # true | false; habilita --include-mailbox (RF-107)
 
 [new]
 default_limit = 100            # 1..500

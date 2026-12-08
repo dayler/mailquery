@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import argparse
 
+from typing import Any, Sequence
+
 from mailquery.errors import MailqueryError
 from mailquery.search import GROUP_KEYS, GROUP_MAX_KEYS, GROUP_MAX_LIMIT
 from mailquery.search_filters import _filter_terms
@@ -105,3 +107,37 @@ def _matches_selection(args: argparse.Namespace) -> bool:
             "invalid --matches combination",
         )
     return True
+
+
+def _parse_include_mailboxes(values: Sequence[str] | None) -> tuple[str, ...]:
+    """Split ``--include-mailbox`` values on commas, rejecting empty lists."""
+    refs = [
+        part.strip()
+        for raw in values or ()
+        if isinstance(raw, str)
+        for part in raw.split(",")
+        if part.strip()
+    ]
+    if values and not refs:
+        raise MailqueryError(
+            "E_USAGE",
+            "--include-mailbox requires at least one mailbox",
+            "pass a mailbox name, path or URL, e.g. --include-mailbox Invoices",
+        )
+    return tuple(refs)
+
+
+def enforce_include_mailbox_allowed(args: argparse.Namespace, config: Any) -> None:
+    """Reject ``--include-mailbox`` before opening any driver when disabled in config."""
+    values = getattr(args, "include_mailbox", None)
+    if not values:
+        return
+    _parse_include_mailboxes(values)
+    if not getattr(config.search, "allow_include_mailbox", False):
+        raise MailqueryError(
+            "E_INCLUDE_MAILBOX_DISABLED",
+            "--include-mailbox is disabled by [search].allow_include_mailbox",
+            "set [search].allow_include_mailbox = true in ~/.mailquery/config.toml "
+            "(e.g. mailquery config set search.allow_include_mailbox true) or add "
+            "the folder to mailbox_list",
+        )

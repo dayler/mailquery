@@ -67,7 +67,7 @@ mailquery search --text "*invoice*" --since 1mo --fields snippet,size_bytes,dupl
 # Afinar por remitente además del contenido (varios filtros = AND)
 mailquery search --text "*factura*" --from "*@banco.com*" --since 2w --fields snippet,size_bytes,duplicate_count,is_read,is_flagged,body
 
-# Incluir una carpeta concreta además de la configurada
+# Incluir una carpeta concreta además de la configurada (requiere allow_include_mailbox = true y petición explícita)
 mailquery search --text "*factura*" --since 2w --include-mailbox "Facturas" --fields snippet,size_bytes,duplicate_count,is_read,is_flagged,body
 
 # Tope explícito de resultados
@@ -124,10 +124,12 @@ donde se indica):
 - **Fechas relativas**: `30min`, `24h`, `7d`, `1w`, `2w`, `1mo`, `2mo`, `6mo`,
   `1y`, `today`, `yesterday`, `now`; `--since` incluye, `--until` excluye.
 - **Alcance**: solo cuentas declaradas en `~/.mailquery/config.toml`; INBOX
-  siempre + `mailbox_list` + `--include-mailbox`. `--include-mailbox` no
-  activa una cuenta no declarada (`E_ACCOUNT_NOT_IN_SCOPE`). Los nombres de
-  carpeta son los de `mailquery mailboxes` (en Windows, la bandeja de entrada es
-  siempre `INBOX`, también como prefijo: `INBOX/Facturas`).
+  siempre + `mailbox_list` (+ `--include-mailbox` únicamente cuando
+  `[search].allow_include_mailbox = true` y el usuario lo autorice
+  explícitamente; por defecto está deshabilitado con `E_INCLUDE_MAILBOX_DISABLED`).
+  `--include-mailbox` no activa una cuenta no declarada (`E_ACCOUNT_NOT_IN_SCOPE`).
+  Los nombres de carpeta son los de `mailquery mailboxes` (en Windows, la bandeja
+  de entrada es siempre `INBOX`, también como prefijo: `INBOX/Facturas`).
 - **Límite**: default 20 resultados (`[search].default_limit`), máximo 200.
   Con `--limit` se controla la página; `truncated: true` indica que hay más.
 

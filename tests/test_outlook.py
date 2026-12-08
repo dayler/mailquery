@@ -4433,7 +4433,7 @@ class OutlookReadOnlyGateTests(_CommandScenarioCase):
         self, scenario: fk.FakeOutlook, scope: str
     ) -> tuple[fk.FakeOutlook, list[tuple[tuple[str, ...], int, dict]]]:
         """Every command of the sweep over one fake scenario."""
-        fake = self.use(scenario, scope)
+        fake = self.use(scenario, "[search]\nallow_include_mailbox = true\n\n" + scope)
         (self.home / "state.json").unlink(missing_ok=True)  # each scenario starts afresh
         runs: list[tuple[str, ...]] = [
             ("mailboxes",),
@@ -4446,10 +4446,7 @@ class OutlookReadOnlyGateTests(_CommandScenarioCase):
             ("search", "--since", "1y", "--count"),
         ]
         runs += [("new", *flags, "--strip-links") for flags in self._NEWS]
-        runs += [
-            ("show", spec.entry_id, "--strip-links")
-            for spec in fake.items.values()
-        ]
+        runs += [("show", spec.entry_id, "--strip-links") for spec in fake.items.values()]
         if fake.items:
             first_uid = next(iter(fake.items.values())).entry_id
             runs += [("show", first_uid, "--fields", "attachments")]
@@ -7188,7 +7185,8 @@ class OutlookThreadGroupingTests(_OutlookCommandCase):
     HEX_B = "9B10E3A0112233445566778899AABBCC"
 
     def with_threads(self) -> fk.FakeOutlook:
-        fake = self.items()
+        hdr = "[search]\nallow_include_mailbox = true\n\n"
+        fake = self.use(fk.FakeOutlook.item_matrix(_ITEMS_NOW), hdr + _ITEM_SCOPE)
         sent = fake.folder("exchange:sent")
         fake.item("normal").conversation_id = bytes.fromhex(self.HEX_A)
         fake.item("flagged").conversation_id = bytes.fromhex(self.HEX_A)

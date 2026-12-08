@@ -753,7 +753,7 @@ class ErrorContractTests(_CliTestCase):
             ("E_DEPENDENCY_MISSING", 3),
             ("E_CLIENT_TIMEOUT", 3),
             ("E_TIME_OUT_OF_RANGE", 4),
-            ("E_SCAN_TOO_LARGE", 4),
+            ("E_SCAN_TOO_LARGE", 4), ("E_INCLUDE_MAILBOX_DISABLED", 4),
             ("E_LOCKED", 5),
             ("E_DB_BUSY", 5),
             ("E_CLIENT_BUSY", 5),
@@ -770,7 +770,7 @@ class ErrorContractTests(_CliTestCase):
             ("E_ATTACHMENT_TOO_LARGE", 4),
             ("E_IO", 3),
         )
-        self.assertEqual(len(cases), 32)
+        self.assertEqual(len(cases), 33)
         # The full catalogue matches the table exactly, not only the sampled codes.
         catalogue = {
             code: exit_code
@@ -870,8 +870,8 @@ class DispatchTests(_CliTestCase):
         self.assertTrue(self.json_object(stdout)["ok"])
 
     def test_search_dispatch_builds_filters(self) -> None:
-        backend = _FakeBackend()
-        config = cli_mod.load_config(self.fx.home)
+        write_config(self.fx.home, '[search]\nallow_include_mailbox = true\n\n' + DEFAULT_CONFIG)
+        backend, config = _FakeBackend(), cli_mod.load_config(self.fx.home)
         with (
             mock.patch.object(cli_mod, "RunLock", _FakeLock),
             mock.patch.object(cli_mod, "get_backend", return_value=backend),

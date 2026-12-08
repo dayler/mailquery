@@ -42,6 +42,7 @@ DEFAULT_SEARCH_LIMIT = 20
 DEFAULT_SEARCH_MAX_SCAN = 5000
 DEFAULT_SEARCH_MAX_AGE = "1y"
 DEFAULT_SEARCH_MAX_AGE_SECONDS = 365 * 86400
+DEFAULT_SEARCH_ALLOW_INCLUDE_MAILBOX = False
 DEFAULT_NEW_LIMIT = 100
 DEFAULT_LOOKBACK = "10min"
 
@@ -141,6 +142,7 @@ class SearchConfig:
     max_scan: int = DEFAULT_SEARCH_MAX_SCAN
     max_age: str = DEFAULT_SEARCH_MAX_AGE
     max_age_seconds: int | None = DEFAULT_SEARCH_MAX_AGE_SECONDS
+    allow_include_mailbox: bool = DEFAULT_SEARCH_ALLOW_INCLUDE_MAILBOX
 
 
 @dataclass(frozen=True)
@@ -518,33 +520,29 @@ def _parse_search(value: Any) -> SearchConfig:
     if value is None:
         return SearchConfig()
     table = _as_table(value, "search")
+    allowed = ("default_limit", "max_scan", "max_age", "allow_include_mailbox")
     for key in table:
-        if key not in ("default_limit", "max_scan", "max_age"):
-            raise _unknown_key("[search]", ("default_limit", "max_scan", "max_age"), key)
+        if key not in allowed:
+            raise _unknown_key("[search]", allowed, key)
     default_limit = _parse_int(
-        table,
-        display="[search]",
-        key="default_limit",
-        default=DEFAULT_SEARCH_LIMIT,
-        minimum=MIN_SEARCH_LIMIT,
-        maximum=MAX_SEARCH_LIMIT,
+        table, display="[search]", key="default_limit",
+        default=DEFAULT_SEARCH_LIMIT, minimum=MIN_SEARCH_LIMIT, maximum=MAX_SEARCH_LIMIT,
     )
     max_scan = _parse_int(
-        table,
-        display="[search]",
-        key="max_scan",
-        default=DEFAULT_SEARCH_MAX_SCAN,
-        minimum=MIN_SEARCH_MAX_SCAN,
-        maximum=MAX_SEARCH_MAX_SCAN,
+        table, display="[search]", key="max_scan",
+        default=DEFAULT_SEARCH_MAX_SCAN, minimum=MIN_SEARCH_MAX_SCAN, maximum=MAX_SEARCH_MAX_SCAN,
     )
-    max_age, max_age_seconds = _parse_max_age(
-        table.get("max_age", DEFAULT_SEARCH_MAX_AGE)
-    )
+    max_age, max_age_seconds = _parse_max_age(table.get("max_age", DEFAULT_SEARCH_MAX_AGE))
+    allow_include = table.get("allow_include_mailbox", DEFAULT_SEARCH_ALLOW_INCLUDE_MAILBOX)
+    if not isinstance(allow_include, bool):
+        raise config_error(
+            f"[search].allow_include_mailbox must be a boolean: {allow_include!r}",
+            "use true or false",
+        )
     return SearchConfig(
-        default_limit=default_limit,
-        max_scan=max_scan,
-        max_age=max_age,
-        max_age_seconds=max_age_seconds,
+        default_limit=default_limit, max_scan=max_scan,
+        max_age=max_age, max_age_seconds=max_age_seconds,
+        allow_include_mailbox=allow_include,
     )
 
 
