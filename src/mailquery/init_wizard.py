@@ -313,8 +313,12 @@ def _collect_targets(
 ) -> list[_Target]:
     """Native accounts first, then the healthy plugins, skipping failed ones."""
     targets: list[_Target] = []
+    excluded: list[dict[str, Any]] = []
     native_labels = bool(getattr(native_instance, "labels_available", False))
     for row in native_instance.accounts():
+        if row.get("excluded"):
+            excluded.append(dict(row["excluded"]))
+            continue
         targets.append(_Target(native, True, native_instance, native_labels, dict(row)))
     for driver in sorted(registry.installed()):
         if driver == native:
@@ -337,8 +341,26 @@ def _collect_targets(
             _close(instance)
             continue
         for row in plugin_rows:
+            if row.get("excluded"):
+                excluded.append(dict(row["excluded"]))
+                continue
             targets.append(_Target(driver, False, instance, labels, dict(row)))
+    _report_excluded_stores(stdout, excluded)
     return targets
+
+
+def _report_excluded_stores(stdout: Any, excluded: Sequence[dict[str, Any]]) -> None:
+    """List excluded stores as informational only; they cannot be selected."""
+    if not excluded:
+        return
+    _write(stdout, "Excluded stores (not selectable):\n")
+    for store in excluded:
+        label = str(store.get("label") or "")
+        path = store.get("path")
+        where = f"{label} at {path}" if path else label
+        reason = str(store.get("reason") or "")
+        line = f"  {where}: {reason}".rstrip()
+        _write(stdout, f"{line}\n")
 
 
 def _report_plugin_failure(stdout: Any, driver: str, exc: Exception) -> None:

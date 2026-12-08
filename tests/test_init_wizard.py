@@ -633,6 +633,71 @@ class HelpTests(_InitCase):
         self.assertIn("E_DRIVER_UNKNOWN", stdout)
         self.assertFalse(self.config_path.exists())
 
+    def test_ut_cli_25_05_excluded_stores_are_not_selectable(self) -> None:
+        """UT-CLI-25.05: excluded stores are listed as informational only (RF-106)."""
+        class _OutlookMixedBackend(_SequenceBackend):
+            driver = "outlook"
+
+            def accounts(self) -> list[dict]:
+                return [
+                    {
+                        "uuid": "uuid-primary",
+                        "label": "Exchange (user@example.com)",
+                        "email": "user@example.com",
+                        "local": False,
+                    },
+                    {
+                        "uuid": "uuid-pub",
+                        "label": "Public Folders (Public Folders - user@example.com)",
+                        "email": None,
+                        "local": False,
+                        "excluded": {
+                            "label": "Public Folders (Public Folders - user@example.com)",
+                            "path": None,
+                            "reason": "public_folders",
+                        },
+                    },
+                    {
+                        "uuid": "uuid-archive",
+                        "label": "Exchange shared (Online Archive - user@example.com)",
+                        "email": None,
+                        "local": False,
+                        "excluded": {
+                            "label": "Exchange shared (Online Archive - user@example.com)",
+                            "path": None,
+                            "reason": "shared_mailbox",
+                        },
+                    },
+                ]
+
+            def mailboxes(self) -> list[dict]:
+                return [
+                    {
+                        "id": "mbx-1",
+                        "account_uuid": "uuid-primary",
+                        "name": "INBOX",
+                        "path": "INBOX",
+                        "url": "outlook://uuid-primary/INBOX",
+                        "is_inbox": True,
+                        "is_aggregate": False,
+                        "total": 1,
+                        "unread": 0,
+                    }
+                ]
+
+        backend = _OutlookMixedBackend([PASSING_CHECKS])
+        code, stdout = self.run_wizard(["init"], "1\ny\n", backend=backend)
+        self.assertEqual(code, 0)
+        self.assertIn("Excluded stores (not selectable):", stdout)
+        self.assertIn("public_folders", stdout)
+        self.assertIn("shared_mailbox", stdout)
+        self.assertIn("  [ ] 1. Exchange (user@example.com) (native)", stdout)
+        self.assertNotIn("  [ ] 2.", stdout)
+        text = self.config_path.read_text(encoding="utf-8")
+        self.assertIn('[scope."Exchange (user@example.com)"]', text)
+        self.assertNotIn("Public Folders", text)
+        self.assertNotIn("Online Archive", text)
+
 
 if __name__ == "__main__":
     unittest.main()
