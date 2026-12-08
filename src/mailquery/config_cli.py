@@ -416,6 +416,13 @@ def _run_add(
         account = config_mod._resolve_account(
             ref, accounts, bool(instance.labels_available), opaque=opaque
         )
+        excluded = account.get("excluded")
+        if excluded:
+            reason = str(excluded.get("reason") or "excluded")
+            raise config_error(
+                f"account {account_arg!r} is an excluded store ({reason})",
+                'run "mailquery mailboxes --text" to see selectable accounts',
+            )
         account_uuid = str(account["uuid"])
         folders = [str(folder) for folder in args.folders]
         for folder in folders:

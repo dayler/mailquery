@@ -38,7 +38,7 @@ class _ConfigCase(unittest.TestCase):
         self.home = self.fx.home
         self.config_path = self.home / "config.toml"
 
-    def _run(self, *argv: str):
+    def _run(self, *argv: str, backend: object | None = None):
         env = {
             "HOME": str(self.fx.root / "env-home"),
             "USERPROFILE": str(self.fx.root / "env-home"),
@@ -50,6 +50,7 @@ class _ConfigCase(unittest.TestCase):
                 home=self.home,
                 mail_root=self.fx.mail_root,
                 accounts_db=self.fx.accounts_db,
+                backend=backend,
             )
         return code, out.getvalue(), err.getvalue()
 
@@ -337,6 +338,39 @@ class ConfigHelpTests(_ConfigCase):
         code, stdout, stderr = self._run("--compact", "config", "list", "--json")
         self.assertEqual((code, stderr), (0, ""))
         self.assertEqual(stdout.count("\n"), 1)
+
+    def test_ut_cfg_10_08_add_rejects_excluded_store(self) -> None:
+        """UT-CFG-10.08: config add refuses an excluded Outlook store (RF-105)."""
+        class _ExcludedBackend:
+            driver = "outlook"
+            labels_available = True
+
+            def accounts(self) -> list[dict]:
+                return [
+                    {
+                        "uuid": "uuid-pub",
+                        "label": "Public Folders (Public Folders - user@example.com)",
+                        "email": None,
+                        "local": False,
+                        "excluded": {
+                            "label": "Public Folders (Public Folders - user@example.com)",
+                            "path": None,
+                            "reason": "public_folders",
+                        },
+                    }
+                ]
+
+            def close(self) -> None:
+                pass
+
+        code, stdout, _ = self._run(
+            "config", "add", "Public Folders (Public Folders - user@example.com)",
+            backend=_ExcludedBackend(),
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("E_CONFIG_INVALID", stdout)
+        self.assertIn("excluded store", stdout)
+        self.assertFalse(self.config_path.exists())
 
 
 if __name__ == "__main__":
