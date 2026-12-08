@@ -30,29 +30,42 @@ from mailquery.mcp_server import TOOL_NAMES, tool_definitions
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _SKILL_FILE = _REPO_ROOT / "skills" / "mailquery" / "SKILL.md"
 
-_MCP_EXPECTED_TEXT = """\
-mailquery MCP server \u2014 installation instructions
-(mailquery does not edit third-party client configs; use the prompt below.)
+_HEAVY_RULE = "\u2550" * 64
+_LIGHT_RULE = "\u2500" * 64
+_PROMPT_RULE = (
+    "\u2500" * 3 + " Prompt (copy & paste into your AI agent) " + "\u2500" * 19
+)
 
-Prompt for any AI harness (COPY & PASTE):
-  Register the `mailquery` stdio MCP server in your user-level MCP configuration
-  using the JSON specification returned by `mailquery mcp install --json`.
-  Do not modify ~/.mailquery/config.toml.
+_MCP_EXPECTED_TEXT = (
+    "mailquery MCP server \u2014 installation instructions\n"
+    f"{_HEAVY_RULE}\n"
+    "mailquery does not edit third-party client configs; use the prompt below.\n"
+    "\n"
+    f"{_PROMPT_RULE}\n"
+    "Register the `mailquery` stdio MCP server in your user-level MCP configuration\n"
+    "using the JSON specification returned by `mailquery mcp install --json`.\n"
+    "Do not modify ~/.mailquery/config.toml.\n"
+    f"{_LIGHT_RULE}\n"
+    "\n"
+    "Machine-readable specification and client examples:\n"
+    "  mailquery mcp install --json\n"
+)
 
-Run `mailquery mcp install --json` for the machine-readable specification and client examples.
-"""
-
-_SKILL_EXPECTED_TEXT = """\
-mailquery skill \u2014 installation instructions
-(mailquery does not edit third-party client configs; use the prompt below.)
-
-Prompt for any AI harness (COPY & PASTE):
-  Run `mailquery skill install --print` and save its output as the `mailquery`
-  skill (`mailquery/SKILL.md`) in your user-level skills directory. Do not modify
-  ~/.mailquery/config.toml.
-
-Run `mailquery skill install --json` for structured metadata or `--print` for raw SKILL.md.
-"""
+_SKILL_EXPECTED_TEXT = (
+    "mailquery skill \u2014 installation instructions\n"
+    f"{_HEAVY_RULE}\n"
+    "mailquery does not edit third-party client configs; use the prompt below.\n"
+    "\n"
+    f"{_PROMPT_RULE}\n"
+    "Run `mailquery skill install --print` and save its output as the `mailquery`\n"
+    "skill (`mailquery/SKILL.md`) in your user-level skills directory. Do not modify\n"
+    "~/.mailquery/config.toml.\n"
+    f"{_LIGHT_RULE}\n"
+    "\n"
+    "Structured metadata or raw SKILL.md:\n"
+    "  mailquery skill install --json\n"
+    "  mailquery skill install --print\n"
+)
 
 
 class _HarnessInstallTestCase(unittest.TestCase):
@@ -93,7 +106,7 @@ class McpInstallTests(_HarnessInstallTestCase):
         self.assertEqual((code, stderr), (0, ""))
         self.assertEqual(stdout, _MCP_EXPECTED_TEXT)
         self.assertEqual(stdout, mcp_install_text())
-        self.assertIn(textwrap.indent(mcp_install_prompt(), "  "), stdout)
+        self.assertIn(mcp_install_prompt(), stdout)
         self.assertFalse(self.home.exists())
         self.assertEqual(sorted(Path(self.tmp).iterdir()), [])
 
@@ -159,7 +172,7 @@ class SkillInstallTests(_HarnessInstallTestCase):
         self.assertEqual((code, stderr), (0, ""))
         self.assertEqual(stdout, _SKILL_EXPECTED_TEXT)
         self.assertEqual(stdout, skill_install_text())
-        self.assertIn(textwrap.indent(skill_install_prompt(), "  "), stdout)
+        self.assertIn(skill_install_prompt(), stdout)
         self.assertIn("mailquery skill install --print", stdout)
         self.assertFalse(self.home.exists())
         self.assertEqual(sorted(Path(self.tmp).iterdir()), [])

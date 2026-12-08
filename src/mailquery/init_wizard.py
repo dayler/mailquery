@@ -13,7 +13,6 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
-import textwrap
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +21,7 @@ from typing import Any, Sequence
 from mailquery import config as config_mod
 from mailquery.backends import get_backend
 from mailquery.backends.registry import BackendRegistry
+from mailquery.cli_style import TerminalStyle
 from mailquery.config import CONFIG_FILENAME, load_config
 from mailquery.config_writer import (
     apply_config_change,
@@ -30,7 +30,7 @@ from mailquery.config_writer import (
     render_config_toml,
 )
 from mailquery.errors import CODE_EXIT, MailqueryError, config_error, usage_error
-from mailquery.harness_install import mcp_install_prompt, skill_install_prompt
+from mailquery.init_view import render_closing, render_preview, render_summary
 from mailquery.plugins import PluginContext
 from mailquery.uid import driver_unknown, is_valid_driver, platform_native_driver
 
@@ -170,12 +170,17 @@ def run_init(
             tmp_root=home_path / "tmp",
         )
     native = _native_driver(instance)
+    style = TerminalStyle.for_stream(stdout)
     _bind(instance, "command", "init")
     _bind(instance, "home", home_path)
     targets: list[_Target] = []
     try:
-        _run_environment_checks(instance, interactive, stdin, stdout)
-        targets = _collect_targets(native, instance, registry, home_path, stdout)
+        dash = "\u2014" if style.unicode else "-"
+        _write(stdout, style.banner(f"mailquery init {dash} Guided setup"))
+        _write(stdout, style.step(1, 4, "Environment"))
+        _run_environment_checks(instance, interactive, stdin, stdout, style)
+        _write(stdout, style.step(2, 4, "Accounts"))
+        targets = _collect_targets(native, instance, registry, home_path, stdout, style)
         if not targets:
             raise usage_error(
                 "no accounts were found",
@@ -186,7 +191,7 @@ def run_init(
             selections = _resolve_selection(accounts, targets, native, registry)
         else:
             preselected = _declared_selection(config, targets, native)
-            selections = _ask_selection(targets, preselected, stdin, stdout)
+            selections = _ask_selection(targets, preselected, stdin, stdout, style)
         if not selections:
             raise usage_error(
                 "no accounts selected",
@@ -195,22 +200,26 @@ def run_init(
         before = load_raw_config(home_path)
         doc, keys = _document_with_selection(before, selections, config, native)
         if advanced and interactive:
-            _apply_advanced(doc, stdin, stdout)
-        _warn_missing_inbox(selections, keys, stdout)
+            _apply_advanced(doc, stdin, stdout, style)
+        _warn_missing_inbox(selections, keys, stdout, style)
+        _write(stdout, style.step(3, 4, "Review & save"))
         wrote = _commit(
             home_path,
+            before,
             doc,
+            keys,
             dry_run,
             yes,
             interactive,
             stdin,
             stdout,
+            style,
             registry=registry,
         )
         if not wrote:
             return 0
-        _verify(instance, stdout)
-        _closing(stdout, keys)
+        _verify(instance, stdout, style)
+        _closing(stdout, keys, style)
         return 0
     finally:
         for opened in _unique_instances(targets):
@@ -259,33 +268,33 @@ def _abort_environment(code: str) -> MailqueryError:
 
 
 def _run_environment_checks(
-    instance: Any, interactive: bool, stdin: Any, stdout: Any
+    instance: Any, interactive: bool, stdin: Any, stdout: Any, style: TerminalStyle
 ) -> None:
     """Run the native checks, retrying in interactive mode until they pass."""
     while True:
         checks = list(instance.doctor_checks())
         failed = [check for check in checks if not check.get("ok")]
         if not failed:
-            _write(stdout, "Environment checks passed.\n")
+            _write(stdout, f"  {style.ok('Environment checks passed.')}\n")
             return
-        _write(stdout, "Environment checks failed:\n")
+        _write(stdout, f"  {style.fail('Environment checks failed:')}\n")
         for check in failed:
-            _write(stdout, f"  {check.get('name')}: {check.get('detail')}\n")
+            _write(stdout, f"    {check.get('name')}: {check.get('detail')}\n")
         if sys.platform == "darwin":
             _write(
                 stdout,
-                "Grant Full Disk Access in System Settings > Privacy & Security "
+                "  Grant Full Disk Access in System Settings > Privacy & Security "
                 "> Full Disk Access.\n",
             )
         elif sys.platform == "win32":
-            _write(stdout, "Open Outlook and allow access when it asks.\n")
+            _write(stdout, "  Open Outlook and allow access when it asks.\n")
         code = _environment_error_code(failed)
         if not interactive:
             raise _abort_environment(code)
         prompt = (
-            "Retry after fixing it? [Y/n/o to open System Settings] "
+            "  Retry after fixing it? [Y/n/o to open System Settings] "
             if sys.platform == "darwin"
-            else "Retry after fixing it? [Y/n] "
+            else "  Retry after fixing it? [Y/n] "
         )
         answer = _ask(stdin, stdout, prompt)
         if answer is None or answer.strip().lower() in ("n", "no"):
@@ -293,7 +302,7 @@ def _run_environment_checks(
         if sys.platform == "darwin" and answer.strip().lower() in ("o", "open"):
             _open_macos_fda_settings(stdout)
             follow_up = _ask(
-                stdin, stdout, "Press Enter to retry, or type n to abort [Y/n] "
+                stdin, stdout, "  Press Enter to retry, or type n to abort [Y/n] "
             )
             if follow_up is None or follow_up.strip().lower() in ("n", "no"):
                 raise _abort_environment(code)
@@ -310,6 +319,7 @@ def _collect_targets(
     registry: BackendRegistry,
     home_path: Path,
     stdout: Any,
+    style: TerminalStyle,
 ) -> list[_Target]:
     """Native accounts first, then the healthy plugins, skipping failed ones."""
     targets: list[_Target] = []
@@ -326,7 +336,7 @@ def _collect_targets(
         try:
             metadata = registry.info(driver)
         except Exception as exc:  # noqa: BLE001 - one bad plugin must not abort init
-            _report_plugin_failure(stdout, driver, exc)
+            _report_plugin_failure(stdout, driver, exc, style)
             continue
         if metadata.get("internal"):
             continue
@@ -337,7 +347,7 @@ def _collect_targets(
             plugin_rows = list(instance.accounts())
             labels = bool(getattr(instance, "labels_available", False))
         except Exception as exc:  # noqa: BLE001 - one bad plugin must not abort init
-            _report_plugin_failure(stdout, driver, exc)
+            _report_plugin_failure(stdout, driver, exc, style)
             _close(instance)
             continue
         for row in plugin_rows:
@@ -345,31 +355,35 @@ def _collect_targets(
                 excluded.append(dict(row["excluded"]))
                 continue
             targets.append(_Target(driver, False, instance, labels, dict(row)))
-    _report_excluded_stores(stdout, excluded)
+    _report_excluded_stores(stdout, excluded, style)
     return targets
 
 
-def _report_excluded_stores(stdout: Any, excluded: Sequence[dict[str, Any]]) -> None:
+def _report_excluded_stores(
+    stdout: Any, excluded: Sequence[dict[str, Any]], style: TerminalStyle
+) -> None:
     """List excluded stores as informational only; they cannot be selected."""
     if not excluded:
         return
-    _write(stdout, "Excluded stores (not selectable):\n")
+    _write(stdout, f"  {style.dim('Excluded stores (not selectable):')}\n")
     for store in excluded:
         label = str(store.get("label") or "")
         path = store.get("path")
         where = f"{label} at {path}" if path else label
         reason = str(store.get("reason") or "")
-        line = f"  {where}: {reason}".rstrip()
-        _write(stdout, f"{line}\n")
+        line = f"    {where}: {reason}".rstrip()
+        _write(stdout, f"{style.dim(line)}\n")
 
 
-def _report_plugin_failure(stdout: Any, driver: str, exc: Exception) -> None:
+def _report_plugin_failure(
+    stdout: Any, driver: str, exc: Exception, style: TerminalStyle
+) -> None:
     """Show a failed plugin's hint and keep going with the other drivers."""
     detail = str(getattr(exc, "detail", "") or "") or str(exc)
-    _write(stdout, f"Skipping plugin {driver}: {detail}\n")
+    _write(stdout, f"  {style.warn(f'Skipping plugin {driver}: {detail}')}\n")
     hint = str(getattr(exc, "hint", "") or "")
     if hint:
-        _write(stdout, f"  Hint: {hint}\n")
+        _write(stdout, f"    Hint: {hint}\n")
 
 
 def _declared_selection(
@@ -441,18 +455,20 @@ def _ask_selection(
     preselected: Sequence[tuple[_Target, str]],
     stdin: Any,
     stdout: Any,
+    style: TerminalStyle,
 ) -> list[tuple[_Target, str]]:
     """Show the accounts and read a comma-separated list of numbers."""
     preselected_uuids = {target.uuid for target, _ in preselected}
-    _write(stdout, "Accounts found:\n")
+    _write(stdout, "  Accounts found:\n")
     for index, target in enumerate(targets, 1):
-        mark = "*" if target.uuid in preselected_uuids else " "
-        kind = "native" if target.native else target.driver
-        _write(stdout, f"  [{mark}] {index}. {target.label} ({kind})\n")
+        is_marked = target.uuid in preselected_uuids
+        box = style.success("[*]") if is_marked else style.dim("[ ]")
+        kind = style.dim(f"({'native' if target.native else target.driver})")
+        _write(stdout, f"    {box} {index}. {target.label} {kind}\n")
     answer = _ask(
         stdin,
         stdout,
-        "Select accounts by number (comma-separated, empty keeps the current "
+        "\n  Select accounts by number (comma-separated, empty keeps the current "
         "selection): ",
     )
     if answer is None or not answer.strip():
@@ -542,13 +558,16 @@ def _new_key(target: _Target, ref: str) -> str:
     return f"{target.driver}:{ref}"
 
 
-def _apply_advanced(doc: dict[str, Any], stdin: Any, stdout: Any) -> None:
+def _apply_advanced(
+    doc: dict[str, Any], stdin: Any, stdout: Any, style: TerminalStyle
+) -> None:
     """Ask once per advanced key; an empty answer keeps the current value."""
+    _write(stdout, f"\n  {style.bold('Advanced options:')}\n")
     for key, label in _ADVANCED_KEYS:
         rejected: MailqueryError | None = None
         while True:
             answer = _ask(
-                stdin, stdout, f"{label} (empty keeps the current value): "
+                stdin, stdout, f"  {label} (empty keeps the current value): "
             )
             if answer is None:
                 if rejected is not None:
@@ -560,7 +579,7 @@ def _apply_advanced(doc: dict[str, Any], stdin: Any, stdout: Any) -> None:
                 value = parse_scalar_text(key, answer)
             except MailqueryError as exc:
                 rejected = exc
-                _write(stdout, f"Invalid value: {exc.message}. {exc.hint}\n")
+                _write(stdout, f"  {style.warn(f'Invalid value: {exc.message}. {exc.hint}')}\n")
                 continue
             section, name = key.split(".", 1)
             table = doc.setdefault(section, {})
@@ -577,17 +596,20 @@ def _warn_missing_inbox(
     selections: Sequence[tuple[_Target, str]],
     keys: Sequence[str],
     stdout: Any,
+    style: TerminalStyle,
 ) -> None:
     """Point accounts without INBOX to the folder commands."""
     for (target, _), key in zip(selections, keys):
         if _has_inbox(target):
             continue
+        mailboxes_cmd = f'mailquery mailboxes --text --account "{key}"'
+        add_cmd = f'mailquery config add "{key}" "<folder path>"'
         _write(
             stdout,
-            f'Warning: account "{key}" has no INBOX folder.\n'
-            "  Add at least one folder with:\n"
-            f'    mailquery mailboxes --text --account "{key}"\n'
-            f'    mailquery config add "{key}" "<folder path>"\n',
+            f'\n  {style.warn(f"Warning: account {key!r} has no INBOX folder.")}\n'
+            "    Add at least one folder with:\n"
+            f"      {style.command(mailboxes_cmd)}\n"
+            f"      {style.command(add_cmd)}\n",
         )
 
 
@@ -604,12 +626,15 @@ def _has_inbox(target: _Target) -> bool:
 
 def _commit(
     home_path: Path,
+    before: dict[str, Any],
     doc: dict[str, Any],
+    keys: Sequence[str],
     dry_run: bool,
     yes: bool,
     interactive: bool,
     stdin: Any,
     stdout: Any,
+    style: TerminalStyle,
     *,
     registry: BackendRegistry,
 ) -> bool:
@@ -617,51 +642,45 @@ def _commit(
     text = render_config_toml(doc)
     preview = apply_config_change(home_path, text, dry_run=True, registry=registry)
     if not preview.changed:
-        _write(stdout, "No changes.\n")
+        _write(stdout, f"  {style.dim('No changes.')}\n")
         return False
-    preview_text = preview.preview or ""
-    _write(stdout, preview_text if preview_text.endswith("\n") else preview_text + "\n")
+    config_path = home_path / CONFIG_FILENAME
+    is_update = config_path.exists()
+    _write(stdout, render_summary(config_path, before, doc, keys, _ADVANCED_KEYS, style))
+    _write(stdout, render_preview(preview.preview or "", is_update, style))
     if dry_run:
         return False
     if interactive and not yes:
-        if not _confirm(stdin, stdout, f"Write {home_path / CONFIG_FILENAME}? [y/N] "):
-            _write(stdout, "Aborted; nothing was written.\n")
+        if not _confirm(stdin, stdout, f"\n  Write {config_path}? [y/N] "):
+            _write(stdout, f"  {style.dim('Aborted; nothing was written.')}\n")
             return False
     result = apply_config_change(home_path, text, registry=registry)
     action = "Updated" if result.backup_path is not None else "Created"
-    _write(stdout, f"{action} {home_path / CONFIG_FILENAME}\n")
+    _write(stdout, f"\n  {style.ok(f'{action} {config_path}')}\n")
     if result.backup_path is not None:
-        _write(stdout, f"Backup: {result.backup_path}\n")
+        _write(stdout, f"  {style.dim(f'Backup: {result.backup_path}')}\n")
     return True
 
 
-def _verify(instance: Any, stdout: Any) -> None:
+def _verify(instance: Any, stdout: Any, style: TerminalStyle) -> None:
     """Run the native checks again after the write."""
     try:
         checks = list(instance.doctor_checks())
     except Exception as exc:  # noqa: BLE001 - verification never masks the write
-        _write(stdout, f"Verification skipped: {exc}\n")
+        _write(stdout, f"  {style.warn(f'Verification skipped: {exc}')}\n")
         return
     failed = [check for check in checks if not check.get("ok")]
     if failed:
-        _write(stdout, "Verification found failing checks:\n")
+        _write(stdout, f"  {style.fail('Verification found failing checks:')}\n")
         for check in failed:
-            _write(stdout, f"  {check.get('name')}: {check.get('detail')}\n")
+            _write(stdout, f"    {check.get('name')}: {check.get('detail')}\n")
         return
-    _write(stdout, "Verification passed: doctor checks are ok.\n")
+    _write(stdout, f"  {style.ok('Verification passed: doctor checks are ok.')}\n")
 
 
-def _closing(stdout: Any, keys: Sequence[str]) -> None:
+def _closing(stdout: Any, keys: Sequence[str], style: TerminalStyle) -> None:
     """Print the folder reminder and the two optional next steps, in English."""
-    _write(stdout, "\nNext steps:\n")
-    _write(stdout, "  Additional folders:\n")
-    for key in keys:
-        _write(stdout, f'    mailquery mailboxes --text --account "{key}"\n')
-        _write(stdout, f'    mailquery config add "{key}" "<folder path>"\n')
-    _write(stdout, "  Optional MCP server:\n    mailquery mcp install\n")
-    _write(stdout, _indented(mcp_install_prompt()) + "\n")
-    _write(stdout, "  Optional harness skill:\n    mailquery skill install\n")
-    _write(stdout, _indented(skill_install_prompt()) + "\n")
+    _write(stdout, render_closing(keys, style))
 
 
 # --------------------------------------------------------------------------- #
@@ -697,10 +716,6 @@ def _ask(stdin: Any, stdout: Any, prompt: str) -> str | None:
 def _confirm(stdin: Any, stdout: Any, prompt: str) -> bool:
     answer = _ask(stdin, stdout, prompt)
     return answer is not None and answer.strip().lower() in ("y", "yes")
-
-
-def _indented(text: str) -> str:
-    return textwrap.indent(text.rstrip("\n"), "    ")
 
 
 def _write(stdout: Any, text: str) -> None:

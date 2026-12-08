@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import shutil
 import sys
-import textwrap
 
 from mailquery import __version__
 from mailquery.cli_help import (
@@ -18,6 +17,7 @@ from mailquery.cli_help import (
     _SKILL_EPILOG,
     _SKILL_INSTALL_EPILOG,
 )
+from mailquery.cli_style import TerminalStyle
 from mailquery.errors import MailqueryError
 from mailquery.output import write_json
 from mailquery.resources import read_skill_markdown, skill_resource_path
@@ -44,31 +44,34 @@ def skill_install_prompt() -> str:
     return _SKILL_PROMPT
 
 
-def mcp_install_text() -> str:
+def mcp_install_text(*, style: TerminalStyle | None = None) -> str:
     """Return the human instructions printed by ``mcp install`` without ``--json``."""
+    fmt = style or TerminalStyle(color=False, unicode=True)
+    dash = "\u2014" if fmt.unicode else "-"
+    note = "mailquery does not edit third-party client configs; use the prompt below."
     return (
-        "mailquery MCP server \u2014 installation instructions\n"
-        "(mailquery does not edit third-party client configs; use the prompt below.)\n"
-        "\n"
-        "Prompt for any AI harness (COPY & PASTE):\n"
-        f"{textwrap.indent(_MCP_PROMPT, '  ')}"
-        "\n"
-        "Run `mailquery mcp install --json` for the machine-readable "
-        "specification and client examples.\n"
+        fmt.banner(f"mailquery MCP server {dash} installation instructions")
+        + f"{fmt.dim(note)}\n\n"
+        + fmt.prompt_block(_MCP_PROMPT)
+        + "\n"
+        + f"{fmt.dim('Machine-readable specification and client examples:')}\n"
+        + f"  {fmt.command('mailquery mcp install --json')}\n"
     )
 
 
-def skill_install_text() -> str:
+def skill_install_text(*, style: TerminalStyle | None = None) -> str:
     """Return the human instructions printed by ``skill install`` without flags."""
+    fmt = style or TerminalStyle(color=False, unicode=True)
+    dash = "\u2014" if fmt.unicode else "-"
+    note = "mailquery does not edit third-party client configs; use the prompt below."
     return (
-        "mailquery skill \u2014 installation instructions\n"
-        "(mailquery does not edit third-party client configs; use the prompt below.)\n"
-        "\n"
-        "Prompt for any AI harness (COPY & PASTE):\n"
-        f"{textwrap.indent(_SKILL_PROMPT, '  ')}"
-        "\n"
-        "Run `mailquery skill install --json` for structured metadata or "
-        "`--print` for raw SKILL.md.\n"
+        fmt.banner(f"mailquery skill {dash} installation instructions")
+        + f"{fmt.dim(note)}\n\n"
+        + fmt.prompt_block(_SKILL_PROMPT)
+        + "\n"
+        + f"{fmt.dim('Structured metadata or raw SKILL.md:')}\n"
+        + f"  {fmt.command('mailquery skill install --json')}\n"
+        + f"  {fmt.command('mailquery skill install --print')}\n"
     )
 
 
@@ -134,7 +137,8 @@ def run_mcp_install(args, *, compact: bool) -> int:
     if bool(getattr(args, "json", False)):
         write_json(mcp_install_payload(), compact=compact)
     else:
-        sys.stdout.write(mcp_install_text())
+        style = TerminalStyle.for_stream(sys.stdout)
+        sys.stdout.write(mcp_install_text(style=style))
         sys.stdout.flush()
     return 0
 
@@ -156,7 +160,8 @@ def run_skill_install(args, *, compact: bool) -> int:
     if json_output:
         write_json(skill_install_payload(), compact=compact)
     else:
-        sys.stdout.write(skill_install_text())
+        style = TerminalStyle.for_stream(sys.stdout)
+        sys.stdout.write(skill_install_text(style=style))
         sys.stdout.flush()
     return 0
 
