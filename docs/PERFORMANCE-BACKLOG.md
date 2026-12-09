@@ -32,7 +32,7 @@ Medición **histórica** del 2026-11-04, `develop` @ `11b81fa`, Mac del dueño, 
 | `attachment --all` de N adjuntos | presupuesto × N (lineal) | presupuesto × N (lineal) | sin objetivo fijo | sin presupuesto (red) |
 
 Un plugin local solo está acotado por el timeout de metadatos/extracción
-(RNF-21): 30 s por operación de metadatos y `[attachments].timeout_seconds`
+(RNF-21): 30 s por operación de metadatos y `[commands.attachments].timeout_seconds`
 (60 s por defecto, 10–600) por adjunto. Un plugin remoto no tiene objetivo de
 latencia. Ese tope acota el peor caso y se registra como riesgo aceptado en el
 PRD.

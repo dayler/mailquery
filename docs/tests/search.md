@@ -90,7 +90,7 @@ Requisitos: RF-01 · Archivo: `tests/test_search.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Cada corrida usa `[new].lookback` de la config actual, aunque el estado guarde otro, y lo guarda en `cursor.lookback_seconds`. |
+| .01 | P | Cada corrida usa `[commands.new].lookback` de la config actual, aunque el estado guarde otro, y lo guarda en `cursor.lookback_seconds`. |
 
 #### UT-SR-09 — Fechas inválidas
 
@@ -281,11 +281,11 @@ Requisitos: RF-95, RF-15, AC-117, AC-118, AC-119, AC-120, AC-121 · Archivo: `te
 | .09 | P | Con `--max-bytes`, el corte se hace sobre las filas no excluidas. |
 | .10 | B | Cuando todas las filas quedan excluidas: `count: 0`, `hint` de RF-76 y exit 0. |
 | .12 | P | `search --text factura --since 2w --not-from jira` no lee el cuerpo de los excluidos y `scan.candidates` y `scan.messages_read` no los cuentan. |
-| .13 | B | Con `[search].max_scan` menor que los candidatos sin la exclusión y no menor que los que quedan con ella, no da `E_SCAN_TOO_LARGE`. |
+| .13 | B | Con `[commands.search].max_scan` menor que los candidatos sin la exclusión y no menor que los que quedan con ella, no da `E_SCAN_TOO_LARGE`. |
 | .14 | B | `--not-from ""`, `--not-subject "   "` y `--not-from "\u200b"` devuelven los mismos mensajes que sin esas opciones, con exit 0. |
 | .15 | P | Sobre el fixture nativo de Apple Mail: `--not-from` descarta por dirección y por nombre visible, `--not-subject` descarta por los términos en AND y la combinación con `--from` conserva el AND; las demás filas se mantienen. |
 
-#### UT-SR-24 — Tope `[search].max_age` en el núcleo de `search`
+#### UT-SR-24 — Tope `[commands.search].max_age` en el núcleo de `search`
 
 Requisitos: RF-96, RF-15, AC-124, AC-125, AC-128 · Archivo: `tests/test_search.py`
 
@@ -294,13 +294,13 @@ Requisitos: RF-96, RF-15, AC-124, AC-125, AC-128 · Archivo: `tests/test_search.
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | Default `"1y"` sin `config.toml`: `--since 3mo` y `--since 1y` pasan. |
-| .02 | N | Default `"1y"`: `--since 366d`, `--since 2y` y `--since 2020-01-01` ⇒ `E_TIME_OUT_OF_RANGE` (exit 4) nombrando `--since` y `[search].max_age`. |
-| .03 | N | `--since 1mo --until 2020-01-01` (o `--until 2y`) ⇒ `E_TIME_OUT_OF_RANGE` (exit 4) nombrando `--until` y `[search].max_age`. |
+| .02 | N | Default `"1y"`: `--since 366d`, `--since 2y` y `--since 2020-01-01` ⇒ `E_TIME_OUT_OF_RANGE` (exit 4) nombrando `--since` y `[commands.search].max_age`. |
+| .03 | N | `--since 1mo --until 2020-01-01` (o `--until 2y`) ⇒ `E_TIME_OUT_OF_RANGE` (exit 4) nombrando `--until` y `[commands.search].max_age`. |
 | .04 | N | Con `E_TIME_OUT_OF_RANGE`, el driver y el store nunca se abren. |
 | .05 | B | Con `[search].max_age = "3mo"`: `--since 90d` y `--since 3mo` pasan; `--since 91d` y `--since 4mo` ⇒ `E_TIME_OUT_OF_RANGE`. |
 | .06 | P | Con `[search].max_age = "none"` o `"NONE"`: `--since 10y` y `--since 2000-01-01` pasan. |
 | .07 | N | `--since foo` sigue dando `E_BAD_TIME` (exit 2) antes de leer `config.toml`. |
-| .08 | P | `search --text factura --since 2w` sin otro filtro no da `E_UNBOUNDED_SCAN` y sigue dando `E_SCAN_TOO_LARGE` (exit 4) si supera `[search].max_scan`. |
+| .08 | P | `search --text factura --since 2w` sin otro filtro no da `E_UNBOUNDED_SCAN` y sigue dando `E_SCAN_TOO_LARGE` (exit 4) si supera `[commands.search].max_scan`. |
 
 #### UT-SR-25 — Filtro disyuntivo de cuerpo `text_any` en el núcleo de `search`
 
@@ -320,8 +320,8 @@ Requisitos: RF-97, RF-09, RF-15, AC-129, AC-130, AC-131, AC-132 · Archivo: `tes
 | .08 | B | `text_any=("",)` / `("   ",)` / `("\u200b",)` se ignoran sin leer cuerpos (`scan.mode == "metadata"`, `scan.messages_read == 0`). |
 | .09 | B | `text_any=("", "login")` filtra por `"login"` (`scan.mode == "text"`). |
 | .10 | N | Mensaje con cuerpo `available=False` o `readable=False` no coincide con `text_any`. |
-| .11 | N | Candidatos > `[search].max_scan` con solo `text_any` ⇒ `E_SCAN_TOO_LARGE` (exit 4) nombrando `--text-any` y sin leer cuerpos (`opens_recipients` falso y verdadero). |
-| .12 | N | Candidatos > `[search].max_scan` combinando `text` + `text_any` (y `--to`/`--cc` cuando abren ítems) ⇒ `E_SCAN_TOO_LARGE` nombrando todas las banderas activas sin leer cuerpos. |
+| .11 | N | Candidatos > `[commands.search].max_scan` con solo `text_any` ⇒ `E_SCAN_TOO_LARGE` (exit 4) nombrando `--text-any` y sin leer cuerpos (`opens_recipients` falso y verdadero). |
+| .12 | N | Candidatos > `[commands.search].max_scan` combinando `text` + `text_any` (y `--to`/`--cc` cuando abren ítems) ⇒ `E_SCAN_TOO_LARGE` nombrando todas las banderas activas sin leer cuerpos. |
 | .13 | B | Mensajes descartados por `--not-from` o `--not-subject` no cuentan contra `max_scan` ni se leen sus cuerpos. |
 
 #### UT-SR-26 — Motor de contexto de coincidencia (`matches.py`) y rangos de cita
@@ -456,5 +456,7 @@ Requisitos: RF-108, RF-110, AC-166, AC-167, AC-168, AC-169, AC-170, AC-171, AC-1
 | .11 | P | `--max-bytes` + `--cursor` recorre varias páginas hasta agotar resultados sin duplicados ni omisiones. |
 | .12 | N | Token mal formado, versión `2`, booleanos en `v`/`d`/`s`, `seen` vacío o con claves extra, JSON crudo sin `--raw-cursor` y `q` distinto ⇒ `E_USAGE` (exit 2); `q` es invariante ante `--fields`, `--limit`, `--max-bytes` y `--compact`. |
 | .13 | P/N | `--since` relativo anclado por `s = int(since)` desde la página 1 aunque avance el reloj; `cursor.s` anterior a `now - max_age` ⇒ `E_TIME_OUT_OF_RANGE` (exit 4); `--raw-cursor` emite y acepta el JSON compacto. |
+| .14 | P | `search --since 7d --cursor <token>` por la CLI con un `s` de hace unos dos años y `commands.search.max_age = "1y"` ⇒ exit `4` y `E_TIME_OUT_OF_RANGE`. |
+| .15 | P | `_max_bytes_length` sobre una página de varios cientos de filas que no cabe entera: el número de veces que se construye el payload candidato no supera `ceil(log2(n - 1)) + 2` y la longitud entregada queda entre `1` y `n - 1` (búsqueda binaria, no escaneo lineal). |
 
 [partición pendiente] Este archivo supera 300 líneas; se recomienda separar los grupos de filtros y coincidencias en un área propia.

@@ -261,7 +261,7 @@ Ninguna
 | RC-14 | Diccionario de errores | `12.06-errores.md` | `### 12.6 Códigos de salida y diccionario de errores` | Documentar `E_USAGE` de `--cursor`/`--raw-cursor`, `E_TIME_OUT_OF_RANGE` para `cursor.s`, `E_CONFIG_INVALID` para secciones y claves heredadas, y actualizar todas las rutas de `config.toml` (RF-108, RF-111). | pendiente |
 | RC-15 | Ayuda CLI raíz y subcomandos | `12.07-ayuda.md` | `### 12.7 Ayuda` | Actualizar rutas `[runtime.logging]` y `[runtime.lock]` en ayuda raíz y comandos base (RF-111). | pendiente |
 | RC-16 | Ayuda CLI de `search`, `mcp`, `init` y `config` | `12.07-2-ayuda.md` | `Cada subcomando añade sus secciones`; `usage: mailquery mcp [-h]` | Reflejar `--cursor`, `--raw-cursor`, límites `500`/`200`/`100`, `commands.mcp.max_bytes = 40000` en `mcp`, y claves de 3 raíces en `search`, `init --advanced` y `config` (RF-108–RF-111). | pendiente |
-| RC-17 | Diagnóstico `doctor` con rutas nuevas | `12.08-doctor.md` | `### 12.8` | Actualizar menciones de `[lock]` y secciones de `config.toml` a `[runtime.lock]` y 3 raíces (RF-111). | pendiente |
+| RC-17 | Diagnóstico `doctor` con rutas nuevas y versión | `12.08-doctor.md` | `### 12.8` | Actualizar menciones de `[lock]` y secciones de `config.toml` a `[runtime.lock]` y 3 raíces (RF-111); añadir la clave `version` del payload de `doctor --json` (valor de `mailquery.__version__`, situada tras `generated_at`, presente con y sin `--failures`). | pendiente |
 | RC-18 | Catálogo de warnings | `12.10-warnings.md` | `### 12.10 Catálogo de warnings` | Cambiar `50 grupos` a `100 grupos` y `[search].allow_include_mailbox` a `[commands.search].allow_include_mailbox` (RF-109, RF-111). | pendiente |
 | RC-19 | Comando `attachment` con rutas nuevas | `12.11-attachment.md` | `### 12.11` | Actualizar menciones de `[attachments].*` a `[commands.attachments].*` (RF-111). | pendiente |
 | RC-20 | Precedencia y orden de validación | `12.12-precedencia.md` | `1. La configuración`; `2. Modo de URL`; `### 12.12 Precedencia` | Actualizar `[content]`/`[search]` a `[commands]`/`[commands.search]`, añadir orden de validación previa de `--cursor`/`--raw-cursor` y `--limit` (`500`/`200`), y validación de `cursor.s` contra `max_age` (RF-108, RF-109, RF-111). | pendiente |
@@ -304,6 +304,9 @@ Ninguna
 - docs/tests/plugins.md: pendiente
 - docs/tests/smoke.md: pendiente
 - docs/tests/state-backends.md: pendiente
+- docs/ROADMAP.md: actualizado
+- docs/PERFORMANCE-BACKLOG.md: actualizado
+- docs/KNOWN-DEFECTS.md: actualizado
 
 ## Checklist de conciliación
 
@@ -316,7 +319,7 @@ Ninguna
 | CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | pendiente |
 | CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | pendiente |
 | CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | pendiente |
-| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: `pass --until`, `retrocede hasta antes de ese segundo`, `primer segundo de la página`, `máx. 200 en search`, `max 200`, `50 grupos`, `por encima de 50`, `sin valor por defecto ni clave en config.toml`, `[search]`, `[new]`, `[attachments]`, `[content]`, `[logging]`, `[lock]`, `search.max_age`, `search.default_limit`, `search.max_scan`, `search.allow_include_mailbox`, `new.default_limit`, `new.lookback`, `attachments.enabled`, `attachments.timeout_seconds`, `content.url_display`, `logging.level`, `logging.max_size_mb`, `logging.json`, `lock.retries` | Búsqueda de cada texto | pendiente |
+| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: `pass --until`, `retrocede hasta antes de ese segundo`, `primer segundo de la página`, `máx. 200 en search`, `max 200`, `50 grupos`, `por encima de 50`, `sin valor por defecto ni clave en config.toml`, `[search]`, `[new]`, `[attachments]`, `[content]`, `[logging]`, `[lock]`, `search.max_age`, `search.default_limit`, `search.max_scan`, `search.allow_include_mailbox`, `new.default_limit`, `new.lookback`, `attachments.enabled`, `attachments.timeout_seconds`, `content.url_display`, `logging.level`, `logging.max_size_mb`, `logging.json`, `lock.retries`. Excepción: los nombres heredados se conservan en los TCs de rechazo y de pista de migración de `docs/tests/cli-config.md` | Búsqueda de cada texto | pendiente |
 | CL-07 | El defecto registrado está cerrado | Su entrada de `docs/KNOWN-DEFECTS.md` | no aplica |
 | CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | pendiente |
 | CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | pendiente |

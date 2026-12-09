@@ -204,7 +204,7 @@ Requisitos: RF-88, AC-77 · Archivo: `tests/test_packaging.py`, `tests/test_inte
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `README.md` y `README.es.md` documentan `[logging].json`, el archivo `mailquery.jsonl` y que cada ejecución escribe solo en el archivo del formato activo. |
+| .01 | P | `README.md` y `README.es.md` documentan `[runtime.logging].json`, el archivo `mailquery.jsonl` y que cada ejecución escribe solo en el archivo del formato activo. |
 | .02 | P | `docs/config.example.toml` tiene `# json = false` dentro del bloque comentado `[runtime.logging]`; una copia con el bloque descomentado se carga con el cargador real y da `json` `false`. |
 
 
@@ -293,7 +293,7 @@ Requisitos: RF-73, RF-95 · Archivo: `tests/test_integration.py`
 | .02 | P | `skills/mailquery/SKILL.md` documenta `--not-from`, `--not-subject`, `not_from` y `not_subject`, su repetición (AND salvo `--text-any`, cuya repetición es OR), que solo existen en `search` y la recomendación de patrones completos. |
 | .03 | N | No quedan los textos obsoletos de CL-06 en los documentos consumidores, con espacios normalizados: `Repetir un flag también es AND` y `repeatable flags are AND`. |
 
-#### DOC-26 — Documentación de `--since` obligatorio y de `[search].max_age`
+#### DOC-26 — Documentación de `--since` obligatorio y de `[commands.search].max_age`
 
 Requisitos: RF-96, AC-128 · Archivo: `tests/test_packaging.py`
 
@@ -302,8 +302,8 @@ Requisitos: RF-96, AC-128 · Archivo: `tests/test_packaging.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `docs/config.example.toml` declara `max_age = "1y"` en `[commands.search]`, documenta `"none"` y `3mo`, y pasa `load_config()` al descomentar `[commands.search]`. |
-| .02 | P | `README.md` y `README.es.md` documentan `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE` y la recomendación de `3mo`, y no contienen `E_UNBOUNDED_SCAN`. |
-| .03 | P | `skills/mailquery/SKILL.md` documenta `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE` y la recomendación de preguntar al usuario antes de pasar de `3mo`, y no contiene `E_UNBOUNDED_SCAN`. |
+| .02 | P | `README.md` y `README.es.md` documentan `--since` obligatorio, `[commands.search].max_age`, `E_TIME_OUT_OF_RANGE` y la recomendación de `3mo`, y no contienen `E_UNBOUNDED_SCAN`. |
+| .03 | P | `skills/mailquery/SKILL.md` documenta `--since` obligatorio, `[commands.search].max_age`, `E_TIME_OUT_OF_RANGE` y la recomendación de preguntar al usuario antes de pasar de `3mo`, y no contiene `E_UNBOUNDED_SCAN`. |
 | .04 | P | Todos los ejemplos de `mailquery search` en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` incluyen `--since`. |
 | .05 | P | Ninguna tabla añadida o modificada carece de título (`**Table: ...**` / `**Tabla: ...**`). |
 
@@ -315,7 +315,7 @@ Requisitos: RF-97, AC-133 · Archivo: `tests/test_packaging.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `README.md` y `README.es.md` documentan `--text-any` (`text_any` en MCP), su semántica OR y combinación AND con `--text`, su sujeción a `[search].max_scan` y la pauta anti-inflado (`--limit`, `--count`/`--group-by`, `show`). |
+| .01 | P | `README.md` y `README.es.md` documentan `--text-any` (`text_any` en MCP), su semántica OR y combinación AND con `--text`, su sujeción a `[commands.search].max_scan` y la pauta anti-inflado (`--limit`, `--count`/`--group-by`, `show`). |
 | .02 | P | `skills/mailquery/SKILL.md` documenta `--text-any`, `text_any`, su combinación con `--text` y la pauta anti-inflado de contexto. |
 | .03 | P | Los ejemplos con `--text-any` en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` incluyen `--since` (coherente con DOC-26.04). |
 | .04 | N | Ninguno de los tres documentos afirma que `--text` es el único filtro de cuerpo ni que repetir cualquier filtro positivo sea siempre AND sin aclarar la excepción de `--text-any` (CL-06). |
@@ -386,6 +386,6 @@ Requisitos: RF-108, RF-109, RF-110, RF-111, AC-178 · Archivo: `tests/test_docs_
 | .03 | P | `README.md` y `README.es.md` documentan `--cursor`, `next_cursor`, `--raw-cursor`, los límites `500`/`200`/`100`, `commands.mcp.max_bytes`, las 3 raíces y ejemplos de `mailquery config`. |
 | .04 | P | Cero textos obsoletos en `README*`, `SKILL.md`, `docs/INTERFACES.md`, `docs/recipes/*`, `docs/security/threat-model.md` y `scripts/install.*`. |
 | .05 | P | Las ayudas `--help` (raíz, `search`, `mcp`, `mcp serve`, `init`, `config`) reflejan los nuevos límites, `--cursor`, `--raw-cursor`, `commands.mcp.max_bytes = 40000` y las rutas de 3 raíces. |
-| .06 | P | `mailquery.__version__ == "3.0.0a8"`, visible en `mailquery --version`, en `serverInfo.version` de `initialize` de `mcp serve` y en la clave `version` de `doctor --json` (con y sin `--failures`, y también cuando el doctor de Outlook agota su tiempo); `"3.0.0a8"` no aparece en `README*`, `SKILL.md`, `INTERFACES.md` ni `docs/prd/`. |
+| .06 | P | `mailquery.__version__` es la pre-release alpha vigente, visible en `mailquery --version`, en `serverInfo.version` de `initialize` de `mcp serve` y en la clave `version` de `doctor --json` (con y sin `--failures`, y también cuando el doctor de Outlook agota su tiempo); el número de esa pre-release no aparece en `README*`, `SKILL.md`, `INTERFACES.md` ni `docs/prd/`. |
 | .07 | P | Todos los comandos `mailquery search` de ejemplo en `README*` y `SKILL.md` siguen incluyendo `--since` y usan sintaxis válida. |
 | .08 | P | `sh -n scripts/install.sh` (y `shellcheck` si está instalado) pasa sin errores tras la actualización. |

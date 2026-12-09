@@ -46,7 +46,7 @@ Qué verifica cada caso con ID de la suite de `tests/`, qué requisito del [PRD]
 | UT-UID | uid prefijado | `tests/test_uid.py` | [`state-backends.md`](state-backends.md) |
 | UT-MCP | Servidor MCP por stdio: protocolo, herramientas, argumentos, ejecución de llamadas, log del servidor y rotación | `tests/test_mcp_server.py`, `tests/test_mcp_text_any.py`, `tests/test_mcp_matches.py`, `tests/test_warnings_integration.py`, `tests/test_mcp_max_bytes.py` | [`mcp-server.md`](mcp-server.md) |
 | UT-NID | Librería de ids cortos y caché de ids nativos: cálculo, apertura, formato, errores, asignación y acceso de plugin | `tests/test_native_ids.py` | [`native-ids.md`](native-ids.md) |
-| UT-DRV | `[scope]`, `[attachments]` y chequeo `driver` | `tests/test_config.py`, `tests/test_cli.py` | [`plugins.md`](plugins.md) |
+| UT-DRV | `[scope]`, `[commands.attachments]` y chequeo `driver` | `tests/test_config.py`, `tests/test_cli.py` | [`plugins.md`](plugins.md) |
 | UT-MD | Ejecución multi-driver | `tests/test_multidriver.py` | [`plugin-runtime.md`](plugin-runtime.md) |
 | UT-ERR | Errores y timeouts de plugin | `tests/test_plugins.py`, `tests/test_multidriver.py` | [`plugin-runtime.md`](plugin-runtime.md) |
 | UT-ATT | Motor de adjuntos: bloqueo, sanitización, caché y límites | `tests/test_attachments.py` | [`attachments-engine.md`](attachments-engine.md) |

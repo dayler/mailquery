@@ -11,7 +11,7 @@ Estado (auditado el 2026-12-04 contra el código de `3.0.0a6`): **29 defectos ab
 | BUG-03 | "Qué mejoraría del skill": afirmaciones no verificadas y semánticas ausentes (absorbe BUG-32)                                    | Abierto (AC-03.1 y AC-03.5 pendientes)                                  | 2026-11-16 |
 | BUG-04 | `mailbox` se repite completo en cada fila de `search` (24 veces, 3 valores)                                                      | Cerrado el 2026-11-29 (RF-92)                                           | 2026-11-16 |
 | BUG-05 | Correos masivos: `to`/`cc` entregan la lista completa de cientos de destinatarios                                                | Abierto                                                                 | 2026-11-17 |
-| BUG-06 | `attachment --all`: el tope de `[attachments].timeout_seconds` no es por adjunto                                                 | Abierto                                                                 | 2026-11-18 |
+| BUG-06 | `attachment --all`: el tope de `[commands.attachments].timeout_seconds` no es por adjunto                                                 | Abierto                                                                 | 2026-11-18 |
 | BUG-07 | `search --count` y `--group-by` sin alcance devuelven la forma de `messages[]`                                                   | Abierto                                                                 | 2026-11-18 |
 | BUG-08 | Llamadas a un plugin sin el corte duro de 30 s                                                                                   | Abierto                                                                 | 2026-11-18 |
 | BUG-09 | Outlook: un item con solo cabeceras pierde los avisos del remitente cuando se pide el cuerpo                                     | Abierto                                                                 | 2026-11-18 |
@@ -422,7 +422,7 @@ tope con `to` o tiene uno propio.
 
 ---
 
-## BUG-06 — `attachment --all`: el tope de `[attachments].timeout_seconds` no es por adjunto
+## BUG-06 — `attachment --all`: el tope de `[commands.attachments].timeout_seconds` no es por adjunto
 
 **Registrado:** 2026-11-18, en la revisión de la conciliación de `PRD.md` v2.2.
 

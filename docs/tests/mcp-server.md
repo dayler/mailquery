@@ -162,7 +162,7 @@ Requisitos: RF-84, RF-88, AC-75 · Archivo: `tests/test_mcp_server.py`
 | .01 | P | El log tiene `event=start command=mcp`, una línea `event=call` por llamada con `tool`, `exit_code` y `duration_ms`, y `event=end` al cerrar stdin. |
 | .02 | N | Ninguna línea del servidor contiene los valores de los parámetros de una llamada. |
 | .03 | P | Entre dos eventos, el archivo de log del servidor no está abierto: se puede renombrar y borrar, también en Windows. |
-| .04 | P | `--log-level` antes de `mcp` fija el nivel del log del servidor; con `[logging].json = true`, los eventos del servidor van a `mailquery.jsonl`; un cambio de `[logging]` durante la sesión no cambia el log del servidor, que lee la tabla una vez al arrancar. |
+| .04 | P | `--log-level` antes de `mcp` fija el nivel del log del servidor; con `[runtime.logging].json = true`, los eventos del servidor van a `mailquery.jsonl`; un cambio de `[runtime.logging]` durante la sesión no cambia el log del servidor, que lee la tabla una vez al arrancar. |
 | .05 | N | Un fallo al escribir el log del servidor no escribe en stdout ni en stderr y el servidor sigue respondiendo. |
 
 #### UT-MCP-12 — Rotación con el servidor en marcha
@@ -174,7 +174,7 @@ Requisitos: RF-84, RF-88, AC-78 · Archivo: `tests/test_mcp_server.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | B | Formato de texto, `max_size_mb = 1` y `mailquery.log` precargado justo por debajo del tope: la llamada siguiente rota sin errores, aparece `mailquery.log.1` y la línea `event=call` está en el `mailquery.log` nuevo. |
-| .02 | B | Lo mismo con `[logging].json = true`, `mailquery.jsonl` y `mailquery.jsonl.1`. |
+| .02 | B | Lo mismo con `[runtime.logging].json = true`, `mailquery.jsonl` y `mailquery.jsonl.1`. |
 
 #### UT-MCP-13 — Lock ocupado en una llamada MCP
 
@@ -184,8 +184,8 @@ Requisitos: RF-89, AC-79, AC-80 · Archivo: `tests/test_mcp_server.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Lock retenido 2 s por otro proceso, sin `[lock]`: `tools/call` de `search` devuelve el resultado de la CLI, salvo `generated_at` y `scan.duration_ms`, con `isError: false` y una sola ejecución del comando. |
-| .02 | N | `[lock] retries = 11`: `mailquery mcp serve` arranca, y una llamada a `search` devuelve `E_CONFIG_INVALID` con `isError: true`. |
+| .01 | P | Lock retenido 2 s por otro proceso, sin `[runtime.lock]`: `tools/call` de `search` devuelve el resultado de la CLI, salvo `generated_at` y `scan.duration_ms`, con `isError: false` y una sola ejecución del comando. |
+| .02 | N | `[runtime.lock] retries = 11`: `mailquery mcp serve` arranca, y una llamada a `search` devuelve `E_CONFIG_INVALID` con `isError: true`. |
 
 #### UT-MCP-14 — `conversation_id` y `thread` en el servidor MCP
 
@@ -273,9 +273,9 @@ Requisitos: RF-85, RF-96, AC-127 · Archivo: `tests/test_mcp_server.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | En `tools/list`, `search` incluye `"since"` en `inputSchema.required` con tipo `"string"` y no expone ningún parámetro de anulación de `[search].max_age`. |
+| .01 | P | En `tools/list`, `search` incluye `"since"` en `inputSchema.required` con tipo `"string"` y no expone ningún parámetro de anulación de `[commands.search].max_age`. |
 | .02 | N | `tools/call` a `search` sin `since` devuelve `E_USAGE` en JSON compacto sin lanzar proceso hijo. |
-| .03 | N | `tools/call` a `search` con `since` anterior a `[search].max_age` devuelve `E_TIME_OUT_OF_RANGE` en JSON compacto. |
+| .03 | N | `tools/call` a `search` con `since` anterior a `[commands.search].max_age` devuelve `E_TIME_OUT_OF_RANGE` en JSON compacto. |
 | .04 | P | `tools/call` a `search` con `{"since": "2w"}` funciona y `new`, `mailboxes` y `doctor` no requieren `since`. |
 
 #### UT-MCP-21 — Parámetro `text_any` en la CLI y el servidor MCP

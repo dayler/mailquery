@@ -87,7 +87,7 @@ soportan Outlook nuevo (`olk.exe`).
 - Dependencias: `css-inline` en macOS y Windows y `pywin32` en Windows; tests
   con `unittest`.
 - Privacidad: logs sin asuntos ni direcciones, en texto (`mailquery.log`) o en
-  JSON Lines (`mailquery.jsonl` con `[logging].json = true`); cero telemetría.
+  JSON Lines (`mailquery.jsonl` con `[runtime.logging].json = true`); cero telemetría.
 - **Cero tokens de sobrecarga por turno con la CLI: el agente solo paga lo que
   consulta.** Un MCP server inyecta la definición de todas sus herramientas en
   cada turno (con 29 herramientas, entre 4.000 y 12.000 tokens fijos por
@@ -146,7 +146,7 @@ por un adaptador MCP por stdio, y por backends instalables.
 | ~~Quitar~~ | ~~`README.es.md` como copia paralela~~ | ~~Dos READMEs se desincronizan; inglés canónico y enlace a docs en español~~ |
 
 Ya en 3.0.0, además del adaptador MCP: el log del núcleo puede ser JSON Lines
-(`[logging].json = true`), un objeto por línea en
+(`[runtime.logging].json = true`), un objeto por línea en
 `~/.mailquery/logs/mailquery.jsonl`, con la misma rotación, los mismos permisos
 y los mismos datos que el formato de texto; una ejecución escribe solo en el
 archivo de su formato.
