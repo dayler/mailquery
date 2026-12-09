@@ -32,8 +32,8 @@ Ninguna.
 | [M06 — Corte limpio de `config.toml` (retirada de shim heredado)](M06-corte-limpio-config-3-raices.md) | 🟢 | M05 | — | AC-176 (completo) | 5 | 2 |
 | [M07 — Límites de `search` (`500`/`200`) y `GROUP_MAX_GROUPS = 100`](M07-limites-search-y-grupos.md) | 🟢 | M05 | — | AC-173, AC-174 | 5 | 2 |
 | [M08 — Motor de cursor stateless (`cursor.py`), CLI `--cursor`/`--raw-cursor` y corte binario fila a fila](M08-cursor-stateless-y-corte-binario.md) | 🟢 | M06, M07 | — | AC-166, AC-167, AC-168, AC-169, AC-170, AC-171, AC-172 (CLI/núcleo) | 6 | 3 |
-| [M09 — MCP `commands.mcp.max_bytes` automático y ocultación de `raw_cursor`](M09-cli-cursor-y-mcp-max-bytes.md) | 🟡 | M08 | — | AC-172 (MCP `tools/list`), AC-175 (completo) | 7 | 3 |
-| [M10 — Docs, `SKILL.md`, scripts, versión `3.0.0a8` y cierre de pruebas](M10-docs-skill-scripts-y-version-alpha.md) | ⚪ | M09 | `paginacion-limites-y-config` | AC-178 (completo) | 8 | 3 |
+| [M09 — MCP `commands.mcp.max_bytes` automático y ocultación de `raw_cursor`](M09-cli-cursor-y-mcp-max-bytes.md) | 🟢 | M08 | — | AC-172 (MCP `tools/list`), AC-175 (completo) | 7 | 3 |
+| [M10 — Docs, `SKILL.md`, scripts, versión `3.0.0a8` y cierre de pruebas](M10-docs-skill-scripts-y-version-alpha.md) | 🟡 | M09 | `paginacion-limites-y-config` | AC-178 (completo) | 8 | 3 |
 
 ## Dependencias y olas
 
