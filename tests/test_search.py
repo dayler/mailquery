@@ -363,7 +363,7 @@ class SearchFixtureTest(unittest.TestCase):
         return state
 
     def use_lookback(self, text: str, seconds: int) -> Config:
-        """Replace ``[new].lookback`` of the loaded config (no file involved)."""
+        """Replace ``[commands.new].lookback`` of the loaded config (no file involved)."""
         self.config = dataclasses.replace(
             self.config,
             new=dataclasses.replace(
@@ -3030,7 +3030,7 @@ class MaxBytesSearchTests(unittest.TestCase):
 # --------------------------------------------------------------------------- #
 
 _EXCLUSION_CONFIG = (
-    f'[scope."{PLUGIN_DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n\n[search]\nmax_scan = 100\n'
+    f'[scope."{PLUGIN_DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n\n[commands.search]\nmax_scan = 100\n'
 )
 
 
@@ -3713,12 +3713,12 @@ class ShowMaxBytesTests(unittest.TestCase):
 
 
 # --------------------------------------------------------------------------- #
-# UT-SR-24 — the [search].max_age window over the CLI (RF-96, AC-124, AC-125, AC-128)
+# UT-SR-24 — the [commands.search].max_age window over the CLI (RF-96, AC-124, AC-125, AC-128)
 # --------------------------------------------------------------------------- #
 
 
 class SearchMaxAgeTests(unittest.TestCase):
-    """CLI ``search`` against the synthetic store: the ``[search].max_age`` window.
+    """CLI ``search`` against the synthetic store: the ``[commands.search].max_age`` window.
 
     Every run goes through ``cli.main`` with the fixture home and store, so the
     full pre-validation order applies (mandatory ``--since``, ``E_BAD_TIME``,
@@ -3757,7 +3757,7 @@ class SearchMaxAgeTests(unittest.TestCase):
         assert payload is not None
         self.assertEqual(payload["error"]["code"], "E_TIME_OUT_OF_RANGE")
         self.assertIn(option, payload["error"]["message"])
-        self.assertIn("[search].max_age", payload["error"]["message"])
+        self.assertIn("[commands.search].max_age", payload["error"]["message"])
         return payload
 
     def test_ut_sr_24_01_default_one_year_without_config_toml(self) -> None:
@@ -3796,7 +3796,7 @@ class SearchMaxAgeTests(unittest.TestCase):
 
     def test_ut_sr_24_05_max_age_three_months(self) -> None:
         """UT-SR-24.05 (AC-125): max_age = "3mo": 90d and 3mo pass; 91d and 4mo fail."""
-        write_config(self.fx.home, '[search]\nmax_age = "3mo"\n\n' + DEFAULT_CONFIG)
+        write_config(self.fx.home, '[commands.search]\nmax_age = "3mo"\n\n' + DEFAULT_CONFIG)
         for since in ("90d", "3mo"):
             with self.subTest(since=since):
                 code, payload, stderr = self.run_cli(["search", "--since", since, "--count"])
@@ -3811,7 +3811,7 @@ class SearchMaxAgeTests(unittest.TestCase):
             for since in ("10y", "2000-01-01"):
                 with self.subTest(max_age=max_age, since=since):
                     write_config(
-                        self.fx.home, f'[search]\nmax_age = "{max_age}"\n\n' + DEFAULT_CONFIG
+                        self.fx.home, f'[commands.search]\nmax_age = "{max_age}"\n\n' + DEFAULT_CONFIG
                     )
                     code, payload, stderr = self.run_cli(
                         ["search", "--since", since, "--count"]
@@ -3829,7 +3829,7 @@ class SearchMaxAgeTests(unittest.TestCase):
     def test_ut_sr_24_08_text_with_since_is_never_unbounded_scan(self) -> None:
         """UT-SR-24.08 (AC-128): --text with --since never emits E_UNBOUNDED_SCAN; max_scan still guards."""
         write_config(
-            self.fx.home, '[search]\nmax_scan = 100\nmax_age = "none"\n\n' + self.PLUGIN_SCOPE
+            self.fx.home, '[commands.search]\nmax_scan = 100\nmax_age = "none"\n\n' + self.PLUGIN_SCOPE
         )
 
         def recent_row(native_id: str, seconds_ago: float) -> dict:

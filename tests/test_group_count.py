@@ -198,8 +198,8 @@ class _AppleCase(_HomeCase):
         self.root = self.fx.root
         self.home = self.fx.home
         # The full-store cases search every fixture message (including the
-        # 2-year-old one), so the 1y default of [search].max_age is disabled.
-        write_config(self.home, '[search]\nmax_age = "none"\n\n' + DEFAULT_CONFIG)
+        # 2-year-old one), so the 1y default of [commands.search].max_age is disabled.
+        write_config(self.home, '[commands.search]\nmax_age = "none"\n\n' + DEFAULT_CONFIG)
 
     def configure(self, content: str) -> None:
         write_config(self.home, content)
@@ -236,7 +236,7 @@ class _PluginCase(_HomeCase):
 
     def setUp(self) -> None:
         super().setUp()
-        write_config(self.home, '[search]\nmax_age = "none"\n\n' + PLUGIN_CONFIG)
+        write_config(self.home, '[commands.search]\nmax_age = "none"\n\n' + PLUGIN_CONFIG)
 
     def plugin(self, rows=(), **kwargs) -> FakePluginBackend:
         return FakePluginBackend(
@@ -381,7 +381,7 @@ class GroupByFromTests(_PluginCase):
         self.assertEqual(row["snippet"], "Plugin body")
 
     def test_ut_grp_01_06_default_limit_does_not_apply(self) -> None:
-        """UT-GRP-01.06: ``[search].default_limit`` does not change the 5 per group."""
+        """UT-GRP-01.06: ``[commands.search].default_limit`` does not change the 5 per group."""
         plugin = self.plugin(
             [
                 _row(
@@ -405,7 +405,7 @@ class GroupByFromAppleTests(_AppleCase):
     def test_ut_grp_01_05_dedupe_happens_before_grouping(self) -> None:
         """UT-GRP-01.05: the Gmail/INBOX duplicate of the synthetic store counts once."""
         self.configure(
-            '[search]\nmax_age = "none"\n\n'
+            '[commands.search]\nmax_age = "none"\n\n'
             f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["Facturas", "Archivo"]\n\n'
             f'[scope."{GMAIL_LABEL}"]\nmailbox_list = ["All Mail"]\n\n'
             f'[scope."{LOCAL_LABEL}"]\n'
@@ -649,7 +649,7 @@ class GroupAccountUuidTests(_PluginCase):
             {"uuid": ACCOUNT_UUID, "label": None, "email": None, "local": False}
         ]
         write_config(
-            self.home, f'[search]\nmax_age = "none"\n\n[scope."{DRIVER}:{ACCOUNT_UUID}"]\n'
+            self.home, f'[commands.search]\nmax_age = "none"\n\n[scope."{DRIVER}:{ACCOUNT_UUID}"]\n'
         )
         payload = self.run_plugin(
             self.plugin([_row("one"), _row("two")]), "--group-by", "account"
@@ -894,8 +894,8 @@ class CountPluginTests(_PluginCase):
         self.assertGreater(payload["count"], 200)
 
     def test_ut_grp_05_05_count_over_max_scan_is_scan_too_large(self) -> None:
-        """UT-GRP-05.05: ``--count --text`` above ``[search].max_scan`` is ``E_SCAN_TOO_LARGE``."""
-        write_config(self.home, "[search]\nmax_scan = 100\n\n" + PLUGIN_CONFIG)
+        """UT-GRP-05.05: ``--count --text`` above ``[commands.search].max_scan`` is ``E_SCAN_TOO_LARGE``."""
+        write_config(self.home, "[commands.search]\nmax_scan = 100\n\n" + PLUGIN_CONFIG)
         rows = [_row(f"row-{index:03d}", received=_ago(index)) for index in range(250)]
         code, payload, stderr = _plugin_cli(
             self.home,
@@ -1050,7 +1050,7 @@ class NoResultsHintTests(_AppleCase):
 
     def test_ut_grp_08_02_counts_inbox_mailbox_list_and_include(self) -> None:
         """UT-GRP-08.02: INBOX, ``mailbox_list`` and ``--include-mailbox`` count; also grouped and counted."""
-        cfg = f'[search]\nallow_include_mailbox = true\n\n[scope."{ICLOUD_LABEL}"]\n'
+        cfg = f'[commands.search]\nallow_include_mailbox = true\n\n[scope."{ICLOUD_LABEL}"]\n'
         self.configure(f'{cfg}mailbox_list = ["Facturas"]\n')
         expected = _no_results(3, 1, allow_include_mailbox=True)
         for extra in ((), ("--group-by", "from"), ("--count",)):
@@ -1120,7 +1120,7 @@ class NoResultsHintTests(_AppleCase):
     def test_ut_grp_08_07_each_folder_counts_once_per_account(self) -> None:
         """UT-GRP-08.07: INBOX and a folder repeated in ``mailbox_list``/``--include-mailbox`` count once."""
         self.configure(
-            f'[search]\nallow_include_mailbox = true\n\n'
+            f'[commands.search]\nallow_include_mailbox = true\n\n'
             f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["INBOX", "Facturas"]\n'
         )
         payload = self.run_ok(
@@ -1163,7 +1163,7 @@ class NoResultsHintPluginTests(_PluginCase):
         ]
         write_config(
             self.home,
-            '[search]\nmax_age = "none"\n\n[scope."graph:Graph A"]\n[scope."graph:Graph B"]\n',
+            '[commands.search]\nmax_age = "none"\n\n[scope."graph:Graph A"]\n[scope."graph:Graph B"]\n',
         )
 
     def test_ut_grp_08_01_plugin_counts_folders_and_accounts(self) -> None:
@@ -1445,7 +1445,7 @@ class GroupByThreadTests(_AppleCase):
 
     def test_ut_grp_11_05_duplicates_count_once(self) -> None:
         """UT-GRP-11.05: a message duplicated in two folders counts once in its thread."""
-        self.configure('[search]\nmax_age = "none"\nallow_include_mailbox = true\n\n' + DEFAULT_CONFIG)
+        self.configure('[commands.search]\nmax_age = "none"\nallow_include_mailbox = true\n\n' + DEFAULT_CONFIG)
         _set_conversation_ids(self.fx.envelope_index, {83142: 777, 83143: 777})
         all_mail = MAILBOX_URLS[MAILBOX_GMAIL_ALL_MAIL]
         payload = self.run_ok(
@@ -1484,7 +1484,7 @@ class GroupByThreadTests(_AppleCase):
                 (990_102, 9, now - 3600, 991_001),
             ],
         )
-        self.configure(f'[search]\nallow_include_mailbox = true\n\n[scope."{ICLOUD_LABEL}"]\n')
+        self.configure(f'[commands.search]\nallow_include_mailbox = true\n\n[scope."{ICLOUD_LABEL}"]\n')
         payload = self.run_ok(
             "search", "--since", "1y", "--include-mailbox", "Sent",
             "--group-by", "thread", "--limit", "2",

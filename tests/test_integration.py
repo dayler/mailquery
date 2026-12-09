@@ -109,15 +109,15 @@ ALL_MAIL_CONFIG = (
     f'[scope."{LOCAL_LABEL}"]\n'
 )
 TOO_LARGE_CONFIG = (
-    "[search]\nmax_scan = 100\n\n"
+    "[commands.search]\nmax_scan = 100\n\n"
     f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["Facturas"]\n'
 )
-NO_ACCOUNTS_CONFIG = "[logging]\nlevel = \"warning\"\n"
-BROKEN_CONFIG = "[search]\nnot_a_key = 1\n"
+NO_ACCOUNTS_CONFIG = "[runtime.logging]\nlevel = \"warning\"\n"
+BROKEN_CONFIG = "[commands.search]\nnot_a_key = 1\n"
 
-#: Disables ``[search].max_age`` (the default ``"1y"`` would reject the wide
+#: Disables ``[commands.search].max_age`` (the default ``"1y"`` would reject the wide
 #: ``--since 2000-01-01`` windows the full-store contract tests use).
-MAX_AGE_NONE = '[search]\nmax_age = "none"\n'
+MAX_AGE_NONE = '[commands.search]\nmax_age = "none"\n'
 
 
 def _all_installed(driver: str) -> bool:
@@ -631,7 +631,7 @@ class SearchTest(IntegrationBase):
         self.assertEqual(payload["messages"][0]["snippet"], "Adjuntamos la factura de septiembre.")
 
     def test_search_text_bounded_by_include_mailbox(self) -> None:
-        self.configure('[search]\nallow_include_mailbox = true\n\n' + ICLOUD_ONLY_CONFIG)
+        self.configure('[commands.search]\nallow_include_mailbox = true\n\n' + ICLOUD_ONLY_CONFIG)
         payload = self.run_ok("search", "--since", "1y", "--text", "factura", "--include-mailbox", "Facturas")
         self.assertEqual(payload["count"], 1)
         self.assertEqual(payload["messages"][0]["uid"], prefixed_uid(79658))
@@ -1729,7 +1729,7 @@ class RecipeCommandTest(_AttachmentUidMixin, _BothBackendsCase):
 
     def test_tc_04_02_search_invoices_commands_exit_0_on_both_backends(self) -> None:
         """TC-04.02: each command of 02-search-invoices.md exits 0; `<uid>` has an attachment."""
-        hdr = "[search]\nallow_include_mailbox = true\n\n"
+        hdr = "[commands.search]\nallow_include_mailbox = true\n\n"
         write_config(self.fx.home, hdr + DEFAULT_CONFIG)
         (self.outlook_home / "config.toml").write_text(hdr + OUTLOOK_ITEMS_CONFIG, encoding="utf-8")
         self.assert_recipe("02-search-invoices.md", ("search", "--since", "1mo", "--has-attachments"),
@@ -2209,9 +2209,9 @@ class ConfigExampleTest(_DocumentationCase):
             return load_config(home)
 
     def test_doc_06_01_parses_with_the_real_loader_and_documents_attachments(self) -> None:
-        """DOC-06.01: the example parses with the real loader and documents [attachments] defaults."""
+        """DOC-06.01: the example parses with the real loader and documents [commands.attachments] defaults."""
         template = _read(CONFIG_EXAMPLE)
-        self.assertIn("# [attachments]", template)
+        self.assertIn("# [commands.attachments]", template)
         for default in ("enabled = true", "max_file_size_mb = 100", "max_total_size_mb = 200", "max_count = 50"):
             with self.subTest(default=default):
                 self.assertIn(default, template)
@@ -2221,57 +2221,57 @@ class ConfigExampleTest(_DocumentationCase):
         self.assertEqual(parsed.attachments.max_total_size_mb, 200)
         self.assertEqual(parsed.attachments.max_count, 50)
         explicit = (
-            "[attachments]\nenabled = true\nmax_file_size_mb = 100\n"
+            "[commands.attachments]\nenabled = true\nmax_file_size_mb = 100\n"
             "max_total_size_mb = 200\nmax_count = 50\n"
         )
         parsed = self._load(explicit)
         self.assertEqual(parsed.attachments.max_total_size_mb, 200)
 
     def test_doc_06_02_scope_examples_with_and_without_driver_prefix(self) -> None:
-        """DOC-06.02: one prefixed and one unprefixed [scope] block; only allowed sections, [lock] included."""
+        """DOC-06.02: one prefixed and one unprefixed [scope] block; only allowed sections, [runtime.lock] included."""
         template = _read(CONFIG_EXAMPLE)
         self.assertRegex(template, r'\[scope\."(?:<driver>|apple_mail|outlook|graph):')
         self.assertRegex(template, r'\[scope\."(?!<driver>|apple_mail:|outlook:|graph:)[^"]+"\]')
         self.assertEqual(tomllib.loads(template), {}, "the template must keep all sections commented")
         documented = set(re.findall(r"(?m)^#\s*\[([a-z][a-z0-9_-]*)", template))
         self.assertTrue(
-            documented <= {"logging", "search", "new", "attachments", "content", "lock", "scope"}
+            documented <= {"commands", "runtime", "scope"}
         )
 
     def test_doc_06_04_example_documents_content_url_display(self) -> None:
-        """DOC-06.04: the example carries the commented [content] block and it loads as neutralize."""
+        """DOC-06.04: the example carries the commented [commands] block and it loads as neutralize."""
         template = _read(CONFIG_EXAMPLE)
-        self.assertIn("# [content]", template)
+        self.assertIn("# [commands]", template)
         self.assertIn('# url_display = "neutralize"', template)
         explicit = (
-            "[content]\n"
+            "[commands]\n"
             'url_display = "neutralize"   # neutralize | keep | strip (--strip-links forces strip)\n'
         )
         parsed = self._load(explicit)
         self.assertEqual(parsed.content.url_display, "neutralize")
 
     def test_doc_18_02_example_documents_the_json_log(self) -> None:
-        """DOC-18.02: the example has # json = false in the [logging] block and it loads as false."""
+        """DOC-18.02: the example has # json = false in the [runtime.logging] block and it loads as false."""
         template = _read(CONFIG_EXAMPLE)
-        block = template.split("# [logging]", 1)[1].split("# [search]", 1)[0]
+        block = template.split("# [runtime.logging]", 1)[1].split("# [runtime.lock]", 1)[0]
         self.assertRegex(block, r"(?m)^# json = false")
         lines = [
             line[2:] if line.startswith("# ") else line
             for line in block.splitlines()
         ]
-        uncommented = "[logging]\n" + "\n".join(line for line in lines if line.strip())
+        uncommented = "[runtime.logging]\n" + "\n".join(line for line in lines if line.strip())
         parsed = self._load(uncommented)
         self.assertFalse(parsed.logging.json)
         self.assertEqual(parsed.logging.level, "info")
         self.assertEqual(parsed.logging.max_size_mb, 10)
 
     def test_doc_06_05_example_documents_the_attachment_timeout(self) -> None:
-        """DOC-06.05: the [attachments] block documents timeout_seconds and it loads as 60."""
+        """DOC-06.05: the [commands.attachments] block documents timeout_seconds and it loads as 60."""
         template = _read(CONFIG_EXAMPLE)
         self.assertRegex(template, r"(?m)^#\s*timeout_seconds = 60\b")
         self.assertIn('# timeout_seconds = 60', template)
         explicit = (
-            "[attachments]\nenabled = true\nmax_file_size_mb = 100\n"
+            "[commands.attachments]\nenabled = true\nmax_file_size_mb = 100\n"
             "max_total_size_mb = 200\nmax_count = 50\ntimeout_seconds = 60\n"
         )
         parsed = self._load(explicit)
@@ -2347,10 +2347,10 @@ class LockRetryDocumentationTest(_DocumentationCase):
                 self.assertTrue("E_LOCKED" in text, "E_LOCKED not documented")
 
     def test_doc_19_02_example_declares_the_lock_defaults(self) -> None:
-        """DOC-19.02: the example loads with the real loader and its [lock] block declares the LockConfig defaults."""
+        """DOC-19.02: the example loads with the loader and its [runtime.lock] block declares LockConfig defaults."""
         template = _read(CONFIG_EXAMPLE)
-        self.assertTrue("# [lock]" in template, "no commented [lock] block")
-        block = template.split("# [lock]", 1)[1].split("\n\n", 1)[0]
+        self.assertTrue("# [runtime.lock]" in template, "no commented [runtime.lock] block")
+        block = template.split("# [runtime.lock]", 1)[1].split("\n\n", 1)[0]
         for line in (
             r"^# retries = 5\s+#\s*0\.\.10\b",
             r"^# initial_delay_ms = 150\s+#\s*10\.\.5000\b",
@@ -2358,10 +2358,10 @@ class LockRetryDocumentationTest(_DocumentationCase):
         ):
             with self.subTest(line=line):
                 self.assertRegex(block, rf"(?m){line}")
-        uncommented = "[lock]\n" + "\n".join(
+        uncommented = "[runtime.lock]\n" + "\n".join(
             line[2:] for line in block.splitlines() if line.startswith("# ")
         )
-        self.assertEqual(set(tomllib.loads(uncommented)["lock"]), _LOCK_KEYS)
+        self.assertEqual(set(tomllib.loads(uncommented)["runtime"]["lock"]), _LOCK_KEYS)
         with tempfile.TemporaryDirectory(prefix="mailquery-config-example-") as tmp:
             home = Path(tmp) / ".mailquery"
             home.mkdir()

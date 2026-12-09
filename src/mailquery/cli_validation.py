@@ -136,8 +136,8 @@ def enforce_include_mailbox_allowed(args: argparse.Namespace, config: Any) -> No
     if not getattr(config.search, "allow_include_mailbox", False):
         raise MailqueryError(
             "E_INCLUDE_MAILBOX_DISABLED",
-            "--include-mailbox is disabled by [search].allow_include_mailbox",
-            "set [search].allow_include_mailbox = true in ~/.mailquery/config.toml "
-            "(e.g. mailquery config set search.allow_include_mailbox true) or add "
+            "--include-mailbox is disabled by [commands.search].allow_include_mailbox",
+            "set [commands.search].allow_include_mailbox = true in ~/.mailquery/config.toml "
+            "(e.g. mailquery config set commands.search.allow_include_mailbox true) or add "
             "the folder to mailbox_list",
         )
