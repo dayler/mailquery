@@ -2,9 +2,12 @@
 
 ## Decisiones abiertas
 
-- **D-01 (bloquea fase 0).** `docs/changes/paginacion-limites-y-config.md` quedó aprobada con IDs finales (`RF-108`–`RF-111`, `ADR-57`–`ADR-58`, `AC-166`–`AC-178`), pero existe solo en la copia de trabajo y aún no se ha commiteado en `develop` (precondición de fase 0 según `docs/changes/PROTOCOLO.md`). Al pasar a fase 0, commitear la unidad aprobada en `develop` antes de abrir `feature/paginacion-limites-y-config`.
+Ninguna.
 
 ## Decisiones aplicadas
+
+- **D-01 (resuelta el 2026-12-09).** La unidad de cambio aprobada (`RF-108`–`RF-111`, `ADR-57`–`ADR-58`, `AC-166`–`AC-178`) está commiteada en `develop` (`c33a856`, merge `a161149`), así que la fase 0 quedó desbloqueada antes de abrir `feature/paginacion-limites-y-config`.
+- **D-12 (precondición de árbol limpio en `BASE`).** `develop` tenía una modificación sin commitear en `.gitignore` (añade `uv.lock`). Con autorización del dueño se commiteó directamente en `develop` (`f7ff83a`, `[skip ci]`) y se envió antes de crear la rama de unidad.
 
 - **D-02 (estrategia Expand-Migrate-Contract para `config.toml`, M01 → M06).** Para que la suite completa (`run-test.py suite`) pase en verde al cerrar cada milestone del lote 1 y principio del lote 2, M01 extrae el esquema de 3 raíces a `src/mailquery/config_schema.py` conservando un adaptador temporal compatible con las 6 secciones heredadas hasta M05, tras migrar `config_writer.py`/`config_cli.py` (M02), `init_wizard.py`/`init_view.py` (M03), fixtures no-CLI (M04) y fixtures CLI/ejemplos (M05). M06 retira el adaptador y activa el rechazo definitivo con `E_CONFIG_INVALID` y hints de migración. Se justifica también que M02 toque 5 archivos (2 `src/` pequeños + 3 `test_*` específicos) al exigir la actualización puntual de `test_ut_pol_03` (`test_include_mailbox_policy.py`) por cambio de claves de `config set`.
 - **D-03 (justificación de alcance en M04 — migración mecánica no-CLI).** M04 modifica 3 módulos pequeños en `src/` (solo cadenas de hint/error en `state.py`, `attachments/engine.py` y `search_filters.py`), los bloques TOML de `tests/fixtures/make_fixtures.py`, 12 archivos de pruebas no-CLI (`test_state.py`, `test_attachments.py`, `test_remote_attachments.py`, `test_logging.py`, `test_readonly.py`, `test_outlook.py`, `test_fields.py`, `test_mailboxes.py`, `test_plugins.py`, `test_search_matches.py`, `test_warnings_integration.py`, `test_warnings_search.py`) y 2 aserciones puntuales de hint en `tests/test_cli.py` (L2269 `UT-CLI-15.02` y L3421 `UT-ATC-07.01`, que validan los mensajes actualizados por M04 en `state.py` y `attachments/engine.py`; M03 en ola 3 no toca `test_cli.py`), sin lógica nueva ni crecimiento de archivos legacy, dejando todas las suites listas para el corte limpio en M06.
@@ -31,4 +34,7 @@
   - **V-01:** Ampliar el alcance de M05 en `tests/test_group_count.py` para migrar los 9 bloques `[search]` legacy restantes y sus comentarios además de `UT-GRP-11.07` (`L1487`), manteniendo `<= 1.830` líneas.
   - **V-02:** Opción A — incluir `tests/test_cli.py` L2269 (`UT-CLI-15.02`) y L3421 (`UT-ATC-07.01`) en M04 para que su gate `suite` pase en Ola 3 sin conflicto con M03.
   - **V-03:** En `_validate_limit` (`M07`), emitir `message = f"invalid --limit value: {value!r} (max {maximum})"` y `hint = f"valid range: 1..{maximum}"`, verificando `{maximum}` en ambos campos en `UT-SR-31.02`–`.05`.
-  - **V-04:** Corregir en `M06` L6 `Usado por: M09.` → `Usado por: M08.`.
+  - **V-04:** Corregir en `M06` L6 `Usado por: M09.` → `Usado por: M08.`
+- `2026-12-09` (inicio de la implementación):
+  - **Árbol de trabajo de `BASE`:** ante `.gitignore` modificado sin commitear, el dueño eligió commitearlo directamente en `develop` con `[skip ci]` y hacer push (`D-12`).
+  - **Delegación de tareas auxiliares:** el orquestador puede delegar en subagentes tareas auxiliares cuando esté justificado y no entorpezca la ejecución del plan; las reglas de `RULES.md` sobre documentos compartidos se mantienen..

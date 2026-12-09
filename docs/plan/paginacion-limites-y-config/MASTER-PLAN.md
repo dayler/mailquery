@@ -24,7 +24,7 @@ Ninguna.
 
 | Milestone | Estado | Depende de | Unidad que completa | ACs | Ola | Lote |
 |---|---|---|---|---|---|---|
-| [M01 — Núcleo de configuración en 3 raíces y `McpConfig`](M01-nucleo-config-3-raices.md) | ⚪ | — | — | AC-175 (parsing), AC-176 (esquema válido) | 1 | 1 |
+| [M01 — Núcleo de configuración en 3 raíces y `McpConfig`](M01-nucleo-config-3-raices.md) | 🟡 | — | — | AC-175 (parsing), AC-176 (esquema válido) | 1 | 1 |
 | [M02 — Escritor atómico y `mailquery config` para 3 raíces](M02-escritor-y-cli-config.md) | ⚪ | M01 | — | AC-177 (`mailquery config`) | 2 | 1 |
 | [M03 — Asistente `mailquery init` e `init_view` para 3 raíces](M03-asistente-init-3-raices.md) | ⚪ | M02 | — | AC-177 (`mailquery init`) | 3 | 1 |
 | [M04 — Mensajes runtime y migración mecánica de fixtures no-CLI](M04-mensajes-runtime-y-fixtures-core.md) | ⚪ | M01 | — | AC-176 (rutas runtime), AC-178 (fixtures no-CLI) | 3 | 1 |
@@ -84,8 +84,8 @@ graph LR
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 0 Preparación | Plan aprobado; pendiente commitear `docs/changes/paginacion-limites-y-config.md` aprobada en `develop` (`D-01`), añadir esqueletos `[pendiente]` en `docs/tests/*` (`D-11`), tomar línea base, crear `feature/paginacion-limites-y-config` y ejecutar sonda de infraestructura | 🔴 |
-| 1 Implementación | Olas 1 a 8 (lotes 1, 2 y 3) | ⚪ |
+| 0 Preparación | Plan aprobado; UC aprobada commiteada en `develop` (`c33a856`); esqueletos `[pendiente]` añadidos en `docs/tests/*` (`D-11`); línea base tomada en `f7ff83a` (`Ran 2265 tests`, 16 fallos conocidos de `tests/test_smoke.py`); ramas `feature/paginacion-limites-y-config` y `-batch-1` creadas; sonda de infraestructura ejecutada en `deepseek/deepseek-flash` | 🟢 |
+| 1 Implementación | Olas 1 a 8 (lotes 1, 2 y 3) | 🟡 |
 | 2 Integración | Lotes 1 y 2 integrados con CI en PR; lote 3 con revisión independiente local, aplicación completa de `docs/tests/*` (`TEST-CATALOG.md`, catálogos de área y matriz), conciliación del PRD (`docs/assets/reconciler-brief.md`) y matriz verde final | ⚪ |
 | 3 Cierre | Verificación manual de `README.md`/`README.es.md`, `CL-01`–`CL-12` completos y merge único a `develop` según `--merge` | ⚪ |
 
