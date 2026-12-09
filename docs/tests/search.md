@@ -297,8 +297,8 @@ Requisitos: RF-96, RF-15, AC-124, AC-125, AC-128 · Archivo: `tests/test_search.
 | .02 | N | Default `"1y"`: `--since 366d`, `--since 2y` y `--since 2020-01-01` ⇒ `E_TIME_OUT_OF_RANGE` (exit 4) nombrando `--since` y `[commands.search].max_age`. |
 | .03 | N | `--since 1mo --until 2020-01-01` (o `--until 2y`) ⇒ `E_TIME_OUT_OF_RANGE` (exit 4) nombrando `--until` y `[commands.search].max_age`. |
 | .04 | N | Con `E_TIME_OUT_OF_RANGE`, el driver y el store nunca se abren. |
-| .05 | B | Con `[search].max_age = "3mo"`: `--since 90d` y `--since 3mo` pasan; `--since 91d` y `--since 4mo` ⇒ `E_TIME_OUT_OF_RANGE`. |
-| .06 | P | Con `[search].max_age = "none"` o `"NONE"`: `--since 10y` y `--since 2000-01-01` pasan. |
+| .05 | B | Con `[commands.search].max_age = "3mo"`: `--since 90d` y `--since 3mo` pasan; `--since 91d` y `--since 4mo` ⇒ `E_TIME_OUT_OF_RANGE`. |
+| .06 | P | Con `[commands.search].max_age = "none"` o `"NONE"`: `--since 10y` y `--since 2000-01-01` pasan. |
 | .07 | N | `--since foo` sigue dando `E_BAD_TIME` (exit 2) antes de leer `config.toml`. |
 | .08 | P | `search --text factura --since 2w` sin otro filtro no da `E_UNBOUNDED_SCAN` y sigue dando `E_SCAN_TOO_LARGE` (exit 4) si supera `[commands.search].max_scan`. |
 
