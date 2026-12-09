@@ -270,14 +270,14 @@ Requisitos: RF-68, AC-82, AC-84 · Archivo: `tests/test_outlook.py`
 
 #### OL-43 — Tope de bytes en `search` sobre Outlook
 
-Requisitos: RF-94, AC-110 · Archivo: `tests/test_outlook.py`
+Requisitos: RF-94, RF-108, AC-110, AC-166, AC-167 · Archivo: `tests/test_outlook.py`
 
 **Tabla: Casos de OL-43**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `search --max-bytes N` sobre el doble de Outlook con acentos y emojis, sin `--compact` y con `--compact`: JSON válido, bytes UTF-8 en `stdout` con el LF final `≤ N`, `truncated: true`, `W_RESULTS_TRUNCATED`, `hint` con `--until` y `--compact` entrega al menos tantas filas como la salida indentada. |
-| .02 | P | Paginación en Outlook repitiendo `search` con el `--until` del `hint` entrega la página siguiente sin duplicados ni omisiones. |
+| .01 | P | `search --max-bytes N` sobre el doble de Outlook con acentos y emojis, sin `--compact` y con `--compact`: JSON válido, bytes UTF-8 en `stdout` con el LF final `≤ N`, `truncated: true`, `next_cursor` presente, `W_RESULTS_TRUNCATED` y `hint` literal de `--max-bytes`; `--compact` entrega al menos tantas filas como la salida indentada. |
+| .02 | P | Paginación en Outlook encadenando `--cursor` con el `next_cursor` entrega todas las páginas sin duplicados ni omisiones. |
 
 #### OL-44 — Filtros de exclusión en `search` sobre Outlook
 

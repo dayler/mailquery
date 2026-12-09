@@ -226,19 +226,19 @@ Requisitos: RF-91, AC-93, AC-96, AC-97, AC-99, AC-101, AC-102 · Archivo: `tests
 
 #### UT-SR-21 — Tope de bytes en `search` y `new`
 
-Requisitos: RF-94, RF-14, RF-72, RF-82, AC-110, AC-111, AC-113, AC-115 · Archivo: `tests/test_search.py`
+Requisitos: RF-94, RF-14, RF-72, RF-82, RF-108, AC-110, AC-111, AC-113, AC-115, AC-166, AC-167 · Archivo: `tests/test_search.py`
 
 **Tabla: Casos de UT-SR-21**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `search --max-bytes N` con acentos y emojis, sin `--compact` y con `--compact`: JSON válido, bytes UTF-8 en `stdout` con el LF final `≤ N`, filas completas, `truncated: true`, `count` igual a las filas entregadas, `W_RESULTS_TRUNCATED: <n> more message(s) omitted by --max-bytes` (con `--limit` recortando antes, `<n>` cuenta también los que excedían `--limit`) y `hint` con `--until <date_received>`; con el mismo `N`, `--compact` entrega al menos tantas filas como la salida indentada. |
-| .02 | P | Repetir `search` con el `--until <date_received>` del `hint` entrega la página siguiente sin duplicados ni omisiones hasta agotar las coincidencias. |
+| .01 | P | `search --max-bytes N` con acentos y emojis, sin `--compact` y con `--compact`: JSON válido, bytes UTF-8 en `stdout` con el LF final `≤ N`, filas completas, `truncated: true`, `count` igual a las filas entregadas, `W_RESULTS_TRUNCATED: <n> more message(s) omitted by --max-bytes` y `hint` literal `pass --cursor with next_cursor to continue, or narrow the filters / raise --max-bytes`; con el mismo `N`, `--compact` entrega al menos tantas filas como la salida indentada. |
+| .02 | P | Repetir `search` con el `next_cursor` del `hint` entrega la página siguiente sin duplicados ni omisiones hasta agotar las coincidencias; la última página no incluye `next_cursor`. |
 | .03 | P | `W_RESULTS_TRUNCATED` va tras los warnings de alcance y antes de los de mensaje; las filas omitidas no emiten warnings de mensaje y `printed_messages` recibe solo las filas entregadas. |
 | .04 | B | Cuando `--max-bytes` no omite ninguna fila de la página de `--limit`, se mantienen `truncated`, `warnings[]` y `hint` de RF-14, tanto si `--limit` truncó como si no. |
-| .05 | B | Tres mensajes con el mismo `date_received` tras filas de un segundo posterior: el corte retrocede antes de ese segundo y la página pedida con `--until <date_received>` entrega los tres sin omisiones ni duplicados. |
-| .06 | B | Corte dentro del bloque del primer segundo de la página, habiendo filas posteriores de otros segundos: se entregan todas las filas de ese primer segundo aunque superen `N`. |
-| .07 | B | Corte sobre filas con `date_received: null`: corta fila a fila sin retroceder (al menos 1) y el `hint` es `raise --max-bytes, reduce --fields or narrow the filters`. |
+| .05 | B | Varios mensajes con el mismo `date_received`: el corte por `--max-bytes` es fila a fila, sin retroceder al segundo anterior, y la página pedida con `--cursor` entrega las filas restantes sin omisiones ni duplicados. |
+| .06 | B | Corte dentro de un segundo con varias filas: la página entrega solo las filas que caben en `N` (prefijo del orden total) y no el bloque completo del segundo. |
+| .07 | B | Corte sobre filas con `date_received: null`: corta fila a fila (al menos 1) y el `hint` es el literal de `--max-bytes` de RF-108. |
 | .08 | P | `new --max-bytes N` con cursor guardado: entrega los más antiguos que quepan en `≤ N` bytes UTF-8 con el LF final, avanza cursor y anillo solo hasta el último entregado (sin `--peek`), `printed_messages` recibe solo las filas entregadas, las omitidas no emiten warnings de mensaje y la corrida siguiente entrega los restantes sin omisiones ni duplicados. |
 | .09 | P | `new --max-bytes N` en primera corrida sin cursor: entrega los más recientes de la ventana que quepan en `≤ N` bytes en orden ascendente, con `W_RESULTS_TRUNCATED` antes de `W_FIRST_RUN` y el `hint` literal de RF-94. |
 | .10 | B | `new --max-bytes N --limit L` con `len(merged) > L` y `--max-bytes` recortando aún más: `<n>` cuenta todos los mensajes nuevos no entregados, incluidos los que excedían `--limit`. |
@@ -435,7 +435,7 @@ Requisitos: RF-109, AC-173 · Archivo: `tests/test_search_limits.py`
 | .06 | B | `--text ""`, `--text-any "   "` o `--text "\u200b"` (sin términos efectivos) con `--limit 500` ⇒ permitido (`500`). |
 | .07 | N | `commands.search.default_limit = 201` en `config.toml` sigue rechazándose con `E_CONFIG_INVALID` (`1..200`). |
 
-#### UT-SR-32 — Paginación stateless con `--cursor` y corte fila a fila por `--max-bytes`
+#### UT-SR-32 — Cursor stateless en `search` (`--cursor` / `next_cursor`)
 
 Requisitos: RF-108, RF-110, AC-166, AC-167, AC-168, AC-169, AC-170, AC-171, AC-172 · Archivo: `tests/test_search_cursor.py`
 
@@ -443,18 +443,18 @@ Requisitos: RF-108, RF-110, AC-166, AC-167, AC-168, AC-169, AC-170, AC-171, AC-1
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] `--limit` trunca ⇒ `next_cursor` (`mqc1_<base64url>` sin `=`) ubicado entre `truncated` y `hint`, con el `hint` literal `"pass --cursor with next_cursor to continue, or narrow the filters / raise --limit"` sin duplicar el token; en la última página `truncated: false` y la clave `next_cursor` ausente (nunca `null` ni `""`); la página 1 con `count: 0` también omite `next_cursor`. |
-| .02 | P | [pendiente] Página posterior con `--cursor` que devuelve `count: 0` ⇒ `truncated: false`, sin `next_cursor` y `hint: null`. |
-| .03 | P/N | [pendiente] `search --count` y `search --group-by` (truncado por más de 100 grupos o no truncado) nunca incluyen `next_cursor`. |
-| .04 | P | [pendiente] `--max-bytes` corta fila a fila sin retroceder al segundo anterior, con el `hint` literal `"pass --cursor with next_cursor to continue, or narrow the filters / raise --max-bytes"`; si la primera fila sola excede `N`, entrega esa 1 fila completa; el fast-path `len(page)` no trunca si la página cabe entera. |
-| .05 | P | [pendiente] Ráfaga de `12` mensajes en el mismo segundo con `--limit 3` ⇒ 4 páginas, `len(seen) <= 5` en todos los tokens, 0 duplicados ni omisiones y fin sin `next_cursor`. |
-| .06 | P | [pendiente] Pérdida parcial de ancla (`seen[-1]` borrado y `seen[-2]` vivo en `d`) recupera el corte desde `seen[-2]`. |
-| .07 | P | [pendiente] `same_second` vacío (el único mensaje en `d` se borró o deja de cumplir `--unread`) continúa limpiamente en `< d` sin error. |
-| .08 | N | [pendiente] `same_second` no vacío con pérdida total de ancla (`seen` ausente) devuelve siempre `E_USAGE` (exit `2`). |
-| .09 | P | [pendiente] Ráfaga de más de 5 mensajes con `date_received: null` (en un plugin o backend de prueba que emite filas sin fecha) pagina en varias páginas sin duplicados ni omisiones. |
-| .10 | P | [pendiente] Empate multi-driver en el mismo segundo `d` preserva el orden total entre páginas. |
-| .11 | P | [pendiente] `--max-bytes` con `--cursor` en varias páginas con búsqueda binaria (incluido el caso con `len(page)` menor que `len(page)-1`) recorre todo sin duplicados ni omisiones. |
-| .12 | N | [pendiente] Validación previa y filtros: token mal formado, versión `2`, booleanos en `v`/`d`/`s`, JSON crudo sin `--raw-cursor`, `--cursor` o `--raw-cursor` combinado con `--count` o `--group-by`, `q` que no coincide e invariancia de `q` ante `--fields`/`--limit`/`--max-bytes`/`--compact`. |
-| .13 | P/N | [pendiente] Anclaje de `--since` relativo (`s = int(since)` desde la página 1) aunque avance el reloj; validación de `cursor.s` contra `commands.search.max_age` (`E_TIME_OUT_OF_RANGE`, exit `4`); `--raw-cursor` en CLI, ida y vuelta. |
+| .01 | P | `search --limit` truncado: `next_cursor` (`mqc1_` + base64url sin `=`) entre `truncated` y `hint`, `hint` literal de `--limit` sin duplicar el token; última página sin `next_cursor` y `hint: null`; página 1 con `count: 0` también omite `next_cursor`. |
+| .02 | P | Página posterior con `--cursor` que devuelve `count: 0`: `truncated: false`, sin `next_cursor` y `hint: null`. |
+| .03 | P | `--count` y `--group-by` (truncado a más de 100 grupos y no truncado) nunca incluyen `next_cursor`; combinarlos con `--cursor` o `--raw-cursor` devuelve `E_USAGE` (exit 2) en la validación previa. |
+| .04 | P | `--max-bytes` corta fila a fila con `hint` literal de bytes; una primera fila mayor que `N` se entrega completa; una página que cabe entera no se trunca. |
+| .05 | P | 12 mensajes en el mismo segundo con `--limit 3`: 4 páginas, `len(seen) <= 5` en todos los tokens, sin duplicados ni omisiones y sin `next_cursor` al final. |
+| .06 | P | Pérdida parcial de ancla: sin `seen[-1]` pero con `seen[-2]` en `d`, la página siguiente recupera el corte desde `seen[-2]`. |
+| .07 | P | `same_second` vacío: la página siguiente continúa limpiamente en `< d` sin error. |
+| .08 | N | `same_second` no vacío sin ningún `uid` de `seen`: `E_USAGE` (exit 2). |
+| .09 | P | Más de 5 filas con `date_received: null` paginan en varias páginas sin duplicados ni omisiones. |
+| .10 | P | Empate multi-driver en el mismo segundo: el orden total `(date_received DESC, driver ASC, native_order_key DESC)` se conserva entre páginas. |
+| .11 | P | `--max-bytes` + `--cursor` recorre varias páginas hasta agotar resultados sin duplicados ni omisiones. |
+| .12 | N | Token mal formado, versión `2`, booleanos en `v`/`d`/`s`, `seen` vacío o con claves extra, JSON crudo sin `--raw-cursor` y `q` distinto ⇒ `E_USAGE` (exit 2); `q` es invariante ante `--fields`, `--limit`, `--max-bytes` y `--compact`. |
+| .13 | P/N | `--since` relativo anclado por `s = int(since)` desde la página 1 aunque avance el reloj; `cursor.s` anterior a `now - max_age` ⇒ `E_TIME_OUT_OF_RANGE` (exit 4); `--raw-cursor` emite y acepta el JSON compacto. |
 
 [partición pendiente] Este archivo supera 300 líneas; se recomienda separar los grupos de filtros y coincidencias en un área propia.
