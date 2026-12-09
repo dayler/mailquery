@@ -67,7 +67,7 @@ Requisitos: AC-07 · Archivo: `tests/test_cli.py`
 | .05 | N | Driver con `attachments: "none"` ⇒ `attachments: []`. |
 | .06 | N | S/MIME cifrado ⇒ `attachments: []`, sin `W_ATTACHMENTS_UNAVAILABLE`, conservando el warning de cuerpo de 2.0.1. |
 | .07 | P | El `index` de `show` coincide con el de `attachment` para el mismo mensaje. |
-| .08 | N | `[attachments].enabled = false` no afecta a `show`. |
+| .08 | N | `[commands.attachments].enabled = false` no afecta a `show`. |
 | .09 | N | `cached_path: null` si el archivo en caché es symlink, directorio o dispositivo, aunque exista; solo archivos regulares cuentan. |
 | .10 | P | Un adjunto que `attachment` bloquearía **por contenido** (`MZ`) pero con archivo regular en caché sigue mostrando `cached_path` no nulo: `show` no inspecciona contenido. |
 
@@ -116,7 +116,7 @@ Requisitos: AC-12 · Archivo: `tests/test_cli.py`
 | .05 | N | `--all` devuelve `count` = número de adjuntos devueltos. |
 | .06 | N | Un fallo de E/S del motor (`E_IO`) o de permisos (`E_PERMISSION`) sale por CLI con su exit 3 y sin archivos; no se convierte en `E_INTERNAL`. |
 
-#### UT-ATC-05 — `[attachments]` y config
+#### UT-ATC-05 — `[commands.attachments]` y config
 
 Requisitos: AC-14 · Archivo: `tests/test_cli.py`
 
@@ -245,5 +245,5 @@ Requisitos: AC-43, AC-45 · Archivo: `tests/test_remote_attachments.py`
 | .01 | P | Con `timeout_seconds = 10` y `= 600`, el tope de metadatos de un plugin sigue siendo `METADATA_TIMEOUT_SECONDS` y el de cada llamada COM sigue siendo `outlook_com.CALL_TIMEOUT_SECONDS`. |
 | .02 | P | Apple Mail y Outlook (doble): el tope se comprueba entre bloques y al terminar la llamada (un flujo lento entre bloques con tope inyectado da `E_CLIENT_TIMEOUT`); la creación del flujo ocurre en el hilo principal, no en uno aparte. |
 | .03 | B | Un acierto de caché no invoca la factoría del tope; A7 se ejecuta después y no lo consume (con un detector lento simulado y el tope ya vencido, la respuesta es de éxito). |
-| .04 | P | `cli` pasa al motor el valor de `[attachments].timeout_seconds` (espía sobre la factoría con `timeout_seconds = 180`). |
+| .04 | P | `cli` pasa al motor el valor de `[commands.attachments].timeout_seconds` (espía sobre la factoría con `timeout_seconds = 180`). |
 | .05 | N | Doble de Outlook con el watchdog COM (`outlook_com.CALL_TIMEOUT_SECONDS` parcheado) vencido antes del tope del adjunto ⇒ `E_CLIENT_TIMEOUT` con el mensaje y el hint de RF-31, no los de RF-49. |

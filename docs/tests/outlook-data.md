@@ -219,7 +219,7 @@ Requisitos: RF-15 · Archivo: `tests/test_outlook.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .03 | N | `--text x --to y --since 1y` ⇒ `--to` no acota; una sola validación y un solo error `E_SCAN_TOO_LARGE` nombrando `--text` y `--to`. |
-| .04 | N | `--to x --since 1y` con más candidatos que `max_scan` ⇒ `E_SCAN_TOO_LARGE`. |
+| .04 | N | `--to x --since 1y` con más candidatos que `[commands.search].max_scan` ⇒ `E_SCAN_TOO_LARGE`. |
 | .05 | P | `--to x --since 1d` ⇒ ejecuta; `scan.mode = metadata`; `scan.candidates` = mensajes antes de aplicar `--to`; `scan.messages_read` = items abiertos; solo el mensaje devuelto con cuerpo legible lee sus cabeceras de transporte (1 lectura de `PR_TRANSPORT_MESSAGE_HEADERS`). |
 | .06 | P | `--text` acotado ⇒ coincidencias en el cuerpo; `scan.mode = text`; cada candidato cuyo cuerpo se lee lee también sus cabeceras de transporte (3 lecturas, una por candidato legible). |
 | .07 | P | `--text x --to y --since 1d` ⇒ `scan.candidates` = mensajes antes de aplicar `--to`; el filtro de destinatarios abre todos los items pero solo el que coincide lee su cuerpo y sus cabeceras de transporte (1 lectura). |

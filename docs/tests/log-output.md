@@ -70,7 +70,7 @@ Requisitos: RF-88, AC-75, AC-77 · Archivo: `tests/test_cli.py`, `tests/test_out
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | El `hint` de `E_INTERNAL` nombra `mailquery.jsonl` con `[logging].json = true` y `mailquery.log` sin ella. |
+| .01 | P | El `hint` de `E_INTERNAL` nombra `mailquery.jsonl` con `[runtime.logging].json = true` y `mailquery.log` sin ella. |
 | .02 | P | Los `hint` de Outlook de un error COM interno y de un miembro bloqueado por el proxy de solo lectura nombran el archivo del formato activo. |
 | .03 | P | La ayuda raíz nombra `mailquery.log` y `mailquery.jsonl`. |
 
