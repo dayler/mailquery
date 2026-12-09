@@ -17,6 +17,7 @@ htmlcov/
 .mypy_cache/
 .ruff_cache/
 .vscode/
+uv.lock
 
 # Harness skills installed locally by skills/install.sh (source of truth: skills/)
 .dsh/
