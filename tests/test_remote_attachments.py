@@ -79,7 +79,7 @@ _UNSUPPORTED_HINT = (
     "[scope] blocks of ~/.mailquery/config.toml"
 )
 _TIMEOUT_HINT = (
-    "raise [attachments].timeout_seconds in ~/.mailquery/config.toml if the "
+    "raise [commands.attachments].timeout_seconds in ~/.mailquery/config.toml if the "
     'driver is slow; run "mailquery doctor" and do not retry in a loop'
 )
 _DOCS_ROOT = Path(__file__).resolve().parents[1]
@@ -312,15 +312,15 @@ class RemoteExtractionTests(_RemoteCase):
         }
         limits = {
             "size-limit": (
-                "[attachments]\nmax_file_size_mb = 1\nmax_total_size_mb = 2\n"
+                "[commands.attachments]\nmax_file_size_mb = 1\nmax_total_size_mb = 2\n"
                 "max_count = 3\n"
             ),
             "count-limit": (
-                "[attachments]\nmax_file_size_mb = 1\nmax_total_size_mb = 2\n"
+                "[commands.attachments]\nmax_file_size_mb = 1\nmax_total_size_mb = 2\n"
                 "max_count = 1\n"
             ),
             "total-limit": (
-                "[attachments]\nmax_file_size_mb = 2\nmax_total_size_mb = 3\n"
+                "[commands.attachments]\nmax_file_size_mb = 2\nmax_total_size_mb = 3\n"
                 "max_count = 3\n"
             ),
         }
@@ -781,7 +781,7 @@ class RemoteBudgetScopeTests(_RemoteCase):
                 )
                 config = (
                     f'[scope."{_DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n'
-                    f"[attachments]\ntimeout_seconds = {value}\n"
+                    f"[commands.attachments]\ntimeout_seconds = {value}\n"
                 )
                 with mock.patch.object(
                     plugins_api, "METADATA_TIMEOUT_SECONDS", 0.05
@@ -897,9 +897,9 @@ class RemoteBudgetScopeTests(_RemoteCase):
         slow_detector.assert_called()
 
     def test_ut_rmt_05_04_cli_passes_the_configured_budget(self) -> None:
-        """UT-RMT-05.04: ``cli`` hands ``[attachments].timeout_seconds`` to the engine."""
+        """UT-RMT-05.04: ``cli`` hands ``[commands.attachments].timeout_seconds`` to the engine."""
         backend = self.backend()
-        config = _CONFIG + "[attachments]\ntimeout_seconds = 180\n"
+        config = _CONFIG + "[commands.attachments]\ntimeout_seconds = 180\n"
         seen: dict[str, float] = {}
         original = AttachmentsEngine.recover
 

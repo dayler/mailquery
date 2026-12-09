@@ -346,7 +346,7 @@ Requisitos: RF-102, RF-103, AC-147, AC-148, AC-149 · Archivo: `tests/test_harne
 
 #### UT-CFG-09 — Escritor atómico y validador de `config.toml`
 
-Requisitos: RF-105, AC-155 · Archivo: `tests/test_config_writer.py`
+Requisitos: RF-105, RF-111, AC-155, AC-177 · Archivo: `tests/test_config_writer.py`
 
 **Tabla: Casos de UT-CFG-09**
 
@@ -356,27 +356,31 @@ Requisitos: RF-105, AC-155 · Archivo: `tests/test_config_writer.py`
 | .02 | P | Modificación de `config.toml`: respaldo `config.toml.bak-<YYYYMMDDHHMMSS>` (`0600`) con el contenido anterior y reemplazo atómico (`0600`). |
 | .03 | P | Sin cambios efectivos: `changed=False`, sin respaldo, `mtime_ns` intacto. |
 | .04 | P | `dry_run`: preview completo (primera vez) o diff unificado (modificación) sin crear respaldo ni tocar disco. |
-| .05 | N | Validación en memoria: TOML inválido, tipo o rango fuera de §15.1 fallan con `E_CONFIG_INVALID` sin tocar `config.toml`. |
+| .05 | N | Validación en memoria: TOML inválido, tipo o rango fuera de §15.1 o clave heredada fallan con `E_CONFIG_INVALID` sin tocar `config.toml`; las rutas usadas son `[commands.search]`. |
 | .06 | N | Aislamiento de plugins: `~/.mailquery/<driver>.toml` preexistente no se lee ni se escribe (byte a byte intacto). |
-| .07 | N | Catálogo escalar `CONFIG_KEYS`: tipos, rangos y `E_CONFIG_INVALID` ante clave, tipo o rango inválidos. |
-| .08 | P | Serializador determinista: preserva secciones (`[scope."..."]`, `[search]`, `[new]`, `[attachments]`, `[content]`, `[logging]`, `[lock]`) y escapa nombres TOML. |
+| .07 | N | Catálogo escalar `CONFIG_KEYS` de 19 claves en `[commands]`/`[runtime]` (incluidas `commands.url_display` y `commands.mcp.max_bytes`): tipos, rangos y `E_CONFIG_INVALID` ante clave, tipo o rango inválidos. |
+| .08 | P | Serializador determinista: `[commands]` y `[runtime]` con sus escalares directos antes de sus subtablas (`[commands.search]`, `[commands.new]`, `[commands.attachments]`, `[commands.mcp]`, `[runtime.logging]`, `[runtime.lock]`); preserva `[scope."..."]` y las tablas heredadas, y escapa nombres TOML. |
 | .09 | N | `load_raw_config`: archivo ausente ⇒ `{}`; TOML inválido o ilegible ⇒ `E_CONFIG_INVALID`. |
 | .10 | N | Fallos de respaldo o de reemplazo atómico se reportan como `E_CONFIG_INVALID`. |
+| .11 | P | `apply_config_change` reenvía el registro de backends a la validación y escribe `config.toml` para una cuenta de plugin declarada en `[scope]`. |
+| .12 | P | `CONFIG_KEYS` contiene exactamente las 19 claves escalares de las 3 raíces; `commands.url_display` tiene 2 segmentos y `commands.mcp.max_bytes` 3, con default `40000`. |
+| .13 | N | `lookup_config_key` y `get_effective_value` rechazan las claves heredadas de 2 segmentos (`search.max_age`, `content.url_display`, `logging.level`, `lock.retries`, `new.lookback`, `attachments.enabled`) con `E_CONFIG_INVALID` y un `hint` que nombra la ruta nueva. |
+| .14 | P | `commands.mcp.max_bytes` se escribe en `[commands.mcp]`, se relee con `get_effective_value` y sobrevive a una escritura válida de `config.toml`. |
 
 
 #### UT-CFG-10 — Comando `mailquery config`
 
-Requisitos: RF-105, AC-153, AC-154, AC-155 · Archivo: `tests/test_config_cli.py`
+Requisitos: RF-105, RF-111, AC-153, AC-154, AC-155, AC-177 · Archivo: `tests/test_config_cli.py`
 
 **Tabla: Casos de UT-CFG-10**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `config path` imprime la ruta de `config.toml` y si el archivo existe o no. |
-| .02 | P | `config list` (texto, `--json` y `--json --compact`) muestra las cuentas de `[scope]` con su `mailbox_list` y las opciones efectivas frente a los defaults de §15.1. |
-| .03 | P | `config get <key>` (texto y `--json`) devuelve el valor efectivo de las claves documentadas, usando el default cuando el archivo las omite. |
-| .04 | N | Clave desconocida en `get` o `set` ⇒ `E_CONFIG_INVALID` (exit `2`) sin escribir. |
-| .05 | P/N | `set` válido actualiza el valor; tipo o rango inválido, o sección no-tabla, ⇒ `E_CONFIG_INVALID` (exit `2`) sin escribir; repetir el valor da `No changes.`. |
+| .02 | P | `config list` (texto, `--json` y `--json --compact`) muestra las cuentas de `[scope]` con su `mailbox_list` y las 19 opciones efectivas con rutas de 2 o 3 segmentos (`commands.*`, `runtime.*`) frente a los defaults de §15.1. |
+| .03 | P | `config get <key>` (texto y `--json`) devuelve el valor efectivo de las claves documentadas, incluidas `commands.url_display` y `commands.mcp.max_bytes`, usando el default cuando el archivo las omite. |
+| .04 | N | Clave desconocida en `get` o `set` ⇒ `E_CONFIG_INVALID` (exit `2`) sin escribir; una clave heredada de 2 segmentos (`search.max_age`, `content.url_display`, `logging.level`) ⇒ `E_CONFIG_INVALID` con un `hint` que nombra la ruta nueva. |
+| .05 | P/N | `set` válido actualiza el valor en su tabla anidada (`[commands.search]`, `[commands.mcp]`, `[commands]`, `[runtime.*]`); tipo o rango inválido, o sección no-tabla, ⇒ `E_CONFIG_INVALID` (exit `2`) sin escribir; repetir el valor da `No changes.`. |
 | .06 | P/N | `add "<account>"` declara `[scope."<account>"]` sin `mailbox_list`; repetirlo (también con `<driver>:`) da `No changes.`; driver, cuenta vacía o `scope` no-tabla fallan con exit `2`. |
 | .07 | P/N | `add "<account>" "<folder>"` valida la cuenta contra el driver y cada carpeta con `resolve_mailbox`, y añade sin duplicados sin distinguir mayúsculas; cuenta o carpeta inválida falla con exit `2` sin escribir. |
 | .08 | P | `remove "<account>" "<folder>"` elimina la carpeta; al quitar la última elimina `mailbox_list` y conserva la cuenta. |
@@ -392,14 +396,14 @@ Requisitos: RF-110, RF-111, AC-175, AC-176 · Archivo: `tests/test_config_reorg.
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] `Config` vacío o ausente toma los defaults exactos (`commands.mcp.max_bytes = 40000`, `commands.url_display = "neutralize"`, `runtime.lock.backoff_factor = 2.0`). |
-| .02 | P | [pendiente] Tabla completa de 3 raíces (`[scope."..."]`, `[commands]` con sus subtablas, `[runtime]` con sus subtablas) parsea sus 19 claves escalares correctamente. |
-| .03 | B | [pendiente] `commands.mcp.max_bytes` acepta los bordes `4096` y `10000000`, y rechaza `4095`, `10000001`, `"4096"` y `True` con `E_CONFIG_INVALID` (exit `2`). |
-| .04 | P | [pendiente] `load_mcp_config(home)` lee `commands.mcp.max_bytes` en cada llamada y retorna `40000` si falta el archivo o el valor es inválido, sin lanzar excepción. |
-| .05 | N | [pendiente] Subtabla o clave desconocida dentro de `[commands]` o `[runtime]` ⇒ `E_CONFIG_INVALID` (exit `2`). |
-| .06 | N | [pendiente] Mezclar en el mismo archivo una sección heredada (p. ej. `[search]`) y su equivalente nueva (`[commands.search]`) ⇒ `E_CONFIG_INVALID`. |
-| .07 | P | [pendiente] `[commands].url_display` antes y después de subtablas `[commands.search]`, y tipos escalares inválidos (`commands = "bad"`). |
-| .08 | P | [pendiente] El adaptador temporal mantiene la compatibilidad con `tests/test_config.py` mientras no se retire. |
+| .01 | P | `Config` vacío o ausente toma los defaults exactos (`commands.mcp.max_bytes = 40000`, `commands.url_display = "neutralize"`, `runtime.lock.backoff_factor = 2.0`). |
+| .02 | P | Tabla completa de 3 raíces (`[scope."..."]`, `[commands]` con sus subtablas, `[runtime]` con sus subtablas) parsea sus 19 claves escalares correctamente. |
+| .03 | B | `commands.mcp.max_bytes` acepta los bordes `4096` y `10000000`, y rechaza `4095`, `10000001`, `"4096"` y `True` con `E_CONFIG_INVALID` (exit `2`). |
+| .04 | P | `load_mcp_config(home)` devuelve un `McpConfig` cuya `max_bytes` se relee en cada llamada y vale `40000` si falta el archivo o el valor es inválido, sin lanzar excepción. |
+| .05 | N | Subtabla o clave desconocida dentro de `[commands]` o `[runtime]` ⇒ `E_CONFIG_INVALID` (exit `2`). |
+| .06 | N | Mezclar en el mismo archivo una sección heredada (p. ej. `[search]`) y su equivalente nueva (`[commands.search]`) ⇒ `E_CONFIG_INVALID`. |
+| .07 | P | `[commands].url_display` antes y después de subtablas `[commands.search]`, y tipos escalares inválidos (`commands = "bad"`) ⇒ `E_CONFIG_INVALID`. |
+| .08 | P | El adaptador temporal mantiene la compatibilidad con `tests/test_config.py` y sigue leyendo las seis secciones heredadas. |
 | .09 | N | [pendiente] Sección heredada `[search]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands.search]`). |
 | .10 | N | [pendiente] Sección heredada `[new]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands.new]`). |
 | .11 | N | [pendiente] Sección heredada `[attachments]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands.attachments]`). |
@@ -410,18 +414,18 @@ Requisitos: RF-110, RF-111, AC-175, AC-176 · Archivo: `tests/test_config_reorg.
 
 #### UT-CLI-24 — Ayuda de `mailquery config`
 
-Requisitos: RF-105, AC-160 · Archivo: `tests/test_config_cli.py`
+Requisitos: RF-105, RF-111, AC-160, AC-177 · Archivo: `tests/test_config_cli.py`
 
 **Tabla: Casos de UT-CLI-24**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `mailquery config --help` y `mailquery config <subcommand> --help` para `path`, `list`, `get`, `set`, `add` y `remove` terminan con exit `0`, sin ANSI y con `Options:`, `Examples:` y `Notes:`, líneas ≤ 100 y sin los términos prohibidos de D-08. |
+| .01 | P | `mailquery config --help` y `mailquery config <subcommand> --help` para `path`, `list`, `get`, `set`, `add` y `remove` terminan con exit `0`, sin ANSI y con `Options:`, `Examples:` y `Notes:`, líneas ≤ 100 y sin los términos prohibidos de D-08. Los ejemplos de `config --help` usan `commands.search.max_age`, `commands.url_display` y `runtime.logging.level`; `config set --help` usa `commands.mcp.max_bytes`. |
 
 
 #### UT-CLI-25 — Asistente `mailquery init`
 
-Requisitos: RF-106, AC-156, AC-157, AC-158 · Archivo: `tests/test_init_wizard.py`
+Requisitos: RF-106, RF-111, AC-156, AC-157, AC-158, AC-177 · Archivo: `tests/test_init_wizard.py`
 
 **Tabla: Casos de UT-CLI-25**
 
@@ -431,22 +435,22 @@ Requisitos: RF-106, AC-156, AC-157, AC-158 · Archivo: `tests/test_init_wizard.p
 | .02 | P | `--dry-run` muestra el contenido completo propuesto y no escribe. |
 | .03 | N | Sin TTY ni `--yes`/`--account`, `--yes` sin `--account`, sin cuentas o sin selección: `E_USAGE` (exit `2`). |
 | .04 | N | Entorno no utilizable aborta sin crear `config.toml`; en interactivo permite reintento y continúa; verificación final reportada. |
-| .05 | P | Re-ejecución: diff unificado al añadir cuenta o `No changes.`, preselecciona y preserva `mailbox_list` y secciones, sin `.bak-*` si no hay cambios. |
-| .06 | P/N | `--advanced` actualiza `search.max_age`, `attachments.enabled` y `content.url_display` validando §15.1 y rechaza entradas inválidas. |
+| .05 | P | Re-ejecución: diff unificado al añadir cuenta o `No changes.`, preselecciona y preserva `mailbox_list`, las claves escalares de `[commands]`, las subtablas `[commands.*]` (incluida `[commands.mcp]`) y las subtablas `[runtime.*]` (incluida `[runtime.logging]`); sin `.bak-*` si no hay cambios. |
+| .06 | P/N | `--advanced` actualiza `commands.search.max_age`, `commands.attachments.enabled` y `commands.url_display`, valida los valores y rechaza los inválidos; el resumen de cambios (`render_summary`) muestra esas rutas con puntos. |
 | .07 | P | Re-ejecución con cambios crea respaldo `.bak-<ts>` `0600` y escribe atómicamente `0600`. |
 | .08 | N | Plugin con `accounts()` fallido muestra su `hint`, no toca `<driver>.toml` y continúa con nativo y plugins sanos; plugin sano declarable. |
 | .09 | P | Cuenta sin `INBOX`: aviso con `mailquery mailboxes --text --account` y `mailquery config add`. |
 
 #### UT-CLI-26 — Cierre y ayuda de `mailquery init`
 
-Requisitos: RF-106, AC-159, AC-160 · Archivo: `tests/test_init_wizard.py`
+Requisitos: RF-106, RF-111, AC-159, AC-160, AC-177 · Archivo: `tests/test_init_wizard.py`
 
 **Tabla: Casos de UT-CLI-26**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | Salida de cierre con hint de carpetas adicionales y bloques MCP (`mailquery mcp install` + su prompt inmediato) y skill (`mailquery skill install` + su prompt inmediato). |
-| .02 | P | `mailquery init --help`: exit `0`, texto plano sin ANSI, secciones `Options:`, `Examples:` y `Notes:` (§12.7). |
+| .02 | P | `mailquery init --help`: exit `0`, texto plano sin ANSI, secciones `Options:`, `Examples:` y `Notes:` (§12.7); la ayuda de `--advanced` nombra `commands.search.max_age`, `commands.attachments.enabled` y `commands.url_display`. |
 
 #### UT-CLI-27 — Sin tope automático de `--max-bytes` en la CLI directa
 

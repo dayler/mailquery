@@ -41,14 +41,20 @@ from tests.fixtures.make_fixtures import (
 FORBIDDEN_HELP_TERMS = ("preflight", "standard library only", "solo biblioteca estándar")
 
 EXISTING_CONFIG = f"""\
-[search]
+[commands]
+url_display = "keep"
+
+[commands.search]
 max_age = "6mo"
 
-[attachments]
+[commands.attachments]
 enabled = true
 
-[content]
-url_display = "keep"
+[commands.mcp]
+max_bytes = 60000
+
+[runtime.logging]
+level = "debug"
 
 [scope."{ICLOUD_LABEL}"]
 mailbox_list = ["Facturas", "Archivo"]
@@ -296,7 +302,7 @@ class ReExecutionTests(_InitCase):
     """UT-CLI-25.05 and UT-CLI-25.07: preservation, diff, no change and backup."""
 
     def test_ut_cli_25_05_reexecution_preserves_sections_and_shows_diff(self) -> None:
-        """UT-CLI-25.05: adds an account, keeps mailbox_list and sections."""
+        """UT-CLI-25.05: adds an account and keeps tables, subtables and values."""
         write_config(self.home, EXISTING_CONFIG)
         code, stdout, stderr = self.run_cli(
             "init", "--yes", "--account", GMAIL_LABEL
@@ -306,6 +312,10 @@ class ReExecutionTests(_InitCase):
         self.assertIn('max_age = "6mo"', text)
         self.assertIn("enabled = true", text)
         self.assertIn('url_display = "keep"', text)
+        self.assertIn("[commands.mcp]", text)
+        self.assertIn("max_bytes = 60000", text)
+        self.assertIn("[runtime.logging]", text)
+        self.assertIn('level = "debug"', text)
         self.assertIn('mailbox_list = ["Facturas", "Archivo"]', text)
         self.assertIn(f'[scope."{GMAIL_LABEL}"]', text)
         self.assertIn("--- ", stdout)
@@ -362,16 +372,22 @@ class AdvancedTests(_InitCase):
     """UT-CLI-25.06: --advanced values and invalid input rejection."""
 
     def test_ut_cli_25_06_advanced_updates_documented_keys(self) -> None:
-        """UT-CLI-25.06: max_age, attachments.enabled and url_display are set."""
+        """UT-CLI-25.06: the three three-root paths are written and summarized."""
         code, stdout = self.run_wizard(
             ["init", "--account", ICLOUD_LABEL, "--advanced"],
             "6mo\nfalse\nkeep\ny\n",
         )
         self.assertEqual(code, 0)
         text = self.config_path.read_text(encoding="utf-8")
+        self.assertIn("[commands]", text)
+        self.assertIn("[commands.search]", text)
         self.assertIn('max_age = "6mo"', text)
+        self.assertIn("[commands.attachments]", text)
         self.assertIn("enabled = false", text)
         self.assertIn('url_display = "keep"', text)
+        self.assertIn("commands.search.max_age = 6mo", stdout)
+        self.assertIn("commands.attachments.enabled = False", stdout)
+        self.assertIn("commands.url_display = keep", stdout)
 
     def test_ut_cli_25_06_advanced_rejects_invalid_value(self) -> None:
         """UT-CLI-25.06: an invalid value fails without writing."""
@@ -391,9 +407,12 @@ class AdvancedTests(_InitCase):
         )
         self.assertEqual(code, 0)
         text = self.config_path.read_text(encoding="utf-8")
-        self.assertNotIn("[search]", text)
-        self.assertNotIn("[attachments]", text)
-        self.assertNotIn("[content]", text)
+        self.assertNotIn("[commands]", text)
+        self.assertNotIn("[commands.search]", text)
+        self.assertNotIn("[commands.attachments]", text)
+        self.assertNotIn("max_age", text)
+        self.assertNotIn("enabled", text)
+        self.assertNotIn("url_display", text)
 
 
 class PluginTests(_InitCase):
@@ -593,6 +612,9 @@ class HelpTests(_InitCase):
         for term in FORBIDDEN_HELP_TERMS:
             self.assertNotIn(term, stdout.casefold())
         self.assertIn("no external runtime dependencies", stdout)
+        self.assertIn("commands.search.max_age", stdout)
+        self.assertIn("commands.attachments.enabled", stdout)
+        self.assertIn("commands.url_display", stdout)
         for line in stdout.splitlines():
             self.assertLessEqual(len(line), 100, f"line is too long: {line!r}")
 

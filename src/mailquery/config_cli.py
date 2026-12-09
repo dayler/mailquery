@@ -41,15 +41,17 @@ _CONFIG_EPILOG = """\
 Examples:
   mailquery config path
   mailquery config list --json
-  mailquery config get search.max_age
-  mailquery config set logging.level debug
+  mailquery config get commands.search.max_age
+  mailquery config set runtime.logging.level debug
 
 Notes:
   Inspects and edits ~/.mailquery/config.toml without touching the driver
-  stores (<driver>.toml). Writes create a timestamped backup, use an atomic
-  replacement and keep mode 0600. Unknown keys and out-of-range values fail
-  with E_CONFIG_INVALID (exit 2); removing an undeclared account or folder
-  fails with E_USAGE (exit 2).
+  stores (<driver>.toml). Documented keys use the [commands] and [runtime]
+  roots, e.g. commands.url_display, commands.mcp.max_bytes or
+  runtime.logging.level. Writes create a timestamped backup, use an atomic
+  replacement and keep mode 0600. Unknown or former two-segment keys and
+  out-of-range values fail with E_CONFIG_INVALID (exit 2); removing an
+  undeclared account or folder fails with E_USAGE (exit 2).
 """
 
 _PATH_EPILOG = """\
@@ -69,33 +71,35 @@ Examples:
 
 Notes:
   Lists the accounts declared in [scope] with their mailbox_list and the
-  effective value of every documented option, marking the ones that still use
-  the default. Takes no run lock and writes no file.
+  effective value of the 19 documented options, marking the ones that still
+  use the default. Takes no run lock and writes no file.
 """
 
 _GET_EPILOG = """\
 Examples:
-  mailquery config get search.max_age
-  mailquery config get attachments.enabled --json
+  mailquery config get commands.search.max_age
+  mailquery config get commands.mcp.max_bytes --json
 
 Notes:
   Prints the effective value of one documented key, using the default when the
-  file omits it. An unknown key fails with E_CONFIG_INVALID (exit 2). Writes
-  no file.
+  file omits it. A former two-segment key such as search.max_age fails with
+  E_CONFIG_INVALID (exit 2) and a hint that names the current dotted path.
+  An unknown key fails the same way. Writes no file.
 """
 
 _SET_EPILOG = """\
 Examples:
-  mailquery config set search.max_age 3mo
-  mailquery config set logging.level debug
-  mailquery config set attachments.enabled false --dry-run
+  mailquery config set commands.search.max_age 3mo
+  mailquery config set commands.url_display keep
+  mailquery config set runtime.logging.level debug --dry-run
 
 Notes:
-  Validates the key, type and range before writing; an invalid value fails
-  with E_CONFIG_INVALID (exit 2) and leaves the file unchanged. --dry-run
-  prints the new content or a unified diff and writes nothing. A real write
-  creates config.toml.bak-<timestamp> (0600) and replaces the file atomically.
-  When the value is already set, prints No changes. and keeps the file.
+  Validates the key, type and range before writing; an invalid value or a
+  former two-segment key fails with E_CONFIG_INVALID (exit 2) and leaves the
+  file unchanged. --dry-run prints the new content or a unified diff and
+  writes nothing. A real write creates config.toml.bak-<timestamp> (0600) and
+  replaces the file atomically. When the value is already set, prints
+  No changes. and keeps the file.
 """
 
 _ADD_EPILOG = """\
@@ -181,7 +185,7 @@ def register_config_parser(
         _GET_EPILOG, help_formatter, style_parser,
     )
     get_parser.add_argument(
-        "key", metavar="<key>", help="documented key, e.g. search.max_age"
+        "key", metavar="<key>", help="documented key, e.g. commands.search.max_age"
     )
     get_parser.add_argument(
         "--json", action="store_true", help="print one JSON object instead of text"
@@ -192,7 +196,7 @@ def register_config_parser(
         _SET_EPILOG, help_formatter, style_parser,
     )
     set_parser.add_argument(
-        "key", metavar="<key>", help="documented key, e.g. search.max_age"
+        "key", metavar="<key>", help="documented key, e.g. commands.mcp.max_bytes"
     )
     set_parser.add_argument("value", metavar="<value>", help="new value")
     _add_dry_run(set_parser)
@@ -380,17 +384,31 @@ def _run_set(
     value = parse_scalar_text(str(args.key), str(args.value))
     before = load_raw_config(home_path)
     doc = deepcopy(before)
-    section = doc.get(spec.section)
-    if section is None:
-        section = {}
-        doc[spec.section] = section
-    if not isinstance(section, dict):
+    _set_document_key(doc, spec, value)
+    return _commit(home_path, path, before, doc, dry_run=bool(args.dry_run), registry=registry)
+
+
+def _set_document_key(doc: dict[str, Any], spec: Any, value: Any) -> None:
+    table = _ensure_table(doc, spec.root)
+    if spec.table:
+        table = _ensure_table(table, spec.table, parent=spec.root)
+    table[spec.name] = value
+
+
+def _ensure_table(
+    container: dict[str, Any], name: str, *, parent: str | None = None
+) -> dict[str, Any]:
+    display = f"{parent}.{name}" if parent else name
+    table = container.get(name)
+    if table is None:
+        table = {}
+        container[name] = table
+    if not isinstance(table, dict):
         raise config_error(
-            f"[{spec.section}] must be a TOML table",
+            f"[{display}] must be a TOML table",
             "fix the section before setting its keys",
         )
-    section[spec.name] = value
-    return _commit(home_path, path, before, doc, dry_run=bool(args.dry_run), registry=registry)
+    return table
 
 
 def _run_add(

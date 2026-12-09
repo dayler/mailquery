@@ -8,6 +8,18 @@ from typing import Any, Sequence
 from mailquery.cli_style import TerminalStyle
 from mailquery.harness_install import mcp_install_prompt, skill_install_prompt
 
+_MISSING = object()
+
+
+def _lookup(doc: dict[str, Any], key: str) -> Any:
+    """Return the value at the dotted ``key`` path, or ``_MISSING``."""
+    current: Any = doc
+    for part in key.split("."):
+        if not isinstance(current, dict) or part not in current:
+            return _MISSING
+        current = current[part]
+    return current
+
 
 def render_summary(
     config_path: Path,
@@ -36,17 +48,14 @@ def render_summary(
         lines.append(
             f"      {style.bullet} {key}  {style.dim(f'{style.arrow} {detail}')}"
         )
-    changed_opts = [
-        (key, doc[sec][name])
-        for key, _ in advanced_keys
-        for sec, name in (key.split(".", 1),)
-        if isinstance(doc.get(sec), dict)
-        and name in doc[sec]
-        and (
-            not isinstance(before.get(sec), dict)
-            or before[sec].get(name) != doc[sec][name]
-        )
-    ]
+    changed_opts: list[tuple[str, Any]] = []
+    for key, _ in advanced_keys:
+        value = _lookup(doc, key)
+        if value is _MISSING:
+            continue
+        previous = _lookup(before, key)
+        if previous is _MISSING or previous != value:
+            changed_opts.append((key, value))
     if changed_opts:
         lines.append("    Options:")
         for key, val in changed_opts:

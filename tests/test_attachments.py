@@ -906,7 +906,7 @@ def _assert_no_staging(test: unittest.TestCase, home: Path) -> None:
 
 
 class AttachmentLimitTests(unittest.TestCase):
-    """UT-ATT-06: ``[attachments]`` limits (AC-13, RF-47, PRD §12.11 row 12)."""
+    """UT-ATT-06: ``[commands.attachments]`` limits (AC-13, RF-47, PRD §12.11 row 12)."""
 
     def test_ut_att_06_01_boundary_is_strictly_greater_in_mib(self) -> None:
         """UT-ATT-06.01 B: the exact limit passes; one byte more exceeds ."""
@@ -1883,7 +1883,7 @@ class AttachmentEphemeralCacheTests(unittest.TestCase):
             plugin_tmp.parent.mkdir(parents=True)
             plugin_tmp.write_bytes(b"plugin")
             config = home / "config.toml"
-            config.write_text("[attachments]\nmax_count = 50\n", encoding="utf-8")
+            config.write_text("[commands.attachments]\nmax_count = 50\n", encoding="utf-8")
             state = home / "state.json"
             state.write_text('{"schema": 2}\n', encoding="utf-8")
             snapshot = {path: path.read_bytes() for path in (unrelated, plugin_tmp, config, state)}
@@ -1900,7 +1900,7 @@ class AttachmentEphemeralCacheTests(unittest.TestCase):
             home = _new_home(tmp)
             home.mkdir(parents=True)
             config = home / "config.toml"
-            config.write_text("[attachments]\nmax_count = 50\n", encoding="utf-8")
+            config.write_text("[commands.attachments]\nmax_count = 50\n", encoding="utf-8")
             state = home / "state.json"
             state.write_text('{"schema": 2}\n', encoding="utf-8")
             driver = FakeAttachmentDriver([FakeAttachment("factura.pdf", data=b"payload")])

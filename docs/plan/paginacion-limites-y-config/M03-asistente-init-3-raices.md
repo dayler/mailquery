@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/paginacion-limites-y-config.md` (completa `AC-177` junto con M02).
 - **Ola / lote:** 3 / 1. **Rama de lote:** `feature/paginacion-limites-y-config-batch-1`. **Rama de milestone:** `feature/paginacion-limites-y-config-m03`, creada desde el tip del lote.
-- **Commit base:** (asignado al lanzar). **Línea base de suite:** (asignada al lanzar).
+- **Commit base:** `5efb349f2b7dd6a1d2d05072b7d66261799bda4a`. **Línea base de suite:** `Ran 2277 tests in 142.451s — FAILED (failures=14, errors=2, skipped=11)`; los 16 fallos son de `tests/test_smoke.py` por `E_PERMISSION` (macOS sin Full Disk Access).
 - **Depende de:** M02 (`config_writer` en 3 raíces). **Usado por:** M05.
 - **ACs:** AC-177 (`mailquery init`, resumen en `init_view.py`, preservación de tablas nuevas, `init --advanced` con `commands.search.max_age`, `commands.attachments.enabled` y `commands.url_display`).
 
@@ -61,9 +61,9 @@ Ninguno (`3` archivos dentro de límites).
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Actualizar `init_wizard.py` (ayuda, `--advanced`, lectura/preservación de 3 raíces) e `init_view.py` (`render_summary` con claves anidadas) | ⚪ |
-| 2 | Migrar y ampliar `tests/test_init_wizard.py` (`UT-CLI-25`, `UT-CLI-26`) y verificar `tests/test_cli_style.py` | ⚪ |
-| 3 | Correr compuerta final (`one`, `suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | ⚪ |
+| 1 | Actualizar `init_wizard.py` (ayuda, `--advanced`, lectura/preservación de 3 raíces) e `init_view.py` (`render_summary` con claves anidadas) | ✅ |
+| 2 | Migrar y ampliar `tests/test_init_wizard.py` (`UT-CLI-25`, `UT-CLI-26`) y verificar `tests/test_cli_style.py` | ✅ |
+| 3 | Correr compuerta final (`one`, `suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | ✅ |
 
 ## Pruebas
 
@@ -100,4 +100,6 @@ La de `RULES.md`.
 
 | Fecha | Fase | Nota |
 |---|---|---|
-| — | — | Pendiente de lanzamiento |
+| 2026-12-09 | 1 | `init_wizard.py` e `init_view.py` adaptados a las 3 raíces (`--advanced` y `render_summary` con rutas con puntos). |
+| 2026-12-09 | 2 | `test_init_wizard.py` migrado a `[commands.*]`/`[runtime.*]`; preservación, `--advanced`, resumen y ayuda verificados. |
+| 2026-12-09 | 3 | `one` (32 + 8 OK), `suite` (solo 16 fallos de smoke conocidos), `cov` (`init_wizard` 92.1%, `init_view` 100%) y `verify-milestone` PASS. |

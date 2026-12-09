@@ -798,7 +798,7 @@ ATTACHMENT_MESSAGES: tuple[FixtureMessage, ...] = (
 
 #: Config with the ``max_file_size_mb`` limit (TC-08.05).
 LIMIT_1MB_CONFIG = f"""\
-[attachments]
+[commands.attachments]
 max_file_size_mb = 1
 max_total_size_mb = 200
 max_count = 50
@@ -818,11 +818,11 @@ ORPHAN_UID = 99999
 # .emlx whose first line is not a valid length and whose payload is not MIME.
 CORRUPT_EMLX_BYTES = b"this-is-not-a-length\nnot a valid mime payload\x00\x01"
 
-# The fixture config carries a valid ``[attachments]`` table with the
+# The fixture config carries a valid ``[commands.attachments]`` table with the
 # documented defaults (parsing coverage; it changes no output) and the account
 # blocks keep the 2.0.1 unprefixed form (regression: same behavior).
 ATTACHMENTS_CONFIG = """\
-[attachments]
+[commands.attachments]
 enabled = true
 max_file_size_mb = 100
 max_total_size_mb = 200

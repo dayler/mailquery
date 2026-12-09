@@ -487,7 +487,7 @@ class MatchesContentTests(_MatchesCase):
             rendered["strip"], "A message with sender headers. Revisa [link omitted]"
         )
         self.assertNotIn("evil.example", rendered["strip"])
-        write_config(self.fx.home, DEFAULT_CONFIG + '\n[content]\nurl_display = "keep"\n')
+        write_config(self.fx.home, DEFAULT_CONFIG + '\n[commands]\nurl_display = "keep"\n')
         argv = [
             "search",
             "--since",

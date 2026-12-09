@@ -40,8 +40,8 @@ from tests.fixtures.make_fixtures import write_config
 
 BASE = datetime(2026, 11, 10, 12, 0, tzinfo=timezone.utc)
 PLUGIN_CONFIG = f'[scope."{DRIVER}:{ACCOUNT_LABEL}"]\n'
-SEARCH_CONFIG = '[search]\nmax_age = "none"\n\n' + PLUGIN_CONFIG
-OUTLOOK_CONFIG = '[search]\nmax_age = "none"\n\n[scope."ana.perez@example.com"]\n'
+SEARCH_CONFIG = '[commands.search]\nmax_age = "none"\n\n' + PLUGIN_CONFIG
+OUTLOOK_CONFIG = '[commands.search]\nmax_age = "none"\n\n[scope."ana.perez@example.com"]\n'
 PLUGIN_UID = f"{DRIVER}:B"
 
 

@@ -111,7 +111,7 @@ Requisitos: AC-04 · Archivo: `tests/test_multidriver.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Un único cursor global; cada driver se consulta con el mismo `last_date_received` y `lookback`. |
+| .01 | P | Un único cursor global; cada driver se consulta con el mismo `last_date_received` y `[commands.new].lookback`. |
 | .02 | P | Primera corrida: ventana sobre el conjunto fusionado y anillo con uids prefijados. |
 | .03 | N | `cursor.last_uid` de un driver instalado pero no declarado: el cursor se conserva, se usa la fecha como marca y los uids de ese driver no se comparan. |
 | .04 | P | Los uids de drivers no declarados permanecen en el anillo sin romper `new`. |

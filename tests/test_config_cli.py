@@ -104,24 +104,30 @@ class ListTests(_ConfigCase):
 
     def test_ut_cfg_10_02_list_text_and_json(self) -> None:
         """UT-CFG-10.02: text, JSON and compact JSON show accounts and defaults."""
-        write_config(self.home, f'[search]\nmax_age = "3mo"\n\n[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["Facturas"]\n')
+        write_config(
+            self.home,
+            f'[commands.search]\nmax_age = "3mo"\n\n[scope."{ICLOUD_LABEL}"]\n'
+            'mailbox_list = ["Facturas"]\n',
+        )
         text = self.run_text("config", "list")
         self.assertIn("Accounts:", text)
         self.assertIn("Options:", text)
         self.assertIn(ICLOUD_LABEL, text)
         self.assertIn("mailbox_list: Facturas", text)
-        self.assertIn("search.max_age = 3mo (set)", text)
-        self.assertIn("attachments.enabled = true (default)", text)
+        self.assertIn("commands.search.max_age = 3mo (set)", text)
+        self.assertIn("commands.attachments.enabled = true (default)", text)
 
         payload = self.run_json("config", "list", "--json")
         self.assertEqual(payload["accounts"][0]["key"], ICLOUD_LABEL)
         self.assertEqual(payload["accounts"][0]["mailbox_list"], ["Facturas"])
         options = self.options(payload)
-        self.assertEqual(options["search.max_age"]["value"], "3mo")
-        self.assertIs(options["search.max_age"]["is_default"], False)
-        self.assertEqual(options["logging.level"]["value"], "info")
-        self.assertIs(options["logging.level"]["is_default"], True)
-        self.assertEqual(options["lock.retries"]["value"], 5)
+        self.assertEqual(len(options), 19)
+        self.assertEqual(options["commands.search.max_age"]["value"], "3mo")
+        self.assertIs(options["commands.search.max_age"]["is_default"], False)
+        self.assertEqual(options["runtime.logging.level"]["value"], "info")
+        self.assertIs(options["runtime.logging.level"]["is_default"], True)
+        self.assertEqual(options["runtime.lock.retries"]["value"], 5)
+        self.assertEqual(options["commands.mcp.max_bytes"]["value"], 40000)
 
         code, stdout, stderr = self._run("--compact", "config", "list", "--json")
         self.assertEqual((code, stderr), (0, ""))
@@ -138,29 +144,52 @@ class GetTests(_ConfigCase):
         """UT-CFG-10.03: documented keys return their effective values."""
         write_config(self.home, DEFAULT_CONFIG)
         cases = {
-            "search.max_age": "1y",
-            "attachments.enabled": True,
-            "content.url_display": "neutralize",
-            "logging.level": "info",
-            "lock.retries": 5,
+            "commands.search.max_age": "1y",
+            "commands.attachments.enabled": True,
+            "commands.url_display": "neutralize",
+            "commands.mcp.max_bytes": 40000,
+            "runtime.logging.level": "info",
+            "runtime.lock.retries": 5,
         }
         for key, expected in cases.items():
             with self.subTest(key=key):
                 payload = self.run_json("config", "get", key, "--json")
                 self.assertEqual(payload["key"], key)
                 self.assertEqual(payload["value"], expected)
-        self.assertEqual(self.run_text("config", "get", "search.max_age"), "search.max_age = 1y\n")
+        self.assertEqual(
+            self.run_text("config", "get", "commands.search.max_age"),
+            "commands.search.max_age = 1y\n",
+        )
 
 
 class InvalidKeyTests(_ConfigCase):
-    """UT-CFG-10.04: unknown keys fail without writing."""
+    """UT-CFG-10.04: unknown and legacy keys fail without writing."""
 
     def test_ut_cfg_10_04_unknown_key_get_and_set(self) -> None:
         """UT-CFG-10.04: ``E_CONFIG_INVALID`` exit 2, file unchanged."""
         write_config(self.home, DEFAULT_CONFIG)
         before = self.config_path.read_bytes()
-        self.run_error("config", "get", "search.unknown", code="E_CONFIG_INVALID")
-        self.run_error("config", "set", "search.unknown", "1", code="E_CONFIG_INVALID")
+        self.run_error("config", "get", "commands.search.unknown", code="E_CONFIG_INVALID")
+        self.run_error("config", "set", "commands.search.unknown", "1", code="E_CONFIG_INVALID")
+        self.assertEqual(self.config_path.read_bytes(), before)
+        self.assertEqual(list(self.home.glob("config.toml.bak-*")), [])
+
+    def test_ut_cfg_10_04_legacy_keys_fail_with_migration_hint(self) -> None:
+        """UT-CFG-10.04: former two-segment keys name their current path."""
+        write_config(self.home, DEFAULT_CONFIG)
+        before = self.config_path.read_bytes()
+        cases = {
+            "search.max_age": "commands.search.max_age",
+            "content.url_display": "commands.url_display",
+            "logging.level": "runtime.logging.level",
+        }
+        for key, target in cases.items():
+            with self.subTest(key=key):
+                payload = self.run_error("config", "get", key, code="E_CONFIG_INVALID")
+                self.assertIn(target, payload["error"]["hint"])
+                self.run_error(
+                    "config", "set", key, "1", code="E_CONFIG_INVALID"
+                )
         self.assertEqual(self.config_path.read_bytes(), before)
         self.assertEqual(list(self.home.glob("config.toml.bak-*")), [])
 
@@ -171,21 +200,42 @@ class SetTests(_ConfigCase):
     def test_ut_cfg_10_05_set_valid_and_invalid(self) -> None:
         """UT-CFG-10.05: valid value is written; invalid type or range exits 2."""
         write_config(self.home, DEFAULT_CONFIG)
-        self.run_text("config", "set", "search.max_age", "3mo")
+        self.run_text("config", "set", "commands.search.max_age", "3mo")
         content = self.config_path.read_text(encoding="utf-8")
+        self.assertIn("[commands.search]", content)
         self.assertIn('max_age = "3mo"', content)
-        self.assertEqual(self.run_text("config", "set", "search.max_age", "3mo"), "No changes.\n")
+        self.assertEqual(
+            self.run_text("config", "set", "commands.search.max_age", "3mo"), "No changes.\n"
+        )
+
+        self.run_text("config", "set", "commands.mcp.max_bytes", "50000")
+        self.assertIn("max_bytes = 50000", self.config_path.read_text(encoding="utf-8"))
+        self.run_text("config", "set", "commands.url_display", "keep")
+        self.assertIn(
+            'url_display = "keep"', self.config_path.read_text(encoding="utf-8")
+        )
 
         before = self.config_path.read_bytes()
-        self.run_error("config", "set", "search.default_limit", "0", code="E_CONFIG_INVALID")
-        self.run_error("config", "set", "attachments.enabled", "maybe", code="E_CONFIG_INVALID")
         self.run_error(
-            "config", "set", "attachments.max_file_size_mb", "500", code="E_CONFIG_INVALID"
+            "config", "set", "commands.search.default_limit", "0", code="E_CONFIG_INVALID"
+        )
+        self.run_error(
+            "config", "set", "commands.attachments.enabled", "maybe",
+            code="E_CONFIG_INVALID",
+        )
+        self.run_error(
+            "config", "set", "commands.attachments.max_file_size_mb", "500",
+            code="E_CONFIG_INVALID",
+        )
+        self.run_error(
+            "config", "set", "commands.mcp.max_bytes", "4095", code="E_CONFIG_INVALID"
         )
         self.assertEqual(self.config_path.read_bytes(), before)
-        self.assertEqual(len(list(self.home.glob("config.toml.bak-*"))), 1)
-        write_config(self.home, "search = 1\n")
-        self.run_error("config", "set", "search.max_age", "3mo", code="E_CONFIG_INVALID")
+        self.assertTrue(list(self.home.glob("config.toml.bak-*")))
+        write_config(self.home, "commands.search = 1\n")
+        self.run_error(
+            "config", "set", "commands.search.max_age", "3mo", code="E_CONFIG_INVALID"
+        )
 
 
 class AddAccountTests(_ConfigCase):
@@ -288,14 +338,16 @@ class DryRunAndBackupTests(_ConfigCase):
         """UT-CFG-10.11: previews leave the file; a real write creates ``.bak-*``."""
         write_config(self.home, DEFAULT_CONFIG)
         before = self.config_path.read_bytes()
-        preview = self.run_text("config", "set", "search.max_age", "3mo", "--dry-run")
+        preview = self.run_text(
+            "config", "set", "commands.search.max_age", "3mo", "--dry-run"
+        )
         self.assertIn('+max_age = "3mo"', preview)
         self.run_text("config", "add", GMAIL_LABEL, "Important", "--dry-run")
         self.run_text("config", "remove", ICLOUD_LABEL, "Facturas", "--dry-run")
         self.assertEqual(self.config_path.read_bytes(), before)
         self.assertEqual(list(self.home.glob("config.toml.bak-*")), [])
 
-        self.run_text("config", "set", "search.max_age", "3mo")
+        self.run_text("config", "set", "commands.search.max_age", "3mo")
         backups = list(self.home.glob("config.toml.bak-*"))
         self.assertEqual(len(backups), 1)
         if os.name != "nt":
@@ -329,6 +381,13 @@ class ConfigHelpTests(_ConfigCase):
                     self.assertLessEqual(len(line), 100, f"line is too long: {line!r}")
                 for term in FORBIDDEN_HELP_TERMS:
                     self.assertNotIn(term, stdout.casefold())
+        config_help = self._run("config", "--help")[1]
+        for key in (
+            "commands.search.max_age", "commands.url_display", "runtime.logging.level"
+        ):
+            self.assertIn(key, config_help)
+        set_help = self._run("config", "set", "--help")[1]
+        self.assertIn("commands.mcp.max_bytes", set_help)
 
     def test_ut_cli_24_02_list_help_compact_example_runs(self) -> None:
         """UT-CLI-24.02: config list --help uses global --compact before subcommand."""
