@@ -96,7 +96,7 @@ class AllowIncludeMailboxConfigTests(unittest.TestCase):
         """UT-POL-03 (AC-162): ``mailquery config`` inspects and sets the key."""
         write_config(self.home, f'[scope."{ICLOUD_LABEL}"]\n')
         code, payload, _ = _run_cli(
-            self.home, ["config", "get", "search.allow_include_mailbox", "--json"]
+            self.home, ["config", "get", "commands.search.allow_include_mailbox", "--json"]
         )
         self.assertEqual(code, 0)
         assert payload is not None
@@ -106,14 +106,14 @@ class AllowIncludeMailboxConfigTests(unittest.TestCase):
         self.assertEqual(code, 0)
         assert listed is not None
         opts = {item["key"]: item for item in listed["options"]}
-        self.assertIn("search.allow_include_mailbox", opts)
-        self.assertIs(opts["search.allow_include_mailbox"]["value"], False)
-        self.assertIs(opts["search.allow_include_mailbox"]["default"], False)
+        self.assertIn("commands.search.allow_include_mailbox", opts)
+        self.assertIs(opts["commands.search.allow_include_mailbox"]["value"], False)
+        self.assertIs(opts["commands.search.allow_include_mailbox"]["default"], False)
 
         before = (self.home / "config.toml").read_text(encoding="utf-8")
         dry_code, _, _ = _run_cli(
             self.home,
-            ["config", "set", "search.allow_include_mailbox", "true", "--dry-run"],
+            ["config", "set", "commands.search.allow_include_mailbox", "true", "--dry-run"],
             parse_json=False,
         )
         self.assertEqual(dry_code, 0)
@@ -122,7 +122,7 @@ class AllowIncludeMailboxConfigTests(unittest.TestCase):
         for value, expected in (("true", True), ("false", False)):
             set_code, _, _ = _run_cli(
                 self.home,
-                ["config", "set", "search.allow_include_mailbox", value],
+                ["config", "set", "commands.search.allow_include_mailbox", value],
                 parse_json=False,
             )
             self.assertEqual(set_code, 0)
@@ -132,7 +132,7 @@ class AllowIncludeMailboxConfigTests(unittest.TestCase):
 
         bad_code, bad_payload, _ = _run_cli(
             self.home,
-            ["config", "set", "search.allow_include_mailbox", "maybe"],
+            ["config", "set", "commands.search.allow_include_mailbox", "maybe"],
             parse_json=False,
         )
         self.assertEqual(bad_code, 2)
