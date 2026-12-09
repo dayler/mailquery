@@ -2266,7 +2266,7 @@ class LockRetryCommandTests(_CliTestCase):
         self.assertEqual(
             payload["error"]["hint"],
             f"still held after 2 retries: {self.lock_path()}; retry later "
-            "([lock] in ~/.mailquery/config.toml sets the retries)",
+            "([runtime.lock] in ~/.mailquery/config.toml sets the retries)",
         )
         self.assertEqual(record["sleeps"], [0.1, 0.2])
         self.assertLess(elapsed, 10.0, f"E_LOCKED after {elapsed:.3f} s")
@@ -3418,7 +3418,7 @@ class AttachmentTimeoutTests(AttachmentTestBase):
             )
         self.assertEqual(
             payload["error"]["hint"],
-            "raise [attachments].timeout_seconds in ~/.mailquery/config.toml if the "
+            "raise [commands.attachments].timeout_seconds in ~/.mailquery/config.toml if the "
             'driver is slow; run "mailquery doctor" and do not retry in a loop',
         )
         self.assertIn("did not respond within the timeout", payload["error"]["message"])

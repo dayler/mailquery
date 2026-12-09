@@ -442,7 +442,7 @@ class RunLock:
         if retries:
             hint = (
                 f"still held after {retries} retries: {self.path}; retry later "
-                "([lock] in ~/.mailquery/config.toml sets the retries)"
+                "([runtime.lock] in ~/.mailquery/config.toml sets the retries)"
             )
         else:
             hint = (

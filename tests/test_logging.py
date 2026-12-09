@@ -324,7 +324,7 @@ class ContentTests(unittest.TestCase):
                 log_message="the scan was too large",
             )
 
-        write_config(self.fx.home, "[logging]\njson = true\n")
+        write_config(self.fx.home, "[runtime.logging]\njson = true\n")
         missing_db = self.fx.root / "no-such-dir" / "Accounts4.sqlite"
         with mock.patch.object(cli_mod, "run_search", side_effect=failing_search):
             code, _, _ = self.run_cli(
@@ -802,7 +802,7 @@ class JsonLogTests(_LogHomeTestCase):
         self.addCleanup(fx.cleanup)
         self.addCleanup(_close_log_handlers)
         payload = {"messages": [], "truncated": False, "warnings": []}
-        write_config(fx.home, '[logging]\nlevel = "warning"\njson = true\n')
+        write_config(fx.home, '[runtime.logging]\nlevel = "warning"\njson = true\n')
         with mock.patch.object(cli_mod, "_execute", return_value=payload):
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 code = cli_mod.main(["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root)
@@ -811,7 +811,7 @@ class JsonLogTests(_LogHomeTestCase):
             obj["level"] for obj in _jsonl_objects(fx.home / "logs" / "mailquery.jsonl")
         ]
         self.assertNotIn("INFO", levels)
-        write_config(fx.home, "[logging]\njson = true\n")
+        write_config(fx.home, "[runtime.logging]\njson = true\n")
         with mock.patch.object(cli_mod, "_execute", return_value=payload):
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 code = cli_mod.main(
@@ -884,7 +884,7 @@ class JsonLogTests(_LogHomeTestCase):
                 self.assertEqual(
                     cli_mod.main(["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root), 0
                 )
-            write_config(fx.home, "[logging]\njson = true\n")
+            write_config(fx.home, "[runtime.logging]\njson = true\n")
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 self.assertEqual(
                     cli_mod.main(["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root), 0

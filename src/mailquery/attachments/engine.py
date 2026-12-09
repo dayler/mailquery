@@ -78,7 +78,7 @@ from mailquery.attachments.screening import (
 from mailquery.errors import MailqueryError
 from mailquery.uid import parse_uid
 
-#: One MiB: all ``[attachments]`` limits use it.
+#: One MiB: all ``[commands.attachments]`` limits use it.
 MIB: Final[int] = 1_048_576
 
 #: Hint of a blocked message.
@@ -92,7 +92,7 @@ _INDEX_HINT: Final[str] = (
 )
 #: Hint of ``E_CLIENT_TIMEOUT``.
 _TIMEOUT_HINT: Final[str] = (
-    "raise [attachments].timeout_seconds in ~/.mailquery/config.toml if the "
+    "raise [commands.attachments].timeout_seconds in ~/.mailquery/config.toml if the "
     'driver is slow; run "mailquery doctor" and do not retry in a loop'
 )
 #: Generic, PII-free log line for an attachment that could not be recovered.

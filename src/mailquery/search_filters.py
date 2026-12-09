@@ -145,12 +145,12 @@ def _scan_too_large(
     if opens_recipients:
         hint = (
             "narrow the query with --since, --until, --from or --subject, or "
-            "raise [search].max_scan (maximum 50000)"
+            "raise [commands.search].max_scan (maximum 50000)"
         )
     else:
         hint = (
             "narrow the query with --since, --until, --from, --to, --cc or "
-            "--subject, or raise [search].max_scan (maximum 50000)"
+            "--subject, or raise [commands.search].max_scan (maximum 50000)"
         )
     return MailqueryError(
         "E_SCAN_TOO_LARGE",
