@@ -29,6 +29,7 @@ Retirar el adaptador de compatibilidad temporal de `config_schema.py`, rechazar 
 - `src/mailquery/plugins/api.py` (docstring L76, sin crecer sobre `876`)
 - `tests/test_config.py` (sin crecer sobre `1.699`)
 - `tests/test_config_reorg.py` (`<= 1.050`)
+- `src/mailquery/config.py` (solo `load_logging_config`; alcance ampliado por el orquestador en el relevo del 2026-12-09 para retirar la lectura de la antigua `[logging]`)
 - `docs/plan/paginacion-limites-y-config/M06-corte-limpio-config-3-raices.md`
 - `docs/plan/paginacion-limites-y-config/evidence/M06.md`
 - `docs/plan/paginacion-limites-y-config/work/M06-handoff.md`
