@@ -425,7 +425,7 @@ Requisitos: RF-105, RF-111, AC-160, AC-177 · Archivo: `tests/test_config_cli.py
 
 #### UT-CLI-25 — Asistente `mailquery init`
 
-Requisitos: RF-106, AC-156, AC-157, AC-158 · Archivo: `tests/test_init_wizard.py`
+Requisitos: RF-106, RF-111, AC-156, AC-157, AC-158, AC-177 · Archivo: `tests/test_init_wizard.py`
 
 **Tabla: Casos de UT-CLI-25**
 
@@ -435,22 +435,22 @@ Requisitos: RF-106, AC-156, AC-157, AC-158 · Archivo: `tests/test_init_wizard.p
 | .02 | P | `--dry-run` muestra el contenido completo propuesto y no escribe. |
 | .03 | N | Sin TTY ni `--yes`/`--account`, `--yes` sin `--account`, sin cuentas o sin selección: `E_USAGE` (exit `2`). |
 | .04 | N | Entorno no utilizable aborta sin crear `config.toml`; en interactivo permite reintento y continúa; verificación final reportada. |
-| .05 | P | Re-ejecución: diff unificado al añadir cuenta o `No changes.`, preselecciona y preserva `mailbox_list` y secciones, sin `.bak-*` si no hay cambios. |
-| .06 | P/N | `--advanced` actualiza `search.max_age`, `attachments.enabled` y `content.url_display` validando §15.1 y rechaza entradas inválidas. |
+| .05 | P | Re-ejecución: diff unificado al añadir cuenta o `No changes.`, preselecciona y preserva `mailbox_list`, las claves escalares de `[commands]`, las subtablas `[commands.*]` (incluida `[commands.mcp]`) y las subtablas `[runtime.*]` (incluida `[runtime.logging]`); sin `.bak-*` si no hay cambios. |
+| .06 | P/N | `--advanced` actualiza `commands.search.max_age`, `commands.attachments.enabled` y `commands.url_display`, valida los valores y rechaza los inválidos; el resumen de cambios (`render_summary`) muestra esas rutas con puntos. |
 | .07 | P | Re-ejecución con cambios crea respaldo `.bak-<ts>` `0600` y escribe atómicamente `0600`. |
 | .08 | N | Plugin con `accounts()` fallido muestra su `hint`, no toca `<driver>.toml` y continúa con nativo y plugins sanos; plugin sano declarable. |
 | .09 | P | Cuenta sin `INBOX`: aviso con `mailquery mailboxes --text --account` y `mailquery config add`. |
 
 #### UT-CLI-26 — Cierre y ayuda de `mailquery init`
 
-Requisitos: RF-106, AC-159, AC-160 · Archivo: `tests/test_init_wizard.py`
+Requisitos: RF-106, RF-111, AC-159, AC-160, AC-177 · Archivo: `tests/test_init_wizard.py`
 
 **Tabla: Casos de UT-CLI-26**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | Salida de cierre con hint de carpetas adicionales y bloques MCP (`mailquery mcp install` + su prompt inmediato) y skill (`mailquery skill install` + su prompt inmediato). |
-| .02 | P | `mailquery init --help`: exit `0`, texto plano sin ANSI, secciones `Options:`, `Examples:` y `Notes:` (§12.7). |
+| .02 | P | `mailquery init --help`: exit `0`, texto plano sin ANSI, secciones `Options:`, `Examples:` y `Notes:` (§12.7); la ayuda de `--advanced` nombra `commands.search.max_age`, `commands.attachments.enabled` y `commands.url_display`. |
 
 #### UT-CLI-27 — Sin tope automático de `--max-bytes` en la CLI directa
 
