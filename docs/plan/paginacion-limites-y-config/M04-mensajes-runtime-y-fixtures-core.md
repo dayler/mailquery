@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/paginacion-limites-y-config.md` (contribuye a `AC-176`, `AC-178`).
 - **Ola / lote:** 3 / 1 (en paralelo con M03). **Rama de lote:** `feature/paginacion-limites-y-config-batch-1`. **Rama de milestone:** `feature/paginacion-limites-y-config-m04`, creada desde el tip del lote.
-- **Commit base:** (asignado al lanzar). **Línea base de suite:** (asignada al lanzar).
+- **Commit base:** `5efb349f2b7dd6a1d2d05072b7d66261799bda4a`. **Línea base de suite:** `Ran 2277 tests in 142.451s — FAILED (failures=14, errors=2, skipped=11)`.
 - **Depende de:** M01 (parser de 3 raíces). **Usado por:** M05.
 - **ACs:** AC-176 (mensajes/hints en `state`, `attachments/engine`, `search_filters`), AC-178 (parcial: fixtures no-CLI listos para corte limpio).
 
@@ -105,9 +105,9 @@ Ninguno (alcance justificado explícitamente en `D-03`: migración mecánica no-
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Actualizar cadenas en `state.py`, `attachments/engine.py` y `search_filters.py` | ⚪ |
-| 2 | Migrar fixtures TOML y aserciones de mensaje en `make_fixtures.py`, los 12 archivos no-CLI de `tests/` y las 2 aserciones de hint en `tests/test_cli.py` (L2269, L3421) | ⚪ |
-| 3 | Correr pruebas focalizadas, `suite`, `cov` y `verify-milestone.py`; redactar evidencia y propuestas | ⚪ |
+| 1 | Actualizar cadenas en `state.py`, `attachments/engine.py` y `search_filters.py` | Completada |
+| 2 | Migrar fixtures TOML y aserciones de mensaje en `make_fixtures.py`, los 12 archivos no-CLI de `tests/` y las 2 aserciones de hint en `tests/test_cli.py` (L2269, L3421) | Completada |
+| 3 | Correr pruebas focalizadas, `suite`, `cov` y `verify-milestone.py`; redactar evidencia y propuestas | Completada |
 
 ## Pruebas
 
@@ -152,3 +152,4 @@ La de `RULES.md`, incluyendo confirmación de que ningún archivo legacy creció
 | Fecha | Fase | Nota |
 |---|---|---|
 | — | — | Pendiente de lanzamiento |
+| 2026-12-09 | 1–3 | Hints y fixtures migrados a las 3 raíces; `suite` con los 16 fallos conocidos de `test_smoke`, `cov` y `verify-milestone.py` en verde. Evidencia en `evidence/M04.md`. |
