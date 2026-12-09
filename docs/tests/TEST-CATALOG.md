@@ -33,18 +33,18 @@ Qué verifica cada caso con ID de la suite de `tests/`, qué requisito del [PRD]
 | UT-GRP | `--group-by`, `--count` y `hint` de `search` sin resultados | `tests/test_group_count.py`, `tests/test_search_limits.py` | [`groups.md`](groups.md) |
 | UT-MBX | Salida de `mailboxes` agrupada por cuenta, su `--fields` y el recuento diferido | `tests/test_mailboxes.py` | [`output-shape.md`](output-shape.md) |
 | UT-DR | `doctor --failures`, sección de plugins y diagnóstico sin *preflight* | `tests/test_doctor.py`, `tests/test_outlook.py` | [`doctor.md`](doctor.md) |
-| UT-CLI | Opciones, códigos de salida y `doctor` | `tests/test_cli.py`, `tests/test_mcp_max_bytes.py` (`[pendiente]`) | [`cli-config.md`](cli-config.md) |
+| UT-CLI | Opciones, códigos de salida y `doctor` | `tests/test_cli.py`, `tests/test_mcp_max_bytes.py` | [`cli-config.md`](cli-config.md) |
 | UT-SNI | `--show-native-id` en `show` | `tests/test_show_native_id.py` | [`log-output.md`](log-output.md) |
 | UT-CFG | Configuración | `tests/test_config.py`, `tests/test_cli.py`, `tests/test_config_reorg.py` | [`cli-config.md`](cli-config.md) |
 | UT-LOG | Log | `tests/test_logging.py`, `tests/test_cli.py`, `tests/test_outlook.py` | [`log-output.md`](log-output.md) |
 | UT-INS | Instalador de Windows | `tests/test_install_scripts.py` | [`cli-config.md`](cli-config.md) |
 | UT-ST | `state.json`, lock y migración | `tests/test_state.py`, `tests/test_cli.py` | [`state-backends.md`](state-backends.md) |
-| UT-SR | `search`, `new`, `show` y `mailboxes` sobre Apple Mail | `tests/test_search.py`, `tests/test_search_text_any.py`, `tests/test_matches_engine.py`, `tests/test_search_matches.py`, `tests/test_warnings_search.py`, `tests/test_search_limits.py`, `tests/test_search_cursor.py` (`[pendiente]`, este último) | [`search.md`](search.md) |
+| UT-SR | `search`, `new`, `show` y `mailboxes` sobre Apple Mail | `tests/test_search.py`, `tests/test_search_text_any.py`, `tests/test_matches_engine.py`, `tests/test_search_matches.py`, `tests/test_warnings_search.py`, `tests/test_search_limits.py`, `tests/test_search_cursor.py` | [`search.md`](search.md) |
 | UT-STO | Copias temporales del store | `tests/test_store.py` | [`state-backends.md`](state-backends.md) |
 | UT-BE | Selección e interfaz de backend | `tests/test_backends.py` | [`state-backends.md`](state-backends.md) |
 | UT-PL | Registro de drivers, capacidades y API de plugin | `tests/test_plugins.py` | [`plugins.md`](plugins.md) |
 | UT-UID | uid prefijado | `tests/test_uid.py` | [`state-backends.md`](state-backends.md) |
-| UT-MCP | Servidor MCP por stdio: protocolo, herramientas, argumentos, ejecución de llamadas, log del servidor y rotación | `tests/test_mcp_server.py`, `tests/test_mcp_text_any.py`, `tests/test_mcp_matches.py`, `tests/test_warnings_integration.py`, `tests/test_mcp_max_bytes.py` (`[pendiente]`) | [`mcp-server.md`](mcp-server.md) |
+| UT-MCP | Servidor MCP por stdio: protocolo, herramientas, argumentos, ejecución de llamadas, log del servidor y rotación | `tests/test_mcp_server.py`, `tests/test_mcp_text_any.py`, `tests/test_mcp_matches.py`, `tests/test_warnings_integration.py`, `tests/test_mcp_max_bytes.py` | [`mcp-server.md`](mcp-server.md) |
 | UT-NID | Librería de ids cortos y caché de ids nativos: cálculo, apertura, formato, errores, asignación y acceso de plugin | `tests/test_native_ids.py` | [`native-ids.md`](native-ids.md) |
 | UT-DRV | `[scope]`, `[attachments]` y chequeo `driver` | `tests/test_config.py`, `tests/test_cli.py` | [`plugins.md`](plugins.md) |
 | UT-MD | Ejecución multi-driver | `tests/test_multidriver.py` | [`plugin-runtime.md`](plugin-runtime.md) |

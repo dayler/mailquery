@@ -76,12 +76,15 @@ Notes:
   --group-by groups the results by one or two keys (from, domain, mailbox, account,
   day, week, month, thread) and returns groups[] instead of messages[]; each group
   has its keys, count and newest messages. With --group-by, --limit is the messages per
-  group (0 to 50, 5 by default) and at most 50 groups are returned.
+  group (0 to 50, 5 by default) and at most 100 groups are returned.
   --count returns only the number of matching messages, without messages or
   truncated; it cannot be combined with --fields, --group-by, --limit or
   --max-bytes.
   --max-bytes caps the UTF-8 size of the response: the leading complete rows that
-  fit are delivered and the hint says how to continue with --until.
+  fit are delivered and the hint says how to continue with --cursor.
+  A truncated search carries next_cursor: pass it in --cursor to continue without
+  duplicates or gaps, or use --raw-cursor to read the raw JSON form while debugging.
+  --cursor and --raw-cursor cannot be combined with --count or --group-by.
   --matches adds a context snippet and a hit count for every --text pattern to
   each delivered row, so a row explains why it matched in the same call
   instead of one show per row or a repeated search; it requires --text and
@@ -136,8 +139,11 @@ Notes:
   Each call runs one child `mailquery` process with empty stdin; the server
   never reads mail, state or drivers itself. Every child runs with `--compact`
   and delivers its JSON in compact form, on success and on error. The server
-  writes its own events to the active log file and never lets a log failure
-  reach stdout or stderr.
+  applies commands.mcp.max_bytes = 40000 by default to every search without
+  count: true, new and show call that omits max_bytes; raw_cursor is not part
+  of the search tool schema, and a truncated search carries next_cursor, which
+  the tool takes back as cursor. The server writes its own events to the active
+  log file and never lets a log failure reach stdout or stderr.
 """
 
 _MCP_SERVE_EPILOG = """\
@@ -150,6 +156,10 @@ Notes:
   is one `mailquery` child process that runs with `--compact`, and the JSON of
   the tool is delivered in compact form (one line, no indentation), on success
   and on error. `compact` is not a tool parameter: the server always sets it.
+  A truncated search carries next_cursor and the tool takes it back as cursor;
+  raw_cursor stays out of the schema. The server applies
+  commands.mcp.max_bytes = 40000 by default to every search without count: true,
+  new and show call that omits max_bytes.
   Register it once with Claude Code:
     claude mcp add --scope user mailquery -- mailquery mcp serve
   Generic mcpServers entry:

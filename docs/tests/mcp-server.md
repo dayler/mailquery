@@ -363,12 +363,12 @@ Requisitos: RF-108, RF-110, AC-167, AC-172, AC-175 · Archivo: `tests/test_mcp_m
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] `search` sin `count`, `new` y `show` que omiten `max_bytes` en MCP inyectan `--max-bytes=40000` tras el subcomando (detrás de `--log-level=debug` si se pasa y antes de `--` seguido de `-weird-uid` en `show`). |
-| .02 | P | [pendiente] `search` con `count: true` y sin `max_bytes` NO inyecta `--max-bytes` y se ejecuta con éxito en MCP. |
-| .03 | N | [pendiente] `search` con `count: true` y `max_bytes: 10000` explícito reenvía `--max-bytes=10000` y devuelve `E_USAGE`. |
-| .04 | P | [pendiente] `commands.mcp.max_bytes = 24576` en `config.toml` se aplica al omitir `max_bytes` en MCP; editar `config.toml` en disco surte efecto desde la siguiente `tools/call` sin reiniciar el servidor. |
-| .05 | P | [pendiente] Pasar `max_bytes: 12000` en la llamada MCP prevalece sobre `commands.mcp.max_bytes`. |
-| .06 | P | [pendiente] `mcp serve` arranca sin error cuando falta `config.toml` o tiene `commands.mcp.max_bytes = "bad"`, y la llamada al hijo reporta `E_CONFIG_INVALID`. |
-| .07 | P | [pendiente] Paginación completa de `search` vía MCP encadenando `next_cursor` → `cursor` con truncado automático por `max_bytes`, sin exceder `N − 1` bytes en `content[0].text`. |
-| .08 | P | [pendiente] `tools/list` de `search` expone `cursor` (`type: "string"`) y oculta `raw_cursor`. |
-| .09 | P | [pendiente] `SERVER_INSTRUCTIONS` documenta `cursor`/`next_cursor`, `commands.mcp.max_bytes` / `40000`, la restricción de `count` y `[commands.search].allow_include_mailbox`. |
+| .01 | P | `search` sin `count`, `new` y `show` que omiten `max_bytes` en MCP inyectan `--max-bytes=40000` tras el subcomando (detrás de `--log-level=debug` si se pasa y antes de `--` seguido de `-weird-uid` en `show`). |
+| .02 | P | `search` con `count: true` y sin `max_bytes` NO inyecta `--max-bytes` y se ejecuta con éxito en MCP. |
+| .03 | N | `search` con `count: true` y `max_bytes: 10000` explícito reenvía `--max-bytes=10000` y devuelve `E_USAGE`. |
+| .04 | P | `commands.mcp.max_bytes = 24576` en `config.toml` se aplica al omitir `max_bytes` en MCP; editar `config.toml` en disco surte efecto desde la siguiente `tools/call` sin reiniciar el servidor. |
+| .05 | P | Pasar `max_bytes: 12000` en la llamada MCP prevalece sobre `commands.mcp.max_bytes`. |
+| .06 | P | `mcp serve` arranca sin error cuando falta `config.toml` o tiene `commands.mcp.max_bytes = "bad"`; con el valor inválido la llamada al hijo reporta `E_CONFIG_INVALID` (sin `config.toml`, el hijo usa los valores por defecto y la búsqueda responde sin ese error). |
+| .07 | P | Paginación completa de `search` vía MCP encadenando `next_cursor` → `cursor` con truncado automático por `max_bytes`, sin exceder `N − 1` bytes en `content[0].text`. |
+| .08 | P | `tools/list` de `search` expone `cursor` (`type: "string"`) y oculta `raw_cursor`. |
+| .09 | P | `SERVER_INSTRUCTIONS` documenta `cursor`/`next_cursor`, `commands.mcp.max_bytes` / `40000`, la restricción de `count` y `[commands.search].allow_include_mailbox`. |

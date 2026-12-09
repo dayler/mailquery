@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/paginacion-limites-y-config.md` (`AC-178` completo; cierra la unidad `paginacion-limites-y-config`).
 - **Ola / lote:** 8 / 3. **Rama de lote:** `feature/paginacion-limites-y-config-batch-3`. **Rama de milestone:** `feature/paginacion-limites-y-config-m10`, creada desde el tip del lote.
-- **Commit base:** (asignado al lanzar). **Línea base de suite:** (asignada al lanzar).
+- **Commit base:** `bb49e5778fdd6d0283e9ab24e4dd588953856d66`. **Línea base de suite:** `Ran 2318 tests in 139.751s — FAILED (failures=14, errors=2, skipped=11)`.
 - **Depende de:** M09 (toda la funcionalidad y contratos implementados). **Usado por:** — (cierra lote 3).
 - **ACs:** AC-178 (completo: `--help`, `SKILL.md` + copia embebida, `README.md`/`README.es.md`, `INTERFACES.md`, recetas, threat-model, scripts de instalación, `mailquery.__version__ = "3.0.0a8"` sin repetir alpha en docs, suite completa en verde).
 
@@ -82,9 +82,9 @@ Ninguno (justificado en `D-07`: agrupación de sincronización documental, ayuda
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Actualizar `__init__.py` (`3.0.0a8`), `cli_help.py`, `SKILL.md` (repo + embebido) y `scripts/install.*` | ⚪ |
-| 2 | Actualizar `README.md`, `README.es.md`, `docs/INTERFACES.md`, `docs/recipes/*` y `docs/security/threat-model.md` | ⚪ |
-| 3 | Actualizar `test_packaging.py`, `test_group_count.py` (`DOC-11.01`) y `test_integration.py`; crear `tests/test_docs_paginacion_config.py` (`DOC-32`); correr compuertas | ⚪ |
+| 1 | Actualizar `__init__.py` (`3.0.0a8`), `cli_help.py`, `SKILL.md` (repo + embebido) y `scripts/install.*` | ✅ |
+| 2 | Actualizar `README.md`, `README.es.md`, `docs/INTERFACES.md`, `docs/recipes/*` y `docs/security/threat-model.md` | ✅ |
+| 3 | Actualizar `test_packaging.py`, `test_group_count.py` (`DOC-11.01`) y `test_integration.py`; crear `tests/test_docs_paginacion_config.py` (`DOC-32`); correr compuertas | ✅ |
 
 ## Pruebas
 
@@ -132,4 +132,5 @@ La de `RULES.md`, incluyendo salida de `mailquery --version` (`3.0.0a8`), verifi
 
 | Fecha | Fase | Nota |
 |---|---|---|
-| — | — | Pendiente de lanzamiento |
+| 2026-12-09 | 1–3 | Documentos, ayudas, skill, scripts y versión `3.0.0a8` actualizados; DOC-32 creado. Suite con los 16 fallos de entorno conocidos; `suite`, `cov` y `verify-milestone` conforme a los fallos conocidos. Ver `evidence/M10.md` y `work/M10-proposals.md`. |
+| 2026-12-09 | 3 (parte B) | `doctor --json` expone `version` con `mailquery.__version__` con y sin `--failures` y en el tiempo de agotado de Outlook; `cli.py` no crece (3.288 → 3.286); orden de claves del payload alineado en `test_doctor.py`, `test_outlook.py` y los dos goldens de `doctor`; DOC-32.06 verifica `version == "3.0.0a8"`. Compuertas en verde salvo los 16 fallos de entorno; cobertura de `cli.py` 92,7 %. |

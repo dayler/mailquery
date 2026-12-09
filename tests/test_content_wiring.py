@@ -988,7 +988,7 @@ class CompatibilityTests(_AppleCase):
         self.assertEqual(
             list(search),
             ["ok", "command", "generated_at", "content_notice", "count",
-             "truncated", "hint", "messages", "scan", "warnings"],
+             "truncated", "next_cursor", "hint", "messages", "scan", "warnings"],
         )
         new = self.run_ok(["new", "--peek"])
         self.assertEqual(
