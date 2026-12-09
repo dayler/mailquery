@@ -686,7 +686,7 @@ def run_search(
             continue
         rows = run.backend.query(
             ids,
-            since=effective_since,
+            since=None if effective_since is None else float(effective_since),
             until=effective_until,
             unread=filters.unread,
             flagged=filters.flagged,
