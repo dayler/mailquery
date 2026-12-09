@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/paginacion-limites-y-config.md` (contribuye a `AC-175`, `AC-176` sin completarlos solo).
 - **Ola / lote:** 1 / 1. **Rama de lote:** `feature/paginacion-limites-y-config-batch-1`. **Rama de milestone:** `feature/paginacion-limites-y-config-m01`, creada desde el tip del lote.
-- **Commit base:** (asignado por el orquestador al lanzar; copiar en el primer commit). **Línea base de suite:** (asignada al lanzar; copiar aquí).
+- **Commit base:** `8b1d8ff897da25254a9fb237231e927ae3f80976`. **Línea base de suite:** `Ran 2265 tests in 148.187s — FAILED (failures=14, errors=2, skipped=11)` (16 fallos conocidos de `tests/test_smoke.py` por falta de Full Disk Access).
 - **Depende de:** —. **Usado por:** M02, M04 (y toda la pila posterior).
 - **ACs:** AC-175 (parsing y validación de `commands.mcp.max_bytes`), AC-176 (esquema válido de 3 raíces y `McpConfig`).
 
@@ -64,9 +64,9 @@ Extraer la lógica de esquemas y parseo de tablas de `src/mailquery/config.py` (
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Extraer parseo de esquemas a `config_schema.py`, implementar 3 raíces, `McpConfig` y shim temporal, reexportar en `config.py` | ⚪ |
-| 2 | Implementar `tests/test_config_reorg.py` (`UT-CFG-11.01`–`.08`) y verificar `run-test.py one` + `tests/test_config.py` | ⚪ |
-| 3 | Correr compuerta final (`suite`, `cov`, `verify-milestone.py`), redactar evidencia y propuestas para `docs/tests/cli-config.md` | ⚪ |
+| 1 | Extraer parseo de esquemas a `config_schema.py`, implementar 3 raíces, `McpConfig` y shim temporal, reexportar en `config.py` | ✅ |
+| 2 | Implementar `tests/test_config_reorg.py` (`UT-CFG-11.01`–`.08`) y verificar `run-test.py one` + `tests/test_config.py` | ✅ |
+| 3 | Correr compuerta final (`suite`, `cov`, `verify-milestone.py`), redactar evidencia y propuestas para `docs/tests/cli-config.md` | 🔵 |
 
 ## Pruebas
 
@@ -113,4 +113,6 @@ La indicada en la sección "Evidencia" de `RULES.md`, incluyendo conteo de líne
 
 | Fecha | Fase | Nota |
 |---|---|---|
-| — | — | Pendiente de lanzamiento |
+| 2026-12-09 | 1 | `config_schema.py` (763 líneas) con 3 raíces, `McpConfig` y shim; `config.py` reducido a 706 líneas. |
+| 2026-12-09 | 2 | `tests/test_config_reorg.py` (287 líneas): 8 tests en verde; `tests/test_config.py`, `test_config_writer.py`, `test_config_cli.py` e `test_init_wizard.py` en verde. |
+| 2026-12-09 | 3 | Compuertas finales y evidencia en curso. |
