@@ -8,20 +8,15 @@
 - `tests/test_search_cursor.py` (`UT-SR-32.01`–`.13`, 522 líneas) y actualizaciones de `UT-SR-21` y `OL-43`.
 - Commits: `047a924`, `93c97d5`, `d5c74d6`.
 
-## Pendiente (fuera del alcance de escritura)
+## Parte B
 
-- `tests/test_content_wiring.py`, `CompatibilityTests.test_ut_cw_06_01_content_notice_is_the_only_new_key`: el fixture con `attachments=True` devuelve `count: 20` y `truncated: true`, por lo que el contrato nuevo añade `next_cursor`. Opciones de arreglo:
-  1. Añadir `"next_cursor"` entre `"truncated"` y `"hint"` en la lista esperada del `search`.
-  2. Pasar `--limit 500` en esa búsqueda para que no trunque y mantener la lista estable.
-- Tras ese cambio, volver a correr la compuerta `suite`: los 16 fallos/errores de `tests/test_smoke.py` son de la línea base (Full Disk Access).
+- `tests/test_content_wiring.py`, `CompatibilityTests.test_ut_cw_06_01_content_notice_is_the_only_new_key`: la lista esperada del `search` truncado incluye `next_cursor` entre `truncated` y `hint`. Commit `22dda6b`.
+- Compuertas corridas: `one tests/test_content_wiring.py` (`Ran 59 — OK`), `suite` (`Ran 2308 — 14 fallos + 2 errores + 11 omitidos, los 16 de smoke de la línea base`), `cov` (`cursor.py 94.1%`, `search.py 94.1%`, `cli.py 92.7%`) y `verify-milestone.py` (`status: PASS`, `clean: True`).
 
 ## Siguiente comando
 
-```sh
-python3 scripts/run-test.py suite /tmp/mailquery-plan-paginacion-limites-y-config-logs/m08-suite.log
-```
+Ninguno: las compuertas del milestone pasan y no quedan fallos abiertos.
 
 ## Fallos abiertos
 
-- `UT-CW-06.01` (una lista de claves en `tests/test_content_wiring.py`), ajeno a la línea base y fuera del alcance del brief.
-- `tests/test_smoke.py`: 16 casos de entorno de la línea base, sin regresiones.
+- Ninguno fuera de la línea base. Los 16 casos de `tests/test_smoke.py` (`E_PERMISSION` por falta de Full Disk Access) son de entorno y no son regresiones.

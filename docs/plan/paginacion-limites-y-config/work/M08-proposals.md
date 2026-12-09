@@ -92,3 +92,9 @@ Quitar el prefijo `[pendiente]` de los casos ya implementados y conservar pendie
 | AC-171 | … | UT-SR-32.09–.11, OL-43.02 | — |
 | AC-172 | … | UT-SR-32.12, UT-SR-32.13, [pendiente] UT-MCP-27.08 | — |
 ```
+
+## 5. `docs/tests/content-wiring.md`
+
+### 5.1 Actualizar `UT-CW-06.01`
+
+Añadir a la fila `UT-CW-06.01` que, cuando la respuesta de `search` queda truncada, la lista de claves incluye `next_cursor` entre `truncated` y `hint`; las listas de `new` y de `show` no cambian.
