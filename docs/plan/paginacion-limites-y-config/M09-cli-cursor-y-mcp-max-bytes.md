@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/paginacion-limites-y-config.md` (`AC-172` MCP `tools/list` y `AC-175` completo).
 - **Ola / lote:** 7 / 3. **Rama de lote:** `feature/paginacion-limites-y-config-batch-3`. **Rama de milestone:** `feature/paginacion-limites-y-config-m09`, creada desde el tip del lote.
-- **Commit base:** (asignado al lanzar). **Línea base de suite:** (asignada al lanzar).
+- **Commit base:** 8c4599f86cc5d5b1f23f81fc22f9f8fa238c8027. **Línea base de suite:** `Ran 2308 tests in 145.268s — FAILED (failures=14, errors=2, skipped=11)`; los 16 fallos de `tests/test_smoke.py` por `E_PERMISSION` sin Full Disk Access son conocidos.
 - **Depende de:** M08 (CLI `--cursor`/`--raw-cursor` y motor de cursor integrados). **Usado por:** M10.
 - **ACs:** AC-172 (`tools/list` de `search` expone `cursor` y oculta `raw_cursor`), AC-175 (MCP inyecta `commands.mcp.max_bytes = 40000`, omite en `search --count`, precedencia, recarga por llamada, CLI sin default).
 
@@ -65,9 +65,9 @@ Ninguno (`1` archivo `src/`, `2` nuevos grupos máximos, `4` archivos de código
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Actualizar `mcp_server.py` (`_SKIPPED_ACTIONS`, `SERVER_INSTRUCTIONS`, inyección segura en `_tools_call`) | ⚪ |
-| 2 | Crear `tests/test_mcp_max_bytes.py` y ajustar `runner.calls` en `test_mcp_server.py` y `test_mcp_matches.py` | ⚪ |
-| 3 | Correr `one`, `suite`, `cov`, `verify-milestone.py`, evidencia y propuestas | ⚪ |
+| 1 | Actualizar `mcp_server.py` (`_SKIPPED_ACTIONS`, `SERVER_INSTRUCTIONS`, inyección segura en `_tools_call`) | ✅ |
+| 2 | Crear `tests/test_mcp_max_bytes.py` y ajustar `runner.calls` en `test_mcp_server.py` y `test_mcp_matches.py` | ✅ |
+| 3 | Correr `one`, `suite`, `cov`, `verify-milestone.py`, evidencia y propuestas | 🟡 |
 
 ## Pruebas
 
@@ -117,4 +117,6 @@ La de `RULES.md`, incluyendo confirmación de `mcp_server.py <= 800` y `test_mcp
 
 | Fecha | Fase | Nota |
 |---|---|---|
-| — | — | Pendiente de lanzamiento |
+| 2026-12-09 | 1 | `raw_cursor` oculto, `SERVER_INSTRUCTIONS` ampliadas e inyección de `--max-bytes` en `_tools_call`; `mcp_server.py` en 632 líneas. |
+| 2026-12-09 | 2 | `test_mcp_max_bytes.py` (10 casos) y `runner.calls` actualizados; `test_mcp_server.py` en 1979 líneas. |
+| 2026-12-09 | 3 | `one` de los tres módulos en verde; pendientes `suite`, `cov` y `verify-milestone.py`. |

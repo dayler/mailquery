@@ -410,8 +410,8 @@ class ArgumentTests(_ServerCase):
         runner = RecordingRunner()
         _session([_call("search", {"since": "1w"})], runner)
         self.assertEqual(
-            runner.calls[0][:7],
-            [sys.executable, "-P", "-m", "mailquery", "--compact", "search", "--since=1w"],
+            runner.calls[0][:7], [sys.executable, "-P", "-m", "mailquery", "--compact", "search",
+                                  "--max-bytes=40000"],
         )
 
     def test_ut_mcp_04_02_log_level_precedes_the_command(self) -> None:
@@ -420,7 +420,7 @@ class ArgumentTests(_ServerCase):
         _session([_call("search", {"log_level": "debug", "since": "1w"})], runner)
         self.assertEqual(
             runner.calls[0][4:],
-            ["--compact", "--log-level=debug", "search", "--since=1w"],
+            ["--compact", "--log-level=debug", "search", "--max-bytes=40000", "--since=1w"],
         )
 
     def test_ut_mcp_04_03_values_arrays_and_booleans(self) -> None:
@@ -459,9 +459,9 @@ class ArgumentTests(_ServerCase):
         )
         runner = RecordingRunner()
         _session([_call("search", {"since": "2w", "subject": ["-invoice"]})], runner)
-        self.assertEqual(
-            runner.calls[0][4:], ["--compact", "search", "--subject=-invoice", "--since=2w"]
-        )
+        self.assertEqual(runner.calls[0][4:], [
+            "--compact", "search", "--max-bytes=40000", "--subject=-invoice", "--since=2w",
+        ])
 
     def test_ut_mcp_04_08_attachment_index_and_uid(self) -> None:
         """UT-MCP-04.08: attachment index becomes --index and uid goes last."""
@@ -1304,7 +1304,7 @@ class LockBusyCallTests(_ServerCase):
         observed = _tool_json(reply)
         self.assertEqual(_without_run_fields(observed), _without_run_fields(expected))
         self.assertEqual(len(runner.calls), 1)
-        self.assertEqual(runner.calls[0][4:], ["--compact", "search", "--since=1w"])
+        self.assertEqual(runner.calls[0][4:], ["--compact", "search", "--max-bytes=40000", "--since=1w"])
         self.assertGreaterEqual(elapsed, 1.5, "the call finished before the lock was released")
         self.assertLess(elapsed, 2 + 4.65 + 20, f"the call took {elapsed:.3f} s")
 
@@ -1535,12 +1535,10 @@ class CompactOutputTests(_ServerCase):
             ],
             runner,
         )
-        self.assertEqual(
-            runner.calls[0][4:], ["--compact", "search", "--since=1w"]
-        )
+        self.assertEqual(runner.calls[0][4:], ["--compact", "search", "--max-bytes=40000", "--since=1w"])
         self.assertEqual(
             runner.calls[1][4:],
-            ["--compact", "--log-level=debug", "search", "--since=1w"],
+            ["--compact", "--log-level=debug", "search", "--max-bytes=40000", "--since=1w"],
         )
         for reply in replies:
             self.assertIs(reply["result"]["isError"], False)
@@ -1891,7 +1889,8 @@ class ExclusionParameterTests(_ServerCase):
         runner = RecordingRunner()
         _, replies, _ = _session([_call("search", dict(_EXCLUSION_ARGUMENTS))], runner)
         self.assertEqual(len(runner.calls), 1)
-        self.assertEqual(runner.calls[0][4:], ["--compact", *_EXCLUSION_ARGV])
+        expected = ["--compact", "search", "--max-bytes=40000", *_EXCLUSION_ARGV[1:]]
+        self.assertEqual(runner.calls[0][4:], expected)
         self.assertIs(replies[0]["result"]["isError"], False)
         for value in ("jira", 1, ["jira", 1]):
             with self.subTest(value=value):
@@ -1955,17 +1954,8 @@ class RequiredSinceTests(_ServerCase):
         self.assertIs(replies[0]["result"]["isError"], True)
         self.assertEqual(
             self.runner.calls,
-            [
-                [
-                    sys.executable,
-                    "-P",
-                    "-m",
-                    "mailquery",
-                    "--compact",
-                    "search",
-                    "--since=2000-01-01",
-                ]
-            ],
+            [[sys.executable, "-P", "-m", "mailquery", "--compact", "search",
+              "--max-bytes=40000", "--since=2000-01-01"]],
         )
 
     def test_ut_mcp_20_04_search_with_since_works_and_others_do_not_require_it(self) -> None:
@@ -1983,7 +1973,7 @@ class RequiredSinceTests(_ServerCase):
             self.runner,
         )
         self.assertEqual(len(self.runner.calls), 4)
-        self.assertEqual(self.runner.calls[0][4:], ["--compact", "search", "--since=2w"])
+        self.assertEqual(self.runner.calls[0][4:], ["--compact", "search", "--max-bytes=40000", "--since=2w"])
         for reply in replies:
             with self.subTest(tool=reply["id"]):
                 self.assertFalse(reply["result"]["isError"], _tool_text(reply))

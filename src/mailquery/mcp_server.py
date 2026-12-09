@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Protocol, Sequence, TextIO
 
 from mailquery import __version__
+from mailquery.config import app_home, load_mcp_config
 from mailquery.errors import MailqueryError
 from mailquery.logging_setup import get_logger, log_event
 from mailquery.output import dumps_json
@@ -35,9 +36,16 @@ SERVER_INSTRUCTIONS = (
     "any of its values) instead of running one search per variant. Keep `limit` small "
     "in exploratory searches or use `count` or `group_by` to size the result first, "
     "and call `show` once the candidate set is small instead of widening the scan. "
-    "Stay within the folders configured in ~/.mailquery/config.toml: include_mailbox "
-    "is disabled by default ([search].allow_include_mailbox = false), and even when "
-    "enabled use it only when the user explicitly asks to search outside config.toml."
+    "`count` only returns the number of matches, so use it for scans that read every "
+    "candidate body. A truncated response (truncated: true) carries `next_cursor`: "
+    "pass it as `cursor` in the next call to continue without duplicates or gaps, and "
+    "omit `cursor` to start over. The server caps `search` without count: true, "
+    "`new` and `show` at commands.mcp.max_bytes bytes (40000 by default) unless the "
+    "call passes an explicit `max_bytes`; `search` with count: true never gets the "
+    "automatic cap. Stay within the folders configured in ~/.mailquery/config.toml: "
+    "include_mailbox is disabled by default "
+    "([commands.search].allow_include_mailbox = false), and even when enabled use it "
+    "only when the user explicitly asks to search outside config.toml."
 )
 
 #: Tools exposed by the server, in ``tools/list`` order.
@@ -51,7 +59,10 @@ _HIDDEN_PARAMETERS: dict[str, frozenset[str]] = {
 }
 
 #: Options of a subcommand that are never part of its schema.
-_SKIPPED_ACTIONS = frozenset({"help", "show_native_id", "json"})
+_SKIPPED_ACTIONS = frozenset({"help", "raw_cursor", "show_native_id", "json"})
+
+#: Tools that receive the configured byte cap when the call omits it.
+_MAX_BYTES_TOOLS = frozenset({"search", "new", "show"})
 
 _MAX_WINDOWS_COMMAND_LINE = 32_767
 _DEFAULT_ARG_MAX = 131_072
@@ -225,6 +236,24 @@ def _with_doctor_json(
     if arguments.get("failures"):
         flags.append("--failures")
     return [*argv[:index], *flags, *argv[index:]]
+
+
+def _with_default_max_bytes(
+    tool: str, arguments: Mapping[str, Any], argv: list[str]
+) -> list[str]:
+    """Insert the configured byte cap right after the subcommand name.
+
+    Applies to ``search``, ``new`` and ``show`` when the call omits
+    ``max_bytes``, except ``search`` with ``count: true``. The value is read
+    from disk on every call, so a configuration change applies to the next one.
+    """
+    if tool not in _MAX_BYTES_TOOLS or "max_bytes" in arguments:
+        return argv
+    if tool == "search" and arguments.get("count") is True:
+        return argv
+    effective = load_mcp_config(app_home()).max_bytes
+    index = argv.index(tool) + 1
+    return [*argv[:index], f"--max-bytes={effective}", *argv[index:]]
 
 
 def _tool_definition(
@@ -480,6 +509,7 @@ def _tools_call(
         return _rpc_error(request_id, -32602, "Invalid params")
     try:
         cli_arguments = build_argv(name, arguments)
+        cli_arguments = _with_default_max_bytes(name, arguments, cli_arguments)
     except MailqueryError as exc:
         return _result(request_id, _error_result(name, exc))
     argv = [sys.executable, "-P", "-m", "mailquery", "--compact", *cli_arguments]
