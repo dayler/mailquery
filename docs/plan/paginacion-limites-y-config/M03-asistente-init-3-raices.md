@@ -61,9 +61,9 @@ Ninguno (`3` archivos dentro de límites).
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Actualizar `init_wizard.py` (ayuda, `--advanced`, lectura/preservación de 3 raíces) e `init_view.py` (`render_summary` con claves anidadas) | ⚪ |
-| 2 | Migrar y ampliar `tests/test_init_wizard.py` (`UT-CLI-25`, `UT-CLI-26`) y verificar `tests/test_cli_style.py` | ⚪ |
-| 3 | Correr compuerta final (`one`, `suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | ⚪ |
+| 1 | Actualizar `init_wizard.py` (ayuda, `--advanced`, lectura/preservación de 3 raíces) e `init_view.py` (`render_summary` con claves anidadas) | ✅ |
+| 2 | Migrar y ampliar `tests/test_init_wizard.py` (`UT-CLI-25`, `UT-CLI-26`) y verificar `tests/test_cli_style.py` | ✅ |
+| 3 | Correr compuerta final (`one`, `suite`, `cov`, `verify-milestone.py`), evidencia y propuestas | ✅ |
 
 ## Pruebas
 
@@ -100,4 +100,6 @@ La de `RULES.md`.
 
 | Fecha | Fase | Nota |
 |---|---|---|
-| — | — | Pendiente de lanzamiento |
+| 2026-12-09 | 1 | `init_wizard.py` e `init_view.py` adaptados a las 3 raíces (`--advanced` y `render_summary` con rutas con puntos). |
+| 2026-12-09 | 2 | `test_init_wizard.py` migrado a `[commands.*]`/`[runtime.*]`; preservación, `--advanced`, resumen y ayuda verificados. |
+| 2026-12-09 | 3 | `one` (32 + 8 OK), `suite` (solo 16 fallos de smoke conocidos), `cov` (`init_wizard` 92.1%, `init_view` 100%) y `verify-milestone` PASS. |
