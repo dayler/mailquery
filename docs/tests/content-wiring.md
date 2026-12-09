@@ -90,7 +90,7 @@ Requisitos: RF-54, RF-63 · Archivo: `tests/test_content_wiring.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | Sin opción ni clave ⇒ `neutralize`. |
-| .02 | P | `[content].url_display = "keep"` ⇒ `keep`; `"strip"` ⇒ `strip`. |
+| .02 | P | `[commands].url_display = "keep"` ⇒ `keep`; `"strip"` ⇒ `strip`. |
 | .03 | P | `--strip-links` con `url_display = "keep"` ⇒ `strip` en `search`, `new` y `show`. |
 | .04 | N | `doctor --strip-links`, `mailboxes --strip-links` y `attachment <uid> --all --strip-links` ⇒ `E_USAGE`, exit 2. |
 

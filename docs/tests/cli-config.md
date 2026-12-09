@@ -37,7 +37,7 @@ Requisitos: AC-43 · Archivo: `tests/test_config.py`
 | .02 | N | 9, 601, `"60"`, `60.0` y `true` ⇒ `E_CONFIG_INVALID`, exit 2, también en `search` y `show`, antes del store. |
 | .03 | B | Con un valor válido, `show` y `search` dan la misma salida que sin la clave. |
 
-#### UT-CFG-05 — `[logging].json`
+#### UT-CFG-05 — `[runtime.logging].json`
 
 Requisitos: RF-88, AC-77 · Archivo: `tests/test_config.py`, `tests/test_cli.py`
 
@@ -191,12 +191,12 @@ Requisitos: RF-89, AC-79, AC-80 · Archivo: `tests/test_cli.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | Lock retenido 2 s por otro proceso, sin `[lock]`: `search` termina con exit 0 tras liberarse y su salida es la de una ejecución sin espera salvo `generated_at` y `scan.duration_ms`. |
-| .02 | N | `retries = 2`, `initial_delay_ms = 100` y lock retenido 60 s: `E_LOCKED` (exit 5) tras dos pausas de 100 y 200 ms, registradas en el `sleep` del lock, y antes de 10 s, con el `message` `another mailquery run is already in progress` y el `hint` `still held after 2 retries: <ruta>; retry later ([lock] in ~/.mailquery/config.toml sets the retries)`, comparados literalmente con la ruta del lock. |
+| .02 | N | `retries = 2`, `initial_delay_ms = 100` y lock retenido 60 s: `E_LOCKED` (exit 5) tras dos pausas de 100 y 200 ms, registradas en el `sleep` del lock, y antes de 10 s, con el `message` `another mailquery run is already in progress` y el `hint` `still held after 2 retries: <ruta>; retry later ([runtime.lock] in ~/.mailquery/config.toml sets the retries)`, comparados literalmente con la ruta del lock. |
 | .03 | N | `retries = 0` y lock retenido: `E_LOCKED` sin esperar, con el `hint` `wait for the running invocation to finish and retry (the harness should only retry exit code 5)`. |
 | .04 | P | `search`, `new`, `show`, `attachment` y `mailboxes` construyen el lock con `config.lock`. |
 | .05 | N | Cada comando de datos con `retries = 11`: `E_CONFIG_INVALID` (exit 2) con el rango en el `hint`, sin tomar el lock. |
-| .06 | P | `doctor` con el lock retenido: `held by another mailquery process` sin ninguna pausa, con cualquier `[lock]`; con `retries = 11`, el chequeo `config` informa el error y el chequeo `lock` responde sin esperar. |
-| .07 | P | `mailquery --help` muestra, después de la línea `Configuration:`, la línea `Lock: a busy run lock is retried 5 times, pausing 150 ms and doubling each time ([lock] in config.toml)`, partida en dos líneas de 100 columnas como mucho con la continuación sangrada. |
+| .06 | P | `doctor` con el lock retenido: `held by another mailquery process` sin ninguna pausa, con cualquier `[runtime.lock]`; con `retries = 11`, el chequeo `config` informa el error y el chequeo `lock` responde sin esperar. |
+| .07 | P | `mailquery --help` muestra, después de la línea `Configuration:`, la línea `Lock: a busy run lock is retried 5 times, pausing 150 ms and doubling each time ([runtime.lock] in config.toml)`, partida en dos líneas de 100 columnas como mucho con la continuación sangrada. |
 | .08 | P | Dos `new` lanzados a la vez, cada uno de menos de 2 s: los dos terminan con exit 0 y cada mensaje nuevo sale en uno solo. |
 | .09 | N | El archivo del lock no se puede abrir: el comando da `E_PERMISSION` sin esperar. |
 
@@ -310,7 +310,7 @@ Requisitos: RF-95, RF-73, AC-122 · Archivo: `tests/test_cli.py`
 | .01 | N | `new --not-from x`, `new --not-subject x`, `show --not-from x <uid>`, `attachment <uid> --all --not-from x`, `mailboxes --not-from x` y `doctor --not-from x` dan `E_USAGE` (exit 2). |
 | .02 | P | `search --help` contiene literalmente los textos de "Ayuda" de `--not-from` y `--not-subject`. |
 
-#### UT-CLI-22 — `--since` obligatorio y tope `[search].max_age` en la CLI
+#### UT-CLI-22 — `--since` obligatorio y tope `[commands.search].max_age` en la CLI
 
 Requisitos: RF-96, AC-123, AC-124, AC-126, AC-128 · Archivo: `tests/test_cli.py`
 
@@ -320,11 +320,11 @@ Requisitos: RF-96, AC-123, AC-124, AC-126, AC-128 · Archivo: `tests/test_cli.py
 |---|---|---|
 | .01 | N | `search` sin `--since` (y con `--from`, `--unread`, `--text`) ⇒ `E_USAGE` (exit 2) con `--since 3mo` en `hint`, sin crear `~/.mailquery` ni leer `config.toml`. |
 | .02 | N | `search --count` y `search --group-by from` sin `--since` ⇒ `E_USAGE` (exit 2). |
-| .03 | N | `search` sin `--since` con `[search].max_age = "none"` ⇒ sigue dando `E_USAGE` (exit 2). |
+| .03 | N | `search` sin `--since` con `[commands.search].max_age = "none"` ⇒ sigue dando `E_USAGE` (exit 2). |
 | .04 | P | `new`, `show`, `attachment`, `mailboxes` y `doctor` no exigen `--since`. |
 | .05 | N | `search --since 2y` (con default `1y`) ⇒ `E_TIME_OUT_OF_RANGE` (exit 4) antes de abrir el cliente, con el límite activo, recomendación `3mo` y `~/.mailquery/config.toml` en `hint`. |
-| .06 | N | Con `[search].max_age` inválido, un comando de datos (`search --since 1w`) devuelve `E_CONFIG_INVALID` (exit 2) con formato y rango en `hint`, y `doctor --json` hace fallar el chequeo `config`. |
-| .07 | P | `search --help` documenta `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE`, recomendación `3mo`, ejemplos con `--since` y no menciona `E_UNBOUNDED_SCAN`. |
+| .06 | N | Con `[commands.search].max_age` inválido, un comando de datos (`search --since 1w`) devuelve `E_CONFIG_INVALID` (exit 2) con formato y rango en `hint`, y `doctor --json` hace fallar el chequeo `config`. |
+| .07 | P | `search --help` documenta `--since` obligatorio, `[commands.search].max_age`, `E_TIME_OUT_OF_RANGE`, recomendación `3mo`, ejemplos con `--since` y no menciona `E_UNBOUNDED_SCAN`. |
 
 
 #### UT-CLI-23 — Instaladores informativos `mcp install` y `skill install`
