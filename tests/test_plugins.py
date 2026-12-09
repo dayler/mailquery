@@ -633,7 +633,7 @@ class PluginApiTests(_PluginTestCase):
         """UT-PL-04.02: commands and doctor behave the same with ``<driver>.toml``/log present."""
         fx = build_store()
         self.addCleanup(fx.cleanup)
-        write_config(fx.home, '[search]\nmax_age = "none"\n\n' + DEFAULT_CONFIG)
+        write_config(fx.home, '[commands.search]\nmax_age = "none"\n\n' + DEFAULT_CONFIG)
         conditions = {}
         for command in (("search", "--since", "2020-01-01",), ("doctor", "--json")):
             code, stdout, _ = self.run_fixture(fx, command)
@@ -656,7 +656,7 @@ class PluginApiTests(_PluginTestCase):
         """UT-PL-04.03: the core does not create/rotate/delete plugin toml, log or tmp dir."""
         clean = build_store()
         self.addCleanup(clean.cleanup)
-        write_config(clean.home, '[search]\nmax_age = "none"\n\n' + DEFAULT_CONFIG)
+        write_config(clean.home, '[commands.search]\nmax_age = "none"\n\n' + DEFAULT_CONFIG)
         for command in (("search", "--since", "2020-01-01",), ("new",), ("doctor", "--json")):
             self.assertEqual(self.run_fixture(clean, command)[0], 0)
         self.assertFalse((clean.home / "graph.toml").exists())
@@ -664,7 +664,7 @@ class PluginApiTests(_PluginTestCase):
         self.assertFalse((clean.home / "tmp" / "plugin-graph").exists())
         seeded = build_store()
         self.addCleanup(seeded.cleanup)
-        write_config(seeded.home, '[search]\nmax_age = "none"\n\n' + DEFAULT_CONFIG)
+        write_config(seeded.home, '[commands.search]\nmax_age = "none"\n\n' + DEFAULT_CONFIG)
         plugin_config = seeded.home / "graph.toml"
         plugin_config.write_text("keep = true\n", encoding="utf-8")
         log_dir = seeded.home / "logs"
@@ -752,7 +752,7 @@ class OptionalHookTests(_PluginTestCase):
 # --------------------------------------------------------------------------- #
 
 #: Config with only the plugin account declared: the native driver is never opened.
-PLUGIN_SCOPE = f'[search]\nmax_age = "none"\n\n[scope."{DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n'
+PLUGIN_SCOPE = f'[commands.search]\nmax_age = "none"\n\n[scope."{DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n'
 
 #: Second external driver of the two-plugin cases.
 OTHER_DRIVER = "other"
@@ -1614,7 +1614,7 @@ class PluginErrorRuntimeTests(unittest.TestCase):
     def use_plugin_config(self) -> None:
         # The plugin rows carry a fixed 2023 date; these cases do not test the
         # age limit, so the wide --since window stays valid.
-        write_config(self.home, '[search]\nmax_age = "none"\n\n' + PLUGIN_ONLY_CONFIG)
+        write_config(self.home, '[commands.search]\nmax_age = "none"\n\n' + PLUGIN_ONLY_CONFIG)
 
     def run_cli(self, *argv: str, registry=None, backend=None):
         registry = registry if registry is not None else self.registry(FakePluginBackend)
@@ -1710,7 +1710,7 @@ class PluginErrorRuntimeTests(unittest.TestCase):
 
     def test_ut_err_03_03_unexpected_core_failure_is_still_internal(self) -> None:
         """UT-ERR-03.03: a native driver's unexpected exception stays E_INTERNAL (exit 1)."""
-        write_config(self.home, '[search]\nmax_age = "none"\n\n' + NATIVE_FAKE_CONFIG)
+        write_config(self.home, '[commands.search]\nmax_age = "none"\n\n' + NATIVE_FAKE_CONFIG)
         code, payload, _stderr = self.run_cli(
             "search", "--since", "2020-01-01", backend=_MinimalNativeBackend()
         )

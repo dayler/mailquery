@@ -38,7 +38,7 @@ from tests.test_cli import AttachmentTestBase
 
 #: Scope of the plugin double: only its account is declared.
 PLUGIN_CONFIG = (
-    '[search]\nmax_age = "none"\n\n'
+    '[commands.search]\nmax_age = "none"\n\n'
     f'[scope."{DRIVER}:{ACCOUNT_LABEL}"]\n'
 )
 
@@ -54,7 +54,7 @@ EXCLUDED_STORES = [
 
 #: Config declaring the two excluded stores as their own scopes.
 EXCLUDED_CONFIG = (
-    '[search]\nmax_age = "none"\n\n'
+    '[commands.search]\nmax_age = "none"\n\n'
     f'[scope."{DRIVER}:Exchange shared (Soporte)"]\n\n'
     f'[scope."{DRIVER}:PST (Archivo 2019)"]\n'
 )
