@@ -160,7 +160,7 @@ class DefaultInjectionTests(_HomeCase):
             [
                 _call("search", {"since": "1w"}, 1),
                 _call("new", {}, 2),
-                _call("show", {"uid": ["2714"]}, 3),
+                _call("show", {"uid": ["-weird-uid"]}, 3),
                 _call("search", {"log_level": "debug", "since": "1w"}, 4),
             ],
             runner,
@@ -174,7 +174,7 @@ class DefaultInjectionTests(_HomeCase):
         )
         self.assertEqual(
             runner.calls[2][4:],
-            ["--compact", "show", "--max-bytes=40000", "--", "2714"],
+            ["--compact", "show", "--max-bytes=40000", "--", "-weird-uid"],
         )
         self.assertEqual(
             runner.calls[3][4:],
