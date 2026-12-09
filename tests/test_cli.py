@@ -571,7 +571,7 @@ class HelpContractTests(_CliTestCase):
 
 class LimitValidationTests(_CliTestCase):
     def test_search_limit_out_of_range(self) -> None:
-        for value in ("0", "201", "-3"):
+        for value in ("0", "501", "-3"):
             with self.subTest(value=value):
                 payload = self.assert_error(
                     2,
@@ -579,8 +579,8 @@ class LimitValidationTests(_CliTestCase):
                     "E_USAGE",
                     "search",
                 )
-                self.assertIn("--limit", payload["error"]["message"])
-                self.assertIn("1..200", payload["error"]["hint"])
+                self.assertRegex(payload["error"]["message"], r"--limit.*\(max 500\)")
+                self.assertIn("1..500", payload["error"]["hint"])
 
     def test_new_limit_out_of_range(self) -> None:
         payload = self.assert_error(

@@ -59,8 +59,8 @@ _INTERNAL_DRIVERS = frozenset({"apple_mail", "outlook"})
 
 
 # Limits fixed by the product contract.
-SEARCH_MAX_LIMIT = 200
-NEW_MAX_LIMIT = 500
+SEARCH_MAX_LIMIT = SEARCH_MAX_LIMIT_BODY = 200
+NEW_MAX_LIMIT = SEARCH_MAX_LIMIT_METADATA = 500
 MAX_SCAN_HARD_LIMIT = 50_000
 
 #: Keys ``search --group-by`` accepts, in the order its help lists them.
@@ -68,7 +68,7 @@ GROUP_KEYS = ("from", "domain", "mailbox", "account", "day", "week", "month", "t
 #: Grouping keys of one run, at most.
 GROUP_MAX_KEYS = 2
 #: Groups one response delivers, at most.
-GROUP_MAX_GROUPS = 50
+GROUP_MAX_GROUPS = 100
 #: Messages per group without ``--limit``.
 GROUP_DEFAULT_LIMIT = 5
 #: Messages per group with ``--limit``, at most.
@@ -728,7 +728,7 @@ def run_search(
             opened_before=opened_before, scan_reads=scan_reads, max_bytes=max_bytes,
             compact=compact, generated_at=generated_at, allow_include_mailbox=allow_include,
         )
-    limit = _search_limit(config, filters.limit)
+    limit = _search_limit(config, filters.limit, reads_bodies or loads_body)
     page = merged[:limit]
     truncated = len(merged) > limit
 
@@ -3054,9 +3054,9 @@ def _cursor_payload(cursor: Cursor | None) -> dict | None:
 # --------------------------------------------------------------------------- #
 
 
-def _search_limit(config: "Config", limit: int | None) -> int:
+def _search_limit(config: "Config", limit: int | None, reads_body: bool) -> int:
     raw = limit if limit is not None else getattr(config.search, "default_limit", 20)
-    return _bounded_limit(raw, SEARCH_MAX_LIMIT, 20)
+    return _bounded_limit(raw, SEARCH_MAX_LIMIT_BODY if reads_body else SEARCH_MAX_LIMIT_METADATA, 20)
 
 
 def _new_limit(config: "Config", limit: int | None) -> int:

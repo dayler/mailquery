@@ -96,6 +96,7 @@ from mailquery.plugins import (
 from mailquery.plugins.api import AttachmentStreamGuard, RESERVED_DRIVER_NAMES
 from mailquery.search import (
     MAILBOX_FIELDS,
+    SEARCH_MAX_LIMIT_METADATA,
     SEARCH_ROW_FIELDS,
     SHOW_FIELDS,
     Filters,
@@ -516,7 +517,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--limit",
         type=int,
         metavar="N",
-        help=f"maximum number of results (default: [commands.search].default_limit; max {MAX_SEARCH_LIMIT})",
+        help=f"maximum number of results (default: [commands.search].default_limit; "
+        f"max {MAX_SEARCH_LIMIT} with a body scan or {SEARCH_MAX_LIMIT_METADATA} on metadata)",
     )
     search_parser.add_argument(
         "--max-bytes", type=int, metavar="N", help=MAX_BYTES_HELP
@@ -2173,13 +2175,11 @@ def _build_filters(
 ) -> Filters:
     """Build the filters of ``search``; with grouping, ``--limit`` is per group.
 
-    ``--group-by`` validates its own ``--limit`` range (0 to 50) before the
-    home exists, so the flat 1 to 200 range does not apply to it.
+    ``--group-by`` validates its own ``--limit`` range (0 to 50) and the flat
+    range (1..500 metadata, 1..200 with a body scan) is validated before the
+    home exists.
     """
-    if group_by:
-        limit = None if args.limit is None else int(args.limit)
-    else:
-        limit = _validate_limit(args.limit, MAX_SEARCH_LIMIT)
+    limit = args.limit
     include = _parse_include_mailboxes(args.include_mailbox)
     since = getattr(args, "search_since", None)
     if since is None and args.since is not None:
@@ -2212,7 +2212,7 @@ def _validate_limit(value: int | None, maximum: int) -> int | None:
     if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= maximum:
         raise MailqueryError(
             "E_USAGE",
-            f"invalid --limit value: {value!r}",
+            f"invalid --limit value: {value!r} (max {maximum})",
             f"valid range: 1..{maximum}",
         )
     return value
