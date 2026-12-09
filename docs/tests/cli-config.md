@@ -461,4 +461,4 @@ Requisitos: RF-110, AC-175 · Archivo: `tests/test_mcp_max_bytes.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] `search`, `new` y `show` desde la CLI directa sin `--max-bytes` no aplican el tope automático de `40000`. |
+| .01 | P | `search`, `new` y `show` desde la CLI directa sin `--max-bytes` no aplican el tope automático de `40000`. |
