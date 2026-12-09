@@ -11,6 +11,8 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import math
+import os
 import sys
 import tempfile
 import time
@@ -46,6 +48,8 @@ _MULTI_CONFIG = (
     f'[scope."beta:{PLUGIN_ACCOUNT_LABEL}"]\n'
     '[commands.search]\nmax_age = "none"\n'
 )
+_MAX_AGE_CONFIG = f'{_SCOPE}\n[commands.search]\nmax_age = "1y"\n'
+_ENV_HOME = ("HOME", "USERPROFILE")
 
 
 def _row(
@@ -520,3 +524,58 @@ class CursorValidationTests(CursorCase):
             [m["uid"] for m in page["messages"]][0],
             [m["uid"] for m in second["messages"]],
         )
+
+    def test_ut_sr_32_14_stale_cursor_since_exits_4_through_the_cli(self) -> None:
+        """UT-SR-32.14 (AC-172): a cursor anchor older than max_age fails from the CLI."""
+        plugins = {PLUGIN_DRIVER: FakePluginBackend(rows=self._rows())}
+        env = {name: str(self.home) for name in _ENV_HOME}
+        with mock.patch.dict(os.environ, env):
+            _raw, first = self.ok(["search", "--since", "7d", "--limit", "2"], plugins)
+        fresh = self.token(first)
+        stale = cursor_module.encode_cursor(
+            date_received=fresh.date_received,
+            seen=fresh.seen,
+            query_hash=fresh.query_hash,
+            since=int(time.time()) - 730 * 24 * 3600,
+        )
+        write_config(self.home, _MAX_AGE_CONFIG)
+        with mock.patch.dict(os.environ, env):
+            code, payload = self.error(
+                ["search", "--since", "7d", "--cursor", stale], plugins
+            )
+        self.assertEqual(code, 4)
+        self.assertEqual(payload["error"]["code"], "E_TIME_OUT_OF_RANGE")
+
+
+class MaxBytesBuildTests(CursorCase):
+    """UT-SR-32.15: the ``--max-bytes`` cut builds a logarithmic number of payloads."""
+
+    def test_ut_sr_32_15_byte_cut_builds_a_logarithmic_number_of_payloads(self) -> None:
+        """UT-SR-32.15 (AC-167): at most ceil(log2(n - 1)) + 2 builds for n rows."""
+        page = [
+            {"uid": f"graph:m{index:04d}", "subject": "b" * 200}
+            for index in range(400)
+        ]
+        build_calls = 0
+
+        def build(candidate: int) -> dict:
+            nonlocal build_calls
+            build_calls += 1
+            return {"count": candidate, "truncated": True, "messages": page[:candidate]}
+
+        generated_at = "2026-01-01T00:00:00+00:00"
+        max_bytes = search._envelope_size(
+            "search", build(50), compact=False, generated_at=generated_at
+        )
+        build_calls = 0
+        length = search._max_bytes_length(
+            len(page),
+            build,
+            command="search",
+            compact=False,
+            generated_at=generated_at,
+            max_bytes=max_bytes,
+        )
+        self.assertGreaterEqual(length, 1)
+        self.assertLess(length, len(page))
+        self.assertLessEqual(build_calls, math.ceil(math.log2(len(page) - 1)) + 2)
