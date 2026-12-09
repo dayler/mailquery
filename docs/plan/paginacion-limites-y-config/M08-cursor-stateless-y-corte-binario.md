@@ -44,6 +44,7 @@ Crear `src/mailquery/cursor.py` con el protocolo de cursor stateless (`mqc1_<bas
 - `tests/test_search_cursor.py` (nuevo, `<= 1.050`)
 - `tests/test_search.py` (`UT-SR-21` y `_truncated_hint`, sin crecer sobre `3.876`)
 - `tests/test_outlook.py` (solo `OL-43.01` y `OL-43.02`, sin crecer sobre `7.772`)
+- `tests/test_content_wiring.py` (solo `UT-CW-06.01`; alcance ampliado por el orquestador al partir el trabajo restante de M08, 2026-12-09)
 - `docs/plan/paginacion-limites-y-config/M08-cursor-stateless-y-corte-binario.md`
 - `docs/plan/paginacion-limites-y-config/evidence/M08.md`
 - `docs/plan/paginacion-limites-y-config/work/M08-handoff.md`
