@@ -1520,7 +1520,7 @@ class DocumentationTests(_HomeCase):
         self.assertEqual(code, 0, stderr.getvalue())
         self.assertIn("--group-by", text)
         self.assertIn("--count", text)
-        self.assertIn("at most 50 groups", text)
+        self.assertIn("at most 100 groups", text)
         lines = raw.splitlines()
         start = next(
             index
