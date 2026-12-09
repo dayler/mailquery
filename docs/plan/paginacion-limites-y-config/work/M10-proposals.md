@@ -38,9 +38,9 @@ Sustituir «el truncado al pasar de 50 hilos» por «el truncado al pasar de 100
 ### DOC-32.01–.08
 
 Retirar `[pendiente]` de las ocho filas. La fila `.06` debe reflejar el código real:
-la versión es visible en `mailquery --version` y en `serverInfo.version` de `mcp serve`,
-pero `doctor --json` no expone `mailquery.__version__` (solo el detalle del check
-`python` y la versión del driver). Texto propuesto:
+la versión es visible en `mailquery --version`, en `serverInfo.version` de
+`mcp serve` y en la clave `version` del payload de `doctor --json` (con y sin
+`--failures`). Texto propuesto:
 
 | Caso | Tipo | Verifica |
 |---|---|---|
@@ -49,7 +49,7 @@ pero `doctor --json` no expone `mailquery.__version__` (solo el detalle del chec
 | .03 | P | `README.md` y `README.es.md` documentan `--cursor`, `next_cursor`, `--raw-cursor`, los límites `500`/`200`/`100`, `commands.mcp.max_bytes`, las 3 raíces y ejemplos de `mailquery config`. |
 | .04 | P | Cero textos obsoletos en `README*`, `SKILL.md`, `docs/INTERFACES.md`, `docs/recipes/*`, `docs/security/threat-model.md` y `scripts/install.*`. |
 | .05 | P | Las ayudas `--help` (raíz, `search`, `mcp`, `mcp serve`, `init`, `config`) reflejan los nuevos límites, `--cursor`, `--raw-cursor`, `commands.mcp.max_bytes = 40000` y las rutas de 3 raíces. |
-| .06 | P | `mailquery.__version__ == "3.0.0a8"`, visible en `mailquery --version` y en `serverInfo.version` de `initialize` de `mcp serve`; `doctor --json` ejecuta y devuelve JSON válido (no incluye la versión de la aplicación); `"3.0.0a8"` no aparece en `README*`, `SKILL.md`, `INTERFACES.md` ni `docs/prd/`. |
+| .06 | P | `mailquery.__version__ == "3.0.0a8"`, visible en `mailquery --version`, en `serverInfo.version` de `initialize` de `mcp serve` y en la clave `version` de `doctor --json` (con y sin `--failures`, y también cuando el doctor de Outlook agota su tiempo); `"3.0.0a8"` no aparece en `README*`, `SKILL.md`, `INTERFACES.md` ni `docs/prd/`. |
 | .07 | P | Todos los comandos `mailquery search` de ejemplo en `README*` y `SKILL.md` siguen incluyendo `--since` y usan sintaxis válida. |
 | .08 | P | `sh -n scripts/install.sh` (y `shellcheck` si está instalado) pasa sin errores tras la actualización. |
 
@@ -93,7 +93,8 @@ unidad: DOC-32.04 pasa.
 
 ## 5. Contradicciones detectadas
 
-- El brief pide `doctor --json` visible con la versión; el payload de `doctor` no
-  incluye `mailquery.__version__` y `cli.py` está fuera del alcance de escritura de M10.
+- **Resuelta en la parte B:** el brief pide `doctor --json` con la versión; el payload de
+  `doctor` ya incluye la clave `version` con `mailquery.__version__`, con y sin
+  `--failures`, y DOC-32.06 lo verifica.
 - El brief ubica `DOC-11.01` en `docs/tests/groups.md`; el grupo DOC-11 está en
   `docs/tests/docs-packaging.md`.

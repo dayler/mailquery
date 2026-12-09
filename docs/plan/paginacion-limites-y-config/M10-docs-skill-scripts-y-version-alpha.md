@@ -133,3 +133,4 @@ La de `RULES.md`, incluyendo salida de `mailquery --version` (`3.0.0a8`), verifi
 | Fecha | Fase | Nota |
 |---|---|---|
 | 2026-12-09 | 1–3 | Documentos, ayudas, skill, scripts y versión `3.0.0a8` actualizados; DOC-32 creado. Suite con los 16 fallos de entorno conocidos; `suite`, `cov` y `verify-milestone` conforme a los fallos conocidos. Ver `evidence/M10.md` y `work/M10-proposals.md`. |
+| 2026-12-09 | 3 (parte B) | `doctor --json` expone `version` con `mailquery.__version__` con y sin `--failures` y en el tiempo de agotado de Outlook; `cli.py` no crece (3.288 → 3.286); orden de claves del payload alineado en `test_doctor.py`, `test_outlook.py` y los dos goldens de `doctor`; DOC-32.06 verifica `version == "3.0.0a8"`. Compuertas en verde salvo los 16 fallos de entorno; cobertura de `cli.py` 92,7 %. |
