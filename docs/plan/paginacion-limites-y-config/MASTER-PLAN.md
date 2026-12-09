@@ -24,8 +24,8 @@ Ninguna.
 
 | Milestone | Estado | Depende de | Unidad que completa | ACs | Ola | Lote |
 |---|---|---|---|---|---|---|
-| [M01 — Núcleo de configuración en 3 raíces y `McpConfig`](M01-nucleo-config-3-raices.md) | 🟡 | — | — | AC-175 (parsing), AC-176 (esquema válido) | 1 | 1 |
-| [M02 — Escritor atómico y `mailquery config` para 3 raíces](M02-escritor-y-cli-config.md) | ⚪ | M01 | — | AC-177 (`mailquery config`) | 2 | 1 |
+| [M01 — Núcleo de configuración en 3 raíces y `McpConfig`](M01-nucleo-config-3-raices.md) | 🟢 | — | — | AC-175 (parsing), AC-176 (esquema válido) | 1 | 1 |
+| [M02 — Escritor atómico y `mailquery config` para 3 raíces](M02-escritor-y-cli-config.md) | 🟡 | M01 | — | AC-177 (`mailquery config`) | 2 | 1 |
 | [M03 — Asistente `mailquery init` e `init_view` para 3 raíces](M03-asistente-init-3-raices.md) | ⚪ | M02 | — | AC-177 (`mailquery init`) | 3 | 1 |
 | [M04 — Mensajes runtime y migración mecánica de fixtures no-CLI](M04-mensajes-runtime-y-fixtures-core.md) | ⚪ | M01 | — | AC-176 (rutas runtime), AC-178 (fixtures no-CLI) | 3 | 1 |
 | [M05 — Rutas CLI, `config.example.toml` y migración mecánica CLI/search/MCP](M05-cli-config-example-y-fixtures-cli.md) | ⚪ | M02, M03, M04 | — | AC-176 (ayudas/mensajes CLI), AC-178 (`config.example.toml` + fixtures) | 4 | 2 |
