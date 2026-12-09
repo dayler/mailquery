@@ -165,7 +165,21 @@ class MatchesArgumentTests(_SessionCase):
         runner = RecordingRunner()
         _, replies, raw = _session([_call("search", dict(_SEARCH_ARGUMENTS))], runner)
         self.assert_single_line(raw)
-        self.assertEqual(runner.calls, [[sys.executable, "-P", "-m", "mailquery", "--compact", *_SEARCH_ARGV]])
+        self.assertEqual(
+            runner.calls,
+            [
+                [
+                    sys.executable,
+                    "-P",
+                    "-m",
+                    "mailquery",
+                    "--compact",
+                    "search",
+                    "--max-bytes=40000",
+                    *_SEARCH_ARGV[1:],
+                ]
+            ],
+        )
         self.assertIs(replies[0]["result"]["isError"], False)
 
     def test_ut_mcp_22_03_matches_false_omits_the_cli_flag(self) -> None:
@@ -245,7 +259,9 @@ class MatchesCallTests(_SessionCase):
                     "-m",
                     "mailquery",
                     "--compact",
-                    *build_argv("search", arguments),
+                    "search",
+                    "--max-bytes=40000",
+                    *build_argv("search", arguments)[1:],
                 ]
             ],
         )
