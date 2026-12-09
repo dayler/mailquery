@@ -3,9 +3,9 @@
 Defines the three domain roots of the file (``[scope]``, ``[commands]`` and
 ``[runtime]``), their closed schemas and value ranges, the configuration
 dataclasses, and the strict parser that turns a decoded TOML document into a
-:class:`Config`. A temporary adapter also accepts the former flat sections
-(``[search]``, ``[new]``, ``[attachments]``, ``[content]``, ``[logging]`` and
-``[lock]``) as long as they do not overlap with their new equivalent.
+:class:`Config`. A document that declares one of the former flat sections
+(``[search]``, ``[new]``, ``[attachments]``, ``[content]``, ``[logging]`` or
+``[lock]``) is rejected with a hint that names its new location.
 
 The parser never opens an account store: it validates every ``[scope]`` key and
 delegates driver checks to an injected registry.
@@ -103,7 +103,14 @@ COMMANDS_KEYS = ("url_display", "search", "new", "attachments", "mcp")
 RUNTIME_KEYS = ("logging", "lock")
 ROOT_KEYS = ("scope", "commands", "runtime")
 LEGACY_KEYS = ("logging", "search", "new", "attachments", "content", "lock")
-_ALLOWED_TOP_LEVEL = ROOT_KEYS + LEGACY_KEYS
+LEGACY_REPLACEMENTS = {
+    "logging": "[runtime.logging]",
+    "search": "[commands.search]",
+    "new": "[commands.new]",
+    "attachments": "[commands.attachments]",
+    "content": "[commands].url_display",
+    "lock": "[runtime.lock]",
+}
 
 _DURATION_RE = re.compile(r"^(\d+)(min|h|d)$")
 _UNIT_SECONDS = {"min": 60, "h": 3600, "d": 86400}
@@ -246,27 +253,21 @@ def _default_registry() -> "BackendRegistry":
 def _parse_config(
     home: Path, data: dict[str, Any], registry: "BackendRegistry | None" = None
 ) -> Config:
+    _reject_legacy_sections(data)
     for key in data:
-        if key not in _ALLOWED_TOP_LEVEL:
+        if key not in ROOT_KEYS:
             raise _unknown_top_level(key, data[key])
 
     commands = _parse_commands(data.get("commands"))
     runtime = _parse_runtime(data.get("runtime"))
-    search_cfg = _parse_search(*_domain(data, commands, "search", "[commands.search]"))
-    new_cfg = _parse_new(*_domain(data, commands, "new", "[commands.new]"))
-    attachments_cfg = _parse_attachments(
-        *_domain(data, commands, "attachments", "[commands.attachments]")
-    )
-    logging_cfg = _parse_logging(*_domain(data, runtime, "logging", "[runtime.logging]"))
-    lock_cfg = _parse_lock(*_domain(data, runtime, "lock", "[runtime.lock]"))
     return Config(
         home=home,
-        logging=logging_cfg,
-        search=search_cfg,
-        new=new_cfg,
-        attachments=attachments_cfg,
-        content=_parse_content_domain(data, commands),
-        lock=lock_cfg,
+        logging=_parse_logging(runtime.get("logging"), "[runtime.logging]"),
+        search=_parse_search(commands.get("search"), "[commands.search]"),
+        new=_parse_new(commands.get("new"), "[commands.new]"),
+        attachments=_parse_attachments(commands.get("attachments"), "[commands.attachments]"),
+        content=_parse_content_domain(commands),
+        lock=_parse_lock(runtime.get("lock"), "[runtime.lock]"),
         mcp=_parse_mcp(commands.get("mcp")),
         scopes=_parse_scopes(data.get("scope"), registry),
     )
@@ -292,52 +293,41 @@ def _parse_runtime(value: Any) -> dict[str, Any]:
     return table
 
 
-def _domain(
-    data: dict[str, Any], section: dict[str, Any], key: str, new_display: str
-) -> tuple[Any, str]:
-    """Value and display path of a subtable, read from its new root or the legacy one."""
-    if key in section:
+def _reject_legacy_sections(data: dict[str, Any]) -> None:
+    """Reject each former flat top-level section with a hint to its new location."""
+    for key in LEGACY_KEYS:
         if key in data:
-            raise _legacy_overlap(new_display, f"[{key}]")
-        return section[key], new_display
-    if key in data:
-        return data[key], f"[{key}]"
-    return None, new_display
+            raise _legacy_section(key)
 
 
-def _parse_content_domain(data: dict[str, Any], commands: dict[str, Any]) -> ContentConfig:
-    """``url_display`` lives in ``[commands]``; the legacy ``[content]`` is a shim."""
-    if "url_display" in commands:
-        if "content" in data:
-            raise _legacy_overlap("[commands].url_display", "[content]")
-        return ContentConfig(
-            url_display=_parse_url_display(commands["url_display"], "[commands].url_display")
-        )
-    return _parse_content(data.get("content"))
-
-
-def _legacy_overlap(new_path: str, legacy_path: str) -> MailqueryError:
+def _legacy_section(key: str) -> MailqueryError:
     return config_error(
-        f"{new_path} and {legacy_path} configure the same option",
-        f"remove one of them: {legacy_path} is read only while the former layout "
-        f"is still accepted; its replacement is {new_path}",
+        f"legacy top-level section [{key}] is not supported",
+        f"[{key}] moved to {LEGACY_REPLACEMENTS[key]}",
+    )
+
+
+def _parse_content_domain(commands: dict[str, Any]) -> ContentConfig:
+    """``url_display`` lives in ``[commands]``."""
+    if "url_display" not in commands:
+        return ContentConfig()
+    return ContentConfig(
+        url_display=_parse_url_display(commands["url_display"], "[commands].url_display")
     )
 
 
 def _unknown_top_level(key: str, value: Any) -> MailqueryError:
-    legacy = "the former [logging], [search], [new], [attachments], [content] and [lock] sections"
     if isinstance(value, dict):
         return config_error(
             f"unknown top-level section [{key}]",
-            'account blocks must be declared as [scope."<account-id>"], not as '
-            f"top-level tables; only [scope.*], [commands] and [runtime] are allowed, "
-            f"and {legacy} are still read",
+            'account blocks must be declared as [scope."<account-id>"]; only '
+            "[scope.*], [commands] and [runtime] are allowed",
             "unknown top-level section in config.toml",
         )
     return config_error(
         f"unknown top-level key {key!r}",
-        f"only [scope.*], [commands] and [runtime] are allowed, and {legacy} are "
-        "still read; see docs/config.example.toml",
+        "only [scope.*], [commands] and [runtime] are allowed; place former "
+        "sections such as [logging] under their new root; see docs/config.example.toml",
         "unknown top-level key in config.toml",
     )
 
@@ -406,7 +396,7 @@ def _parse_number(
     return float(value)
 
 
-def _parse_logging(value: Any, display: str = "[logging]") -> LoggingConfig:
+def _parse_logging(value: Any, display: str = "[runtime.logging]") -> LoggingConfig:
     if value is None:
         return LoggingConfig()
     table = _as_table(value, display)
@@ -441,7 +431,7 @@ def _parse_logging(value: Any, display: str = "[logging]") -> LoggingConfig:
     return LoggingConfig(level=level, max_size_mb=max_size_mb, json=json_log)
 
 
-def _parse_max_age(value: Any, display: str = "[search].max_age") -> tuple[str, int | None]:
+def _parse_max_age(value: Any, display: str = "[commands.search].max_age") -> tuple[str, int | None]:
     """Validate a ``max_age`` value into its ``(text, seconds)`` pair.
 
     Accepts ``"none"`` (case-insensitive; the seconds are ``None``, meaning no
@@ -474,7 +464,7 @@ def _parse_max_age(value: Any, display: str = "[search].max_age") -> tuple[str, 
     return stripped, seconds
 
 
-def _parse_search(value: Any, display: str = "[search]") -> SearchConfig:
+def _parse_search(value: Any, display: str = "[commands.search]") -> SearchConfig:
     if value is None:
         return SearchConfig()
     table = _as_table(value, display)
@@ -505,7 +495,7 @@ def _parse_search(value: Any, display: str = "[search]") -> SearchConfig:
     )
 
 
-def _parse_new(value: Any, display: str = "[new]") -> NewConfig:
+def _parse_new(value: Any, display: str = "[commands.new]") -> NewConfig:
     if value is None:
         return NewConfig()
     table = _as_table(value, display)
@@ -534,7 +524,7 @@ def _parse_new(value: Any, display: str = "[new]") -> NewConfig:
     )
 
 
-def _parse_attachments(value: Any, display: str = "[attachments]") -> AttachmentsConfig:
+def _parse_attachments(value: Any, display: str = "[commands.attachments]") -> AttachmentsConfig:
     """``attachments``: closed schema, defaults and accepted ranges."""
     if value is None:
         return AttachmentsConfig()
@@ -596,7 +586,7 @@ def _parse_attachments(value: Any, display: str = "[attachments]") -> Attachment
     )
 
 
-def _parse_url_display(value: Any, display: str = "[content].url_display") -> str:
+def _parse_url_display(value: Any, display: str = "[commands].url_display") -> str:
     if not isinstance(value, str) or value not in URL_DISPLAY_MODES:
         raise config_error(
             f"{display} must be one of "
@@ -608,20 +598,7 @@ def _parse_url_display(value: Any, display: str = "[content].url_display") -> st
     return value
 
 
-def _parse_content(value: Any) -> ContentConfig:
-    """``[content]``: closed schema and the URL display mode."""
-    if value is None:
-        return ContentConfig()
-    table = _as_table(value, "[content]")
-    for key in table:
-        if key not in CONTENT_KEYS:
-            raise _unknown_key("[content]", CONTENT_KEYS, key)
-    return ContentConfig(
-        url_display=_parse_url_display(table.get("url_display", DEFAULT_URL_DISPLAY))
-    )
-
-
-def _parse_lock(value: Any, display: str = "[lock]") -> LockConfig:
+def _parse_lock(value: Any, display: str = "[runtime.lock]") -> LockConfig:
     """``lock``: closed schema; each missing key takes its default."""
     if value is None:
         return LockConfig()

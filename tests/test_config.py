@@ -532,15 +532,15 @@ class LoadConfigTests(_ErrorAssertions):
 
     def test_full_valid_config(self) -> None:
         content = f"""\
-[logging]
+[runtime.logging]
 level = "debug"
 max_size_mb = 14
 
-[search]
+[commands.search]
 default_limit = 50
 max_scan = 10000
 
-[new]
+[commands.new]
 default_limit = 200
 lookback = "15min"
 
@@ -563,7 +563,7 @@ mailbox_list = ["Facturas", "Archivo"]
         self.assertTrue(config.has_scopes)
 
     def test_partial_sections_keep_defaults(self) -> None:
-        config = self._load("[search]\ndefault_limit = 50\n")
+        config = self._load("[commands.search]\ndefault_limit = 50\n")
         self.assertEqual(config.search, SearchConfig(default_limit=50, max_scan=5000))
         self.assertEqual(config.logging, LoggingConfig())
 
@@ -580,8 +580,8 @@ mailbox_list = ["Facturas", "Archivo"]
         )
 
     def test_lookback_minimum_and_maximum(self) -> None:
-        self.assertEqual(self._load('[new]\nlookback = "1min"\n').new.lookback_seconds, 60)
-        self.assertEqual(self._load('[new]\nlookback = "1d"\n').new.lookback_seconds, 86400)
+        self.assertEqual(self._load('[commands.new]\nlookback = "1min"\n').new.lookback_seconds, 60)
+        self.assertEqual(self._load('[commands.new]\nlookback = "1d"\n').new.lookback_seconds, 86400)
 
     # -- syntax errors ----------------------------------------------------
 
@@ -604,9 +604,9 @@ mailbox_list = ["Facturas", "Archivo"]
 
     def test_unknown_keys_in_known_sections(self) -> None:
         cases = (
-            ("[logging]\nverbose = true\n", "verbose"),
-            ("[search]\nlimit = 3\n", "limit"),
-            ("[new]\npeek = true\n", "peek"),
+            ("[runtime.logging]\nverbose = true\n", "verbose"),
+            ("[commands.search]\nlimit = 3\n", "limit"),
+            ("[commands.new]\npeek = true\n", "peek"),
             ("[scope.\"x\"]\nextra = 1\n", "extra"),
         )
         for content, needle in cases:
@@ -615,28 +615,28 @@ mailbox_list = ["Facturas", "Archivo"]
                 self.assertIn(needle, error.message)
 
     def test_nested_unknown_logging_section(self) -> None:
-        error = self._load_error("[logging.extra]\nfoo = 1\n")
+        error = self._load_error("[runtime.logging.extra]\nfoo = 1\n")
         self.assertIn("extra", error.message)
 
     # -- wrong types / values --------------------------------------------
 
     def test_invalid_values_are_config_errors(self) -> None:
         cases = (
-            ('[logging]\nlevel = "loud"\n', "[logging].level"),
-            ("[logging]\nlevel = 1\n", "[logging].level"),
-            ("[logging]\nmax_size_mb = 0\n", "max_size_mb"),
-            ("[logging]\nmax_size_mb = 1025\n", "max_size_mb"),
-            ('[logging]\nmax_size_mb = "10"\n', "must be an integer"),
-            ("[logging]\nmax_size_mb = true\n", "must be an integer"),
-            ("[search]\ndefault_limit = 0\n", "default_limit"),
-            ("[search]\ndefault_limit = 201\n", "default_limit"),
-            ("[search]\nmax_scan = 99\n", "max_scan"),
-            ("[search]\nmax_scan = 50001\n", "max_scan"),
-            ("[new]\ndefault_limit = 0\n", "default_limit"),
-            ("[new]\ndefault_limit = 501\n", "default_limit"),
-            ('[new]\nlookback = "10s"\n', "duration"),
-            ('[new]\nlookback = "2d"\n', "duration out of range"),
-            ("[new]\nlookback = 10\n", "lookback"),
+            ('[runtime.logging]\nlevel = "loud"\n', "[runtime.logging].level"),
+            ("[runtime.logging]\nlevel = 1\n", "[runtime.logging].level"),
+            ("[runtime.logging]\nmax_size_mb = 0\n", "max_size_mb"),
+            ("[runtime.logging]\nmax_size_mb = 1025\n", "max_size_mb"),
+            ('[runtime.logging]\nmax_size_mb = "10"\n', "must be an integer"),
+            ("[runtime.logging]\nmax_size_mb = true\n", "must be an integer"),
+            ("[commands.search]\ndefault_limit = 0\n", "default_limit"),
+            ("[commands.search]\ndefault_limit = 201\n", "default_limit"),
+            ("[commands.search]\nmax_scan = 99\n", "max_scan"),
+            ("[commands.search]\nmax_scan = 50001\n", "max_scan"),
+            ("[commands.new]\ndefault_limit = 0\n", "default_limit"),
+            ("[commands.new]\ndefault_limit = 501\n", "default_limit"),
+            ('[commands.new]\nlookback = "10s"\n', "duration"),
+            ('[commands.new]\nlookback = "2d"\n', "duration out of range"),
+            ("[commands.new]\nlookback = 10\n", "lookback"),
             ('[scope."x"]\nmailbox_list = "Facturas"\n', "mailbox_list"),
             ('[scope."x"]\nmailbox_list = [1]\n', "mailbox_list[0]"),
             ('[scope."x"]\nmailbox_list = [""]\n', "must not be empty"),
@@ -651,11 +651,11 @@ mailbox_list = ["Facturas", "Archivo"]
 
     def test_range_hints_document_valid_ranges(self) -> None:
         cases = (
-            ("[logging]\nmax_size_mb = 2000\n", "1..1024"),
-            ("[search]\ndefault_limit = 0\n", "1..200"),
-            ("[search]\nmax_scan = 99\n", "100..50000"),
-            ("[new]\ndefault_limit = 0\n", "1..500"),
-            ('[new]\nlookback = "90s"\n', "1min..1d"),
+            ("[runtime.logging]\nmax_size_mb = 2000\n", "1..1024"),
+            ("[commands.search]\ndefault_limit = 0\n", "1..200"),
+            ("[commands.search]\nmax_scan = 99\n", "100..50000"),
+            ("[commands.new]\ndefault_limit = 0\n", "1..500"),
+            ('[commands.new]\nlookback = "90s"\n', "1min..1d"),
         )
         for content, hint in cases:
             with self.subTest(content=content):
@@ -664,12 +664,12 @@ mailbox_list = ["Facturas", "Archivo"]
 
     def test_ut_cfg_01_01_max_size_mb_accepts_its_limits(self) -> None:
         """UT-CFG-01.01: 1 and 1024 are valid max_size_mb values."""
-        self.assertEqual(self._load("[logging]\nmax_size_mb = 1\n").logging.max_size_mb, 1)
-        self.assertEqual(self._load("[logging]\nmax_size_mb = 1024\n").logging.max_size_mb, 1024)
+        self.assertEqual(self._load("[runtime.logging]\nmax_size_mb = 1\n").logging.max_size_mb, 1)
+        self.assertEqual(self._load("[runtime.logging]\nmax_size_mb = 1024\n").logging.max_size_mb, 1024)
 
     def test_ut_cfg_02_01_retention_days_is_an_unknown_key_with_its_hint(self) -> None:
-        """UT-CFG-02.01: [logging].retention_days => E_CONFIG_INVALID with the replacement hint."""
-        error = self._load_error("[logging]\nretention_days = 7\n")
+        """UT-CFG-02.01: [runtime.logging].retention_days => E_CONFIG_INVALID with the replacement hint."""
+        error = self._load_error("[runtime.logging]\nretention_days = 7\n")
         self.assertEqual(error.code, "E_CONFIG_INVALID")
         self.assertIn("retention_days", error.message)
         self.assertEqual(error.hint, "retention_days was replaced by max_size_mb")
@@ -677,15 +677,15 @@ mailbox_list = ["Facturas", "Archivo"]
     def test_ut_cfg_05_01_json_is_false_by_default_and_accepts_booleans(self) -> None:
         """UT-CFG-05.01: no key ⇒ json is false; true and false load as booleans."""
         self.assertFalse(self._load("# no logging table\n").logging.json)
-        self.assertTrue(self._load("[logging]\njson = true\n").logging.json)
-        self.assertFalse(self._load("[logging]\njson = false\n").logging.json)
+        self.assertTrue(self._load("[runtime.logging]\njson = true\n").logging.json)
+        self.assertFalse(self._load("[runtime.logging]\njson = false\n").logging.json)
         self.assertEqual(
-            self._load('[logging]\nlevel = "debug"\nmax_size_mb = 4\njson = true\n').logging,
+            self._load('[runtime.logging]\nlevel = "debug"\nmax_size_mb = 4\njson = true\n').logging,
             LoggingConfig(level="debug", max_size_mb=4, json=True),
         )
 
     def test_enum_hint_lists_valid_levels(self) -> None:
-        error = self._load_error('[logging]\nlevel = "warn"\n')
+        error = self._load_error('[runtime.logging]\nlevel = "warn"\n')
         for level in ("error", "warning", "info", "debug"):
             self.assertIn(level, error.hint)
 
@@ -699,10 +699,10 @@ class ServerLoggingConfigTests(unittest.TestCase):
         self.home = Path(self._tmp.name) / "home"
 
     def test_ut_cfg_06_01_takes_logging_even_with_an_invalid_rest(self) -> None:
-        """UT-CFG-06.01: level, max_size_mb and json come from [logging] even if the rest is invalid."""
+        """UT-CFG-06.01: level, max_size_mb and json come from [runtime.logging] even if the rest is invalid."""
         content = (
-            '[logging]\nlevel = "debug"\nmax_size_mb = 4\njson = true\n\n'
-            "[search]\ndefault_limit = 0\n\nunknown_key = 1\n"
+            '[runtime.logging]\nlevel = "debug"\nmax_size_mb = 4\njson = true\n\n'
+            "[commands.search]\ndefault_limit = 0\n\nunknown_key = 1\n"
         )
         write_config(self.home, content)
         self.assertEqual(
@@ -711,7 +711,7 @@ class ServerLoggingConfigTests(unittest.TestCase):
         )
 
     def test_ut_cfg_06_02_defaults_without_raising(self) -> None:
-        """UT-CFG-06.02: absent file, invalid TOML or invalid [logging] ⇒ text, info, 10 MB, no raise."""
+        """UT-CFG-06.02: absent file, invalid TOML or invalid [runtime.logging] ⇒ text, info, 10 MB, no raise."""
         defaults = LoggingConfig()
         self.assertFalse(defaults.json)
         self.assertEqual((defaults.level, defaults.max_size_mb), ("info", 10))
@@ -721,10 +721,10 @@ class ServerLoggingConfigTests(unittest.TestCase):
         self.assertEqual(load_logging_config(self.home), LoggingConfig())
         invalid_documents = (
             "this is = = not toml\n",
-            '[logging]\njson = "yes"\n',
-            '[logging]\nlevel = "loud"\n',
-            "[logging]\nmax_size_mb = 0\n",
-            "[logging]\nunknown = true\n",
+            '[runtime.logging]\njson = "yes"\n',
+            '[runtime.logging]\nlevel = "loud"\n',
+            "[runtime.logging]\nmax_size_mb = 0\n",
+            "[runtime.logging]\nunknown = true\n",
             "logging = true\n",
         )
         for content in invalid_documents:
@@ -1277,18 +1277,18 @@ class DriverInScopeTests(_DriverConfigCase):
 
 
 # --------------------------------------------------------------------------- #
-# UT-DRV-04: [attachments] table (AC-14, RF-40, RF-47, PRD §15)
+# UT-DRV-04: [commands.attachments] table (AC-14, RF-40, RF-47, PRD §15)
 # --------------------------------------------------------------------------- #
 
 
 class AttachmentsConfigTests(_DriverConfigCase):
-    """UT-DRV-04 — ``[attachments]`` defaults, ranges and closed schema (AC-14)."""
+    """UT-DRV-04 — ``[commands.attachments]`` defaults, ranges and closed schema (AC-14)."""
 
     def _attachments(self, content: str) -> AttachmentsConfig:
         return self._load(content).attachments
 
     def test_ut_drv_04_01_absent_table_uses_the_documented_defaults(self) -> None:
-        """UT-DRV-04.01: no [attachments] table ⇒ enabled=true, 100/200/50."""
+        """UT-DRV-04.01: no [commands.attachments] table ⇒ enabled=true, 100/200/50."""
         attachments = self._attachments("# no attachments table\n")
         self.assertEqual(
             attachments,
@@ -1303,7 +1303,7 @@ class AttachmentsConfigTests(_DriverConfigCase):
     def test_ut_drv_04_02_valid_custom_values_are_accepted_and_exposed(self) -> None:
         """UT-DRV-04.02: valid custom values are exposed as written."""
         attachments = self._attachments(
-            "[attachments]\nenabled = false\nmax_file_size_mb = 5\n"
+            "[commands.attachments]\nenabled = false\nmax_file_size_mb = 5\n"
             "max_total_size_mb = 10\nmax_count = 3\n"
         )
         self.assertFalse(attachments.enabled)
@@ -1314,16 +1314,16 @@ class AttachmentsConfigTests(_DriverConfigCase):
     def test_ut_drv_04_03_out_of_range_or_wrong_type_is_config_invalid(self) -> None:
         """UT-DRV-04.03: wrong types and out-of-range values ⇒ E_CONFIG_INVALID (exit 2)."""
         cases = (
-            "[attachments]\nenabled = 1\n",
-            '[attachments]\nenabled = "true"\n',
-            "[attachments]\nmax_file_size_mb = 0\n",
-            "[attachments]\nmax_file_size_mb = 501\n",
-            '[attachments]\nmax_file_size_mb = "100"\n',
-            "[attachments]\nmax_file_size_mb = true\n",
-            "[attachments]\nmax_total_size_mb = 0\n",
-            "[attachments]\nmax_total_size_mb = 1025\n",
-            "[attachments]\nmax_count = 0\n",
-            "[attachments]\nmax_count = 501\n",
+            "[commands.attachments]\nenabled = 1\n",
+            '[commands.attachments]\nenabled = "true"\n',
+            "[commands.attachments]\nmax_file_size_mb = 0\n",
+            "[commands.attachments]\nmax_file_size_mb = 501\n",
+            '[commands.attachments]\nmax_file_size_mb = "100"\n',
+            "[commands.attachments]\nmax_file_size_mb = true\n",
+            "[commands.attachments]\nmax_total_size_mb = 0\n",
+            "[commands.attachments]\nmax_total_size_mb = 1025\n",
+            "[commands.attachments]\nmax_count = 0\n",
+            "[commands.attachments]\nmax_count = 501\n",
         )
         for content in cases:
             with self.subTest(content=content):
@@ -1333,7 +1333,7 @@ class AttachmentsConfigTests(_DriverConfigCase):
     def test_ut_drv_04_04_total_below_file_size_is_config_invalid_with_hint(self) -> None:
         """UT-DRV-04.04: max_total_size_mb < max_file_size_mb ⇒ E_CONFIG_INVALID with both keys."""
         error = self._load_error(
-            "[attachments]\nmax_file_size_mb = 200\nmax_total_size_mb = 100\n",
+            "[commands.attachments]\nmax_file_size_mb = 200\nmax_total_size_mb = 100\n",
             "E_CONFIG_INVALID",
         )
         self.assertIn("max_total_size_mb", error.message)
@@ -1342,10 +1342,10 @@ class AttachmentsConfigTests(_DriverConfigCase):
         self.assertIn("max_file_size_mb", error.hint)
 
     def test_ut_drv_04_05_unknown_key_or_section_is_config_invalid(self) -> None:
-        """UT-DRV-04.05: unknown key in [attachments] or an unknown section ⇒ E_CONFIG_INVALID."""
+        """UT-DRV-04.05: unknown key in [commands.attachments] or an unknown section ⇒ E_CONFIG_INVALID."""
         for content in (
-            "[attachments]\nenabled_extra = true\n",
-            "[attachments.sub]\nenabled = true\n",
+            "[commands.attachments]\nenabled_extra = true\n",
+            "[commands.attachments.sub]\nenabled = true\n",
             "[attachment]\nenabled = true\n",
         ):
             with self.subTest(content=content):
@@ -1353,24 +1353,24 @@ class AttachmentsConfigTests(_DriverConfigCase):
 
 
 class ContentConfigTests(_DriverConfigCase):
-    """UT-CFG-03 — ``[content]`` defaults, URL display modes and closed schema."""
+    """UT-CFG-03 — ``[commands].url_display`` defaults, modes and closed schema."""
 
     def _content(self, content: str) -> ContentConfig:
         return self._load(content).content
 
     def test_ut_cfg_03_01_absent_table_defaults_to_neutralize_and_modes_are_valid(self) -> None:
-        """UT-CFG-03.01: no [content] table ⇒ neutralize; neutralize, keep and strip are valid."""
-        self.assertEqual(self._content("# no content table\n").url_display, "neutralize")
+        """UT-CFG-03.01: no commands.url_display ⇒ neutralize; neutralize, keep and strip are valid."""
+        self.assertEqual(self._content("# no commands table\n").url_display, "neutralize")
         for mode in ("neutralize", "keep", "strip"):
             with self.subTest(mode=mode):
-                config = self._content(f'[content]\nurl_display = "{mode}"\n')
+                config = self._content(f'[commands]\nurl_display = "{mode}"\n')
                 self.assertEqual(config.url_display, mode)
 
     def test_ut_cfg_03_02_invalid_url_display_is_config_invalid_with_the_modes_in_the_hint(self) -> None:
         """UT-CFG-03.02: an unknown or non-string value ⇒ E_CONFIG_INVALID with the valid modes."""
         for content, got in (
-            ('[content]\nurl_display = "raw"\n', "raw"),
-            ("[content]\nurl_display = 1\n", "1"),
+            ('[commands]\nurl_display = "raw"\n', "raw"),
+            ("[commands]\nurl_display = 1\n", "1"),
         ):
             with self.subTest(content=content):
                 error = self._load_error(content, "E_CONFIG_INVALID")
@@ -1382,19 +1382,19 @@ class ContentConfigTests(_DriverConfigCase):
                 self._assert_error_before_the_store(content)
 
     def test_ut_cfg_03_03_unknown_key_in_content_is_config_invalid(self) -> None:
-        """UT-CFG-03.03: an unknown key in [content] ⇒ E_CONFIG_INVALID (exit 2)."""
+        """UT-CFG-03.03: an unknown key in [commands] ⇒ E_CONFIG_INVALID (exit 2)."""
         error = self._load_error(
-            '[content]\nurl_display = "keep"\nurl_display_extra = true\n',
+            '[commands]\nurl_display = "keep"\nurl_display_extra = true\n',
             "E_CONFIG_INVALID",
         )
         self.assertEqual(error.exit_code, 2)
         self.assertIn("url_display_extra", error.message)
 
-    def test_ut_cfg_03_04_non_table_content_is_config_invalid_before_the_store(self) -> None:
-        """UT-CFG-03.04: content = 1 ⇒ E_CONFIG_INVALID (exit 2) before the store is opened."""
-        error = self._load_error("content = 1\n", "E_CONFIG_INVALID")
+    def test_ut_cfg_03_04_non_table_commands_is_config_invalid_before_the_store(self) -> None:
+        """UT-CFG-03.04: commands = 1 ⇒ E_CONFIG_INVALID (exit 2) before the store is opened."""
+        error = self._load_error("commands = 1\n", "E_CONFIG_INVALID")
         self.assertEqual(error.exit_code, 2)
-        self._assert_error_before_the_store("content = 1\n")
+        self._assert_error_before_the_store("commands = 1\n")
 
     def _assert_error_before_the_store(self, content: str) -> None:
         """The CLI reports the config error instead of a missing-store error."""
@@ -1414,7 +1414,7 @@ class ContentConfigTests(_DriverConfigCase):
 
 
 class LockConfigTests(_DriverConfigCase):
-    """UT-CFG-07 — ``[lock]`` defaults, ranges, closed schema and section hints."""
+    """UT-CFG-07 — ``[runtime.lock]`` defaults, ranges and closed schema."""
 
     def _lock(self, content: str) -> LockConfig:
         return self._load(content).lock
@@ -1425,14 +1425,14 @@ class LockConfigTests(_DriverConfigCase):
         return error
 
     def test_ut_cfg_07_01_absent_section_and_missing_keys_use_the_defaults(self) -> None:
-        """UT-CFG-07.01 (RF-89, AC-80): no [lock] ⇒ 5, 150, 2; a retries-only section keeps the rest."""
+        """UT-CFG-07.01 (RF-89, AC-80): no [runtime.lock] ⇒ 5, 150, 2; a retries-only section keeps the rest."""
         default = self._lock("# no lock table\n")
         self.assertEqual(default, LockConfig())
         self.assertEqual(default.retries, 5)
         self.assertEqual(default.initial_delay_ms, 150)
         self.assertEqual(default.backoff_factor, 2)
         self.assertEqual(Config(home=self.home).lock, LockConfig())
-        partial = self._lock("[lock]\nretries = 3\n")
+        partial = self._lock("[runtime.lock]\nretries = 3\n")
         self.assertEqual(partial.retries, 3)
         self.assertEqual(partial.initial_delay_ms, 150)
         self.assertEqual(partial.backoff_factor, 2)
@@ -1449,9 +1449,9 @@ class LockConfigTests(_DriverConfigCase):
             ("backoff_factor", "10", 10.0),
         ):
             with self.subTest(key=key, value=literal):
-                lock = self._lock(f"[lock]\n{key} = {literal}\n")
+                lock = self._lock(f"[runtime.lock]\n{key} = {literal}\n")
                 self.assertEqual(getattr(lock, key), expected)
-        factor = self._lock("[lock]\nbackoff_factor = 3\n").backoff_factor
+        factor = self._lock("[runtime.lock]\nbackoff_factor = 3\n").backoff_factor
         self.assertIsInstance(factor, float)
 
     def test_ut_cfg_07_03_invalid_retries_is_config_invalid_with_the_range(self) -> None:
@@ -1464,17 +1464,17 @@ class LockConfigTests(_DriverConfigCase):
             ("true", "set retries to an integer between 0 and 10"),
         ):
             with self.subTest(value=literal):
-                error = self._invalid(f"[lock]\nretries = {literal}\n")
+                error = self._invalid(f"[runtime.lock]\nretries = {literal}\n")
                 self.assertEqual(error.hint, hint)
-                self.assertIn("[lock].retries", error.message)
+                self.assertIn("[runtime.lock].retries", error.message)
 
     def test_ut_cfg_07_04_out_of_range_initial_delay_is_config_invalid_with_the_range(self) -> None:
         """UT-CFG-07.04 (AC-80): initial_delay_ms 9 or 5001 ⇒ E_CONFIG_INVALID with 10..5000."""
         for literal in ("9", "5001"):
             with self.subTest(value=literal):
-                error = self._invalid(f"[lock]\ninitial_delay_ms = {literal}\n")
+                error = self._invalid(f"[runtime.lock]\ninitial_delay_ms = {literal}\n")
                 self.assertEqual(error.hint, "valid range: 10..5000")
-                self.assertIn("[lock].initial_delay_ms", error.message)
+                self.assertIn("[runtime.lock].initial_delay_ms", error.message)
 
     def test_ut_cfg_07_05_invalid_backoff_factor_is_config_invalid_with_the_range(self) -> None:
         """UT-CFG-07.05 (AC-80): backoff_factor 0.5, 11, "2" or true ⇒ E_CONFIG_INVALID with 1..10."""
@@ -1485,35 +1485,35 @@ class LockConfigTests(_DriverConfigCase):
             ("true", "set backoff_factor to a number between 1 and 10"),
         ):
             with self.subTest(value=literal):
-                error = self._invalid(f"[lock]\nbackoff_factor = {literal}\n")
+                error = self._invalid(f"[runtime.lock]\nbackoff_factor = {literal}\n")
                 self.assertEqual(error.hint, hint)
-                self.assertIn("[lock].backoff_factor", error.message)
+                self.assertIn("[runtime.lock].backoff_factor", error.message)
 
     def test_ut_cfg_07_06_unknown_key_in_lock_lists_the_allowed_keys(self) -> None:
-        """UT-CFG-07.06 (AC-80): max_delay_ms in [lock] ⇒ E_CONFIG_INVALID naming the three keys."""
-        error = self._invalid("[lock]\nmax_delay_ms = 1000\n")
+        """UT-CFG-07.06 (AC-80): max_delay_ms in [runtime.lock] ⇒ E_CONFIG_INVALID naming the three keys."""
+        error = self._invalid("[runtime.lock]\nmax_delay_ms = 1000\n")
         self.assertIn("max_delay_ms", error.message)
         for key in ("retries", "initial_delay_ms", "backoff_factor"):
             self.assertIn(key, error.hint)
 
-    def test_ut_cfg_07_07_unknown_section_and_key_hints_name_lock_after_content(self) -> None:
-        """UT-CFG-07.07 (AC-80): unknown section and top-level key hints name [lock] after [content]."""
+    def test_ut_cfg_07_07_unknown_section_and_key_hints_name_the_three_roots(self) -> None:
+        """UT-CFG-07.07 (AC-80): unknown section and top-level key hints name the three roots."""
         for content in ("[locks]\nretries = 1\n", "lock_retries = 1\n"):
-            with self.subTest(content=content):
-                error = self._invalid(content)
-                self.assertIn("[lock]", error.hint)
-                self.assertLess(error.hint.index("[content]"), error.hint.index("[lock]"))
+            error = self._invalid(content)
+            for root in ("[scope", "[commands]", "[runtime]"):
+                self.assertIn(root, error.hint, content)
 
     def test_ut_cfg_07_08_logging_config_ignores_an_invalid_lock_section(self) -> None:
-        """UT-CFG-07.08 (AC-80): load_logging_config with [lock] retries = 11 still returns [logging]."""
-        write_config(self.home, '[logging]\nlevel = "debug"\n\n[lock]\nretries = 11\n')
+        """UT-CFG-07.08 (AC-80): load_logging_config ignores an invalid [runtime.lock]."""
+        content = '[runtime.logging]\nlevel = "debug"\n\n[runtime.lock]\nretries = 11\n'
+        write_config(self.home, content)
         logging_cfg = load_logging_config(self.home)
         self.assertEqual(logging_cfg.level, "debug")
-        self._invalid('[logging]\nlevel = "debug"\n\n[lock]\nretries = 11\n')
+        self._invalid(content)
 
 
 class SearchMaxAgeConfigTests(_DriverConfigCase):
-    """UT-CFG-08 — ``[search].max_age`` defaults, units, ``"none"`` and strict schema."""
+    """UT-CFG-08 — ``[commands.search].max_age`` defaults, units, ``"none"`` and strict schema."""
 
     def _search(self, content: str) -> SearchConfig:
         return self._load(content).search
@@ -1531,7 +1531,7 @@ class SearchMaxAgeConfigTests(_DriverConfigCase):
         default = self._search("# no search table\n")
         self.assertEqual(default.max_age, "1y")
         self.assertEqual(default.max_age_seconds, 365 * 86400)
-        partial = self._search("[search]\ndefault_limit = 5\n")
+        partial = self._search("[commands.search]\ndefault_limit = 5\n")
         self.assertEqual(partial.max_age, "1y")
         self.assertEqual(partial.max_age_seconds, 365 * 86400)
 
@@ -1546,7 +1546,7 @@ class SearchMaxAgeConfigTests(_DriverConfigCase):
             ('"3MO"', 3 * 30 * 86400),
         ):
             with self.subTest(value=value):
-                search = self._search(f"[search]\nmax_age = {value}\n")
+                search = self._search(f"[commands.search]\nmax_age = {value}\n")
                 self.assertEqual(search.max_age_seconds, seconds)
                 self.assertEqual(search.max_age, value[1:-1])
 
@@ -1554,7 +1554,7 @@ class SearchMaxAgeConfigTests(_DriverConfigCase):
         """UT-CFG-08.03 (RF-96): max_age "none" or "NONE" ⇒ max_age_seconds is None."""
         for value in ('"none"', '"NONE"'):
             with self.subTest(value=value):
-                search = self._search(f"[search]\nmax_age = {value}\n")
+                search = self._search(f"[commands.search]\nmax_age = {value}\n")
                 self.assertIsNone(search.max_age_seconds)
                 self.assertEqual(search.max_age.lower(), "none")
 
@@ -1562,20 +1562,20 @@ class SearchMaxAgeConfigTests(_DriverConfigCase):
         """UT-CFG-08.04 (AC-126): "0d", "10min", "2h", "101y", "", "abc", 90, false ⇒ exit 2 with 1d..100y."""
         for value in ('"0d"', '"10min"', '"2h"', '"101y"', '""', '"abc"', "90", "false"):
             with self.subTest(value=value):
-                error = self._invalid(f"[search]\nmax_age = {value}\n")
-                self.assertIn("[search].max_age", error.message)
+                error = self._invalid(f"[commands.search]\nmax_age = {value}\n")
+                self.assertIn("[commands.search].max_age", error.message)
                 self.assertIn("1d..100y", error.hint)
 
     def test_ut_cfg_08_05_unknown_key_in_search_lists_max_age(self) -> None:
-        """UT-CFG-08.05 (RF-96): an unknown key in [search] ⇒ E_CONFIG_INVALID naming max_age."""
-        error = self._invalid("[search]\nmax_scan_extra = 1\n")
+        """UT-CFG-08.05 (RF-96): an unknown key in [commands.search] ⇒ E_CONFIG_INVALID naming max_age."""
+        error = self._invalid("[commands.search]\nmax_scan_extra = 1\n")
         self.assertIn("max_scan_extra", error.message)
         for key in ("default_limit", "max_scan", "max_age"):
             self.assertIn(key, error.hint)
 
 
 class AttachmentTimeoutConfigTests(unittest.TestCase):
-    """UT-CFG-04 — ``[attachments].timeout_seconds`` defaults, range and effects."""
+    """UT-CFG-04 — ``[commands.attachments].timeout_seconds`` defaults, range and effects."""
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -1598,16 +1598,16 @@ class AttachmentTimeoutConfigTests(unittest.TestCase):
 
     def test_ut_cfg_04_01_default_and_accepted_limits(self) -> None:
         """UT-CFG-04.01: no key ⇒ 60; 10 and 600 are accepted."""
-        self.assertEqual(self._load("# no attachments table\n").timeout_seconds, 60)
+        self.assertEqual(self._load("# no commands table\n").timeout_seconds, 60)
         for value in (10, 600):
             with self.subTest(value=value):
-                config = self._load(f"[attachments]\ntimeout_seconds = {value}\n")
+                config = self._load(f"[commands.attachments]\ntimeout_seconds = {value}\n")
                 self.assertEqual(config.timeout_seconds, value)
 
     def test_ut_cfg_04_02_invalid_values_are_config_errors_before_the_store(self) -> None:
         """UT-CFG-04.02: 9, 601, "60", 60.0 and true ⇒ E_CONFIG_INVALID (2) before the store."""
         for value in ("9", "601", '"60"', "60.0", "true"):
-            content = f"[attachments]\ntimeout_seconds = {value}\n"
+            content = f"[commands.attachments]\ntimeout_seconds = {value}\n"
             with self.subTest(value=value):
                 error = self._error(content)
                 self.assertIn("timeout_seconds", error.message)
