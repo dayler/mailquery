@@ -78,7 +78,7 @@ Ninguno (alcance de 7 archivos justificado en `D-05` por el acoplamiento entre v
 |---|---|---|
 | 1 | Implementar topes `500`/`200` y `GROUP_MAX_GROUPS = 100` en `search.py`, `cli_validation.py` y `cli.py` (incluida L519) | ✅ |
 | 2 | Actualizar `tests/test_group_count.py` (`UT-GRP-04`, `UT-GRP-11.06`, `UT-GRP-13`), `tests/test_multidriver.py` (`UT-MD-08.04`) y `tests/test_cli.py` (`L573–L583`), y crear `tests/test_search_limits.py` | ✅ |
-| 3 | Correr compuerta (`one`, `suite`, `cov`, `verify-milestone.py`), redactar evidencia y propuestas | ⏳ |
+| 3 | Correr compuerta (`one`, `suite`, `cov`, `verify-milestone.py`), redactar evidencia y propuestas | ✅ |
 
 ## Pruebas
 
@@ -132,3 +132,4 @@ La de `RULES.md`, incluyendo conteo de líneas de `search.py` (<= 3373), `cli.py
 | Fecha | Fase | Nota |
 |---|---|---|
 | 2026-12-09 | 1–2 | Topes `500`/`200`, `GROUP_MAX_GROUPS = 100`, validación previa, tests actualizados y `test_search_limits.py` en verde |
+| 2026-12-09 | 3 | `suite` con los 16 fallos conocidos; `cov` 92.7%/94.2%/100%; `verify-milestone.py` PASS |
