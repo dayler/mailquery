@@ -35,7 +35,7 @@ Qué verifica cada caso con ID de la suite de `tests/`, qué requisito del [PRD]
 | UT-DR | `doctor --failures`, sección de plugins y diagnóstico sin *preflight* | `tests/test_doctor.py`, `tests/test_outlook.py` | [`doctor.md`](doctor.md) |
 | UT-CLI | Opciones, códigos de salida y `doctor` | `tests/test_cli.py`, `tests/test_mcp_max_bytes.py` (`[pendiente]`) | [`cli-config.md`](cli-config.md) |
 | UT-SNI | `--show-native-id` en `show` | `tests/test_show_native_id.py` | [`log-output.md`](log-output.md) |
-| UT-CFG | Configuración | `tests/test_config.py`, `tests/test_cli.py`, `tests/test_config_reorg.py` (`[pendiente]`) | [`cli-config.md`](cli-config.md) |
+| UT-CFG | Configuración | `tests/test_config.py`, `tests/test_cli.py`, `tests/test_config_reorg.py` | [`cli-config.md`](cli-config.md) |
 | UT-LOG | Log | `tests/test_logging.py`, `tests/test_cli.py`, `tests/test_outlook.py` | [`log-output.md`](log-output.md) |
 | UT-INS | Instalador de Windows | `tests/test_install_scripts.py` | [`cli-config.md`](cli-config.md) |
 | UT-ST | `state.json`, lock y migración | `tests/test_state.py`, `tests/test_cli.py` | [`state-backends.md`](state-backends.md) |
