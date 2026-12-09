@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/paginacion-limites-y-config.md` (completa `AC-173`, `AC-174`).
 - **Ola / lote:** 5 / 2 (en paralelo con M06). **Rama de lote:** `feature/paginacion-limites-y-config-batch-2`. **Rama de milestone:** `feature/paginacion-limites-y-config-m07`, creada desde el tip del lote.
-- **Commit base:** (asignado al lanzar). **Línea base de suite:** (asignada al lanzar).
+- **Commit base:** `0299e6f35cd2044867cf1f8bc17e6ad0bc0d33d8`. **Línea base de suite:** `Ran 2277 tests in 140.493s — FAILED (failures=14, errors=2, skipped=11)`.
 - **Depende de:** M05. **Usado por:** M08.
 - **ACs:** AC-173 (`search --limit` 500 metadatos / 200 cuerpo, `--text ""` mantiene 500, `default_limit` 1..200), AC-174 (`GROUP_MAX_GROUPS = 100`, 101 truncado, `--limit 0..50` sin cambio).
 
@@ -76,9 +76,9 @@ Ninguno (alcance de 7 archivos justificado en `D-05` por el acoplamiento entre v
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Implementar topes `500`/`200` y `GROUP_MAX_GROUPS = 100` en `search.py`, `cli_validation.py` y `cli.py` (incluida L519) | ⚪ |
-| 2 | Actualizar `tests/test_group_count.py` (`UT-GRP-04`, `UT-GRP-11.06`, `UT-GRP-13`), `tests/test_multidriver.py` (`UT-MD-08.04`) y `tests/test_cli.py` (`L573–L583`), y crear `tests/test_search_limits.py` | ⚪ |
-| 3 | Correr compuerta (`one`, `suite`, `cov`, `verify-milestone.py`), redactar evidencia y propuestas | ⚪ |
+| 1 | Implementar topes `500`/`200` y `GROUP_MAX_GROUPS = 100` en `search.py`, `cli_validation.py` y `cli.py` (incluida L519) | ✅ |
+| 2 | Actualizar `tests/test_group_count.py` (`UT-GRP-04`, `UT-GRP-11.06`, `UT-GRP-13`), `tests/test_multidriver.py` (`UT-MD-08.04`) y `tests/test_cli.py` (`L573–L583`), y crear `tests/test_search_limits.py` | ✅ |
+| 3 | Correr compuerta (`one`, `suite`, `cov`, `verify-milestone.py`), redactar evidencia y propuestas | ⏳ |
 
 ## Pruebas
 
@@ -131,4 +131,4 @@ La de `RULES.md`, incluyendo conteo de líneas de `search.py` (<= 3373), `cli.py
 
 | Fecha | Fase | Nota |
 |---|---|---|
-| — | — | Pendiente de lanzamiento |
+| 2026-12-09 | 1–2 | Topes `500`/`200`, `GROUP_MAX_GROUPS = 100`, validación previa, tests actualizados y `test_search_limits.py` en verde |
