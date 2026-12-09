@@ -298,6 +298,7 @@ Requisitos: RF-94, RF-71, RF-73, AC-116, AC-52 · Archivo: `tests/test_cli.py`
 | .03 | N | `mailboxes --max-bytes 4096`, `attachment <uid> --all --max-bytes 4096` y `doctor --max-bytes 4096` devuelven `E_USAGE` (exit 2). |
 | .04 | P | `search --help`, `new --help` y `show --help` contienen literalmente el texto de `--max-bytes` de la sección "Ayuda" y `search --help` ya no contiene la frase obsoleta `it cannot be combined with --fields, --group-by or --limit`. |
 | .05 | P | `show UID --max-bytes 4096 --fields headers UID2` (la opción entre uids) consume su valor, no lo trata como uid y entrega los dos uids en el orden pedido, sin `failed[]` ni `not_delivered[]`. |
+| .06 | N | `search --limit` sin `--group-by` acepta `1..500` cuando solo lee metadatos y `1..200` cuando hay términos efectivos en `--text`/`--text-any` o `--fields` con `snippet`/`body`/`all`; `0`, `501` y `-3` (metadatos) y `201` (cuerpo) devuelven `E_USAGE` (exit `2`) antes de crear `~/.mailquery`, con `(max 500)`/`(max 200)` en `message` y `1..500`/`1..200` en `hint`. |
 
 #### UT-CLI-21 — Filtros de exclusión en la CLI
 
