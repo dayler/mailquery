@@ -429,7 +429,7 @@ class AnchorCutTests(CursorCase):
 
 
 class CursorValidationTests(CursorCase):
-    """UT-SR-32.12/13: token validation, anchoring and ``--raw-cursor``."""
+    """UT-SR-32.12/13/14: token validation, anchoring and ``--raw-cursor``."""
 
     def _rows(self, count: int = 6) -> list[dict]:
         return [
