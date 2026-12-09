@@ -104,15 +104,15 @@ def _write_scope(
 ) -> None:
     """Write a ``config.toml`` that declares the plugin account.
 
-    ``[search].max_age`` is disabled so the wide ``--since 2020-01-01`` windows
+    ``[commands.search].max_age`` is disabled so the wide ``--since 2020-01-01`` windows
     these cases use stay valid; the suite does not test the age limit here.
     """
-    content = f'[search]\nmax_age = "none"\nallow_include_mailbox = true\n\n[scope."{driver}:{account}"]\n'
+    content = f'[commands.search]\nmax_age = "none"\nallow_include_mailbox = true\n\n[scope."{driver}:{account}"]\n'
     if mailbox_list:
         listed = ", ".join(json.dumps(name, ensure_ascii=False) for name in mailbox_list)
         content += f"mailbox_list = [{listed}]\n"
     if url_display is not None:
-        content += f'\n[content]\nurl_display = "{url_display}"\n'
+        content += f'\n[commands]\nurl_display = "{url_display}"\n'
     write_config(home, content)
 
 
@@ -270,7 +270,7 @@ URL_CC_NAME = "Copia https://evil.example/copia"
 URL_BODY = "Revisa https://example.com/factura antes del 30/11."
 URL_ATTACHMENT_NAME = "https://evil.example/factura.pdf"
 
-#: Modes of ``[content].url_display``.
+#: Modes of ``[commands].url_display``.
 URL_MODES = ("keep", "neutralize", "strip")
 
 
@@ -434,7 +434,7 @@ def _plugin_cli(home, argv, plugin=None, *, backend=None):
 
     A ``search`` argv without the mandatory ``--since`` window gets the plugin
     default one: the plugin rows carry a fixed 2023 date and the scopes here
-    disable ``[search].max_age``, so ``--since 2020-01-01`` keeps them.
+    disable ``[commands.search].max_age``, so ``--since 2020-01-01`` keeps them.
     """
     argv = _with_search_since(argv)
     registry = _registry(_plugin_class() if plugin is None else plugin)
@@ -1178,7 +1178,7 @@ class StripLinksTests(_CliCase):
     """UT-CW-09 — --strip-links and the mode precedence."""
 
     def test_ut_cw_09_01_without_option_or_key_the_mode_is_neutralize(self) -> None:
-        """UT-CW-09.01: no --strip-links and no [content] key ⇒ neutralize."""
+        """UT-CW-09.01: no --strip-links and no [commands] key ⇒ neutralize."""
         _write_scope(self.home)
         shown = self.run_ok(["show", PLUGIN_REMOTE_UID], plugin=_url_plugin())
         self.assertEqual(
@@ -1187,7 +1187,7 @@ class StripLinksTests(_CliCase):
         self.assertIn("hxxps://example.com/factura", shown_message(shown)["body_text"])
 
     def test_ut_cw_09_02_the_configuration_selects_keep_or_strip(self) -> None:
-        """UT-CW-09.02: [content].url_display keep and strip are honored."""
+        """UT-CW-09.02: [commands].url_display keep and strip are honored."""
         for mode in ("keep", "strip"):
             with self.subTest(mode=mode):
                 _write_scope(self.home, url_display=mode)
@@ -1350,7 +1350,7 @@ class HiddenContentWarningsTests(_AppleCase):
         self.addCleanup(tmp.cleanup)
         home = Path(tmp.name) / "home"
         home.mkdir()
-        write_config(home, '[search]\nmax_age = "none"\n\n[scope."ana@example.com"]\n')
+        write_config(home, '[commands.search]\nmax_age = "none"\n\n[scope."ana@example.com"]\n')
         hidden_word = "Todo el contenido"
         fake, backend = _outlook_backend(
             self,
@@ -1603,7 +1603,7 @@ class SenderSignalTests(_AppleCase):
         self.addCleanup(tmp.cleanup)
         home = Path(tmp.name) / "home"
         home.mkdir()
-        write_config(home, '[search]\nmax_age = "none"\n\n[scope."ana@example.com"]\n')
+        write_config(home, '[commands.search]\nmax_age = "none"\n\n[scope."ana@example.com"]\n')
         return home
 
     def test_ut_cw_11_01_auth_failure_and_reply_to_mismatch_in_the_three_commands(self) -> None:
@@ -1986,7 +1986,7 @@ class SecurityDocumentationTests(unittest.TestCase):
             with self.subTest(command=command):
                 text = self._help(command)
                 self.assertIn("--strip-links", text)
-                self.assertIn("overrides [content].url_display", text)
+                self.assertIn("overrides [commands].url_display", text)
         for command in ("doctor", "mailboxes", "attachment"):
             with self.subTest(command=command):
                 self.assertNotIn("--strip-links", self._help(command))

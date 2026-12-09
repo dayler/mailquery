@@ -13,11 +13,32 @@ import argparse
 from typing import Any, Sequence
 
 from mailquery.errors import MailqueryError
-from mailquery.search import GROUP_KEYS, GROUP_MAX_KEYS, GROUP_MAX_LIMIT
+from mailquery.search import (
+    GROUP_KEYS,
+    GROUP_MAX_KEYS,
+    GROUP_MAX_LIMIT,
+    SEARCH_MAX_LIMIT_BODY,
+    SEARCH_MAX_LIMIT_METADATA,
+)
 from mailquery.search_filters import _filter_terms
 
 #: Grouping keys of ``search --group-by``, in the order its error hint lists them.
 _SEARCH_GROUP_KEYS_TEXT = ", ".join(GROUP_KEYS)
+
+
+def _flat_limit_max(args: argparse.Namespace) -> int:
+    """Effective maximum of ``search --limit``: 500 metadata, 200 with a body scan.
+
+    A body scan happens when ``--text`` or ``--text-any`` carries at least one
+    effective term, or when ``--fields`` selects ``snippet``, ``body`` or
+    ``all``.
+    """
+    fields = getattr(args, "fields_selection", None) or ()
+    if "snippet" in fields or "body" in fields or "all" in fields:
+        return SEARCH_MAX_LIMIT_BODY
+    terms = _filter_terms(getattr(args, "text", None) or ())
+    any_terms = _filter_terms(getattr(args, "text_any", None) or ())
+    return SEARCH_MAX_LIMIT_BODY if terms or any_terms else SEARCH_MAX_LIMIT_METADATA
 
 
 def _grouping_selection(
@@ -30,7 +51,9 @@ def _grouping_selection(
     split on commas, the spaces around each key are stripped and the keys are
     compared case-sensitively. An unknown or empty key, a repeated key, more
     than two keys, ``--count`` combined with another output option and a
-    ``--limit`` outside 0 to 50 with ``--group-by`` are ``E_USAGE``.
+    ``--limit`` outside 0 to 50 with ``--group-by`` are ``E_USAGE``. Without
+    ``--group-by``, ``--limit`` accepts 1 to 500 when the run reads only
+    metadata and 1 to 200 when it scans the body.
     """
     keys: list[str] = []
     for value in getattr(args, "group_by", None) or ():
@@ -81,6 +104,15 @@ def _grouping_selection(
             "use --limit between 0 and 50 messages per group",
             "invalid --limit value",
         )
+    if not keys and limit is not None:
+        maximum = _flat_limit_max(args)
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= maximum:
+            raise MailqueryError(
+                "E_USAGE",
+                f"invalid --limit value: {limit!r} (max {maximum})",
+                f"valid range: 1..{maximum}",
+                "invalid --limit value",
+            )
     return tuple(keys), only_count
 
 
@@ -136,8 +168,8 @@ def enforce_include_mailbox_allowed(args: argparse.Namespace, config: Any) -> No
     if not getattr(config.search, "allow_include_mailbox", False):
         raise MailqueryError(
             "E_INCLUDE_MAILBOX_DISABLED",
-            "--include-mailbox is disabled by [search].allow_include_mailbox",
-            "set [search].allow_include_mailbox = true in ~/.mailquery/config.toml "
-            "(e.g. mailquery config set search.allow_include_mailbox true) or add "
+            "--include-mailbox is disabled by [commands.search].allow_include_mailbox",
+            "set [commands.search].allow_include_mailbox = true in ~/.mailquery/config.toml "
+            "(e.g. mailquery config set commands.search.allow_include_mailbox true) or add "
             "the folder to mailbox_list",
         )

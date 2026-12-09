@@ -490,12 +490,12 @@ class SearchMaxAgeDocumentationTests(unittest.TestCase):
         return (ROOT / "skills" / "mailquery" / "SKILL.md").read_text(encoding="utf-8")
 
     def test_doc_26_01_config_example_declares_max_age_and_loads(self) -> None:
-        """DOC-26.01: config.example.toml declares ``max_age = "1y"`` with ``"none"`` and ``3mo``, and uncommenting ``[search]`` loads."""
+        """DOC-26.01: config.example.toml declares ``max_age = "1y"`` with ``"none"`` and ``3mo``, and uncommenting ``[commands.search]`` loads."""
         from mailquery.config import load_config
 
         template = (ROOT / "docs" / "config.example.toml").read_text(encoding="utf-8")
         lines = template.splitlines()
-        start = next(i for i, line in enumerate(lines) if line.strip() == "# [search]")
+        start = next(i for i, line in enumerate(lines) if line.strip() == "# [commands.search]")
         end = next(
             i for i in range(start + 1, len(lines)) if lines[i].lstrip().startswith("# [")
         )
@@ -509,7 +509,7 @@ class SearchMaxAgeDocumentationTests(unittest.TestCase):
             if (
                 start <= index < end
                 and (
-                    line.strip() == "# [search]"
+                    line.strip() == "# [commands.search]"
                     or re.match(r"^# (?:default_limit|max_scan|max_age) =", line) is not None
                 )
             ):

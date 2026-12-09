@@ -198,8 +198,8 @@ class _AppleCase(_HomeCase):
         self.root = self.fx.root
         self.home = self.fx.home
         # The full-store cases search every fixture message (including the
-        # 2-year-old one), so the 1y default of [search].max_age is disabled.
-        write_config(self.home, '[search]\nmax_age = "none"\n\n' + DEFAULT_CONFIG)
+        # 2-year-old one), so the 1y default of [commands.search].max_age is disabled.
+        write_config(self.home, '[commands.search]\nmax_age = "none"\n\n' + DEFAULT_CONFIG)
 
     def configure(self, content: str) -> None:
         write_config(self.home, content)
@@ -236,7 +236,7 @@ class _PluginCase(_HomeCase):
 
     def setUp(self) -> None:
         super().setUp()
-        write_config(self.home, '[search]\nmax_age = "none"\n\n' + PLUGIN_CONFIG)
+        write_config(self.home, '[commands.search]\nmax_age = "none"\n\n' + PLUGIN_CONFIG)
 
     def plugin(self, rows=(), **kwargs) -> FakePluginBackend:
         return FakePluginBackend(
@@ -381,7 +381,7 @@ class GroupByFromTests(_PluginCase):
         self.assertEqual(row["snippet"], "Plugin body")
 
     def test_ut_grp_01_06_default_limit_does_not_apply(self) -> None:
-        """UT-GRP-01.06: ``[search].default_limit`` does not change the 5 per group."""
+        """UT-GRP-01.06: ``[commands.search].default_limit`` does not change the 5 per group."""
         plugin = self.plugin(
             [
                 _row(
@@ -405,7 +405,7 @@ class GroupByFromAppleTests(_AppleCase):
     def test_ut_grp_01_05_dedupe_happens_before_grouping(self) -> None:
         """UT-GRP-01.05: the Gmail/INBOX duplicate of the synthetic store counts once."""
         self.configure(
-            '[search]\nmax_age = "none"\n\n'
+            '[commands.search]\nmax_age = "none"\n\n'
             f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["Facturas", "Archivo"]\n\n'
             f'[scope."{GMAIL_LABEL}"]\nmailbox_list = ["All Mail"]\n\n'
             f'[scope."{LOCAL_LABEL}"]\n'
@@ -649,7 +649,7 @@ class GroupAccountUuidTests(_PluginCase):
             {"uuid": ACCOUNT_UUID, "label": None, "email": None, "local": False}
         ]
         write_config(
-            self.home, f'[search]\nmax_age = "none"\n\n[scope."{DRIVER}:{ACCOUNT_UUID}"]\n'
+            self.home, f'[commands.search]\nmax_age = "none"\n\n[scope."{DRIVER}:{ACCOUNT_UUID}"]\n'
         )
         payload = self.run_plugin(
             self.plugin([_row("one"), _row("two")]), "--group-by", "account"
@@ -775,10 +775,10 @@ class GroupTruncationTests(_PluginCase):
             for index in range(count)
         ]
 
-    def test_ut_grp_04_01_more_than_fifty_groups_truncate(self) -> None:
-        """UT-GRP-04.01: 53 senders give 50 groups, the truncated warning and the total count."""
+    def test_ut_grp_04_01_more_than_a_hundred_groups_truncate(self) -> None:
+        """UT-GRP-04.01: 103 senders give 100 groups, the truncated warning and the total count."""
         payload = self.run_plugin(
-            self.plugin(self._senders(53)), "--group-by", "from"
+            self.plugin(self._senders(103)), "--group-by", "from"
         )
         self.assertEqual(len(payload["groups"]), GROUP_MAX_GROUPS)
         self.assertIs(payload["truncated"], True)
@@ -787,23 +787,23 @@ class GroupTruncationTests(_PluginCase):
             payload["warnings"],
             ["W_RESULTS_TRUNCATED: 3 more group(s); refine the filters"],
         )
-        self.assertEqual(payload["count"], 53)
+        self.assertEqual(payload["count"], 103)
 
-    def test_ut_grp_04_02_exactly_fifty_groups_are_not_truncated(self) -> None:
-        """UT-GRP-04.02: 50 senders give 50 groups without the warning."""
+    def test_ut_grp_04_02_exactly_a_hundred_groups_are_not_truncated(self) -> None:
+        """UT-GRP-04.02: 100 senders give 100 groups without the warning."""
         payload = self.run_plugin(
-            self.plugin(self._senders(50)), "--group-by", "from"
+            self.plugin(self._senders(100)), "--group-by", "from"
         )
-        self.assertEqual(len(payload["groups"]), 50)
+        self.assertEqual(len(payload["groups"]), 100)
         self.assertIs(payload["truncated"], False)
         self.assertEqual(payload["warnings"], [])
 
-    def test_ut_grp_04_03_fifty_one_groups_report_one_more(self) -> None:
-        """UT-GRP-04.03: 51 senders report ``1 more group(s)``."""
+    def test_ut_grp_04_03_a_hundred_one_groups_report_one_more(self) -> None:
+        """UT-GRP-04.03: 101 senders report ``1 more group(s)``."""
         payload = self.run_plugin(
-            self.plugin(self._senders(51)), "--group-by", "from"
+            self.plugin(self._senders(101)), "--group-by", "from"
         )
-        self.assertEqual(len(payload["groups"]), 50)
+        self.assertEqual(len(payload["groups"]), 100)
         self.assertIs(payload["truncated"], True)
         self.assertEqual(payload["hint"], "1 more group(s); refine the filters")
 
@@ -894,8 +894,8 @@ class CountPluginTests(_PluginCase):
         self.assertGreater(payload["count"], 200)
 
     def test_ut_grp_05_05_count_over_max_scan_is_scan_too_large(self) -> None:
-        """UT-GRP-05.05: ``--count --text`` above ``[search].max_scan`` is ``E_SCAN_TOO_LARGE``."""
-        write_config(self.home, "[search]\nmax_scan = 100\n\n" + PLUGIN_CONFIG)
+        """UT-GRP-05.05: ``--count --text`` above ``[commands.search].max_scan`` is ``E_SCAN_TOO_LARGE``."""
+        write_config(self.home, "[commands.search]\nmax_scan = 100\n\n" + PLUGIN_CONFIG)
         rows = [_row(f"row-{index:03d}", received=_ago(index)) for index in range(250)]
         code, payload, stderr = _plugin_cli(
             self.home,
@@ -1050,7 +1050,7 @@ class NoResultsHintTests(_AppleCase):
 
     def test_ut_grp_08_02_counts_inbox_mailbox_list_and_include(self) -> None:
         """UT-GRP-08.02: INBOX, ``mailbox_list`` and ``--include-mailbox`` count; also grouped and counted."""
-        cfg = f'[search]\nallow_include_mailbox = true\n\n[scope."{ICLOUD_LABEL}"]\n'
+        cfg = f'[commands.search]\nallow_include_mailbox = true\n\n[scope."{ICLOUD_LABEL}"]\n'
         self.configure(f'{cfg}mailbox_list = ["Facturas"]\n')
         expected = _no_results(3, 1, allow_include_mailbox=True)
         for extra in ((), ("--group-by", "from"), ("--count",)):
@@ -1120,7 +1120,7 @@ class NoResultsHintTests(_AppleCase):
     def test_ut_grp_08_07_each_folder_counts_once_per_account(self) -> None:
         """UT-GRP-08.07: INBOX and a folder repeated in ``mailbox_list``/``--include-mailbox`` count once."""
         self.configure(
-            f'[search]\nallow_include_mailbox = true\n\n'
+            f'[commands.search]\nallow_include_mailbox = true\n\n'
             f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["INBOX", "Facturas"]\n'
         )
         payload = self.run_ok(
@@ -1163,7 +1163,7 @@ class NoResultsHintPluginTests(_PluginCase):
         ]
         write_config(
             self.home,
-            '[search]\nmax_age = "none"\n\n[scope."graph:Graph A"]\n[scope."graph:Graph B"]\n',
+            '[commands.search]\nmax_age = "none"\n\n[scope."graph:Graph A"]\n[scope."graph:Graph B"]\n',
         )
 
     def test_ut_grp_08_01_plugin_counts_folders_and_accounts(self) -> None:
@@ -1445,7 +1445,7 @@ class GroupByThreadTests(_AppleCase):
 
     def test_ut_grp_11_05_duplicates_count_once(self) -> None:
         """UT-GRP-11.05: a message duplicated in two folders counts once in its thread."""
-        self.configure('[search]\nmax_age = "none"\nallow_include_mailbox = true\n\n' + DEFAULT_CONFIG)
+        self.configure('[commands.search]\nmax_age = "none"\nallow_include_mailbox = true\n\n' + DEFAULT_CONFIG)
         _set_conversation_ids(self.fx.envelope_index, {83142: 777, 83143: 777})
         all_mail = MAILBOX_URLS[MAILBOX_GMAIL_ALL_MAIL]
         payload = self.run_ok(
@@ -1455,14 +1455,14 @@ class GroupByThreadTests(_AppleCase):
         self.assertEqual(group["count"], 1)
         self.assertEqual(len(group["messages"]), 1)
 
-    def test_ut_grp_11_06_more_than_fifty_conversations_truncate(self) -> None:
-        """UT-GRP-11.06: over 50 conversations give 50 groups, the warning and the hint."""
+    def test_ut_grp_11_06_more_than_a_hundred_conversations_truncate(self) -> None:
+        """UT-GRP-11.06: over 100 conversations give 100 groups, the warning and the hint."""
         now = int(self.fx.now.timestamp())
         _add_messages(
             self.fx.envelope_index,
             [
                 (990_000 + index, MAILBOX_ICLOUD_INBOX, now - index * 60, 5000 + index)
-                for index in range(51)
+                for index in range(101)
             ],
         )
         payload = self.run_ok(
@@ -1484,7 +1484,7 @@ class GroupByThreadTests(_AppleCase):
                 (990_102, 9, now - 3600, 991_001),
             ],
         )
-        self.configure(f'[search]\nallow_include_mailbox = true\n\n[scope."{ICLOUD_LABEL}"]\n')
+        self.configure(f'[commands.search]\nallow_include_mailbox = true\n\n[scope."{ICLOUD_LABEL}"]\n')
         payload = self.run_ok(
             "search", "--since", "1y", "--include-mailbox", "Sent",
             "--group-by", "thread", "--limit", "2",
@@ -1772,18 +1772,18 @@ class GroupMaxBytesTests(_PluginCase):
             [uid.split(":", 1)[1] for uid in delivered_uids],
         )
 
-    def test_ut_grp_13_02_more_than_fifty_groups_count_every_omission(self) -> None:
-        """UT-GRP-13.02: ``<n>`` also counts the groups above the cap of 50."""
-        plugin = self.plugin(self._senders(53, subject_size=300, per_sender=1))
+    def test_ut_grp_13_02_more_than_a_hundred_groups_count_every_omission(self) -> None:
+        """UT-GRP-13.02: ``<n>`` also counts the groups above the cap of 100."""
+        plugin = self.plugin(self._senders(103, subject_size=300, per_sender=1))
         payload = self._grouped(
             plugin, "--group-by", "from", "--max-bytes", "4096"
         )
         delivered = len(payload["groups"])
-        self.assertLess(delivered, 50)
+        self.assertLess(delivered, 100)
         self.assertIn(
-            _GROUP_BYTES_WARNING.format(n=53 - delivered), payload["warnings"]
+            _GROUP_BYTES_WARNING.format(n=103 - delivered), payload["warnings"]
         )
-        self.assertEqual(payload["count"], 53)
+        self.assertEqual(payload["count"], 103)
 
     def test_ut_grp_13_03_no_group_omitted_keeps_the_group_limits(self) -> None:
         """UT-GRP-13.03: no group dropped by bytes keeps ``truncated``/warnings/hint."""
@@ -1794,11 +1794,11 @@ class GroupMaxBytesTests(_PluginCase):
         self.assertIs(payload["truncated"], False)
         self.assertEqual(payload["warnings"], [])
         self.assertIsNone(payload["hint"])
-        capped_plugin = self.plugin(self._senders(51, subject_size=10, per_sender=1))
+        capped_plugin = self.plugin(self._senders(101, subject_size=10, per_sender=1))
         payload = self._grouped(
             capped_plugin, "--group-by", "from", "--max-bytes", "10000000"
         )
-        self.assertEqual(len(payload["groups"]), 50)
+        self.assertEqual(len(payload["groups"]), 100)
         self.assertIs(payload["truncated"], True)
         self.assertEqual(payload["hint"], "1 more group(s); refine the filters")
 

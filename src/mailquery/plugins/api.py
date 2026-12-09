@@ -73,7 +73,7 @@ NATIVE_ORDERS: Final[frozenset[str]] = frozenset({"numeric", "text"})
 METADATA_TIMEOUT_SECONDS: Final[float] = 30.0
 
 #: Documented default of the per-attachment extraction budget. The effective
-#: value is ``[attachments].timeout_seconds`` in the configuration.
+#: value is ``[commands.attachments].timeout_seconds`` in the configuration.
 EXTRACTION_TIMEOUT_SECONDS: Final[float] = 60.0
 
 #: UTF-8 byte limits of the plugin-owned error fields.

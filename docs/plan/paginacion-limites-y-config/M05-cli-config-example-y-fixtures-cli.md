@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/paginacion-limites-y-config.md` (contribuye a `AC-176`, `AC-178`).
 - **Ola / lote:** 4 / 2. **Rama de lote:** `feature/paginacion-limites-y-config-batch-2`. **Rama de milestone:** `feature/paginacion-limites-y-config-m05`, creada desde el tip del lote 2 (tras integrar el lote 1).
-- **Commit base:** (asignado al lanzar). **Línea base de suite:** (asignada al lanzar).
+- **Commit base:** `74a88c079d1d64acb3d21e187636588d4d8bd817`. **Línea base de suite:** `Ran 2277 tests in 147.323s — FAILED (failures=14, errors=2, skipped=11)` (16 casos de smoke por `E_PERMISSION`).
 - **Depende de:** M02, M03, M04 (lote 1 integrado en `feature/paginacion-limites-y-config`). **Usado por:** M06, M07.
 - **ACs:** AC-176 (mensajes/ayudas CLI), AC-178 (parcial: `docs/config.example.toml` y `src/mailquery/data/config.example.toml` + migración de fixtures y validaciones de `config.example.toml`).
 
@@ -93,9 +93,9 @@ Ninguno (alcance de 3 `src/` + `config.example.toml` + migración mecánica de f
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Actualizar rutas en `cli.py`, `cli_help.py`, `cli_validation.py`, `docs/config.example.toml` y `src/mailquery/data/config.example.toml` | ⚪ |
-| 2 | Migrar literales TOML y aserciones de `config.example.toml` / CLI en los 9 archivos de `tests/` | ⚪ |
-| 3 | Correr `one` sobre los tests tocados, `suite`, `cov`, `verify-milestone.py`, evidencia y propuestas | ⚪ |
+| 1 | Actualizar rutas en `cli.py`, `cli_help.py`, `cli_validation.py`, `docs/config.example.toml` y `src/mailquery/data/config.example.toml` | ✅ |
+| 2 | Migrar literales TOML y aserciones de `config.example.toml` / CLI en los 9 archivos de `tests/` | ✅ |
+| 3 | Correr `one` sobre los tests tocados, `suite`, `cov`, `verify-milestone.py`, evidencia y propuestas | ✅ |
 
 ## Pruebas
 
@@ -134,4 +134,6 @@ La de `RULES.md`, más confirmación de que `docs/config.example.toml` == `src/m
 
 | Fecha | Fase | Nota |
 |---|---|---|
-| — | — | Pendiente de lanzamiento |
+| 2026-12-09 | 1 | Rutas migradas en los 3 módulos `src/`; ejemplo en 3 raíces y copia embebida idéntica byte a byte |
+| 2026-12-09 | 2 | Fixtures TOML y aserciones migrados en los 9 archivos de `tests/` |
+| 2026-12-09 | 3 | `one` en los 9 módulos, `suite`, `cov`, `verify-milestone.py`; evidencia y propuestas escritas |

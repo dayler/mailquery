@@ -202,13 +202,12 @@ def load_config(
 
 
 def load_logging_config(home: Path) -> LoggingConfig:
-    """Read only the log table of ``config.toml``; never raises.
+    """Read only ``[runtime.logging]`` from ``config.toml``; never raises.
 
-    The table is ``[runtime.logging]``, or the former ``[logging]`` while the
-    former layout is still accepted. A missing file, invalid TOML, an unreadable
-    file or an invalid table yields the defaults (text, ``info``, 10 MB), so a
-    caller that only needs the log settings is not blocked by any other part of
-    the file.
+    A missing file, invalid TOML, an unreadable file, a missing
+    ``[runtime.logging]`` table or an invalid table yields the defaults (text,
+    ``info``, 10 MB), so a caller that only needs the log settings is not
+    blocked by any other part of the file.
     """
     path = Path(home) / CONFIG_FILENAME
     try:
@@ -217,11 +216,9 @@ def load_logging_config(home: Path) -> LoggingConfig:
         if not isinstance(data, dict):  # pragma: no cover - tomllib returns a dict
             return LoggingConfig()
         runtime = data.get("runtime")
-        if isinstance(runtime, dict) and "logging" in runtime:
-            if "logging" in data:
-                return LoggingConfig()
-            return _parse_logging(runtime["logging"], "[runtime.logging]")
-        return _parse_logging(data.get("logging"))
+        if not isinstance(runtime, dict) or "logging" not in runtime:
+            return LoggingConfig()
+        return _parse_logging(runtime["logging"], "[runtime.logging]")
     except (OSError, tomllib.TOMLDecodeError, MailqueryError):
         return LoggingConfig()
 

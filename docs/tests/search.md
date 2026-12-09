@@ -427,13 +427,13 @@ Requisitos: RF-109, AC-173 · Archivo: `tests/test_search_limits.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | B | [pendiente] `search` solo de metadatos con `--limit 500` ⇒ exit `0` y devuelve hasta 500 filas. |
-| .02 | B | [pendiente] `search` solo de metadatos con `--limit 501` ⇒ `E_USAGE` (exit `2`) en la validación previa, sin crear `~/.mailquery` ni abrir el store, nombrando `500` en `message` (`(max 500)`) y en `hint` (`1..500`). |
-| .03 | B | [pendiente] `--text foo --limit 200` y `--text foo --limit 201` ⇒ 200 OK; 201 `E_USAGE` nombrando `200` en `message` (`(max 200)`) y en `hint` (`1..200`). |
-| .04 | B | [pendiente] `--text-any a,b --limit 201` ⇒ `E_USAGE` nombrando `200` en `message` y en `hint`. |
-| .05 | B | [pendiente] `--fields snippet`, `--fields body` y `--fields all` con `--limit 200` ⇒ exit `0`; con `--limit 201` ⇒ `E_USAGE` nombrando `200` en `message` y en `hint`. |
-| .06 | B | [pendiente] `--text ""`, `--text-any "   "` o `--text "\u200b"` (sin términos efectivos) con `--limit 500` ⇒ permitido (`500`). |
-| .07 | N | [pendiente] `commands.search.default_limit = 201` en `config.toml` sigue rechazándose con `E_CONFIG_INVALID` (`1..200`). |
+| .01 | B | `search` solo de metadatos con `--limit 500` ⇒ exit `0` y devuelve hasta 500 filas. |
+| .02 | B | `search` solo de metadatos con `--limit 501` ⇒ `E_USAGE` (exit `2`) en la validación previa, sin crear `~/.mailquery` ni abrir el store, nombrando `500` en `message` (`(max 500)`) y en `hint` (`1..500`). |
+| .03 | B | `--text foo --limit 200` y `--text foo --limit 201` ⇒ 200 OK; 201 `E_USAGE` nombrando `200` en `message` (`(max 200)`) y en `hint` (`1..200`). |
+| .04 | B | `--text-any a,b --limit 201` ⇒ `E_USAGE` nombrando `200` en `message` y en `hint`. |
+| .05 | B | `--fields snippet`, `--fields body` y `--fields all` con `--limit 200` ⇒ exit `0`; con `--limit 201` ⇒ `E_USAGE` nombrando `200` en `message` y en `hint`. |
+| .06 | B | `--text ""`, `--text-any "   "` o `--text "\u200b"` (sin términos efectivos) con `--limit 500` ⇒ permitido (`500`). |
+| .07 | N | `commands.search.default_limit = 201` en `config.toml` sigue rechazándose con `E_CONFIG_INVALID` (`1..200`). |
 
 #### UT-SR-32 — Paginación stateless con `--cursor` y corte fila a fila por `--max-bytes`
 

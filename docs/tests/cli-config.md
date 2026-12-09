@@ -14,9 +14,9 @@ Requisitos: RF-19 · Archivo: `tests/test_config.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | N | `[logging].retention_days = 7` ⇒ `E_CONFIG_INVALID` con el hint `retention_days was replaced by max_size_mb`. |
+| .01 | N | `[runtime.logging].retention_days = 7` ⇒ `E_CONFIG_INVALID` con el hint `retention_days was replaced by max_size_mb`. |
 
-#### UT-CFG-03 — `[content]`
+#### UT-CFG-03 — `[commands].url_display`
 
 Requisitos: RF-63 · Archivo: `tests/test_config.py`
 
@@ -24,10 +24,10 @@ Requisitos: RF-63 · Archivo: `tests/test_config.py`
 |---|---|---|
 | .01 | P | Sin tabla ⇒ `neutralize`; `neutralize`, `keep` y `strip` son válidos. |
 | .02 | N | `url_display = "raw"` y `url_display = 1` ⇒ `E_CONFIG_INVALID`, exit 2, `hint` con `neutralize`, `keep` y `strip`, antes de abrir el store. |
-| .03 | N | Una clave desconocida en `[content]` ⇒ `E_CONFIG_INVALID`, exit 2. |
-| .04 | N | `content = 1` (valor que no es una tabla) ⇒ `E_CONFIG_INVALID`, exit 2, antes de abrir el store. |
+| .03 | N | Una clave desconocida en `[commands]` ⇒ `E_CONFIG_INVALID`, exit 2. |
+| .04 | N | `commands = 1` (valor que no es una tabla) ⇒ `E_CONFIG_INVALID`, exit 2, antes de abrir el store. |
 
-#### UT-CFG-04 — `[attachments].timeout_seconds`
+#### UT-CFG-04 — `[commands.attachments].timeout_seconds`
 
 Requisitos: AC-43 · Archivo: `tests/test_config.py`
 
@@ -37,7 +37,7 @@ Requisitos: AC-43 · Archivo: `tests/test_config.py`
 | .02 | N | 9, 601, `"60"`, `60.0` y `true` ⇒ `E_CONFIG_INVALID`, exit 2, también en `search` y `show`, antes del store. |
 | .03 | B | Con un valor válido, `show` y `search` dan la misma salida que sin la clave. |
 
-#### UT-CFG-05 — `[logging].json`
+#### UT-CFG-05 — `[runtime.logging].json`
 
 Requisitos: RF-88, AC-77 · Archivo: `tests/test_config.py`, `tests/test_cli.py`
 
@@ -57,10 +57,10 @@ Requisitos: RF-84 · Archivo: `tests/test_config.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `load_logging_config` toma `level`, `max_size_mb` y `json` de `[logging]` aunque el resto del archivo no sea válido. |
-| .02 | B | Archivo ausente, TOML inválido o `[logging]` inválida ⇒ texto, `info` y 10 MB, sin lanzar. |
+| .01 | P | `load_logging_config` toma `level`, `max_size_mb` y `json` de `[runtime.logging]` aunque el resto del archivo no sea válido. |
+| .02 | B | Archivo ausente, TOML inválido o `[runtime.logging]` inválida ⇒ texto, `info` y 10 MB, sin lanzar. |
 
-#### UT-CFG-07 — `[lock]`
+#### UT-CFG-07 — `[runtime.lock]`
 
 Requisitos: RF-89, AC-80 · Archivo: `tests/test_config.py`
 
@@ -68,16 +68,16 @@ Requisitos: RF-89, AC-80 · Archivo: `tests/test_config.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Sin `[lock]`: `retries = 5`, `initial_delay_ms = 150` y `backoff_factor = 2`. Con una sección que solo declara `retries`, las otras dos claves valen su valor por defecto. |
+| .01 | P | Sin `[runtime.lock]`: `retries = 5`, `initial_delay_ms = 150` y `backoff_factor = 2`. Con una sección que solo declara `retries`, las otras dos claves valen su valor por defecto. |
 | .02 | B | Se aceptan `retries` 0 y 10; `initial_delay_ms` 10 y 5000; `backoff_factor` 1, 1.5 y 10. |
 | .03 | N | `retries` igual a `-1`, `11`, `"5"`, `5.0` o `true` ⇒ `E_CONFIG_INVALID` (exit 2) con el rango 0 a 10 en el `hint`: `valid range: 0..10` fuera de rango y `set retries to an integer between 0 and 10` con otro tipo. |
 | .04 | N | `initial_delay_ms` igual a `9` o `5001` ⇒ `E_CONFIG_INVALID` con `valid range: 10..5000` en el `hint`. |
 | .05 | N | `backoff_factor` igual a `0.5`, `11`, `"2"` o `true` ⇒ `E_CONFIG_INVALID` con el rango 1 a 10 en el `hint`: `valid range: 1..10` fuera de rango y `set backoff_factor to a number between 1 and 10` con otro tipo. |
-| .06 | N | La clave `max_delay_ms` en `[lock]` ⇒ `E_CONFIG_INVALID` con `retries`, `initial_delay_ms` y `backoff_factor` en el `hint`. |
-| .07 | N | Los `hint` de sección desconocida y de clave de primer nivel desconocida nombran `[lock]`, después de `[content]`. |
-| .08 | P | `load_logging_config` con `[lock] retries = 11` devuelve la configuración del log sin fallar. |
+| .06 | N | La clave `max_delay_ms` en `[runtime.lock]` ⇒ `E_CONFIG_INVALID` con `retries`, `initial_delay_ms` y `backoff_factor` en el `hint`. |
+| .07 | N | Los `hint` de sección desconocida y de clave de primer nivel desconocida nombran `[scope]`, `[commands]` y `[runtime]`. |
+| .08 | P | `load_logging_config` con `[runtime.lock] retries = 11` devuelve la configuración del log sin fallar. |
 
-#### UT-CFG-08 — `[search].max_age`
+#### UT-CFG-08 — `[commands.search].max_age`
 
 Requisitos: RF-96, AC-126 · Archivo: `tests/test_config.py`
 
@@ -85,11 +85,11 @@ Requisitos: RF-96, AC-126 · Archivo: `tests/test_config.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Ausencia de `config.toml` o de `[search].max_age` ⇒ `max_age == "1y"` y `max_age_seconds == 365 * 86400`. |
+| .01 | P | Ausencia de `config.toml` o de `[commands.search].max_age` ⇒ `max_age == "1y"` y `max_age_seconds == 365 * 86400`. |
 | .02 | P | Unidades válidas (`1d`, `2w`, `3mo`, `1y`, `100y`, mayúsculas `3MO`) ⇒ segundos exactos (`d=86400`, `w=7d`, `mo=30d`, `y=365d`). |
 | .03 | P | `"none"` y `"NONE"` ⇒ `max_age_seconds is None`. |
 | .04 | N | Valores inválidos (`"0d"`, `"10min"`, `"2h"`, `"101y"`, `""`, `"abc"`, `90`, `false`) ⇒ `E_CONFIG_INVALID` (exit 2) con formato y rango en `hint`. |
-| .05 | N | Clave desconocida en `[search]` ⇒ `E_CONFIG_INVALID` nombrando `max_age` en el `hint`. |
+| .05 | N | Clave desconocida en `[commands.search]` ⇒ `E_CONFIG_INVALID` nombrando `max_age` en el `hint`. |
 
 #### UT-CLI-04 — Opciones que no existen
 
@@ -191,12 +191,12 @@ Requisitos: RF-89, AC-79, AC-80 · Archivo: `tests/test_cli.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | Lock retenido 2 s por otro proceso, sin `[lock]`: `search` termina con exit 0 tras liberarse y su salida es la de una ejecución sin espera salvo `generated_at` y `scan.duration_ms`. |
-| .02 | N | `retries = 2`, `initial_delay_ms = 100` y lock retenido 60 s: `E_LOCKED` (exit 5) tras dos pausas de 100 y 200 ms, registradas en el `sleep` del lock, y antes de 10 s, con el `message` `another mailquery run is already in progress` y el `hint` `still held after 2 retries: <ruta>; retry later ([lock] in ~/.mailquery/config.toml sets the retries)`, comparados literalmente con la ruta del lock. |
+| .02 | N | `retries = 2`, `initial_delay_ms = 100` y lock retenido 60 s: `E_LOCKED` (exit 5) tras dos pausas de 100 y 200 ms, registradas en el `sleep` del lock, y antes de 10 s, con el `message` `another mailquery run is already in progress` y el `hint` `still held after 2 retries: <ruta>; retry later ([runtime.lock] in ~/.mailquery/config.toml sets the retries)`, comparados literalmente con la ruta del lock. |
 | .03 | N | `retries = 0` y lock retenido: `E_LOCKED` sin esperar, con el `hint` `wait for the running invocation to finish and retry (the harness should only retry exit code 5)`. |
 | .04 | P | `search`, `new`, `show`, `attachment` y `mailboxes` construyen el lock con `config.lock`. |
 | .05 | N | Cada comando de datos con `retries = 11`: `E_CONFIG_INVALID` (exit 2) con el rango en el `hint`, sin tomar el lock. |
-| .06 | P | `doctor` con el lock retenido: `held by another mailquery process` sin ninguna pausa, con cualquier `[lock]`; con `retries = 11`, el chequeo `config` informa el error y el chequeo `lock` responde sin esperar. |
-| .07 | P | `mailquery --help` muestra, después de la línea `Configuration:`, la línea `Lock: a busy run lock is retried 5 times, pausing 150 ms and doubling each time ([lock] in config.toml)`, partida en dos líneas de 100 columnas como mucho con la continuación sangrada. |
+| .06 | P | `doctor` con el lock retenido: `held by another mailquery process` sin ninguna pausa, con cualquier `[runtime.lock]`; con `retries = 11`, el chequeo `config` informa el error y el chequeo `lock` responde sin esperar. |
+| .07 | P | `mailquery --help` muestra, después de la línea `Configuration:`, la línea `Lock: a busy run lock is retried 5 times, pausing 150 ms and doubling each time ([runtime.lock] in config.toml)`, partida en dos líneas de 100 columnas como mucho con la continuación sangrada. |
 | .08 | P | Dos `new` lanzados a la vez, cada uno de menos de 2 s: los dos terminan con exit 0 y cada mensaje nuevo sale en uno solo. |
 | .09 | N | El archivo del lock no se puede abrir: el comando da `E_PERMISSION` sin esperar. |
 
@@ -298,6 +298,7 @@ Requisitos: RF-94, RF-71, RF-73, AC-116, AC-52 · Archivo: `tests/test_cli.py`
 | .03 | N | `mailboxes --max-bytes 4096`, `attachment <uid> --all --max-bytes 4096` y `doctor --max-bytes 4096` devuelven `E_USAGE` (exit 2). |
 | .04 | P | `search --help`, `new --help` y `show --help` contienen literalmente el texto de `--max-bytes` de la sección "Ayuda" y `search --help` ya no contiene la frase obsoleta `it cannot be combined with --fields, --group-by or --limit`. |
 | .05 | P | `show UID --max-bytes 4096 --fields headers UID2` (la opción entre uids) consume su valor, no lo trata como uid y entrega los dos uids en el orden pedido, sin `failed[]` ni `not_delivered[]`. |
+| .06 | N | `search --limit` sin `--group-by` acepta `1..500` cuando solo lee metadatos y `1..200` cuando hay términos efectivos en `--text`/`--text-any` o `--fields` con `snippet`/`body`/`all`; `0`, `501` y `-3` (metadatos) y `201` (cuerpo) devuelven `E_USAGE` (exit `2`) antes de crear `~/.mailquery`, con `(max 500)`/`(max 200)` en `message` y `1..500`/`1..200` en `hint`. |
 
 #### UT-CLI-21 — Filtros de exclusión en la CLI
 
@@ -310,7 +311,7 @@ Requisitos: RF-95, RF-73, AC-122 · Archivo: `tests/test_cli.py`
 | .01 | N | `new --not-from x`, `new --not-subject x`, `show --not-from x <uid>`, `attachment <uid> --all --not-from x`, `mailboxes --not-from x` y `doctor --not-from x` dan `E_USAGE` (exit 2). |
 | .02 | P | `search --help` contiene literalmente los textos de "Ayuda" de `--not-from` y `--not-subject`. |
 
-#### UT-CLI-22 — `--since` obligatorio y tope `[search].max_age` en la CLI
+#### UT-CLI-22 — `--since` obligatorio y tope `[commands.search].max_age` en la CLI
 
 Requisitos: RF-96, AC-123, AC-124, AC-126, AC-128 · Archivo: `tests/test_cli.py`
 
@@ -320,11 +321,11 @@ Requisitos: RF-96, AC-123, AC-124, AC-126, AC-128 · Archivo: `tests/test_cli.py
 |---|---|---|
 | .01 | N | `search` sin `--since` (y con `--from`, `--unread`, `--text`) ⇒ `E_USAGE` (exit 2) con `--since 3mo` en `hint`, sin crear `~/.mailquery` ni leer `config.toml`. |
 | .02 | N | `search --count` y `search --group-by from` sin `--since` ⇒ `E_USAGE` (exit 2). |
-| .03 | N | `search` sin `--since` con `[search].max_age = "none"` ⇒ sigue dando `E_USAGE` (exit 2). |
+| .03 | N | `search` sin `--since` con `[commands.search].max_age = "none"` ⇒ sigue dando `E_USAGE` (exit 2). |
 | .04 | P | `new`, `show`, `attachment`, `mailboxes` y `doctor` no exigen `--since`. |
 | .05 | N | `search --since 2y` (con default `1y`) ⇒ `E_TIME_OUT_OF_RANGE` (exit 4) antes de abrir el cliente, con el límite activo, recomendación `3mo` y `~/.mailquery/config.toml` en `hint`. |
-| .06 | N | Con `[search].max_age` inválido, un comando de datos (`search --since 1w`) devuelve `E_CONFIG_INVALID` (exit 2) con formato y rango en `hint`, y `doctor --json` hace fallar el chequeo `config`. |
-| .07 | P | `search --help` documenta `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE`, recomendación `3mo`, ejemplos con `--since` y no menciona `E_UNBOUNDED_SCAN`. |
+| .06 | N | Con `[commands.search].max_age` inválido, un comando de datos (`search --since 1w`) devuelve `E_CONFIG_INVALID` (exit 2) con formato y rango en `hint`, y `doctor --json` hace fallar el chequeo `config`. |
+| .07 | P | `search --help` documenta `--since` obligatorio, `[commands.search].max_age`, `E_TIME_OUT_OF_RANGE`, recomendación `3mo`, ejemplos con `--since` y no menciona `E_UNBOUNDED_SCAN`. |
 
 
 #### UT-CLI-23 — Instaladores informativos `mcp install` y `skill install`
@@ -403,14 +404,14 @@ Requisitos: RF-110, RF-111, AC-175, AC-176 · Archivo: `tests/test_config_reorg.
 | .05 | N | Subtabla o clave desconocida dentro de `[commands]` o `[runtime]` ⇒ `E_CONFIG_INVALID` (exit `2`). |
 | .06 | N | Mezclar en el mismo archivo una sección heredada (p. ej. `[search]`) y su equivalente nueva (`[commands.search]`) ⇒ `E_CONFIG_INVALID`. |
 | .07 | P | `[commands].url_display` antes y después de subtablas `[commands.search]`, y tipos escalares inválidos (`commands = "bad"`) ⇒ `E_CONFIG_INVALID`. |
-| .08 | P | El adaptador temporal mantiene la compatibilidad con `tests/test_config.py` y sigue leyendo las seis secciones heredadas. |
-| .09 | N | [pendiente] Sección heredada `[search]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands.search]`). |
-| .10 | N | [pendiente] Sección heredada `[new]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands.new]`). |
-| .11 | N | [pendiente] Sección heredada `[attachments]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands.attachments]`). |
-| .12 | N | [pendiente] Sección heredada `[content]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands].url_display`). |
-| .13 | N | [pendiente] Sección heredada `[logging]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[runtime.logging]`). |
-| .14 | N | [pendiente] Sección heredada `[lock]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[runtime.lock]`). |
-| .15 | N | [pendiente] `load_logging_config` y `load_mcp_config` ante un archivo con secciones heredadas siguen sin lanzar en `mcp serve` y devuelven defaults seguros (el proceso hijo devuelve `E_CONFIG_INVALID`). |
+| .08 | P | Un archivo con las seis secciones heredadas (`[search]`, `[new]`, `[attachments]`, `[content]`, `[logging]` y `[lock]`) ⇒ `E_CONFIG_INVALID`. |
+| .09 | N | Sección heredada `[search]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands.search]`). |
+| .10 | N | Sección heredada `[new]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands.new]`). |
+| .11 | N | Sección heredada `[attachments]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands.attachments]`). |
+| .12 | N | Sección heredada `[content]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands].url_display`). |
+| .13 | N | Sección heredada `[logging]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[runtime.logging]`). |
+| .14 | N | Sección heredada `[lock]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[runtime.lock]`). |
+| .15 | N | `load_logging_config` y `load_mcp_config` ante un archivo con secciones heredadas siguen sin lanzar en `mcp serve` y devuelven defaults seguros (el proceso hijo devuelve `E_CONFIG_INVALID`). |
 
 #### UT-CLI-24 — Ayuda de `mailquery config`
 

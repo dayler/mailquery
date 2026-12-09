@@ -1111,10 +1111,10 @@ class ServerLogTests(_ProcessCase):
 
     def test_ut_mcp_11_04_level_json_and_the_config_snapshot(self) -> None:
         """UT-MCP-11.04: --log-level, JSON output and the config read once at start."""
-        _write_config(self.home, '[logging]\njson = true\n')
+        _write_config(self.home, '[runtime.logging]\njson = true\n')
         proc = self.start(args=("--log-level", "debug"))
         self.request(proc, 1, "initialize", {})
-        _write_config(self.home, '[logging]\njson = false\n')
+        _write_config(self.home, '[runtime.logging]\njson = false\n')
         self.call(proc, "search", {"since": "bogus"}, 2)
         self.assertEqual(self.stop(proc)[0], 0)
         jsonl = self.log_text("mailquery.jsonl")
@@ -1153,7 +1153,7 @@ class RotationTests(_ProcessCase):
 
     def test_ut_mcp_12_01_text_rotation(self) -> None:
         """UT-MCP-12.01: text rotation leaves event=call in the new active file."""
-        _write_config(self.home, "[logging]\nmax_size_mb = 1\n")
+        _write_config(self.home, "[runtime.logging]\nmax_size_mb = 1\n")
         log = self.home / ".mailquery" / "logs" / "mailquery.log"
         self._preload(log, b"x" * (1024 * 1024 - 64))
         proc = self.start()
@@ -1165,7 +1165,7 @@ class RotationTests(_ProcessCase):
 
     def test_ut_mcp_12_02_json_rotation(self) -> None:
         """UT-MCP-12.02: JSON rotation leaves event=call in the new active file."""
-        _write_config(self.home, "[logging]\nmax_size_mb = 1\njson = true\n")
+        _write_config(self.home, "[runtime.logging]\nmax_size_mb = 1\njson = true\n")
         log = self.home / ".mailquery" / "logs" / "mailquery.jsonl"
         pad = "x" * (1024 * 1024 - 80)
         self._preload(log, (json.dumps({"pad": pad}) + "\n").encode("utf-8"))
@@ -1283,7 +1283,7 @@ class LockBusyCallTests(_ServerCase):
         proc.communicate(timeout=60)
 
     def test_ut_mcp_13_01_call_waits_for_a_lock_held_two_seconds(self) -> None:
-        """UT-MCP-13.01: lock held 2 s, no [lock]: search returns the CLI result, one run."""
+        """UT-MCP-13.01: lock held 2 s, no [runtime.lock]: search returns the CLI result, one run."""
         direct = _FixtureCliRunner(self.fx).run(
             [sys.executable, "-P", "-m", "mailquery", "search", "--since=1w"]
         )
@@ -1310,11 +1310,11 @@ class LockBusyCallTests(_ServerCase):
 
 
 class LockConfigServerTests(_ProcessCase):
-    """UT-MCP-13.02 — the real server starts with an invalid [lock]."""
+    """UT-MCP-13.02 — the real server starts with an invalid [runtime.lock]."""
 
     def test_ut_mcp_13_02_invalid_lock_config_reaches_each_call(self) -> None:
         """UT-MCP-13.02: retries=11: mcp serve starts and search gives E_CONFIG_INVALID."""
-        _write_config(self.home, "[lock]\nretries = 11\n")
+        _write_config(self.home, "[runtime.lock]\nretries = 11\n")
         proc = self.start()
         initialized = self.request(proc, 1, "initialize", {})
         self.assertEqual(initialized["result"]["serverInfo"]["name"], "mailquery")
@@ -1947,7 +1947,7 @@ class RequiredSinceTests(_ServerCase):
         self.assertEqual(runner.calls, [])
 
     def test_ut_mcp_20_03_a_since_older_than_max_age_is_out_of_range(self) -> None:
-        """UT-MCP-20.03 (AC-127): a ``since`` older than [search].max_age is E_TIME_OUT_OF_RANGE."""
+        """UT-MCP-20.03 (AC-127): a ``since`` older than [commands.search].max_age is E_TIME_OUT_OF_RANGE."""
         _, replies, raw = _session([_call("search", {"since": "2000-01-01"})], self.runner)
         self.assert_single_line(raw)
         payload = _tool_json(replies[0])
