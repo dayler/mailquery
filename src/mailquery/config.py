@@ -1,9 +1,11 @@
 """Configuration loading, validation and scope resolution.
 
-Owns the optional ``~/.mailquery/config.toml``: parsing with ``tomllib``,
-strict validation (unknown keys are errors), defaults, the declaration of
-observed accounts (``[scope."<driver>:<account>"]``), the ``[attachments]``
-limits and the ``[content]`` presentation.
+Owns the optional ``~/.mailquery/config.toml``: the file readers (strict for
+``load_config`` and tolerant for ``load_logging_config``/``load_mcp_config``),
+the declaration of observed accounts (``[scope."<driver>:<account>"]``) and the
+scope resolution used by the data commands. The schema itself, its dataclasses
+and its strict parser live in :mod:`mailquery.config_schema` and are re-exported
+here, so callers keep importing them from this module.
 
 The driver prefix is split at the **first** ``:``: a block without one uses the
 platform's native driver (``apple_mail`` on macOS, ``outlook`` on Windows). The
@@ -19,104 +21,99 @@ from __future__ import annotations
 import os
 import re
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
+from mailquery.config_schema import (  # noqa: F401 - re-exported public API
+    APP_HOME_SUBDIRS,
+    ATTACHMENTS_KEYS,
+    COMMANDS_KEYS,
+    CONFIG_FILENAME,
+    CONTENT_KEYS,
+    DEFAULT_APP_HOME_DIRNAME,
+    DEFAULT_ATTACHMENTS_ENABLED,
+    DEFAULT_ATTACHMENT_TIMEOUT_SECONDS,
+    DEFAULT_LOCK_BACKOFF_FACTOR,
+    DEFAULT_LOCK_INITIAL_DELAY_MS,
+    DEFAULT_LOCK_RETRIES,
+    DEFAULT_LOG_LEVEL,
+    DEFAULT_LOOKBACK,
+    DEFAULT_MAX_COUNT,
+    DEFAULT_MAX_FILE_SIZE_MB,
+    DEFAULT_MAX_SIZE_MB,
+    DEFAULT_MAX_TOTAL_SIZE_MB,
+    DEFAULT_MCP_MAX_BYTES,
+    DEFAULT_NEW_LIMIT,
+    DEFAULT_SEARCH_ALLOW_INCLUDE_MAILBOX,
+    DEFAULT_SEARCH_LIMIT,
+    DEFAULT_SEARCH_MAX_AGE,
+    DEFAULT_SEARCH_MAX_AGE_SECONDS,
+    DEFAULT_SEARCH_MAX_SCAN,
+    DEFAULT_URL_DISPLAY,
+    LEGACY_KEYS,
+    LOCK_KEYS,
+    LOG_KEYS,
+    LOG_LEVELS,
+    MAX_ATTACHMENT_TIMEOUT_SECONDS,
+    MAX_LOCK_BACKOFF_FACTOR,
+    MAX_LOCK_INITIAL_DELAY_MS,
+    MAX_LOCK_RETRIES,
+    MAX_MAX_COUNT,
+    MAX_MAX_FILE_SIZE_MB,
+    MAX_MAX_SIZE_MB,
+    MAX_MAX_TOTAL_SIZE_MB,
+    MAX_MCP_MAX_BYTES,
+    MAX_NEW_LIMIT,
+    MAX_SEARCH_LIMIT,
+    MAX_SEARCH_MAX_AGE_SECONDS,
+    MAX_SEARCH_MAX_SCAN,
+    MCP_KEYS,
+    MIN_ATTACHMENT_TIMEOUT_SECONDS,
+    MIN_LOCK_BACKOFF_FACTOR,
+    MIN_LOCK_INITIAL_DELAY_MS,
+    MIN_LOCK_RETRIES,
+    MIN_MAX_COUNT,
+    MIN_MAX_FILE_SIZE_MB,
+    MIN_MAX_SIZE_MB,
+    MIN_MAX_TOTAL_SIZE_MB,
+    MIN_MCP_MAX_BYTES,
+    MIN_NEW_LIMIT,
+    MIN_SEARCH_LIMIT,
+    MIN_SEARCH_MAX_AGE_SECONDS,
+    MIN_SEARCH_MAX_SCAN,
+    NEW_KEYS,
+    ROOT_KEYS,
+    RUNTIME_KEYS,
+    SEARCH_KEYS,
+    URL_DISPLAY_MODES,
+    AttachmentsConfig,
+    Config,
+    ContentConfig,
+    LockConfig,
+    LoggingConfig,
+    McpConfig,
+    NewConfig,
+    ScopeEntry,
+    SearchConfig,
+    _parse_config,
+    _parse_logging,
+    _parse_max_age,
+    _parse_mcp,
+    parse_duration,
+)
 from mailquery.errors import MailqueryError, config_error
-from mailquery.uid import driver_unknown, is_valid_driver, platform_native_driver
+from mailquery.uid import platform_native_driver
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from mailquery.backends.base import AccountRow, MailBackend, MailboxRow
     from mailquery.backends.registry import BackendRegistry
 
-LOG_LEVELS = ("error", "warning", "info", "debug")
-
-CONFIG_FILENAME = "config.toml"
-APP_HOME_SUBDIRS = ("logs", "locks", "tmp")
-DEFAULT_APP_HOME_DIRNAME = ".mailquery"
-
-DEFAULT_LOG_LEVEL = "info"
-DEFAULT_MAX_SIZE_MB = 10
-DEFAULT_SEARCH_LIMIT = 20
-DEFAULT_SEARCH_MAX_SCAN = 5000
-DEFAULT_SEARCH_MAX_AGE = "1y"
-DEFAULT_SEARCH_MAX_AGE_SECONDS = 365 * 86400
-DEFAULT_SEARCH_ALLOW_INCLUDE_MAILBOX = False
-DEFAULT_NEW_LIMIT = 100
-DEFAULT_LOOKBACK = "10min"
-
-#: ``[attachments]`` defaults and accepted ranges.
-DEFAULT_ATTACHMENTS_ENABLED = True
-DEFAULT_MAX_FILE_SIZE_MB = 100
-DEFAULT_MAX_TOTAL_SIZE_MB = 200
-DEFAULT_MAX_COUNT = 50
-MIN_MAX_FILE_SIZE_MB = 1
-MAX_MAX_FILE_SIZE_MB = 500
-MIN_MAX_TOTAL_SIZE_MB = 1
-MAX_MAX_TOTAL_SIZE_MB = 1024
-MIN_MAX_COUNT = 1
-MAX_MAX_COUNT = 500
-DEFAULT_ATTACHMENT_TIMEOUT_SECONDS = 60
-MIN_ATTACHMENT_TIMEOUT_SECONDS = 10
-MAX_ATTACHMENT_TIMEOUT_SECONDS = 600
-ATTACHMENTS_KEYS = (
-    "enabled",
-    "max_file_size_mb",
-    "max_total_size_mb",
-    "max_count",
-    "timeout_seconds",
-)
-
-MIN_MAX_SIZE_MB = 1
-MAX_MAX_SIZE_MB = 1024
-MIN_SEARCH_LIMIT = 1
-MAX_SEARCH_LIMIT = 200
-MIN_SEARCH_MAX_SCAN = 100
-MAX_SEARCH_MAX_SCAN = 50000
-MIN_SEARCH_MAX_AGE_SECONDS = 86400  # 1 day
-MAX_SEARCH_MAX_AGE_SECONDS = 100 * 365 * 86400  # 100 years
-MIN_NEW_LIMIT = 1
-MAX_NEW_LIMIT = 500
-
-MIN_LOOKBACK_SECONDS = 60  # 1 min
-MAX_LOOKBACK_SECONDS = 86400  # 1 day
-MIN_UUID_PREFIX = 8
-
-# Fixed order used for top-level validation and error hints.
-_TOP_LEVEL_KEYS = (
-    "logging",
-    "search",
-    "new",
-    "attachments",
-    "content",
-    "lock",
-    "scope",
-)
-
-#: ``[content]`` values and the accepted URL display modes.
-DEFAULT_URL_DISPLAY = "neutralize"
-URL_DISPLAY_MODES = ("neutralize", "keep", "strip")
-CONTENT_KEYS = ("url_display",)
-
-DEFAULT_LOCK_RETRIES = 5
-MIN_LOCK_RETRIES = 0
-MAX_LOCK_RETRIES = 10
-DEFAULT_LOCK_INITIAL_DELAY_MS = 150
-MIN_LOCK_INITIAL_DELAY_MS = 10
-MAX_LOCK_INITIAL_DELAY_MS = 5000
-DEFAULT_LOCK_BACKOFF_FACTOR = 2.0
-MIN_LOCK_BACKOFF_FACTOR = 1
-MAX_LOCK_BACKOFF_FACTOR = 10
-LOCK_KEYS = ("retries", "initial_delay_ms", "backoff_factor")
-
 #: Built-in drivers: ``[scope]`` accounts of these resolve by label, email or UUID/prefix.
 _INTERNAL_DRIVERS = frozenset({"apple_mail", "outlook"})
 
-_DURATION_RE = re.compile(r"^(\d+)(min|h|d)$")
-_UNIT_SECONDS = {"min": 60, "h": 3600, "d": 86400}
-_MAX_AGE_RE = re.compile(r"^(\d+)(d|w|mo|y)$", re.IGNORECASE)
-_MAX_AGE_UNIT_SECONDS = {"d": 86400, "w": 7 * 86400, "mo": 30 * 86400, "y": 365 * 86400}
+MIN_UUID_PREFIX = 8
+
 _UUID_RE = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 )
@@ -127,93 +124,6 @@ _CONSERVATIVE_LABELS_HINT = (
     "account UUID (visible in `mailquery mailboxes`) in config.toml, or grant "
     "Full Disk Access"
 )
-
-
-@dataclass(frozen=True)
-class LoggingConfig:
-    level: str = DEFAULT_LOG_LEVEL
-    max_size_mb: int = DEFAULT_MAX_SIZE_MB
-    json: bool = False
-
-
-@dataclass(frozen=True)
-class SearchConfig:
-    default_limit: int = DEFAULT_SEARCH_LIMIT
-    max_scan: int = DEFAULT_SEARCH_MAX_SCAN
-    max_age: str = DEFAULT_SEARCH_MAX_AGE
-    max_age_seconds: int | None = DEFAULT_SEARCH_MAX_AGE_SECONDS
-    allow_include_mailbox: bool = DEFAULT_SEARCH_ALLOW_INCLUDE_MAILBOX
-
-
-@dataclass(frozen=True)
-class NewConfig:
-    default_limit: int = DEFAULT_NEW_LIMIT
-    lookback: str = DEFAULT_LOOKBACK
-    lookback_seconds: int = 600
-
-
-@dataclass(frozen=True)
-class AttachmentsConfig:
-    """``[attachments]`` table: defaults, limits and the ``enabled`` switch."""
-
-    enabled: bool = DEFAULT_ATTACHMENTS_ENABLED
-    max_file_size_mb: int = DEFAULT_MAX_FILE_SIZE_MB
-    max_total_size_mb: int = DEFAULT_MAX_TOTAL_SIZE_MB
-    max_count: int = DEFAULT_MAX_COUNT
-    timeout_seconds: int = DEFAULT_ATTACHMENT_TIMEOUT_SECONDS
-
-
-@dataclass(frozen=True)
-class ContentConfig:
-    """``[content]`` table: how untrusted content is presented in the output."""
-
-    url_display: str = DEFAULT_URL_DISPLAY
-
-
-@dataclass(frozen=True)
-class LockConfig:
-    """``[lock]`` table: retries, first pause and growth factor of the run lock."""
-
-    retries: int = DEFAULT_LOCK_RETRIES
-    initial_delay_ms: int = DEFAULT_LOCK_INITIAL_DELAY_MS
-    backoff_factor: float = DEFAULT_LOCK_BACKOFF_FACTOR
-
-
-@dataclass(frozen=True)
-class ScopeEntry:
-    """One ``[scope."<driver>:<cuenta>"]`` block exactly as written by the user.
-
-    ``driver`` is the explicit prefix (or ``None`` when the block uses the
-    platform's native driver) and ``account`` the reference inside that driver;
-    ``key`` keeps the raw key for messages. ``account_ref`` returns the account
-    reference in both forms, so callers do not re-split the key.
-    """
-
-    key: str
-    mailbox_list: tuple[str, ...] = ()
-    driver: str | None = None
-    account: str | None = None
-
-    @property
-    def account_ref(self) -> str:
-        """Account reference within the driver (the key itself when unprefixed)."""
-        return self.key if self.account is None else self.account
-
-
-@dataclass(frozen=True)
-class Config:
-    home: Path
-    logging: LoggingConfig = field(default_factory=LoggingConfig)
-    search: SearchConfig = field(default_factory=SearchConfig)
-    new: NewConfig = field(default_factory=NewConfig)
-    attachments: AttachmentsConfig = field(default_factory=AttachmentsConfig)
-    content: ContentConfig = field(default_factory=ContentConfig)
-    lock: LockConfig = field(default_factory=LockConfig)
-    scopes: tuple[ScopeEntry, ...] = ()
-
-    @property
-    def has_scopes(self) -> bool:
-        return bool(self.scopes)
 
 
 @dataclass(frozen=True)
@@ -249,33 +159,8 @@ def ensure_app_home(home: Path) -> None:
             pass
 
 
-def parse_duration(value: str) -> int:
-    """Parse a duration such as ``10min``/``2h``/``1d`` into seconds.
-
-    Raises :class:`MailqueryError` (E_CONFIG_INVALID) for invalid values.
-    """
-    invalid = config_error(
-        f"invalid duration: {value!r}",
-        'use a number followed by a unit: "min", "h" or "d" '
-        '(valid range 1min..1d, e.g. "10min", "2h", "1d")',
-    )
-    if not isinstance(value, str):
-        raise invalid
-    match = _DURATION_RE.match(value.strip())
-    if match is None:
-        raise invalid
-    amount = int(match.group(1))
-    seconds = amount * _UNIT_SECONDS[match.group(2)]
-    if not MIN_LOOKBACK_SECONDS <= seconds <= MAX_LOOKBACK_SECONDS:
-        raise config_error(
-            f"duration out of range: {value!r}",
-            'valid range: 1min..1d (e.g. "10min", "2h", "1d")',
-        )
-    return seconds
-
-
 # --------------------------------------------------------------------------- #
-# Loading and strict validation
+# Loading and tolerant readers
 # --------------------------------------------------------------------------- #
 
 
@@ -317,11 +202,13 @@ def load_config(
 
 
 def load_logging_config(home: Path) -> LoggingConfig:
-    """Read only the ``[logging]`` table of ``config.toml``; never raises.
+    """Read only the log table of ``config.toml``; never raises.
 
-    A missing file, invalid TOML, an unreadable file or an invalid ``[logging]``
-    table yields the defaults (text, ``info``, 10 MB), so a caller that only
-    needs the log settings is not blocked by any other part of the file.
+    The table is ``[runtime.logging]``, or the former ``[logging]`` while the
+    former layout is still accepted. A missing file, invalid TOML, an unreadable
+    file or an invalid table yields the defaults (text, ``info``, 10 MB), so a
+    caller that only needs the log settings is not blocked by any other part of
+    the file.
     """
     path = Path(home) / CONFIG_FILENAME
     try:
@@ -329,455 +216,36 @@ def load_logging_config(home: Path) -> LoggingConfig:
             data: Any = tomllib.load(handle)
         if not isinstance(data, dict):  # pragma: no cover - tomllib returns a dict
             return LoggingConfig()
+        runtime = data.get("runtime")
+        if isinstance(runtime, dict) and "logging" in runtime:
+            if "logging" in data:
+                return LoggingConfig()
+            return _parse_logging(runtime["logging"], "[runtime.logging]")
         return _parse_logging(data.get("logging"))
     except (OSError, tomllib.TOMLDecodeError, MailqueryError):
         return LoggingConfig()
 
 
-def _default_registry() -> "BackendRegistry":
-    """A ``BackendRegistry`` with the platform defaults, imported lazily."""
-    from mailquery.backends.registry import BackendRegistry
+def load_mcp_config(home: Path) -> McpConfig:
+    """Read only ``commands.mcp.max_bytes``; never raises.
 
-    return BackendRegistry()
-
-
-def _parse_config(
-    home: Path, data: dict[str, Any], registry: "BackendRegistry | None" = None
-) -> Config:
-    for key in data:
-        if key not in _TOP_LEVEL_KEYS:
-            raise _unknown_top_level(key, data[key])
-
-    logging_cfg = _parse_logging(data.get("logging"))
-    search_cfg = _parse_search(data.get("search"))
-    new_cfg = _parse_new(data.get("new"))
-    attachments_cfg = _parse_attachments(data.get("attachments"))
-    content_cfg = _parse_content(data.get("content"))
-    lock_cfg = _parse_lock(data.get("lock"))
-    scopes = _parse_scopes(data.get("scope"), registry)
-    return Config(
-        home=home,
-        logging=logging_cfg,
-        search=search_cfg,
-        new=new_cfg,
-        attachments=attachments_cfg,
-        content=content_cfg,
-        lock=lock_cfg,
-        scopes=scopes,
-    )
-
-
-def _unknown_top_level(key: str, value: Any) -> MailqueryError:
-    if isinstance(value, dict):
-        return config_error(
-            f"unknown top-level section [{key}]",
-            'account blocks must be declared as [scope."<account-id>"], not as '
-            "top-level tables; only [logging], [search], [new], [attachments], "
-            "[content], [lock] and [scope.*] are allowed",
-            "unknown top-level section in config.toml",
-        )
-    return config_error(
-        f"unknown top-level key {key!r}",
-        "only the [logging], [search], [new], [attachments], [content], [lock] "
-        "and [scope.*] sections are allowed; see docs/config.example.toml",
-        "unknown top-level key in config.toml",
-    )
-
-
-def _as_table(value: Any, display: str) -> dict[str, Any]:
-    if not isinstance(value, dict):
-        raise config_error(
-            f"{display} must be a TOML table",
-            f"write it as a table, e.g. [{display}] with its keys indented below",
-        )
-    return value
-
-
-def _unknown_key(display: str, allowed: Sequence[str], key: str) -> MailqueryError:
-    allowed_text = ", ".join(allowed) if allowed else "none"
-    return config_error(
-        f"unknown key {display}.{key}",
-        f"remove it; allowed keys in this table: {allowed_text}",
-    )
-
-
-def _parse_int(
-    table: dict[str, Any],
-    *,
-    display: str,
-    key: str,
-    default: int,
-    minimum: int,
-    maximum: int,
-) -> int:
-    value = table.get(key, default)
-    if isinstance(value, bool) or not isinstance(value, int):
-        raise config_error(
-            f"{display}.{key} must be an integer",
-            f"set {key} to an integer between {minimum} and {maximum}",
-        )
-    if not minimum <= value <= maximum:
-        raise config_error(
-            f"{display}.{key} out of range: {value}",
-            f"valid range: {minimum}..{maximum}",
-        )
-    return value
-
-
-def _parse_number(
-    table: dict[str, Any],
-    *,
-    display: str,
-    key: str,
-    default: float,
-    minimum: int,
-    maximum: int,
-) -> float:
-    """Read an integer or decimal value within ``minimum..maximum`` as a float."""
-    value = table.get(key, default)
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise config_error(
-            f"{display}.{key} must be a number",
-            f"set {key} to a number between {minimum} and {maximum}",
-        )
-    if not minimum <= value <= maximum:
-        raise config_error(
-            f"{display}.{key} out of range: {value}",
-            f"valid range: {minimum}..{maximum}",
-        )
-    return float(value)
-
-
-def _parse_logging(value: Any) -> LoggingConfig:
-    if value is None:
-        return LoggingConfig()
-    table = _as_table(value, "logging")
-    for key in table:
-        if key == "retention_days":
-            raise config_error(
-                "unknown key [logging].retention_days",
-                "retention_days was replaced by max_size_mb",
-            )
-        if key not in ("level", "max_size_mb", "json"):
-            raise _unknown_key("[logging]", ("level", "max_size_mb", "json"), key)
-    level = table.get("level", DEFAULT_LOG_LEVEL)
-    if not isinstance(level, str) or level not in LOG_LEVELS:
-        raise config_error(
-            f"invalid [logging].level: {level!r}",
-            f"valid values: {', '.join(LOG_LEVELS)}",
-        )
-    max_size_mb = _parse_int(
-        table,
-        display="[logging]",
-        key="max_size_mb",
-        default=DEFAULT_MAX_SIZE_MB,
-        minimum=MIN_MAX_SIZE_MB,
-        maximum=MAX_MAX_SIZE_MB,
-    )
-    json_log = table.get("json", False)
-    if not isinstance(json_log, bool):
-        raise config_error(
-            f"[logging].json must be a boolean: {json_log!r}",
-            "use true or false",
-        )
-    return LoggingConfig(level=level, max_size_mb=max_size_mb, json=json_log)
-
-
-def _parse_max_age(value: Any) -> tuple[str, int | None]:
-    """Validate a ``[search].max_age`` value into its ``(text, seconds)`` pair.
-
-    Accepts ``"none"`` (case-insensitive; the seconds are ``None``, meaning no
-    upper bound) and durations ``<N>(d|w|mo|y)`` (case-insensitive, ``N >= 1``,
-    with ``w = 7d``, ``mo = 30d`` and ``y = 365d``) within 1 day and 100 years.
-    Any other type, format, unit or out-of-range value raises E_CONFIG_INVALID
-    with the valid format and range in the hint.
+    The value is read from disk on every call so a change applies without a
+    restart. A missing file, invalid TOML or an invalid value yields
+    ``McpConfig()`` (40000 bytes), so ``mcp serve`` always starts and the child
+    process reports the strict validation error.
     """
-    if not isinstance(value, str):
-        raise config_error(
-            "[search].max_age must be a string",
-            'set max_age to "none" or a duration 1d..100y (e.g. "3mo")',
-        )
-    stripped = value.strip()
-    if stripped.lower() == "none":
-        return stripped, None
-    match = _MAX_AGE_RE.match(stripped)
-    if match is None:
-        raise config_error(
-            f"invalid [search].max_age: {value!r}",
-            'use "none" or "<N><unit>" with unit d, w, mo or y '
-            '(valid range 1d..100y, e.g. "3mo")',
-        )
-    seconds = int(match.group(1)) * _MAX_AGE_UNIT_SECONDS[match.group(2).lower()]
-    if not MIN_SEARCH_MAX_AGE_SECONDS <= seconds <= MAX_SEARCH_MAX_AGE_SECONDS:
-        raise config_error(
-            f"[search].max_age out of range: {value!r}",
-            'valid range: 1d..100y (e.g. "3mo")',
-        )
-    return stripped, seconds
-
-
-def _parse_search(value: Any) -> SearchConfig:
-    if value is None:
-        return SearchConfig()
-    table = _as_table(value, "search")
-    allowed = ("default_limit", "max_scan", "max_age", "allow_include_mailbox")
-    for key in table:
-        if key not in allowed:
-            raise _unknown_key("[search]", allowed, key)
-    default_limit = _parse_int(
-        table, display="[search]", key="default_limit",
-        default=DEFAULT_SEARCH_LIMIT, minimum=MIN_SEARCH_LIMIT, maximum=MAX_SEARCH_LIMIT,
-    )
-    max_scan = _parse_int(
-        table, display="[search]", key="max_scan",
-        default=DEFAULT_SEARCH_MAX_SCAN, minimum=MIN_SEARCH_MAX_SCAN, maximum=MAX_SEARCH_MAX_SCAN,
-    )
-    max_age, max_age_seconds = _parse_max_age(table.get("max_age", DEFAULT_SEARCH_MAX_AGE))
-    allow_include = table.get("allow_include_mailbox", DEFAULT_SEARCH_ALLOW_INCLUDE_MAILBOX)
-    if not isinstance(allow_include, bool):
-        raise config_error(
-            f"[search].allow_include_mailbox must be a boolean: {allow_include!r}",
-            "use true or false",
-        )
-    return SearchConfig(
-        default_limit=default_limit, max_scan=max_scan,
-        max_age=max_age, max_age_seconds=max_age_seconds,
-        allow_include_mailbox=allow_include,
-    )
-
-
-def _parse_new(value: Any) -> NewConfig:
-    if value is None:
-        return NewConfig()
-    table = _as_table(value, "new")
-    for key in table:
-        if key not in ("default_limit", "lookback"):
-            raise _unknown_key("[new]", ("default_limit", "lookback"), key)
-    default_limit = _parse_int(
-        table,
-        display="[new]",
-        key="default_limit",
-        default=DEFAULT_NEW_LIMIT,
-        minimum=MIN_NEW_LIMIT,
-        maximum=MAX_NEW_LIMIT,
-    )
-    lookback = table.get("lookback", DEFAULT_LOOKBACK)
-    if not isinstance(lookback, str):
-        raise config_error(
-            "[new].lookback must be a duration string",
-            'e.g. lookback = "10min" (valid range 1min..1d)',
-        )
-    lookback_seconds = parse_duration(lookback)
-    return NewConfig(
-        default_limit=default_limit,
-        lookback=lookback,
-        lookback_seconds=lookback_seconds,
-    )
-
-
-def _parse_attachments(value: Any) -> AttachmentsConfig:
-    """``[attachments]``: closed schema, defaults and accepted ranges."""
-    if value is None:
-        return AttachmentsConfig()
-    table = _as_table(value, "attachments")
-    for key in table:
-        if key not in ATTACHMENTS_KEYS:
-            raise _unknown_key("[attachments]", ATTACHMENTS_KEYS, key)
-    enabled = table.get("enabled", DEFAULT_ATTACHMENTS_ENABLED)
-    if not isinstance(enabled, bool):
-        raise config_error(
-            f"[attachments].enabled must be a boolean: {enabled!r}",
-            "use true or false",
-        )
-    max_file_size_mb = _parse_int(
-        table,
-        display="[attachments]",
-        key="max_file_size_mb",
-        default=DEFAULT_MAX_FILE_SIZE_MB,
-        minimum=MIN_MAX_FILE_SIZE_MB,
-        maximum=MAX_MAX_FILE_SIZE_MB,
-    )
-    max_total_size_mb = _parse_int(
-        table,
-        display="[attachments]",
-        key="max_total_size_mb",
-        default=DEFAULT_MAX_TOTAL_SIZE_MB,
-        minimum=MIN_MAX_TOTAL_SIZE_MB,
-        maximum=MAX_MAX_TOTAL_SIZE_MB,
-    )
-    max_count = _parse_int(
-        table,
-        display="[attachments]",
-        key="max_count",
-        default=DEFAULT_MAX_COUNT,
-        minimum=MIN_MAX_COUNT,
-        maximum=MAX_MAX_COUNT,
-    )
-    if max_total_size_mb < max_file_size_mb:
-        raise config_error(
-            "[attachments].max_total_size_mb "
-            f"({max_total_size_mb}) must be >= max_file_size_mb ({max_file_size_mb})",
-            "raise max_total_size_mb or lower max_file_size_mb so the total limit is "
-            "at least the per-file limit (defaults: 100 and 200)",
-        )
-    timeout_seconds = _parse_int(
-        table,
-        display="[attachments]",
-        key="timeout_seconds",
-        default=DEFAULT_ATTACHMENT_TIMEOUT_SECONDS,
-        minimum=MIN_ATTACHMENT_TIMEOUT_SECONDS,
-        maximum=MAX_ATTACHMENT_TIMEOUT_SECONDS,
-    )
-    return AttachmentsConfig(
-        enabled=enabled,
-        max_file_size_mb=max_file_size_mb,
-        max_total_size_mb=max_total_size_mb,
-        max_count=max_count,
-        timeout_seconds=timeout_seconds,
-    )
-
-
-def _parse_content(value: Any) -> ContentConfig:
-    """``[content]``: closed schema and the URL display mode."""
-    if value is None:
-        return ContentConfig()
-    table = _as_table(value, "content")
-    for key in table:
-        if key not in CONTENT_KEYS:
-            raise _unknown_key("[content]", CONTENT_KEYS, key)
-    url_display = table.get("url_display", DEFAULT_URL_DISPLAY)
-    if not isinstance(url_display, str) or url_display not in URL_DISPLAY_MODES:
-        raise config_error(
-            f"[content].url_display must be one of "
-            f"{', '.join(URL_DISPLAY_MODES)} (got {url_display!r})",
-            'set [content].url_display = "neutralize", "keep" or "strip" in '
-            "~/.mailquery/config.toml",
-            "invalid [content].url_display in config.toml",
-        )
-    return ContentConfig(url_display=url_display)
-
-
-def _parse_lock(value: Any) -> LockConfig:
-    """``[lock]``: closed schema; each missing key takes its default."""
-    if value is None:
-        return LockConfig()
-    table = _as_table(value, "lock")
-    for key in table:
-        if key not in LOCK_KEYS:
-            raise _unknown_key("[lock]", LOCK_KEYS, key)
-    retries = _parse_int(
-        table,
-        display="[lock]",
-        key="retries",
-        default=DEFAULT_LOCK_RETRIES,
-        minimum=MIN_LOCK_RETRIES,
-        maximum=MAX_LOCK_RETRIES,
-    )
-    initial_delay_ms = _parse_int(
-        table,
-        display="[lock]",
-        key="initial_delay_ms",
-        default=DEFAULT_LOCK_INITIAL_DELAY_MS,
-        minimum=MIN_LOCK_INITIAL_DELAY_MS,
-        maximum=MAX_LOCK_INITIAL_DELAY_MS,
-    )
-    backoff_factor = _parse_number(
-        table,
-        display="[lock]",
-        key="backoff_factor",
-        default=DEFAULT_LOCK_BACKOFF_FACTOR,
-        minimum=MIN_LOCK_BACKOFF_FACTOR,
-        maximum=MAX_LOCK_BACKOFF_FACTOR,
-    )
-    return LockConfig(
-        retries=retries,
-        initial_delay_ms=initial_delay_ms,
-        backoff_factor=backoff_factor,
-    )
-
-
-def _parse_scopes(
-    value: Any, registry: "BackendRegistry | None" = None
-) -> tuple[ScopeEntry, ...]:
-    if value is None:
-        return ()
-    table = _as_table(value, "scope")
-    entries: list[ScopeEntry] = []
-    catalog: "BackendRegistry | None" = registry
-    for account_key, block in table.items():
-        display = f'[scope."{account_key}"]'
-        if not isinstance(account_key, str) or not account_key.strip():
-            raise config_error(
-                "empty account identifier in [scope]",
-                'use a label, a unique email or a UUID, e.g. [scope."iCloud (user@example.com)"]',
-                "invalid account block in config.toml",
-            )
-        # The key is split at the FIRST ':' into driver and account.
-        # Without a prefix the block uses the platform's native driver, resolved
-        # later by ``resolve_scope``; a label containing ':' must declare the
-        # prefix explicitly.
-        driver: str | None = None
-        account: str | None = None
-        if ":" in account_key:
-            prefix, account = account_key.split(":", 1)
-            if not is_valid_driver(prefix):
-                raise driver_unknown(prefix)
-            if not account.strip():
-                raise config_error(
-                    f"empty account identifier in {display}",
-                    'declare the account after the driver prefix, e.g. '
-                    '[scope."apple_mail:you@icloud.com"]',
-                    "invalid account block in config.toml",
-                )
-            if catalog is None:
-                catalog = _default_registry()
-            if not catalog.is_installed(prefix):
-                raise driver_unknown(prefix)
-            driver = prefix
-        if not isinstance(block, dict):
-            raise config_error(
-                f"{display} must be a TOML table",
-                'declare each account as its own table, e.g. [scope."iCloud (user@example.com)"]',
-                "invalid account block in config.toml",
-            )
-        for inner_key in block:
-            if inner_key != "mailbox_list":
-                raise config_error(
-                    f"unknown key {display}.{inner_key}",
-                    'the only allowed key inside an account block is "mailbox_list"',
-                    "unknown key in an account block of config.toml",
-                )
-        raw_refs = block.get("mailbox_list", [])
-        if not isinstance(raw_refs, list):
-            raise config_error(
-                f"{display}.mailbox_list must be an array of strings",
-                'write it as a TOML array, e.g. mailbox_list = ["Invoices", "Archive"]',
-                "invalid mailbox_list in config.toml",
-            )
-        refs: list[str] = []
-        for index, ref in enumerate(raw_refs):
-            if not isinstance(ref, str):
-                raise config_error(
-                    f"{display}.mailbox_list[{index}] must be a string",
-                    "each mailbox reference must be a string (name, path or URL)",
-                    "invalid mailbox_list in config.toml",
-                )
-            if not ref.strip():
-                raise config_error(
-                    f"{display}.mailbox_list[{index}] must not be empty",
-                    "use a mailbox name, path or URL as shown by `mailquery mailboxes`",
-                    "invalid mailbox_list in config.toml",
-                )
-            refs.append(ref)
-        entries.append(
-            ScopeEntry(
-                key=account_key,
-                mailbox_list=tuple(refs),
-                driver=driver,
-                account=account,
-            )
-        )
-    return tuple(entries)
+    path = Path(home) / CONFIG_FILENAME
+    try:
+        with path.open("rb") as handle:
+            data: Any = tomllib.load(handle)
+        if not isinstance(data, dict):  # pragma: no cover - tomllib returns a dict
+            return McpConfig()
+        commands = data.get("commands")
+        if not isinstance(commands, dict):
+            return McpConfig()
+        return _parse_mcp(commands.get("mcp"))
+    except (OSError, tomllib.TOMLDecodeError, MailqueryError):
+        return McpConfig()
 
 
 # --------------------------------------------------------------------------- #
