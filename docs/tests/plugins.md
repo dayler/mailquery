@@ -37,7 +37,7 @@ Requisitos: AC-03 · Archivo: `tests/test_config.py`
 | .03 | N | Un prefijo de driver no instalado ⇒ `E_DRIVER_UNKNOWN` (exit 2). |
 
 
-#### UT-DRV-04 — `[attachments]`
+#### UT-DRV-04 — `[commands.attachments]`
 
 Requisitos: AC-14, RF-40, RF-47 · Archivo: `tests/test_config.py`
 
@@ -47,7 +47,7 @@ Requisitos: AC-14, RF-40, RF-47 · Archivo: `tests/test_config.py`
 | .02 | P | Valores válidos personalizados se aceptan y exponen. |
 | .03 | N | `enabled` no booleano; `max_file_size_mb` 0, 501, `"100"`, `true`; `max_total_size_mb` 0, 1025; `max_count` 0, 501 ⇒ `E_CONFIG_INVALID`. |
 | .04 | N | `max_total_size_mb < max_file_size_mb` ⇒ `E_CONFIG_INVALID` con hint. |
-| .05 | N | Clave desconocida en `[attachments]` o sección desconocida ⇒ `E_CONFIG_INVALID`. |
+| .05 | N | Clave desconocida en `[commands.attachments]` o sección desconocida ⇒ `E_CONFIG_INVALID`. |
 
 
 #### UT-DRV-05 — `doctor driver`

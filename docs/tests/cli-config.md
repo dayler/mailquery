@@ -14,9 +14,9 @@ Requisitos: RF-19 · Archivo: `tests/test_config.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | N | `[logging].retention_days = 7` ⇒ `E_CONFIG_INVALID` con el hint `retention_days was replaced by max_size_mb`. |
+| .01 | N | `[runtime.logging].retention_days = 7` ⇒ `E_CONFIG_INVALID` con el hint `retention_days was replaced by max_size_mb`. |
 
-#### UT-CFG-03 — `[content]`
+#### UT-CFG-03 — `[commands].url_display`
 
 Requisitos: RF-63 · Archivo: `tests/test_config.py`
 
@@ -24,10 +24,10 @@ Requisitos: RF-63 · Archivo: `tests/test_config.py`
 |---|---|---|
 | .01 | P | Sin tabla ⇒ `neutralize`; `neutralize`, `keep` y `strip` son válidos. |
 | .02 | N | `url_display = "raw"` y `url_display = 1` ⇒ `E_CONFIG_INVALID`, exit 2, `hint` con `neutralize`, `keep` y `strip`, antes de abrir el store. |
-| .03 | N | Una clave desconocida en `[content]` ⇒ `E_CONFIG_INVALID`, exit 2. |
-| .04 | N | `content = 1` (valor que no es una tabla) ⇒ `E_CONFIG_INVALID`, exit 2, antes de abrir el store. |
+| .03 | N | Una clave desconocida en `[commands]` ⇒ `E_CONFIG_INVALID`, exit 2. |
+| .04 | N | `commands = 1` (valor que no es una tabla) ⇒ `E_CONFIG_INVALID`, exit 2, antes de abrir el store. |
 
-#### UT-CFG-04 — `[attachments].timeout_seconds`
+#### UT-CFG-04 — `[commands.attachments].timeout_seconds`
 
 Requisitos: AC-43 · Archivo: `tests/test_config.py`
 
@@ -57,10 +57,10 @@ Requisitos: RF-84 · Archivo: `tests/test_config.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `load_logging_config` toma `level`, `max_size_mb` y `json` de `[logging]` aunque el resto del archivo no sea válido. |
-| .02 | B | Archivo ausente, TOML inválido o `[logging]` inválida ⇒ texto, `info` y 10 MB, sin lanzar. |
+| .01 | P | `load_logging_config` toma `level`, `max_size_mb` y `json` de `[runtime.logging]` aunque el resto del archivo no sea válido. |
+| .02 | B | Archivo ausente, TOML inválido o `[runtime.logging]` inválida ⇒ texto, `info` y 10 MB, sin lanzar. |
 
-#### UT-CFG-07 — `[lock]`
+#### UT-CFG-07 — `[runtime.lock]`
 
 Requisitos: RF-89, AC-80 · Archivo: `tests/test_config.py`
 
@@ -68,16 +68,16 @@ Requisitos: RF-89, AC-80 · Archivo: `tests/test_config.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Sin `[lock]`: `retries = 5`, `initial_delay_ms = 150` y `backoff_factor = 2`. Con una sección que solo declara `retries`, las otras dos claves valen su valor por defecto. |
+| .01 | P | Sin `[runtime.lock]`: `retries = 5`, `initial_delay_ms = 150` y `backoff_factor = 2`. Con una sección que solo declara `retries`, las otras dos claves valen su valor por defecto. |
 | .02 | B | Se aceptan `retries` 0 y 10; `initial_delay_ms` 10 y 5000; `backoff_factor` 1, 1.5 y 10. |
 | .03 | N | `retries` igual a `-1`, `11`, `"5"`, `5.0` o `true` ⇒ `E_CONFIG_INVALID` (exit 2) con el rango 0 a 10 en el `hint`: `valid range: 0..10` fuera de rango y `set retries to an integer between 0 and 10` con otro tipo. |
 | .04 | N | `initial_delay_ms` igual a `9` o `5001` ⇒ `E_CONFIG_INVALID` con `valid range: 10..5000` en el `hint`. |
 | .05 | N | `backoff_factor` igual a `0.5`, `11`, `"2"` o `true` ⇒ `E_CONFIG_INVALID` con el rango 1 a 10 en el `hint`: `valid range: 1..10` fuera de rango y `set backoff_factor to a number between 1 and 10` con otro tipo. |
-| .06 | N | La clave `max_delay_ms` en `[lock]` ⇒ `E_CONFIG_INVALID` con `retries`, `initial_delay_ms` y `backoff_factor` en el `hint`. |
-| .07 | N | Los `hint` de sección desconocida y de clave de primer nivel desconocida nombran `[lock]`, después de `[content]`. |
-| .08 | P | `load_logging_config` con `[lock] retries = 11` devuelve la configuración del log sin fallar. |
+| .06 | N | La clave `max_delay_ms` en `[runtime.lock]` ⇒ `E_CONFIG_INVALID` con `retries`, `initial_delay_ms` y `backoff_factor` en el `hint`. |
+| .07 | N | Los `hint` de sección desconocida y de clave de primer nivel desconocida nombran `[scope]`, `[commands]` y `[runtime]`. |
+| .08 | P | `load_logging_config` con `[runtime.lock] retries = 11` devuelve la configuración del log sin fallar. |
 
-#### UT-CFG-08 — `[search].max_age`
+#### UT-CFG-08 — `[commands.search].max_age`
 
 Requisitos: RF-96, AC-126 · Archivo: `tests/test_config.py`
 
@@ -85,11 +85,11 @@ Requisitos: RF-96, AC-126 · Archivo: `tests/test_config.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Ausencia de `config.toml` o de `[search].max_age` ⇒ `max_age == "1y"` y `max_age_seconds == 365 * 86400`. |
+| .01 | P | Ausencia de `config.toml` o de `[commands.search].max_age` ⇒ `max_age == "1y"` y `max_age_seconds == 365 * 86400`. |
 | .02 | P | Unidades válidas (`1d`, `2w`, `3mo`, `1y`, `100y`, mayúsculas `3MO`) ⇒ segundos exactos (`d=86400`, `w=7d`, `mo=30d`, `y=365d`). |
 | .03 | P | `"none"` y `"NONE"` ⇒ `max_age_seconds is None`. |
 | .04 | N | Valores inválidos (`"0d"`, `"10min"`, `"2h"`, `"101y"`, `""`, `"abc"`, `90`, `false`) ⇒ `E_CONFIG_INVALID` (exit 2) con formato y rango en `hint`. |
-| .05 | N | Clave desconocida en `[search]` ⇒ `E_CONFIG_INVALID` nombrando `max_age` en el `hint`. |
+| .05 | N | Clave desconocida en `[commands.search]` ⇒ `E_CONFIG_INVALID` nombrando `max_age` en el `hint`. |
 
 #### UT-CLI-04 — Opciones que no existen
 
@@ -404,14 +404,14 @@ Requisitos: RF-110, RF-111, AC-175, AC-176 · Archivo: `tests/test_config_reorg.
 | .05 | N | Subtabla o clave desconocida dentro de `[commands]` o `[runtime]` ⇒ `E_CONFIG_INVALID` (exit `2`). |
 | .06 | N | Mezclar en el mismo archivo una sección heredada (p. ej. `[search]`) y su equivalente nueva (`[commands.search]`) ⇒ `E_CONFIG_INVALID`. |
 | .07 | P | `[commands].url_display` antes y después de subtablas `[commands.search]`, y tipos escalares inválidos (`commands = "bad"`) ⇒ `E_CONFIG_INVALID`. |
-| .08 | P | El adaptador temporal mantiene la compatibilidad con `tests/test_config.py` y sigue leyendo las seis secciones heredadas. |
-| .09 | N | [pendiente] Sección heredada `[search]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands.search]`). |
-| .10 | N | [pendiente] Sección heredada `[new]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands.new]`). |
-| .11 | N | [pendiente] Sección heredada `[attachments]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands.attachments]`). |
-| .12 | N | [pendiente] Sección heredada `[content]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands].url_display`). |
-| .13 | N | [pendiente] Sección heredada `[logging]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[runtime.logging]`). |
-| .14 | N | [pendiente] Sección heredada `[lock]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[runtime.lock]`). |
-| .15 | N | [pendiente] `load_logging_config` y `load_mcp_config` ante un archivo con secciones heredadas siguen sin lanzar en `mcp serve` y devuelven defaults seguros (el proceso hijo devuelve `E_CONFIG_INVALID`). |
+| .08 | P | Un archivo con las seis secciones heredadas (`[search]`, `[new]`, `[attachments]`, `[content]`, `[logging]` y `[lock]`) ⇒ `E_CONFIG_INVALID`. |
+| .09 | N | Sección heredada `[search]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands.search]`). |
+| .10 | N | Sección heredada `[new]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands.new]`). |
+| .11 | N | Sección heredada `[attachments]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands.attachments]`). |
+| .12 | N | Sección heredada `[content]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands].url_display`). |
+| .13 | N | Sección heredada `[logging]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[runtime.logging]`). |
+| .14 | N | Sección heredada `[lock]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[runtime.lock]`). |
+| .15 | N | `load_logging_config` y `load_mcp_config` ante un archivo con secciones heredadas siguen sin lanzar en `mcp serve` y devuelven defaults seguros (el proceso hijo devuelve `E_CONFIG_INVALID`). |
 
 #### UT-CLI-24 — Ayuda de `mailquery config`
 
