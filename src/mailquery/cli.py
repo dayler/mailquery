@@ -2342,6 +2342,7 @@ def _emit_doctor_report(
 ) -> None:
     """Write the doctor payload (JSON or text report) and log the end line.
 
+    The payload always carries ``version``, the running application version.
     With ``failures`` the payload keeps only the checks that fail and the ones
     not evaluated, plus the ``not_evaluated`` names after ``checks``; the same
     filtering applies to every plugin section. Checks and plugins are always
@@ -2351,19 +2352,16 @@ def _emit_doctor_report(
     if failures:
         kept_checks, not_evaluated = _filter_doctor_checks(checks)
         kept_plugins = _filter_doctor_plugins(plugins)
-        payload = _success_payload(
-            "doctor",
-            {
-                "checks": kept_checks,
-                "not_evaluated": not_evaluated,
-                "plugins": kept_plugins,
-                "warnings": [],
-            },
-        )
+        body = {
+            "version": __version__,
+            "checks": kept_checks,
+            "not_evaluated": not_evaluated,
+            "plugins": kept_plugins,
+            "warnings": [],
+        }
     else:
-        payload = _success_payload(
-            "doctor", {"checks": checks, "plugins": plugins, "warnings": []}
-        )
+        body = {"version": __version__, "checks": checks, "plugins": plugins, "warnings": []}
+    payload = _success_payload("doctor", body)
     if json_output:
         write_json(payload, compact)
     else:

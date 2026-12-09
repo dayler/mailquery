@@ -221,6 +221,7 @@ class FailuresAllPassTests(_DoctorCase):
                 "ok",
                 "command",
                 "generated_at",
+                "version",
                 "checks",
                 "not_evaluated",
                 "plugins",
@@ -355,7 +356,7 @@ class WithoutFailuresTests(_DoctorCase):
         payload = self.run_doctor_json()
         self.assertEqual(
             list(payload),
-            ["ok", "command", "generated_at", "checks", "plugins", "warnings"],
+            ["ok", "command", "generated_at", "version", "checks", "plugins", "warnings"],
         )
         self.assertEqual(payload["plugins"], [])
         self.assertEqual(len(payload["checks"]), 11)

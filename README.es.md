@@ -324,54 +324,55 @@ La parte de cuenta es la etiqueta que muestra `mailquery mailboxes`, el email si
 es único o el UUID (o un prefijo de ≥ 8 caracteres); con espacios, puntos o `@`
 va entre comillas. Una etiqueta que contenga `:` debe declararse con el prefijo
 de driver explícito, porque el primer `:` separa el driver. Un bloque `[scope]`
-de un driver no instalado falla con `E_DRIVER_UNKNOWN` (exit 2). Todas las
-propiedades (`[logging]`, `[search]`, `[new]`, `[attachments]`, `[content]`,
-`[lock]`, cuentas) están en
+de un driver no instalado falla con `E_DRIVER_UNKNOWN` (exit 2). Las únicas
+tablas raíz válidas son `[scope]`, `[commands]` y `[runtime]`: las opciones de
+comando viven en `[commands]` y `[commands.*]`, y el logging y el lock de
+ejecución en `[runtime]` y `[runtime.*]`. Todas las propiedades están en
 [`docs/config.example.toml`](docs/config.example.toml) y en el PRD §15.
 Precedencia: flags de la CLI, `config.toml`, defaults. La rotación diaria del log
-de la 1.x se reemplazó por `[logging].max_size_mb`; la clave retirada da
+de la 1.x se reemplazó por `[runtime.logging].max_size_mb`; la clave retirada da
 `E_CONFIG_INVALID` con el hint `retention_days was replaced by max_size_mb`.
-El formato del log se elige en cada ejecución con `[logging].json`: con `true`,
+El formato del log se elige en cada ejecución con `[runtime.logging].json`: con `true`,
 la ejecución escribe JSON Lines en `~/.mailquery/logs/mailquery.jsonl` en lugar
 del texto plano `~/.mailquery/logs/mailquery.log`:
 
 ```toml
-[logging]
+[runtime.logging]
 json = true                    # false (default): texto en mailquery.log
 ```
 
-### Configuración de búsqueda (`[search]`)
+### Configuración de búsqueda (`[commands.search]`)
 
 ```toml
-[search]
+[commands.search]
 default_limit = 20             # 1..200
 max_scan = 5000                # 100..50000
 max_age = "1y"                 # "none" o 1d..100y; tope de cuánto puede retroceder la búsqueda
 allow_include_mailbox = false  # true | false (default false): permite search --include-mailbox
 ```
 
-`--since` es **obligatorio** en `search`, y `[search].max_age` es el tope duro
+`--since` es **obligatorio** en `search`, y `[commands.search].max_age` es el tope duro
 de cuánto pueden retroceder `--since` y `--until` (default `"1y"`; `"none"`
 desactiva el límite). Una ventana anterior a `now - max_age` falla con
 `E_TIME_OUT_OF_RANGE` (exit 4) antes de abrir el cliente. **No hay flag de
 anulación** en la CLI ni en el servidor MCP: para permitir ventanas más
-antiguas hay que subir `[search].max_age` en `config.toml`. Para el día a día
+antiguas hay que subir `[commands.search].max_age` en `config.toml`. Para el día a día
 empieza con `--since 3mo` y no busques más atrás de 3 meses sin preguntar antes
 al usuario.
 
-`[search].allow_include_mailbox` vale `false` por defecto (sin flag de
+`[commands.search].allow_include_mailbox` vale `false` por defecto (sin flag de
 anulación en la CLI ni en el servidor MCP): las búsquedas se quedan dentro de
 las cuentas y carpetas declaradas en `config.toml` (`INBOX` y `mailbox_list`),
 y pasar `--include-mailbox` / `include_mailbox` falla antes de abrir el cliente
 de correo con `E_INCLUDE_MAILBOX_DISABLED` (exit 4). Solo el operador puede
-activarlo (por ejemplo con `mailquery config set search.allow_include_mailbox
+activarlo (por ejemplo con `mailquery config set commands.search.allow_include_mailbox
 true`), e incluso entonces el agente solo debe usar `--include-mailbox` cuando el
 usuario pida explícitamente buscar fuera de `config.toml`.
 
-### Recuperación de adjuntos (`[attachments]`)
+### Recuperación de adjuntos (`[commands.attachments]`)
 
 ```toml
-[attachments]
+[commands.attachments]
 enabled = true                 # true | false (default true)
 max_file_size_mb = 100         # 1..500, por adjunto
 max_total_size_mb = 200        # 1..1024 (>= max_file_size_mb), por ejecución
@@ -405,10 +406,10 @@ plugin. El núcleo nunca los lee, crea, rota ni borra. Un plugin que necesite
 temporales usa `~/.mailquery/tmp/plugin-<driver>/` (0700/0600) y los limpia él
 mismo. Los secretos nunca deben escribirse en `config.toml` ni en `state.json`.
 
-### Presentación del contenido (`[content]`)
+### Presentación del contenido (`[commands]`)
 
 ```toml
-[content]
+[commands]
 url_display = "neutralize"     # neutralize | keep | strip (default neutralize)
 ```
 
@@ -425,10 +426,24 @@ comando la acepta. Un valor inválido o una clave desconocida da
 los warnings, los textos de error, las direcciones y los identificadores no se
 transforman nunca.
 
-### Reintento del lock de ejecución (`[lock]`)
+### Servidor MCP (`[commands.mcp]`)
 
 ```toml
-[lock]
+[commands.mcp]
+max_bytes = 40000              # 4096..10000000 (default 40000)
+```
+
+`mailquery mcp serve` aplica `max_bytes` a cada llamada a `search` sin
+`count: true`, y a cada llamada a `new` y `show`, que omita el parámetro
+`max_bytes`; un `max_bytes` explícito prevalece y `search` con `count: true`
+nunca recibe el tope automático. El valor se lee en cada llamada, así que un
+cambio en `config.toml` aplica desde la llamada siguiente sin reiniciar el
+servidor. El `--max-bytes` de la CLI no tiene default implícito.
+
+### Reintento del lock de ejecución (`[runtime.lock]`)
+
+```toml
+[runtime.lock]
 retries = 5                    # 0..10; 0 = un solo intento (default 5)
 initial_delay_ms = 150         # 10..5000 (default 150)
 backoff_factor = 2             # 1..10, entero o decimal (default 2)
@@ -450,7 +465,7 @@ después de liberarse.
 
 Si el último reintento falla, el comando da `E_LOCKED` (exit 5) con el message
 `another mailquery run is already in progress` y el hint `still held after
-<R> retries: <path>; retry later ([lock] in ~/.mailquery/config.toml sets the
+<R> retries: <path>; retry later ([runtime.lock] in ~/.mailquery/config.toml sets the
 retries)`. Con `retries = 0` el comando hace un solo intento y, si el lock está
 ocupado, da `E_LOCKED` con el hint `wait for the running invocation to
 finish and retry (the harness should only retry exit code 5)`. No poder crear o
@@ -462,12 +477,12 @@ interrumpido durante una pausa termina sin tomar el lock y sin leer ni escribir
 el estado.
 
 Un valor fuera de rango o de otro tipo, o una clave desconocida dentro de
-`[lock]`, da `E_CONFIG_INVALID` (exit 2) en los comandos de datos, con el rango
+`[runtime.lock]`, da `E_CONFIG_INVALID` (exit 2) en los comandos de datos, con el rango
 válido o las claves admitidas en el `hint`. El chequeo `lock` de `doctor` hace
 un solo intento con cualquier configuración e informa `available` o `held by
-another mailquery process`; un `[lock]` inválido aparece en el chequeo
+another mailquery process`; un `[runtime.lock]` inválido aparece en el chequeo
 `config`. Una llamada MCP reintenta lo que reintenta su comando y el servidor no
-añade espera propia; `mcp serve` no lee `[lock]`, así que arranca con una
+añade espera propia; `mcp serve` no lee `[runtime.lock]`, así que arranca con una
 sección inválida y cada llamada devuelve entonces el `E_CONFIG_INVALID` de su
 comando.
 
@@ -650,8 +665,8 @@ sanos y nunca lista carpetas: cada cuenta seleccionada se declara solo con
 existentes e imprime un diff unificado (`No changes.` cuando no hay cambios).
 `--dry-run` imprime el archivo o el diff sin escribir; `--yes --account
 "<cuenta>"` (repetible) ejecuta sin interacción y falla con `E_USAGE` (exit 2)
-si no hay TTY ni flags; `--advanced` pregunta además por `search.max_age`,
-`attachments.enabled` y `content.url_display`. Toda escritura valida el
+si no hay TTY ni flags; `--advanced` pregunta además por `commands.search.max_age`,
+`commands.attachments.enabled` y `commands.url_display`. Toda escritura valida el
 resultado en memoria, guarda una copia `config.toml.bak-<AAAAMMDDhhmmss>`,
 escribe de forma atómica con permisos `0600` en un directorio `0700` y termina
 con `doctor`. Nunca modifica un store de correo ni `~/.mailquery/<driver>.toml`,
@@ -685,7 +700,9 @@ declarada. `config` nunca lee ni escribe `~/.mailquery/<driver>.toml`, y
 
 Filtros: `--subject`, `--text`, `--text-any`, `--from`, `--to`, `--cc`,
 `--not-from`, `--not-subject`, `--since`, `--until`, `--unread`, `--flagged`,
-`--has-attachments`, `--include-mailbox` y `--limit` (default 20, máx. 200) y
+`--has-attachments`, `--include-mailbox` y `--limit` (default 20; máx. 500 en una
+búsqueda de metadatos o 200 cuando `--text`/`--text-any` lee cuerpos),
+`--cursor TOKEN` y `--raw-cursor` (paginación sin estado, ver abajo) y
 `--max-bytes N` (el tope de la respuesta, ver abajo).
 `--fields` añade campos a la fila por defecto (ver
 abajo). `--group-by` agrupa los resultados y `--count` devuelve solo cuántos
@@ -693,19 +710,19 @@ mensajes cumplen los filtros (ver abajo). `--matches` añade el contexto de cada
 coincidencia de `--text` a cada fila (ver abajo). `--strip-links` sustituye cada
 URL del asunto, los nombres, el extracto, el cuerpo y las ventanas de contexto
 de coincidencias devueltos por `[link omitted]`, por encima de
-`[content].url_display`. Los patrones son
+`[commands].url_display`. Los patrones son
 subcadenas con comodines `*` y `?`, sin distinguir mayúsculas ni acentos; en
 `--subject`, los términos separados por espacios son AND. Fechas: ISO 8601 o
 relativas (`30min`, `24h`, `7d`, `1w`, `1mo`, `1y`, `now`, `today`,
 `yesterday`); `--since` incluye y `--until` excluye.
 `--since` es **obligatorio** en `search` (también con `--count` y `--group-by`):
 toda búsqueda debe declarar su ventana temporal. Está sujeto a
-`[search].max_age` (default `"1y"`, `"none"` lo desactiva; ver `[search]` en
+`[commands.search].max_age` (default `"1y"`, `"none"` lo desactiva; ver `[commands.search]` en
 Configuración): un `--since` o `--until` anterior al límite falla con
 `E_TIME_OUT_OF_RANGE` (exit 4) antes de abrir el cliente, con el límite activo
 en el `hint`. Empieza con `--since 3mo`; no busques más atrás de 3 meses sin
 preguntar antes al usuario. No hay ninguna opción de CLI ni de MCP para saltar
-`[search].max_age`: la única forma de permitir ventanas más antiguas es subir
+`[commands.search].max_age`: la única forma de permitir ventanas más antiguas es subir
 el límite en `config.toml`.
 
 **Filtros de cuerpo.** `--text` compara contra el cuerpo del mensaje, y
@@ -731,7 +748,7 @@ coincidencia empieza en un tramo que el recorte de texto citado omitiría sin
 `--keep-quoted`, y `"body"` en caso contrario, así que un mensaje reenviado cuyo
 cuerpo se conserva íntegro cuenta como `"body"`; `matches` es igual con o sin
 `--keep-quoted`, que nunca cambia qué mensajes coinciden. La ventana aplica el
-modo de URL activo (`--strip-links`, `[content].url_display` o `neutralize`) y
+modo de URL activo (`--strip-links`, `[commands].url_display` o `neutralize`) y
 nunca parte una URL. Requiere al menos un patrón `--text` no vacío (si no,
 `E_USAGE`, exit 2) y no se puede combinar con `--count` (`E_USAGE`, exit 2); no
 es un valor de `--fields`, y `--fields all` no lo incluye. Pedir `--matches`
@@ -842,14 +859,14 @@ de fecha usan la zona horaria local de `date_received`. La respuesta sustituye `
 `groups[]`: cada grupo lleva sus claves en el orden pedido, su `count` y sus
 mensajes más recientes, de más reciente a más antiguo. Con `--group-by`,
 `--limit` es el número de mensajes por grupo (0 a 50, 5 por defecto;
-`[search].default_limit` no aplica) y el `from`/`mailbox` de la agrupación no se
+`[commands.search].default_limit` no aplica) y el `from`/`mailbox` de la agrupación no se
 repite en las filas; con `--group-by thread` se omite `conversation_id` de
 ellas. Los grupos con el mensaje más reciente van primero; un
 grupo sin fechas y un grupo con alguna clave `null` van después. Como máximo se
-devuelven 50 grupos: si hay más, `truncated` es `true`, se emite
+devuelven 100 grupos: si hay más, `truncated` es `true`, se emite
 `W_RESULTS_TRUNCATED` y `hint` dice cuántos grupos quedaron fuera. `--count`
 devuelve solo `ok`, `command`, `generated_at`, `content_notice`, `count`, `hint`,
-`warnings` y `scan`: el total tras deduplicar y sin el límite de 200. Su
+`warnings` y `scan`: el total tras deduplicar y sin el límite de 500. Su
 `warnings[]` lleva los warnings de la llamada y, cuando el escaneo de cuerpo
 supera los umbrales de abajo, `W_COSTLY_SCAN`. No se admite con `--fields`,
 `--group-by`, `--limit` ni `--max-bytes`, y `new` tampoco lo acepta.
@@ -871,8 +888,10 @@ medida por `--max-bytes` y se conserva cuando se cortan filas o grupos.
 **Tope de bytes.** `--max-bytes N` acota el tamaño UTF-8 de la respuesta JSON,
 medido sobre el texto exacto que se escribe en stdout (incluido el LF final,
 indentado por defecto o compacto con `--compact`). `N` es un entero de `4096` a
-`10000000`; no hay clave en `config.toml` ni tope por defecto implícito, así que
-sin la opción no se aplica ningún tope de bytes. La respuesta entrega siempre al
+`10000000`. En la CLI no hay clave en `config.toml` ni tope por defecto
+implícito, así que sin la opción no se aplica ningún tope de bytes; en
+`mcp serve` el servidor aplica `commands.mcp.max_bytes` (40000 por defecto)
+cuando la llamada omite `max_bytes`. La respuesta entrega siempre al
 menos un elemento y el corte nunca parte uno: sin `--group-by` conserva las
 filas iniciales que caben y, si la fila siguiente comparte el segundo de
 `date_received` con la última fila entregada, se detiene antes de ese segundo;
@@ -881,15 +900,27 @@ quedan fuera filas o grupos, `truncated` es `true`, `count` es el número de
 filas entregadas (con `--group-by`, el número de mensajes que cumplen los
 filtros), `warnings[]` lleva `W_RESULTS_TRUNCATED: <n> more message(s) omitted
 by --max-bytes` o `... more group(s) omitted by --max-bytes` (el total no
-entregado) y `hint` dice cómo continuar: `pass --until <date_received> to
-continue, or raise --max-bytes / narrow the filters` con el `date_received` de
-la última fila entregada, `raise --max-bytes, reduce --fields or narrow the
-filters` si esa fila tiene `date_received: null`, o `<n> more group(s) omitted by
---max-bytes; lower --limit, reduce --fields, raise --max-bytes or refine the
-filters` con `--group-by`. Una segunda llamada con ese `--until` (exclusivo) y
-los mismos filtros devuelve la página siguiente; las filas de un segundo nunca
-se parten entre páginas. Si no queda nada fuera de la página, `truncated`,
-`warnings[]` y `hint` se mantienen como sin `--max-bytes`.
+entregado) y `hint` dice cómo continuar. En un `search` plano, la respuesta
+lleva `next_cursor` y el `hint` dice `pass --cursor with next_cursor to
+continue, or narrow the filters / raise --max-bytes`; una segunda llamada con
+ese `--cursor` y los mismos filtros devuelve la página siguiente, sin duplicados
+ni omisiones, y las filas de un segundo nunca se parten entre páginas. Con
+`--group-by`, el `hint` cuenta los grupos omitidos. Si no queda nada fuera de la
+página, `truncated`, `warnings[]`, `hint` y `next_cursor` se mantienen como sin
+`--max-bytes`.
+
+**Paginación (`--cursor` / `next_cursor`).** Toda `search` plana truncada
+responde `next_cursor`, un token opaco que guarda la posición de la última fila
+entregada. Pásalo en `--cursor TOKEN` con los mismos filtros para continuar;
+omítelo para empezar de nuevo. El token no tiene estado (el servidor no guarda
+nada entre llamadas) y funciona en CLI y MCP: la herramienta MCP `search` lo
+toma como el parámetro de tipo string `cursor` y oculta `--raw-cursor`.
+`--raw-cursor` es una opción de depuración que acepta y emite la forma JSON
+cruda en lugar del token codificado; solo existe en la CLI. `--cursor` y
+`--raw-cursor` no se pueden combinar con `--count` ni con `--group-by`
+(`E_USAGE`, exit 2), un token malformado o usado con otros filtros falla con
+`E_USAGE` (exit 2), y un cursor creado antes de `now - [commands.search].max_age`
+falla con `E_TIME_OUT_OF_RANGE` (exit 4).
 
 ```bash
 mailquery search --subject factura --since 6mo --group-by domain,month --limit 1
@@ -919,7 +950,7 @@ Cuando `search` no encuentra nada (`count: 0`), `hint` dice cuántas carpetas y
 cuentas se buscaron sin nombres de carpetas ni de cuentas:
 `no messages matched in 2 folder(s) of 2 account(s) configured in config.toml`
 (o `no messages matched in 2 folder(s) of 2 account(s); ask the user before
-searching other folders` cuando `[search].allow_include_mailbox = true`). Un
+searching other folders` cuando `[commands.search].allow_include_mailbox = true`). Un
 store excluido no cuenta; si no se lee ninguna cuenta (ninguna declarada o
 todas excluidas), `hint` sigue en `null` y aparece `W_NO_ACCOUNTS`. `new` sin
 correo nuevo mantiene `hint: null`.
@@ -927,12 +958,12 @@ correo nuevo mantiene `hint: null`.
 `--text` y `--text-any` leen el cuerpo de cada candidato en una sola pasada, así
 que multiplican el trabajo: mantén su ventana pequeña (`--since 3mo` salvo que
 el usuario pida más). Toda búsqueda de `search` está acotada por `--since` y
-`[search].max_age`; si quedan más de `[search].max_scan` candidatos (default
+`[commands.search].max_age`; si quedan más de `[commands.search].max_scan` candidatos (default
 5000), falla con `E_SCAN_TOO_LARGE` (exit 4) nombrando `--text-any` cuando es
 uno de los filtros. En Windows, `--to` y `--cc` **no acotan** `--text` ni
 `--text-any` (comprobarlos obliga a abrir cada mensaje); en macOS sí.
 `--include-mailbox` solo acepta carpetas de cuentas declaradas, está
-deshabilitado por defecto (`[search].allow_include_mailbox = false`, fallando
+deshabilitado por defecto (`[commands.search].allow_include_mailbox = false`, fallando
 con `E_INCLUDE_MAILBOX_DISABLED`), requiere autorización explícita del usuario
 incluso cuando está habilitado y añade `W_SCOPE_EXPANDED` a `warnings[]`
 cuando se buscan carpetas extra fuera de `config.toml`. `scan.mode` es
@@ -949,20 +980,21 @@ dimensiona la consulta con `--count`, resúmela con `--group-by` o acótala con
 
 Mensajes recibidos desde la última ejecución, **una sola vez**: usa un cursor
 global guardado en `~/.mailquery/state.json`; `--limit` vale
-`[new].default_limit` (100) por defecto y admite como máximo 500. `--peek`
+`[commands.new].default_limit` (100) por defecto y admite como máximo 500. `--peek`
 devuelve los nuevos sin avanzar el cursor ni escribir estado. `--fields` añade
 campos a la misma fila mínima de seis campos que `search` (`new --fields
 snippet` para un resumen; el cursor avanza igual con cualquier selección).
 `--strip-links` fuerza `strip` en esa ejecución. La **primera
 corrida** (sin cursor) emite, en orden ascendente, los mensajes recibidos en la
-ventana `[new].lookback` (default `10min`) anteriores al más reciente del
+ventana `[commands.new].lookback` (default `10min`) anteriores al más reciente del
 alcance, al menos ese, y añade `W_FIRST_RUN`; las siguientes emiten lo que llegó
 después del cursor. Las cuentas o carpetas añadidas después no emiten su
 histórico (usa `search`). Los mensajes con fecha nula o futura se ignoran hasta
 que su fecha sea válida.
 
 **Tope de bytes.** `--max-bytes N` también acota la respuesta de `new` (mismo
-rango, sin clave en `config.toml`). Con cursor guardado entrega los mensajes más
+rango; en la CLI no hay clave en `config.toml` y en MCP aplica el tope
+automático de `commands.mcp.max_bytes`). Con cursor guardado entrega los mensajes más
 antiguos de la página que caben (siempre al menos uno); la primera corrida
 entrega los más recientes de la ventana, en orden ascendente (siempre el más
 reciente). Sin `--peek`, una corrida truncada **avanza el cursor y el anillo de
@@ -1041,7 +1073,8 @@ que haría pasar ese tope, y todos los uids que vienen después, se listan en
 `--fields subject`) no hay tope de cuerpo.
 
 **Tope de bytes.** `--max-bytes N` también acota la respuesta de `show` (mismo
-rango, sin clave en `config.toml`) y se aplica con o sin `body_text`: los uids se
+rango; en la CLI no hay clave en `config.toml` y en MCP aplica el tope
+automático de `commands.mcp.max_bytes`) y se aplica con o sin `body_text`: los uids se
 procesan en el orden pedido y corta el primero de los dos topes que se alcance
 (60.000 caracteres de cuerpo o `--max-bytes`). El primer mensaje legible se
 entrega siempre aunque supere `--max-bytes`. El uid cuyo mensaje haría superar el
@@ -1060,7 +1093,7 @@ objeto de error, solo cuando no se entrega ningún mensaje. Un uid con formato
 inválido o más de 50 uids hacen fallar la llamada entera antes de abrir nada, y
 `show` solo escribe en la caché de ids nativos de Outlook (ver abajo); fuera de
 ella nunca escribe. `--strip-links` fuerza `strip` en esa ejecución, por encima
-de `[content].url_display`.
+de `[commands].url_display`.
 
 `--show-native-id` es una opción de depuración: muestra el id nativo del driver
 en `messages[].uid` en lugar del uid corto, y los warnings de cada mensaje
@@ -1178,13 +1211,13 @@ mailquery attachment apple_mail:83301 --index 2 --force
   de adjuntos están en el mismo sistema de archivos y la publicación es
   atómica.
 - **Límites:** `max_count` (solo `--all`, incluidos los aciertos de caché),
-  `max_file_size_mb` y `max_total_size_mb` de `[attachments]`; excederlos da
+  `max_file_size_mb` y `max_total_size_mb` de `[commands.attachments]`; excederlos da
   `E_ATTACHMENT_TOO_LARGE` (exit 4).
 - **Disponibilidad:** un adjunto que no está local (`not_local`, `not_downloaded`,
   `unsupported`, `network`) falla con `E_ATTACHMENT_UNAVAILABLE` (exit 3); el
   contenido corrupto o S/MIME falla con `E_ATTACHMENT_UNREADABLE` (exit 3). Un
   mensaje S/MIME nunca se reporta como “sin adjuntos”.
-- **Tope:** cada adjunto tiene el tope `[attachments].timeout_seconds` (60 s por
+- **Tope:** cada adjunto tiene el tope `[commands.attachments].timeout_seconds` (60 s por
   defecto). Al vencer, el comando falla con `E_CLIENT_TIMEOUT` (exit 3) y sin
   archivos nuevos, también cuando un plugin externo deja de entregar bytes.
 - **Contenido activo:** `W_ATTACHMENT_ACTIVE_CONTENT` avisa cuando los bytes de
@@ -1230,8 +1263,8 @@ iniciales y con `-` convertido en `_`: `include_mailbox` es `--include-mailbox`,
 es el argumento posicional de `show` y `attachment` y es obligatorio. Como en
 la CLI, `since` es un parámetro **obligatorio** de la herramienta `search`: una
 llamada sin él falla en la validación de esquema con `E_USAGE`, y un `since` o
-`until` anterior a `[search].max_age` falla con `E_TIME_OUT_OF_RANGE` (exit 4).
-`include_mailbox` obedece a `[search].allow_include_mailbox` (por defecto
+`until` anterior a `[commands.search].max_age` falla con `E_TIME_OUT_OF_RANGE` (exit 4).
+`include_mailbox` obedece a `[commands.search].allow_include_mailbox` (por defecto
 `false`, fallando con `E_INCLUDE_MAILBOX_DISABLED`, exit 4), y las
 instrucciones del servidor exigen quedarse dentro de `config.toml` salvo que el
 usuario pida lo contrario explícitamente. `doctor`
@@ -1247,9 +1280,19 @@ descripción de cada parámetro es la línea de ayuda de su opción, así que la
 
 `max_bytes` es la opción `--max-bytes N` de `search`, `new` y `show` como
 parámetro entero de esas tres herramientas (`integer` en el esquema de la
-herramienta); no tiene clave en `config.toml` ni tope por defecto implícito.
-Como el hijo se ejecuta siempre con `--compact` y el servidor devuelve su stdout
+herramienta). Cuando una llamada lo omite, el servidor aplica
+`commands.mcp.max_bytes` (40000 por defecto) a `search` sin `count: true`, `new`
+y `show`; un valor explícito prevalece y `search` con `count: true` nunca recibe
+el tope automático. El servidor lee la clave en cada llamada, así que un cambio
+en `config.toml` aplica desde la llamada siguiente sin reiniciarlo. Como el
+hijo se ejecuta siempre con `--compact` y el servidor devuelve su stdout
 sin el LF final, la respuesta medida ocupa un byte más que el bloque `text`.
+
+Una `search` truncada lleva `next_cursor` en su JSON; la herramienta `search`
+lo toma de vuelta como el parámetro de tipo string `cursor` para obtener la
+página siguiente con los mismos filtros. `cursor` no se puede combinar con
+`count` ni con `group_by`; `raw_cursor` no forma parte del esquema de la
+herramienta.
 
 El servidor no lee correo, ni el estado, ni ningún driver: cada llamada ejecuta
 un proceso hijo `mailquery` con el mismo entorno y directorio de trabajo, stdin
@@ -1327,7 +1370,7 @@ campos entregados.
 
 `body.available` indica si hay cuerpo local y `body.readable` si se pudo leer.
 Los warnings (`"W_CODIGO: motivo"`) no son errores. `W_RESULTS_TRUNCATED` aparece
-cuando `--limit`, el tope de 50 grupos o `--max-bytes` deja mensajes o grupos
+cuando `--limit`, el tope de 100 grupos o `--max-bytes` deja mensajes o grupos
 fuera de la respuesta; su motivo dice cuántos quedaron fuera (con el tope de
 bytes, `... omitted by --max-bytes`) y `hint` dice cómo continuar. En ambas
 plataformas:
@@ -1388,7 +1431,7 @@ señales del remitente aparecen aunque no se entregue `from`. `mailboxes` y
 `doctor` nunca emiten estos warnings; `attachment` solo emite
 `W_ATTACHMENT_ACTIVE_CONTENT`, en el orden de `attachments[]` y siguiendo la
 regla de agrupación de arriba. Las URLs se muestran según
-`[content]` (neutralizadas por defecto):
+`[commands]` (neutralizadas por defecto):
 
 | Texto | `neutralize` (default) | `strip` |
 |---|---|---|
@@ -1451,13 +1494,13 @@ or blocked attachments | 5 busy or transient error | 6 mail client not running`.
 | 2 | Uso, uid o configuración inválidos | `E_USAGE`, `E_CONFIG_INVALID`, `E_CONFIG_ACCOUNT_UNKNOWN`, `E_ACCOUNT_AMBIGUOUS`, `E_ACCOUNT_LABELS_UNAVAILABLE`, `E_ACCOUNT_NOT_IN_SCOPE`, `E_MAILBOX_NOT_FOUND`, `E_BAD_TIME`, `E_BAD_FILTER`, `E_DRIVER_UNKNOWN`, `E_ATTACHMENTS_DISABLED` |
 | 3 | Entorno inválido o fallo del driver | `E_STORE_NOT_FOUND`, `E_SCHEMA_UNSUPPORTED`, `E_PERMISSION`, `E_STATE_CORRUPT`, `E_CLIENT_UNSUPPORTED`, `E_DEPENDENCY_MISSING`, `E_CLIENT_TIMEOUT`, `E_PLUGIN_INCOMPATIBLE`, `E_PLUGIN_FAILED`, `E_ATTACHMENT_UNAVAILABLE`, `E_ATTACHMENT_UNREADABLE`, `E_IO` |
 | 4 | Consulta rechazada o adjuntos bloqueados | `E_TIME_OUT_OF_RANGE`, `E_SCAN_TOO_LARGE`, `E_ATTACHMENT_BLOCKED`, `E_ATTACHMENT_TOO_LARGE` |
-| 5 | Ocupado o transitorio (`E_LOCKED`: el lock de ejecución sigue ocupado tras los reintentos de `[lock]`, o la caché de ids nativos está bloqueada) | `E_LOCKED`, `E_DB_BUSY`, `E_CLIENT_BUSY` |
+| 5 | Ocupado o transitorio (`E_LOCKED`: el lock de ejecución sigue ocupado tras los reintentos de `[runtime.lock]`, o la caché de ids nativos está bloqueada) | `E_LOCKED`, `E_DB_BUSY`, `E_CLIENT_BUSY` |
 | 6 | Cliente de correo no disponible | `E_OUTLOOK_NOT_RUNNING` |
 
 ```text
 $ mailquery search --since 2y            # anterior a la ventana permitida: exit 4
-mailquery: E_TIME_OUT_OF_RANGE: --since '2y' is older than the allowed [search].max_age = "1y"
-mailquery: hint: request a window inside the last 1y (for example: --since 3mo) or raise [search].max_age in ~/.mailquery/config.toml
+mailquery: E_TIME_OUT_OF_RANGE: --since '2y' is older than the allowed [commands.search].max_age = "1y"
+mailquery: hint: request a window inside the last 1y (for example: --since 3mo) or raise [commands.search].max_age in ~/.mailquery/config.toml
 ```
 
 Con Outlook cerrado, `mailquery search --since 1w` termina con exit 6 y
@@ -1489,8 +1532,8 @@ confianza.
 ## Logs y privacidad
 
 `~/.mailquery/logs/mailquery.log`, texto plano; rota por tamaño
-(`[logging].max_size_mb`, default 10 MB, 5 archivos rotados). Con
-`[logging].json = true` la ejecución escribe
+(`[runtime.logging].max_size_mb`, default 10 MB, 5 archivos rotados). Con
+`[runtime.logging].json = true` la ejecución escribe
 `~/.mailquery/logs/mailquery.jsonl` en su lugar, un objeto JSON por línea, con
 la misma rotación. Cada ejecución escribe solo el archivo de su formato: el del
 otro formato, con sus rotados, no se modifica, no se rota ni se borra. Cada
@@ -1547,25 +1590,25 @@ abren ni ejecutan los archivos recuperados.
 | El comando usa otro Python o falla con `ModuleNotFoundError` | `pipx` instaló la app con otro intérprete | `pipx list`; `pipx reinstall --python <python> mailquery` |
 | `Failed to delete ...\pipx\trash\...`, `symlink missing or pointing to unexpected location` o `Access to the path ... is denied` en `mailquery.exe` (Windows) | Un proceso `mailquery` en ejecución (normalmente `mailquery mcp serve` lanzado por un cliente MCP como Claude Code o Antigravity) bloquea `mailquery.exe` y el venv de `pipx`, impidiendo que `pipx` o `Remove-Item` los reemplacen incluso como Administrador | Cierra los clientes MCP (o desactiva el servidor MCP de `mailquery`), luego ejecuta `Stop-Process -Name mailquery -Force -ErrorAction SilentlyContinue`, `Remove-Item -Force "$HOME\.local\bin\mailquery.exe"`, `Remove-Item -Recurse -Force "$env:LOCALAPPDATA\pipx\pipx\trash\*mailquery*"` y `pipx reinstall mailquery` |
 | `count: 0` y `W_NO_ACCOUNTS` | No hay cuentas declaradas | Ejecuta `mailquery init` o `mailquery config add "<cuenta>"` (ver `mailquery mailboxes --text`) |
-| `count: 0` sin warnings | Rango de fechas, patrón o carpeta | Revisa `--since`/`--until`, prueba un patrón más corto y mira `included` en `mailboxes`; añade carpetas permanentes con `mailquery config add` (o pregunta al usuario antes de usar `--include-mailbox` si `search.allow_include_mailbox = true`); `new` no emite histórico: usa `search` |
+| `count: 0` sin warnings | Rango de fechas, patrón o carpeta | Revisa `--since`/`--until`, prueba un patrón más corto y mira `included` en `mailboxes`; añade carpetas permanentes con `mailquery config add` (o pregunta al usuario antes de usar `--include-mailbox` si `commands.search.allow_include_mailbox = true`); `new` no emite histórico: usa `search` |
 | `W_STORE_EXCLUDED` (Windows) | La cuenta declarada es un store excluido (compartido, online, ruta de red…) | Mira el motivo en `mailboxes` → `excluded_stores` |
 | `E_PERMISSION` (3) | Falta FDA en macOS, o no hay permiso sobre el home o sobre una caché | Ver [Permisos](#permisos) |
 | `E_DEPENDENCY_MISSING` / `E_CLIENT_UNSUPPORTED` (3, Windows) | Falta `pywin32` / no hay Outlook clásico 16.0 | `pipx reinstall mailquery` / instala Outlook clásico |
 | `E_OUTLOOK_NOT_RUNNING` (6) | Outlook cerrado, o sesión o nivel de integridad distinto | Abre Outlook clásico con el mismo usuario y sin elevar; reintenta |
-| `E_CLIENT_TIMEOUT` (3) | Una operación de metadatos de un driver tardó más de 30 s (en Outlook, posible aviso de seguridad), una llamada a un plugin superó su corte duro, o un adjunto superó `[attachments].timeout_seconds` (60 s por defecto) | Revisa `mailquery doctor`; para un plugin remoto lento sube `timeout_seconds` (10–600); no reintentes en bucle |
-| `E_DB_BUSY`, `E_LOCKED`, `E_CLIENT_BUSY` (5) | Store u Outlook ocupados, lock de ejecución aún ocupado tras los reintentos de `[lock]` (5 por defecto, 4,65 s en total) o caché de ids nativos bloqueada | Reintenta una vez tras una pausa; con muchas ejecuciones en paralelo sube `[lock].retries` |
+| `E_CLIENT_TIMEOUT` (3) | Una operación de metadatos de un driver tardó más de 30 s (en Outlook, posible aviso de seguridad), una llamada a un plugin superó su corte duro, o un adjunto superó `[commands.attachments].timeout_seconds` (60 s por defecto) | Revisa `mailquery doctor`; para un plugin remoto lento sube `timeout_seconds` (10–600); no reintentes en bucle |
+| `E_DB_BUSY`, `E_LOCKED`, `E_CLIENT_BUSY` (5) | Store u Outlook ocupados, lock de ejecución aún ocupado tras los reintentos de `[runtime.lock]` (5 por defecto, 4,65 s en total) o caché de ids nativos bloqueada | Reintenta una vez tras una pausa; con muchas ejecuciones en paralelo sube `[runtime.lock].retries` |
 | `E_STATE_CORRUPT` (3) | `state.json` dañado, migración imposible o un uid del cursor cuyo driver no está instalado (solo afecta a `new`) | Renómbralo (la siguiente ejecución de `new` será primera corrida y emitirá la ventana de `lookback` otra vez) o reinstala el plugin |
 | `E_DRIVER_UNKNOWN` (2) | El prefijo de driver de un bloque `[scope]` o del uid no está instalado | `mailquery -v` lista los drivers instalados; `pipx inject mailquery <paquete-del-plugin>`; revisa la forma `[a-z0-9_]{1,64}` |
 | `E_PLUGIN_INCOMPATIBLE` / `E_PLUGIN_FAILED` (3) | El plugin no cumple la API 1 o falló en runtime | Reinstala/actualiza el plugin; `mailquery doctor` muestra el detalle del `driver` |
-| `E_ATTACHMENTS_DISABLED` (2) | `[attachments].enabled = false` | Pon `enabled = true` en `config.toml` |
+| `E_ATTACHMENTS_DISABLED` (2) | `[commands.attachments].enabled = false` | Pon `enabled = true` en `config.toml` |
 | `E_ATTACHMENT_BLOCKED` (4) | Un nombre, extensión o contenido ejecutable peligroso en **cualquier** adjunto del mensaje | No reintentes; el mensaje completo está bloqueado. Revísalo en el cliente de correo bajo tu responsabilidad |
-| `E_ATTACHMENT_TOO_LARGE` (4) | Se superó un límite de `[attachments]` | Sube el límite o recupera solo un adjunto con `--index` |
+| `E_ATTACHMENT_TOO_LARGE` (4) | Se superó un límite de `[commands.attachments]` | Sube el límite o recupera solo un adjunto con `--index` |
 | `E_ATTACHMENT_UNAVAILABLE` (3) | El adjunto no está disponible (`not_local`, `not_downloaded`, `unsupported`, `network`); un plugin `"remote"` obtiene los bytes desde su origen, así que `network` significa que ese origen falló | Abre el mensaje en el cliente para un driver local; para un plugin `"remote"` revisa su red y su configuración, y reintenta |
 | `E_ATTACHMENT_UNREADABLE` (3) | El adjunto está corrupto o protegido con S/MIME | Revísalo en el cliente de correo; los adjuntos S/MIME no se pueden extraer |
 | `E_IO` (3) | Fallo de E/S de la caché de adjuntos, la caché de ids nativos o el staging (espacio, cuota, sistema de archivos) | Revisa el espacio libre y los permisos de `~/.mailquery`, y reintenta |
-| `E_TIME_OUT_OF_RANGE` / `E_SCAN_TOO_LARGE` (4) | `--since`/`--until` anterior a `[search].max_age` / demasiados candidatos | Busca dentro de `[search].max_age` (empieza con `--since 3mo`) o sube `search.max_age` en `config.toml`; para demasiados candidatos sube `search.max_scan` (máx. 50000) |
-| `E_INCLUDE_MAILBOX_DISABLED` (4) | `--include-mailbox` / `include_mailbox` usado con `[search].allow_include_mailbox = false` (por defecto) | Añade la carpeta con `mailquery config add` o activa `mailquery config set search.allow_include_mailbox true` si quieres permitir ampliaciones puntuales |
-| `E_INTERNAL` (1) | Fallo inesperado | Revisa `~/.mailquery/logs/mailquery.log` (o `mailquery.jsonl` con `[logging].json = true`) con `--log-level debug` |
+| `E_TIME_OUT_OF_RANGE` / `E_SCAN_TOO_LARGE` (4) | `--since`/`--until` anterior a `[commands.search].max_age` / demasiados candidatos | Busca dentro de `[commands.search].max_age` (empieza con `--since 3mo`) o sube `commands.search.max_age` en `config.toml`; para demasiados candidatos sube `commands.search.max_scan` (máx. 50000) |
+| `E_INCLUDE_MAILBOX_DISABLED` (4) | `--include-mailbox` / `include_mailbox` usado con `[commands.search].allow_include_mailbox = false` (por defecto) | Añade la carpeta con `mailquery config add` o activa `mailquery config set commands.search.allow_include_mailbox true` si quieres permitir ampliaciones puntuales |
+| `E_INTERNAL` (1) | Fallo inesperado | Revisa `~/.mailquery/logs/mailquery.log` (o `mailquery.jsonl` con `[runtime.logging].json = true`) con `--log-level debug` |
 
 ## Licencia
 

@@ -131,10 +131,10 @@ MESSAGE_DIR_RE = re.compile(r"(/attachments/[a-z0-9_]+/)([^/]+)")
 def _normalize(value: object, root: Path) -> object:
     """Replace run-dependent values so payloads can be compared to goldens."""
     if isinstance(value, dict):
-        if value.get("name") == "python" and "detail" in value:
-            value = {**value, "detail": "<PYTHON>"}
-        if value.get("name") == "home" and "detail" in value:
-            value = {**value, "detail": "<HOME>"}
+        if value.get("name") in ("python", "home") and "detail" in value:
+            value = {**value, "detail": f"<{value['name'].upper()}>"}
+        if value.get("command") == "doctor" and "version" in value:
+            value = {**value, "version": "<VERSION>"}
         return {
             key: _normalize(item, root)
             for key, item in value.items()
@@ -1898,7 +1898,7 @@ _STALE_TEXT_PATTERNS: dict[str, re.Pattern[str]] = {
 #: Text the README must document (DOC-01.03/05, AC-21).
 _README_CONTRACT_FEATURES = (
     '[scope."<driver>',
-    "[attachments]",
+    "[commands.attachments]",
     "mailquery attachment",
     "--index",
     "--all",
@@ -1959,7 +1959,7 @@ class ReadmeDocumentationTest(_DocumentationCase):
             self.assertIsNone(match, match.group(0) if match else "")
 
     def test_doc_01_03_documents_scope_attachments_doctor_and_version(self) -> None:
-        """DOC-01.03: README covers [scope] with driver, [attachments], attachment and doctor/version."""
+        """DOC-01.03: README covers [scope] with driver, [commands.attachments], attachment and doctor/version."""
         text = _read(README_EN)
         for feature in _README_CONTRACT_FEATURES:
             with self.subTest(feature=feature):
@@ -2317,29 +2317,29 @@ _LOCK_KEYS = {"retries", "initial_delay_ms", "backoff_factor"}
 
 
 def _lock_toml_block(text: str) -> str:
-    """Return the body of the first ```toml block of ``text`` that starts with ``[lock]``."""
-    match = re.search(r"```toml\r?\n(\[lock\]\r?\n.*?)```", text, re.DOTALL)
-    assert match is not None, "no ```toml block starting with [lock]"
+    """Return the body of the first ```toml block of ``text`` that starts with ``[runtime.lock]``."""
+    match = re.search(r"```toml\r?\n(\[runtime\.lock\]\r?\n.*?)```", text, re.DOTALL)
+    assert match is not None, "no ```toml block starting with [runtime.lock]"
     return match.group(1)
 
 
 class LockRetryDocumentationTest(_DocumentationCase):
     def test_doc_19_01_readmes_document_the_lock_section(self) -> None:
-        """DOC-19.01: both READMEs document [lock], its keys, defaults 5/150/2, ranges and retries = 0."""
+        """DOC-19.01: both READMEs document [runtime.lock], its keys, defaults 5/150/2, ranges and retries = 0."""
         defaults = LockConfig()
         for path in (README_EN, README_ES):
             text = _read(path)
             with self.subTest(document=path.name):
                 self.assertTrue(
-                    "`[content]`, `[lock]`" in _normalized(text), "[lock] missing after [content]"
+                    "`[runtime.lock]`" in _normalized(text), "[runtime.lock] missing"
                 )
                 block = _lock_toml_block(text)
                 parsed = tomllib.loads(block)
-                self.assertEqual(set(parsed), {"lock"})
-                self.assertEqual(set(parsed["lock"]), _LOCK_KEYS)
-                self.assertEqual(parsed["lock"]["retries"], defaults.retries)
-                self.assertEqual(parsed["lock"]["initial_delay_ms"], defaults.initial_delay_ms)
-                self.assertEqual(parsed["lock"]["backoff_factor"], defaults.backoff_factor)
+                self.assertEqual((set(parsed), set(parsed["runtime"])), ({"runtime"}, {"lock"}))
+                self.assertEqual(set(parsed["runtime"]["lock"]), _LOCK_KEYS)
+                self.assertEqual(parsed["runtime"]["lock"]["retries"], defaults.retries)
+                self.assertEqual(parsed["runtime"]["lock"]["initial_delay_ms"], defaults.initial_delay_ms)
+                self.assertEqual(parsed["runtime"]["lock"]["backoff_factor"], defaults.backoff_factor)
                 self.assertRegex(block, r"(?m)^retries = 5\s+#\s*0\.\.10\b")
                 self.assertRegex(block, r"(?m)^initial_delay_ms = 150\s+#\s*10\.\.5000\b")
                 self.assertRegex(block, r"(?m)^backoff_factor = 2\s+#\s*1\.\.10\b")
@@ -2463,7 +2463,7 @@ class ConversationDocumentationTest(_DocumentationCase):
             "uid, message_id, conversation_id, subject",
             "--include-mailbox",
             "truncated",
-            "50 threads",
+            "100 groups (threads)",
         ):
             with self.subTest(expected=expected):
                 self.assertIn(expected, flat)
@@ -2779,13 +2779,13 @@ class ByteCapDocumentationTests(unittest.TestCase):
             "10000000",
             "max_bytes",
             "W_RESULTS_TRUNCATED",
-            "--until",
+            "--cursor", "next_cursor",
             "not_delivered[]",
         )
         english = (
             "no `config.toml` key",
             "whole groups in order while they fit",
-            "pass --until <date_received> to continue",
+            "pass --cursor with next_cursor to continue",
             "advances the cursor and the uid ring only through the delivered messages",
             "60,000 body characters or `--max-bytes`",
             "`--fields`, `--group-by`, `--limit` or `--max-bytes`",
@@ -2793,7 +2793,7 @@ class ByteCapDocumentationTests(unittest.TestCase):
         spanish = (
             "no hay clave en `config.toml`",
             "grupos completos en orden mientras quepan",
-            "pass --until <date_received> to continue",
+            "pass --cursor with next_cursor to continue",
             "avanza el cursor y el anillo de uids solo con los mensajes entregados",
             "60.000 caracteres de cuerpo o `--max-bytes`",
             "`--fields`, `--group-by`, `--limit` ni `--max-bytes`",
@@ -2821,7 +2821,7 @@ class ByteCapDocumentationTests(unittest.TestCase):
         for needle in (
             "--max-bytes",
             "max_bytes",
-            "--until",
+            "--cursor", "next_cursor",
             "advances the cursor and the uid ring only through the delivered messages",
             "not_delivered[]",
             "response cap: 60,000 characters of body or `--max-bytes`",

@@ -1,6 +1,7 @@
 {
   "ok": true,
   "command": "doctor",
+  "version": "<VERSION>",
   "checks": [
     {
       "name": "python",

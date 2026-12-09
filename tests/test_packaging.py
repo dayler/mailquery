@@ -293,7 +293,7 @@ class JsonLogDocumentationTests(unittest.TestCase):
     """DOC-18.01: the two READMEs document the optional JSON Lines log."""
 
     def test_doc_18_01_readmes_document_the_json_log(self) -> None:
-        """DOC-18.01: both READMEs document [logging].json, mailquery.jsonl and one active format per run."""
+        """DOC-18.01: both READMEs document [runtime.logging].json, mailquery.jsonl and one active format per run."""
         for name, section, sentence in (
             (
                 "README.md",
@@ -308,7 +308,7 @@ class JsonLogDocumentationTests(unittest.TestCase):
         ):
             text = _readme(name)
             flat = " ".join(text.split())
-            self.assertIn("[logging].json", text, name)
+            self.assertIn("[runtime.logging].json", text, name)
             self.assertIn("mailquery.jsonl", text, name)
             self.assertIn(sentence, flat, name)
             body = _section(text, section)
@@ -479,7 +479,7 @@ class ConsumerDocumentsTests(unittest.TestCase):
 
 
 class SearchMaxAgeDocumentationTests(unittest.TestCase):
-    """DOC-26 — ``--since`` mandatory and ``[search].max_age`` in the consumer documents (AC-128)."""
+    """DOC-26 — ``--since`` mandatory and ``[commands.search].max_age`` in the consumer documents (AC-128)."""
 
     READMES = ("README.md", "README.es.md")
     #: Any ``mailquery search `` occurrence in the consumer documents.
@@ -526,18 +526,18 @@ class SearchMaxAgeDocumentationTests(unittest.TestCase):
         self.assertEqual(config.search.max_age_seconds, 365 * 86400)
 
     def test_doc_26_02_readmes_document_since_max_age_and_the_error(self) -> None:
-        """DOC-26.02: both READMEs document mandatory ``--since``, ``[search].max_age``, ``E_TIME_OUT_OF_RANGE`` and ``3mo``; no ``E_UNBOUNDED_SCAN``."""
+        """DOC-26.02: both READMEs document mandatory ``--since``, ``[commands.search].max_age``, ``E_TIME_OUT_OF_RANGE`` and ``3mo``; no ``E_UNBOUNDED_SCAN``."""
         needles = {
             "README.md": (
                 "`--since` is **mandatory**",
-                "[search].max_age",
+                "[commands.search].max_age",
                 "E_TIME_OUT_OF_RANGE",
                 "--since 3mo",
                 '"none"',
             ),
             "README.es.md": (
                 "`--since` es **obligatorio**",
-                "[search].max_age",
+                "[commands.search].max_age",
                 "E_TIME_OUT_OF_RANGE",
                 "--since 3mo",
                 '"none"',
@@ -550,14 +550,14 @@ class SearchMaxAgeDocumentationTests(unittest.TestCase):
             self.assertNotIn("E_UNBOUNDED_SCAN", text, name)
 
     def test_doc_26_03_skill_documents_since_max_age_and_the_agent_rule(self) -> None:
-        """DOC-26.03: the skill documents mandatory ``--since``, ``[search].max_age``, ``E_TIME_OUT_OF_RANGE`` and the ``3mo`` rule; no ``E_UNBOUNDED_SCAN``."""
+        """DOC-26.03: the skill documents mandatory ``--since``, ``[commands.search].max_age``, ``E_TIME_OUT_OF_RANGE`` and the ``3mo`` rule; no ``E_UNBOUNDED_SCAN``."""
         skill = self._skill()
         for needle in (
             "`--since` is mandatory",
-            "[search].max_age",
+            "[commands.search].max_age",
             "E_TIME_OUT_OF_RANGE",
             "--since 3mo",
-            "never try to bypass `[search].max_age`",
+            "never try to bypass `[commands.search].max_age`",
         ):
             self.assertIn(needle, skill, needle)
         self.assertIn(
@@ -668,7 +668,7 @@ class SearchTextAnyDocumentationTests(unittest.TestCase):
         shared = (
             "`--text-any`",
             "`text_any`",
-            "[search].max_scan",
+            "[commands.search].max_scan",
             "E_SCAN_TOO_LARGE",
             "`--count`",
             "`--group-by`",
