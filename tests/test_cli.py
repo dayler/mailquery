@@ -324,7 +324,7 @@ class HelpContractTests(_CliTestCase):
         stdout = self.help_text(None)
         self.assertIn("mailquery.log", stdout)
         self.assertIn("mailquery.jsonl", stdout)
-        self.assertIn("[logging].json", stdout)
+        self.assertIn("[runtime.logging].json", stdout)
         self.assert_human_readable(stdout)
 
     def test_ut_atc_09_02_attachment_help_matches_the_prd(self) -> None:
@@ -406,7 +406,7 @@ class HelpContractTests(_CliTestCase):
         for fragment in (
             "first run",
             "W_FIRST_RUN",
-            "[new].lookback",
+            "[commands.new].lookback",
             "newest message",
             "oldest first",
             "--limit",
@@ -422,7 +422,7 @@ class HelpContractTests(_CliTestCase):
             "--not-subject excludes messages whose subject matches every term of the value",
             "Repeating an exclusion drops a message that matches any of its values.",
             "--since is mandatory",
-            "[search].max_age",
+            "[commands.search].max_age",
             "E_TIME_OUT_OF_RANGE",
             "E_SCAN_TOO_LARGE",
             "does not narrow",
@@ -618,7 +618,7 @@ class ConfigErrorTests(_CliTestCase):
         self.assertTrue(payload["error"]["hint"])
 
     def test_command_not_executed_with_broken_config(self) -> None:
-        write_config(self.fx.home, "[logging]\nlevel = \"loud\"\n")
+        write_config(self.fx.home, "[runtime.logging]\nlevel = \"loud\"\n")
         with mock.patch.object(cli_mod, "_execute") as execute:
             exit_code, stdout, _ = self.run_cli(["search", "--since", "1y"])
         self.assertEqual(exit_code, 2)
@@ -832,7 +832,7 @@ class ErrorContractTests(_CliTestCase):
     def test_lock_busy_against_a_real_flock_exits_5(self) -> None:
         from mailquery.state import RunLock as RealRunLock
 
-        write_config(self.fx.home, "[lock]\nretries = 0\n")
+        write_config(self.fx.home, "[runtime.lock]\nretries = 0\n")
         holder = RealRunLock(self.fx.home)
         holder.acquire()
         self.addCleanup(holder.release)
@@ -870,7 +870,7 @@ class DispatchTests(_CliTestCase):
         self.assertTrue(self.json_object(stdout)["ok"])
 
     def test_search_dispatch_builds_filters(self) -> None:
-        write_config(self.fx.home, '[search]\nallow_include_mailbox = true\n\n' + DEFAULT_CONFIG)
+        write_config(self.fx.home, '[commands.search]\nallow_include_mailbox = true\n\n' + DEFAULT_CONFIG)
         backend, config = _FakeBackend(), cli_mod.load_config(self.fx.home)
         with (
             mock.patch.object(cli_mod, "RunLock", _FakeLock),
@@ -1125,10 +1125,10 @@ class BackendInjectionTests(_CliTestCase):
 
 class LoggingConfigTests(_CliTestCase):
     def test_ut_cli_05_01_log_level_flag_overrides_config(self) -> None:
-        """UT-CLI-05.01: --log-level debug overrides [logging].level."""
+        """UT-CLI-05.01: --log-level debug overrides [runtime.logging].level."""
         write_config(
             self.fx.home,
-            '[logging]\nlevel = "debug"\nmax_size_mb = 14\n',
+            '[runtime.logging]\nlevel = "debug"\nmax_size_mb = 14\n',
         )
         payload = self.success_payload()
         with (
@@ -1167,7 +1167,7 @@ class LoggingConfigTests(_CliTestCase):
         logs.mkdir(parents=True, exist_ok=True)
         jsonl = logs / "mailquery.jsonl"
         rotated = logs / "mailquery.jsonl.1"
-        for label, config in (("absent", None), ("false", "[logging]\njson = false\n")):
+        for label, config in (("absent", None), ("false", "[runtime.logging]\njson = false\n")):
             with self.subTest(config=label):
                 jsonl.write_text("json sentinel\n", encoding="utf-8")
                 rotated.write_text("rotated sentinel\n", encoding="utf-8")
@@ -1196,7 +1196,7 @@ class LoggingConfigTests(_CliTestCase):
         text_log.write_text("text sentinel\n", encoding="utf-8")
         text_rotated = logs / "mailquery.log.1"
         text_rotated.write_text("text rotated sentinel\n", encoding="utf-8")
-        write_config(self.fx.home, "[logging]\njson = true\n")
+        write_config(self.fx.home, "[runtime.logging]\njson = true\n")
         code, _, _ = self.run_cli(["search", "--since", "1y"])
         self.assertEqual(code, 0)
         jsonl = logs / "mailquery.jsonl"
@@ -1213,14 +1213,14 @@ class LoggingConfigTests(_CliTestCase):
         self.assertFalse((logs / "mailquery.jsonl.1").exists())
 
     def test_ut_log_06_01_internal_error_hint_names_the_active_log_file(self) -> None:
-        """UT-LOG-06.01: the E_INTERNAL hint names mailquery.jsonl with [logging].json = true and mailquery.log without it."""
+        """UT-LOG-06.01: the E_INTERNAL hint names mailquery.jsonl with [runtime.logging].json = true and mailquery.log without it."""
         self.addCleanup(_close_log_handlers)
         with mock.patch.object(cli_mod, "_execute", side_effect=RuntimeError("boom")):
             payload = self.assert_error(1, self.run_cli(["search", "--since", "1y"]), "E_INTERNAL")
         hint = payload["error"]["hint"]
         self.assertIn("mailquery.log", hint)
         self.assertNotIn("mailquery.jsonl", hint)
-        write_config(self.fx.home, "[logging]\njson = true\n")
+        write_config(self.fx.home, "[runtime.logging]\njson = true\n")
         with mock.patch.object(cli_mod, "_execute", side_effect=RuntimeError("boom")):
             payload = self.assert_error(1, self.run_cli(["search", "--since", "1y"]), "E_INTERNAL")
         hint = payload["error"]["hint"]
@@ -1239,7 +1239,7 @@ class LoggingConfigTests(_CliTestCase):
 
     def test_ut_cfg_05_02_non_boolean_json_is_config_invalid_logged_in_text(self) -> None:
         """UT-CFG-05.02: json = "yes" ⇒ E_CONFIG_INVALID (exit 2), logged in text in mailquery.log."""
-        write_config(self.fx.home, '[logging]\njson = "yes"\n')
+        write_config(self.fx.home, '[runtime.logging]\njson = "yes"\n')
         self.assert_error(2, self.run_cli(["search", "--since", "1y"]), "E_CONFIG_INVALID")
         logs = self.fx.home / "logs"
         text = (logs / "mailquery.log").read_text(encoding="utf-8")
@@ -1249,7 +1249,7 @@ class LoggingConfigTests(_CliTestCase):
 
     def test_ut_cfg_05_03_json_true_with_another_invalid_key_logs_in_text(self) -> None:
         """UT-CFG-05.03: json = true with another invalid key ⇒ E_CONFIG_INVALID, text log, no jsonl."""
-        write_config(self.fx.home, "[logging]\njson = true\nbogus = 1\n")
+        write_config(self.fx.home, "[runtime.logging]\njson = true\nbogus = 1\n")
         self.assert_error(2, self.run_cli(["search", "--since", "1y"]), "E_CONFIG_INVALID")
         logs = self.fx.home / "logs"
         text = (logs / "mailquery.log").read_text(encoding="utf-8")
@@ -1445,7 +1445,7 @@ class DoctorTests(_CliTestCase):
 
     def test_ut_cli_11_01_state_without_cursor_explains_first_run(self) -> None:
         """UT-CLI-11.01: lookback = "15min" and no state.json => the section 12.8 detail."""
-        write_config(self.fx.home, '[new]\nlookback = "15min"\n')
+        write_config(self.fx.home, '[commands.new]\nlookback = "15min"\n')
         payload = self._doctor()
         state = next(check for check in payload["checks"] if check["name"] == "state")
         self.assertTrue(state["ok"])
@@ -1922,7 +1922,7 @@ class EndToEndContractTests(_CliTestCase):
         self._insert_candidate_rows(130)
         write_config(
             self.fx.home,
-            f'[search]\nmax_scan = 100\n\n[scope."{ICLOUD_LABEL}"]\n',
+            f'[commands.search]\nmax_scan = 100\n\n[scope."{ICLOUD_LABEL}"]\n',
         )
         payload = self.assert_error(
             4,
@@ -2139,7 +2139,7 @@ lock.release()
 
 _LOCK_HELP_TEXT = (
     "Lock: a busy run lock is retried 5 times, pausing 150 ms and doubling each "
-    "time ([lock] in config.toml)"
+    "time ([runtime.lock] in config.toml)"
 )
 _LOCKED_MESSAGE = "another mailquery run is already in progress"
 _NO_RETRY_HINT = (
@@ -2233,7 +2233,7 @@ class LockRetryCommandTests(_CliTestCase):
         return factory, record
 
     def test_ut_cli_15_01_search_waits_for_a_lock_held_two_seconds(self) -> None:
-        """UT-CLI-15.01: lock held 2 s, no [lock]: search exits 0 with the unwaited output."""
+        """UT-CLI-15.01: lock held 2 s, no [runtime.lock]: search exits 0 with the unwaited output."""
         write_config(self.fx.home, DEFAULT_CONFIG)
         baseline = self.launch("search", "--since", "1y")
         self.assertEqual(baseline.returncode, 0, baseline.stderr)
@@ -2253,7 +2253,7 @@ class LockRetryCommandTests(_CliTestCase):
 
     def test_ut_cli_15_02_exhausted_retries_give_e_locked(self) -> None:
         """UT-CLI-15.02: retries=2, 100 ms, lock held: E_LOCKED after 100 and 200 ms, with the hint."""
-        write_config(self.fx.home, "[lock]\nretries = 2\ninitial_delay_ms = 100\n")
+        write_config(self.fx.home, "[runtime.lock]\nretries = 2\ninitial_delay_ms = 100\n")
         self.hold_lock(60)
         factory, record = self.recording_lock()
         started = time.perf_counter()
@@ -2273,7 +2273,7 @@ class LockRetryCommandTests(_CliTestCase):
 
     def test_ut_cli_15_03_zero_retries_fail_at_once(self) -> None:
         """UT-CLI-15.03: retries=0 and the lock held: E_LOCKED without pausing, no-retry hint."""
-        write_config(self.fx.home, "[lock]\nretries = 0\n")
+        write_config(self.fx.home, "[runtime.lock]\nretries = 0\n")
         self.hold_lock(60)
         factory, record = self.recording_lock()
         started = time.perf_counter()
@@ -2294,7 +2294,7 @@ class LockRetryCommandTests(_CliTestCase):
         write_config(
             self.fx.home,
             DEFAULT_CONFIG
-            + "\n[lock]\nretries = 3\ninitial_delay_ms = 20\nbackoff_factor = 1.5\n",
+            + "\n[runtime.lock]\nretries = 3\ninitial_delay_ms = 20\nbackoff_factor = 1.5\n",
         )
         expected = LockConfig(retries=3, initial_delay_ms=20, backoff_factor=1.5)
         for argv in _DATA_COMMANDS:
@@ -2315,7 +2315,7 @@ class LockRetryCommandTests(_CliTestCase):
 
     def test_ut_cli_15_05_invalid_lock_config_fails_before_the_lock(self) -> None:
         """UT-CLI-15.05: retries=11 gives E_CONFIG_INVALID with the range, lock untouched."""
-        write_config(self.fx.home, DEFAULT_CONFIG + "\n[lock]\nretries = 11\n")
+        write_config(self.fx.home, DEFAULT_CONFIG + "\n[runtime.lock]\nretries = 11\n")
         for argv in _DATA_COMMANDS:
             with self.subTest(command=argv[0]):
                 lock_mock = mock.MagicMock()
@@ -2326,12 +2326,12 @@ class LockRetryCommandTests(_CliTestCase):
                 lock_mock.assert_not_called()
 
     def test_ut_cli_15_06_doctor_lock_check_never_pauses(self) -> None:
-        """UT-CLI-15.06: doctor reports the held lock at once with any [lock], even invalid."""
+        """UT-CLI-15.06: doctor reports the held lock at once with any [runtime.lock], even invalid."""
         self.hold_lock(120)
         configs = (
-            ("no [lock]", None),
-            ("maximum pauses", "[lock]\nretries = 10\ninitial_delay_ms = 5000\nbackoff_factor = 10\n"),
-            ("retries = 11", "[lock]\nretries = 11\n"),
+            ("no [runtime.lock]", None),
+            ("maximum pauses", "[runtime.lock]\nretries = 10\ninitial_delay_ms = 5000\nbackoff_factor = 10\n"),
+            ("retries = 11", "[runtime.lock]\nretries = 11\n"),
         )
         for label, text in configs:
             with self.subTest(config=label):
@@ -2357,7 +2357,7 @@ class LockRetryCommandTests(_CliTestCase):
                 if label == "retries = 11":
                     self.assertFalse(checks["config"]["ok"])
                     self.assertIn("E_CONFIG_INVALID", checks["config"]["detail"])
-                    self.assertIn("[lock].retries", checks["config"]["detail"])
+                    self.assertIn("[runtime.lock].retries", checks["config"]["detail"])
 
     def test_ut_cli_15_07_root_help_has_the_lock_line(self) -> None:
         """UT-CLI-15.07: the root help shows the Lock: line right after Configuration:."""
@@ -2451,7 +2451,7 @@ def _attachment_scope(
 
 
 _ATTACHMENT_CONFIG = _attachment_scope()
-_DISABLED_CONFIG = _attachment_scope(extra="[attachments]\nenabled = false\n")
+_DISABLED_CONFIG = _attachment_scope(extra="[commands.attachments]\nenabled = false\n")
 
 
 class AttachmentTestBase(_CliTestCase):
@@ -2632,7 +2632,7 @@ class AttachmentShowTests(AttachmentTestBase):
         )
 
     def test_ut_atc_01_08_attachments_enabled_false_does_not_affect_show(self) -> None:
-        """UT-ATC-01.08: ``[attachments].enabled = false`` does not affect show."""
+        """UT-ATC-01.08: ``[commands.attachments].enabled = false`` does not affect show."""
         backend = self.attachment_backend()
         result = self.show_payload(backend, config_text=_DISABLED_CONFIG)
         self.assertEqual(len(shown_message(result)["attachments"]), 3)
@@ -2749,7 +2749,7 @@ class AttachmentArgumentTests(AttachmentTestBase):
             self.run_attachment(
                 ["attachment", self.UID, "--index", "1"],
                 backend,
-                config="[search]\nnot_a_key = 1\n",
+                config="[commands.search]\nnot_a_key = 1\n",
             ),
             "E_CONFIG_INVALID",
             "attachment",
@@ -2778,7 +2778,7 @@ class AttachmentArgumentTests(AttachmentTestBase):
             "E_ATTACHMENTS_DISABLED",
             "attachment",
         )
-        self.assertIn("[attachments].enabled", payload["error"]["hint"])
+        self.assertIn("[commands.attachments].enabled", payload["error"]["hint"])
         self.assertNotIn("find_message", backend.calls)
         # show is not affected.
         with mock.patch.object(
@@ -3238,7 +3238,7 @@ class AttachmentJsonCacheTests(AttachmentTestBase):
 
 
 class AttachmentConfigTests(AttachmentTestBase):
-    """UT-ATC-05 — ``[attachments]`` and config (AC-14)."""
+    """UT-ATC-05 — ``[commands.attachments]`` and config (AC-14)."""
 
     UID = "apple_mail:83143"
 
@@ -3263,9 +3263,9 @@ class AttachmentConfigTests(AttachmentTestBase):
     def test_ut_atc_05_02_invalid_attachment_limits_are_config_errors(self) -> None:
         """UT-ATC-05.02: invalid ranges and max_total < max_file ⇒ E_CONFIG_INVALID."""
         for extra in (
-            "[attachments]\nmax_file_size_mb = 0\n",
-            "[attachments]\nmax_file_size_mb = 600\n",
-            "[attachments]\nmax_total_size_mb = 5\nmax_file_size_mb = 10\n",
+            "[commands.attachments]\nmax_file_size_mb = 0\n",
+            "[commands.attachments]\nmax_file_size_mb = 600\n",
+            "[commands.attachments]\nmax_total_size_mb = 5\nmax_file_size_mb = 10\n",
         ):
             with self.subTest(extra=extra):
                 self.assert_error(
@@ -3292,7 +3292,7 @@ class AttachmentConfigTests(AttachmentTestBase):
             self.run_attachment(
                 ["attachment", self.UID, "--index", "1"],
                 backend,
-                config=_attachment_scope(extra="[attachments]\nmax_file_size_mb = 1\nmax_total_size_mb = 10\n"),
+                config=_attachment_scope(extra="[commands.attachments]\nmax_file_size_mb = 1\nmax_total_size_mb = 10\n"),
             ),
             "E_ATTACHMENT_TOO_LARGE",
             "attachment",
@@ -4096,12 +4096,12 @@ class ExclusionOptionTests(_CliTestCase):
 
 
 # --------------------------------------------------------------------------- #
-# UT-CLI-22 -- mandatory --since and the [search].max_age window (RF-96, AC-123, AC-124, AC-126, AC-128)
+# UT-CLI-22 -- mandatory --since and the [commands.search].max_age window (RF-96, AC-123, AC-124, AC-126, AC-128)
 # --------------------------------------------------------------------------- #
 
 
 class SearchMaxAgeCliTests(_CliTestCase):
-    """UT-CLI-22: ``--since`` is required and ``[search].max_age`` bounds the window."""
+    """UT-CLI-22: ``--since`` is required and ``[commands.search].max_age`` bounds the window."""
 
     def assert_missing_since(self, argv: list[str]) -> dict:
         """``search`` without ``--since`` is ``E_USAGE`` (exit 2) with a ``--since 3mo`` hint."""
@@ -4138,8 +4138,8 @@ class SearchMaxAgeCliTests(_CliTestCase):
                 self.assert_missing_since(argv)
 
     def test_ut_cli_22_03_max_age_none_does_not_waive_since(self) -> None:
-        """UT-CLI-22.03 (AC-123): with `[search].max_age = "none"` --since is still required."""
-        write_config(self.fx.home, '[search]\nmax_age = "none"\n')
+        """UT-CLI-22.03 (AC-123): with `[commands.search].max_age = "none"` --since is still required."""
+        write_config(self.fx.home, '[commands.search]\nmax_age = "none"\n')
         payload = self.assert_missing_since(["search"])
         self.assertIn("--since 3mo", payload["error"]["hint"])
 
@@ -4169,21 +4169,21 @@ class SearchMaxAgeCliTests(_CliTestCase):
             "search",
         )
         self.assertIn("--since", payload["error"]["message"])
-        self.assertIn('[search].max_age = "1y"', payload["error"]["message"])
+        self.assertIn('[commands.search].max_age = "1y"', payload["error"]["message"])
         hint = payload["error"]["hint"]
         self.assertIn("3mo", hint)
         self.assertIn("~/.mailquery/config.toml", hint)
 
     def test_ut_cli_22_06_invalid_max_age_is_config_invalid_and_fails_doctor(self) -> None:
-        """UT-CLI-22.06 (AC-126): an invalid [search].max_age is E_CONFIG_INVALID and fails doctor's config check."""
-        write_config(self.fx.home, '[search]\nmax_age = "10min"\n')
+        """UT-CLI-22.06 (AC-126): an invalid [commands.search].max_age is E_CONFIG_INVALID and fails doctor's config check."""
+        write_config(self.fx.home, '[commands.search]\nmax_age = "10min"\n')
         payload = self.assert_error(
             2,
             self.run_cli(["search", "--since", "1w"]),
             "E_CONFIG_INVALID",
             "search",
         )
-        self.assertIn("[search].max_age", payload["error"]["message"])
+        self.assertIn("[commands.search].max_age", payload["error"]["message"])
         self.assertIn("1d..100y", payload["error"]["hint"])
         exit_code, stdout, stderr = self.run_cli(["doctor", "--json"])
         self.assertEqual(exit_code, 0, stderr)
@@ -4198,7 +4198,7 @@ class SearchMaxAgeCliTests(_CliTestCase):
         flat = " ".join(stdout.split())
         for fragment in (
             "--since is mandatory",
-            "[search].max_age",
+            "[commands.search].max_age",
             'default "1y"',
             '"none" disables',
             "E_TIME_OUT_OF_RANGE",

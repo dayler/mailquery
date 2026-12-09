@@ -137,7 +137,7 @@ class ConfigTemplateTest(unittest.TestCase):
 
     def test_template_documents_every_configurable_section(self) -> None:
         content = TEMPLATE.read_text(encoding="utf-8")
-        for section in ("[logging]", "[search]", "[new]", "[scope."):
+        for section in ("[runtime.logging]", "[commands.search]", "[commands.new]", "[scope."):
             self.assertIn(section, content)
 
 
@@ -478,13 +478,13 @@ class InstallerSmokeTest(unittest.TestCase):
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_ins_smoke_01_02_template_documents_attachments_and_is_valid_toml(self) -> None:
-        """INS-SMOKE-01.02: the config template documents [attachments] and stays valid TOML."""
+        """INS-SMOKE-01.02: the config template documents [commands.attachments] and stays valid TOML."""
         import tomllib
 
         from mailquery.config import load_config
 
         template = TEMPLATE.read_text(encoding="utf-8")
-        self.assertIn("# [attachments]", template)
+        self.assertIn("# [commands.attachments]", template)
         for default in ("enabled = true", "max_file_size_mb = 100", "max_total_size_mb = 200", "max_count = 50"):
             with self.subTest(default=default):
                 self.assertIn(default, template)
