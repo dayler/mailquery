@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/paginacion-limites-y-config.md` (completa `AC-177` junto con M02).
 - **Ola / lote:** 3 / 1. **Rama de lote:** `feature/paginacion-limites-y-config-batch-1`. **Rama de milestone:** `feature/paginacion-limites-y-config-m03`, creada desde el tip del lote.
-- **Commit base:** (asignado al lanzar). **Línea base de suite:** (asignada al lanzar).
+- **Commit base:** `5efb349f2b7dd6a1d2d05072b7d66261799bda4a`. **Línea base de suite:** `Ran 2277 tests in 142.451s — FAILED (failures=14, errors=2, skipped=11)`; los 16 fallos son de `tests/test_smoke.py` por `E_PERMISSION` (macOS sin Full Disk Access).
 - **Depende de:** M02 (`config_writer` en 3 raíces). **Usado por:** M05.
 - **ACs:** AC-177 (`mailquery init`, resumen en `init_view.py`, preservación de tablas nuevas, `init --advanced` con `commands.search.max_age`, `commands.attachments.enabled` y `commands.url_display`).
 
