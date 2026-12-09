@@ -66,7 +66,7 @@ Extraer la lógica de esquemas y parseo de tablas de `src/mailquery/config.py` (
 |---|---|---|
 | 1 | Extraer parseo de esquemas a `config_schema.py`, implementar 3 raíces, `McpConfig` y shim temporal, reexportar en `config.py` | ✅ |
 | 2 | Implementar `tests/test_config_reorg.py` (`UT-CFG-11.01`–`.08`) y verificar `run-test.py one` + `tests/test_config.py` | ✅ |
-| 3 | Correr compuerta final (`suite`, `cov`, `verify-milestone.py`), redactar evidencia y propuestas para `docs/tests/cli-config.md` | 🔵 |
+| 3 | Correr compuerta final (`suite`, `cov`, `verify-milestone.py`), redactar evidencia y propuestas para `docs/tests/cli-config.md` | ✅ |
 
 ## Pruebas
 
@@ -115,4 +115,4 @@ La indicada en la sección "Evidencia" de `RULES.md`, incluyendo conteo de líne
 |---|---|---|
 | 2026-12-09 | 1 | `config_schema.py` (763 líneas) con 3 raíces, `McpConfig` y shim; `config.py` reducido a 706 líneas. |
 | 2026-12-09 | 2 | `tests/test_config_reorg.py` (287 líneas): 8 tests en verde; `tests/test_config.py`, `test_config_writer.py`, `test_config_cli.py` e `test_init_wizard.py` en verde. |
-| 2026-12-09 | 3 | Compuertas finales y evidencia en curso. |
+| 2026-12-09 | 3 | `suite` 2273 tests sin fallos nuevos, cobertura 95.0%/98.8% y `verify-milestone.py` PASS; evidencia, propuestas y relevo en `docs/plan/paginacion-limites-y-config/`. |
