@@ -3292,7 +3292,7 @@ class AttachmentConfigTests(AttachmentTestBase):
             self.run_attachment(
                 ["attachment", self.UID, "--index", "1"],
                 backend,
-                config=_attachment_scope(extra="[commands.attachments]\nmax_file_size_mb = 1\nmax_total_size_mb = 10\n"),
+                config=_attachment_scope(extra="[commands.attachments]\nmax_file_size_mb=1\nmax_total_size_mb=10\n"),
             ),
             "E_ATTACHMENT_TOO_LARGE",
             "attachment",
@@ -4175,7 +4175,7 @@ class SearchMaxAgeCliTests(_CliTestCase):
         self.assertIn("~/.mailquery/config.toml", hint)
 
     def test_ut_cli_22_06_invalid_max_age_is_config_invalid_and_fails_doctor(self) -> None:
-        """UT-CLI-22.06 (AC-126): an invalid [commands.search].max_age is E_CONFIG_INVALID and fails doctor's config check."""
+        """UT-CLI-22.06 (AC-126): an invalid [commands.search].max_age is E_CONFIG_INVALID and fails doctor's check."""
         write_config(self.fx.home, '[commands.search]\nmax_age = "10min"\n')
         payload = self.assert_error(
             2,

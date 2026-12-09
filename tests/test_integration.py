@@ -2347,7 +2347,7 @@ class LockRetryDocumentationTest(_DocumentationCase):
                 self.assertTrue("E_LOCKED" in text, "E_LOCKED not documented")
 
     def test_doc_19_02_example_declares_the_lock_defaults(self) -> None:
-        """DOC-19.02: the example loads with the real loader and its [runtime.lock] block declares the LockConfig defaults."""
+        """DOC-19.02: the example loads with the loader and its [runtime.lock] block declares LockConfig defaults."""
         template = _read(CONFIG_EXAMPLE)
         self.assertTrue("# [runtime.lock]" in template, "no commented [runtime.lock] block")
         block = template.split("# [runtime.lock]", 1)[1].split("\n\n", 1)[0]
