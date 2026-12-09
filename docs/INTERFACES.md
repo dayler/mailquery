@@ -2536,8 +2536,11 @@ puede diagnosticar. Es la verificación tras instalar o actualizar y el diagnós
 hace falta antes de cada comando. Con `--json`, payload máquina:
 
 ```json
-{"checks": [{"name": "store", "ok": true, "detail": "V10 ..."}], "plugins": []}
+{"version": "...", "checks": [{"name": "store", "ok": true, "detail": "V10 ..."}], "plugins": []}
 ```
+
+`version` es la versión de la aplicación en ejecución (la misma de `mailquery --version`) y está
+presente con y sin `--failures`.
 
 Con `--failures`, `checks` conserva solo los chequeos evaluados con `ok: false` (también los
 `not evaluated: <causa concreta>`), `not_evaluated` va justo después de `checks` con los nombres de

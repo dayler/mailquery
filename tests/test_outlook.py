@@ -1294,7 +1294,7 @@ class OutlookDoctorFailuresTests(_HungCommandCase, unittest.TestCase):
             [check["name"] for check in payload["checks"]],
             list(_OUTLOOK_DOCTOR_CHECKS),
         )
-        self.assertEqual(list(payload), ["ok", "command", "generated_at", "checks", "plugins", "warnings"])
+        self.assertEqual(list(payload), ["ok", "command", "generated_at", "version", "checks", "plugins", "warnings"])
         self.assertEqual([section["driver"] for section in payload["plugins"]], ["graph"])
         plugin = payload["plugins"][0]
         self.assertEqual([check["name"] for check in plugin["checks"]], ["config"])

@@ -165,7 +165,7 @@ class DocsPaginationConfigTests(unittest.TestCase):
                     self.assertIn(needle, text)
 
     def test_doc_32_06_version_is_the_new_alpha_and_docs_do_not_repeat_it(self) -> None:
-        """DOC-32.06: __version__ is 3.0.0a8, visible on the version line and over MCP."""
+        """DOC-32.06: __version__ is 3.0.0a8, visible on the version line, over MCP and in doctor."""
         self.assertEqual(mailquery.__version__, "3.0.0a8")
         version = _help(["--version"])
         self.assertIn("mailquery 3.0.0a8", version)
@@ -188,8 +188,22 @@ class DocsPaginationConfigTests(unittest.TestCase):
                 timeout=60,
                 check=False,
             )
+            doctors = [
+                subprocess.run(
+                    [sys.executable, "-m", "mailquery", "doctor", "--json", *extra],
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                    timeout=60,
+                    check=False,
+                )
+                for extra in ((), ("--failures",))
+            ]
         reply = json.loads(completed.stdout.splitlines()[0])
         self.assertEqual(reply["result"]["serverInfo"]["version"], "3.0.0a8")
+        for result in doctors:
+            payload = json.loads(result.stdout)
+            self.assertEqual(payload["version"], "3.0.0a8")
         for path in (README_EN, README_ES, SKILL_REPO, INTERFACES):
             self.assertNotIn("3.0.0a8", _read(path), path.name)
         for path in sorted((ROOT / "docs" / "prd").glob("*.md")):

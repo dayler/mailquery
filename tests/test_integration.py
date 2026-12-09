@@ -131,10 +131,10 @@ MESSAGE_DIR_RE = re.compile(r"(/attachments/[a-z0-9_]+/)([^/]+)")
 def _normalize(value: object, root: Path) -> object:
     """Replace run-dependent values so payloads can be compared to goldens."""
     if isinstance(value, dict):
-        if value.get("name") == "python" and "detail" in value:
-            value = {**value, "detail": "<PYTHON>"}
-        if value.get("name") == "home" and "detail" in value:
-            value = {**value, "detail": "<HOME>"}
+        if value.get("name") in ("python", "home") and "detail" in value:
+            value = {**value, "detail": f"<{value['name'].upper()}>"}
+        if value.get("command") == "doctor" and "version" in value:
+            value = {**value, "version": "<VERSION>"}
         return {
             key: _normalize(item, root)
             for key, item in value.items()
