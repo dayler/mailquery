@@ -280,8 +280,9 @@ class ConfigReorgTests(unittest.TestCase):
         self.assertEqual(error.hint, "[lock] moved to [runtime.lock]")
 
     def test_ut_cfg_11_15_tolerant_readers_skip_legacy_sections(self) -> None:
-        """UT-CFG-11.15 (AC-176): the logging and MCP readers keep their defaults."""
+        """UT-CFG-11.15 (AC-176): the readers ignore legacy sections and keep their defaults."""
         content = (
+            '[logging]\nlevel = "debug"\nmax_size_mb = 14\njson = true\n\n'
             "[search]\ndefault_limit = 5\n\n"
             '[content]\nurl_display = "keep"\n\n'
             "[lock]\nretries = 3\n"
