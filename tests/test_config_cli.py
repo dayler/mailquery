@@ -174,7 +174,7 @@ class InvalidKeyTests(_ConfigCase):
         self.assertEqual(self.config_path.read_bytes(), before)
         self.assertEqual(list(self.home.glob("config.toml.bak-*")), [])
 
-    def test_ut_cfg_10_04b_legacy_keys_fail_with_migration_hint(self) -> None:
+    def test_ut_cfg_10_04_legacy_keys_fail_with_migration_hint(self) -> None:
         """UT-CFG-10.04: former two-segment keys name their current path."""
         write_config(self.home, DEFAULT_CONFIG)
         before = self.config_path.read_bytes()
