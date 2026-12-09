@@ -42,7 +42,7 @@ Actualizar toda la documentación consumidora, las ayudas `--help` finales en `c
 - `scripts/install.sh` (`<= 800`)
 - `scripts/install.ps1`
 - `tests/test_packaging.py` (`<= 1.050`)
-- `tests/test_integration.py` (sin crecer sobre `2.927`, `DOC-01.03`, `DOC-19.01`, `DOC-20.01`, `DOC-24.01`/`.02`)
+- `tests/test_integration.py` (sin crecer sobre `2.927`, `DOC-01.03`, `DOC-19.01`, `DOC-20.01`, `DOC-24.01`/`.02`, y `_normalize` en la parte B)
 - `tests/test_group_count.py` (sin crecer sobre `1.830`, solo `DOC-11.01` L1523)
 - `tests/test_docs_paginacion_config.py` (nuevo, `<= 1.050`)
 - `src/mailquery/cli.py` (parte B, `D-18`: solo `_emit_doctor_report`, sin crecimiento)
