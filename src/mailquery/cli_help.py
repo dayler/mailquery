@@ -51,23 +51,23 @@ Examples:
 
 Notes:
   --since is mandatory: every search asks for a window inside the allowed
-  history. The window is limited by [search].max_age in ~/.mailquery/config.toml
+  history. The window is limited by [commands.search].max_age in ~/.mailquery/config.toml
   (default "1y"; "none" disables the limit). A --since or --until that resolves
-  before now - [search].max_age fails with E_TIME_OUT_OF_RANGE (exit 4) before
+  before now - [commands.search].max_age fails with E_TIME_OUT_OF_RANGE (exit 4) before
   the client is opened. Start with --since 3mo and do not go further than 3
   months without checking with the user first; to allow older windows, raise
-  [search].max_age in ~/.mailquery/config.toml.
+  [commands.search].max_age in ~/.mailquery/config.toml.
   --to and --cc narrow on macOS but not on Windows, where checking them opens
   every message (they are validated like --text). An empty value does not
-  narrow. With more than [search].max_scan candidates after the filters the
+  narrow. With more than [commands.search].max_scan candidates after the filters the
   query fails with E_SCAN_TOO_LARGE (exit 4).
   --include-mailbox takes folders of declared accounts; INBOX is the inbox of the
-  first declared account. It is disabled by default ([search].allow_include_mailbox
+  first declared account. It is disabled by default ([commands.search].allow_include_mailbox
   = false, failing with E_INCLUDE_MAILBOX_DISABLED, exit 4, before opening the
   client); when enabled, adding extra folders emits W_SCOPE_EXPANDED and must only
   be used when the user explicitly asks to search outside ~/.mailquery/config.toml.
   URLs in the subject, the names, the headers and the body are neutralized by
-  default ([content].url_display = "keep" keeps the exact text); --strip-links
+  default ([commands].url_display = "keep" keeps the exact text); --strip-links
   replaces every URL with [link omitted]. The filters always compare the original
   text, so the results are the same in every mode.
   --fields adds fields to the default row (uid, subject, from, date_received,
@@ -103,13 +103,13 @@ Examples:
 
 Notes:
   The first run (no saved cursor) emits, oldest first, the messages received in the
-  last [new].lookback before the newest message of the scope (at least that one) and
+  last [commands.new].lookback before the newest message of the scope (at least that one) and
   adds W_FIRST_RUN; with a smaller --limit, the most recent ones. Later runs emit what
   arrived after the cursor. --peek never writes the state.
   Messages with a null, invalid or future date are ignored until their date is valid.
   Accounts or folders added to config.toml do not emit their history: use search.
   URLs and link signals follow the message processing of search: the URLs are
-  neutralized by default ([content].url_display = "keep" keeps the exact text) and
+  neutralized by default ([commands].url_display = "keep" keeps the exact text) and
   --strip-links replaces them with [link omitted].
   --fields adds fields to the default row (uid, subject, from, date_received,
   is_read, has_attachments), comma-separated or with the option repeated; --fields

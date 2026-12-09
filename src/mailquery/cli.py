@@ -153,14 +153,14 @@ Examples:
 
 Configuration: ~/.mailquery/config.toml (optional; see README.md)
 Lock: a busy run lock is retried 5 times, pausing 150 ms and doubling each time
-      ([lock] in config.toml)
+      ([runtime.lock] in config.toml)
 Output: one JSON object on stdout for every command, in UTF-8 (this help,
         --version, the default doctor report, the MCP protocol of mcp serve,
         the default mcp install and skill install, skill install --print,
         mailquery init, mailquery config without --json, and mailboxes --text
         are the only non-JSON output);
         logs go to ~/.mailquery/logs/mailquery.log (text) or
-        ~/.mailquery/logs/mailquery.jsonl with [logging].json = true
+        ~/.mailquery/logs/mailquery.jsonl with [runtime.logging].json = true
 Exit codes: 0 ok | 2 usage or config error | 3 environment error
             | 4 rejected query or blocked attachments | 5 busy or transient error
             | 6 mail client not running
@@ -203,7 +203,7 @@ Notes:
   messages[].uid instead of the short uid; the native id is not accepted as
   input.
   The URLs of the subject, the names, the headers and the body are neutralized
-  by default ([content].url_display = "keep" keeps the exact text) and
+  by default ([commands].url_display = "keep" keeps the exact text) and
   --strip-links replaces them with [link omitted].
   Without --fields each message carries uid, subject, from, date_received,
   body_text, body_truncated, quoted_chars and attachments; --fields selects the fields of
@@ -347,7 +347,7 @@ def build_parser() -> argparse.ArgumentParser:
         choices=LOG_LEVELS,
         default=None,
         help="minimum log level: error, warning, info or debug "
-        "(overrides [logging].level; default: info)",
+        "(overrides [runtime.logging].level; default: info)",
     )
     parser.add_argument(
         "--compact",
@@ -509,14 +509,14 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="LIST",
         help="extra folder of a declared account for this run (name, path or URL; "
         "INBOX is an alias); repeatable or comma-separated; disabled by default "
-        "(requires [search].allow_include_mailbox = true) and must only be used "
+        "(requires [commands.search].allow_include_mailbox = true) and must only be used "
         "when the user explicitly requests searching outside config.toml",
     )
     search_parser.add_argument(
         "--limit",
         type=int,
         metavar="N",
-        help=f"maximum number of results (default: [search].default_limit; max {MAX_SEARCH_LIMIT})",
+        help=f"maximum number of results (default: [commands.search].default_limit; max {MAX_SEARCH_LIMIT})",
     )
     search_parser.add_argument(
         "--max-bytes", type=int, metavar="N", help=MAX_BYTES_HELP
@@ -524,7 +524,7 @@ def build_parser() -> argparse.ArgumentParser:
     search_parser.add_argument(
         "--strip-links",
         action="store_true",
-        help="replace every URL with [link omitted] (overrides [content].url_display)",
+        help="replace every URL with [link omitted] (overrides [commands].url_display)",
     )
     search_parser.add_argument(
         "--keep-quoted",
@@ -573,7 +573,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         metavar="N",
         help=f"maximum number of messages in this run "
-        f"(default: [new].default_limit; max {MAX_NEW_LIMIT})",
+        f"(default: [commands.new].default_limit; max {MAX_NEW_LIMIT})",
     )
     new_parser.add_argument(
         "--max-bytes", type=int, metavar="N", help=MAX_BYTES_HELP
@@ -581,7 +581,7 @@ def build_parser() -> argparse.ArgumentParser:
     new_parser.add_argument(
         "--strip-links",
         action="store_true",
-        help="replace every URL with [link omitted] (overrides [content].url_display)",
+        help="replace every URL with [link omitted] (overrides [commands].url_display)",
     )
     new_parser.add_argument(
         "--keep-quoted",
@@ -611,7 +611,7 @@ def build_parser() -> argparse.ArgumentParser:
     show_parser.add_argument(
         "--strip-links",
         action="store_true",
-        help="replace every URL with [link omitted] (overrides [content].url_display)",
+        help="replace every URL with [link omitted] (overrides [commands].url_display)",
     )
     show_parser.add_argument(
         "--keep-quoted",
@@ -1817,7 +1817,7 @@ def _execute(
 def _url_mode(config: Config, args: argparse.Namespace) -> str:
     """Effective URL display mode of ``search``, ``new`` and ``show``.
 
-    ``--strip-links`` wins over ``[content].url_display``, which wins over the
+    ``--strip-links`` wins over ``[commands].url_display``, which wins over the
     ``neutralize`` default already carried by the config.
     """
     if bool(getattr(args, "strip_links", False)):
@@ -1900,13 +1900,13 @@ def _attachment_selection(args: argparse.Namespace) -> list[int] | None:
 
 
 def _require_attachments_enabled(config: Config) -> None:
-    """``[attachments].enabled`` only gates the ``attachment`` command."""
+    """``[commands.attachments].enabled`` only gates the ``attachment`` command."""
     if config.attachments.enabled:
         return
     raise MailqueryError(
         "E_ATTACHMENTS_DISABLED",
-        "attachment recovery is disabled: [attachments].enabled = false",
-        "set [attachments].enabled = true in ~/.mailquery/config.toml to allow "
+        "attachment recovery is disabled: [commands.attachments].enabled = false",
+        "set [commands.attachments].enabled = true in ~/.mailquery/config.toml to allow "
         "attachment recovery",
         "attachment recovery is disabled",
     )
@@ -1928,7 +1928,7 @@ def _require_attachment_capabilities(instance: Any, driver: str) -> None:
 
 
 def _attachment_timeout(config: Config) -> float:
-    """Per-attachment extraction budget in seconds (``[attachments].timeout_seconds``)."""
+    """Per-attachment extraction budget in seconds (``[commands.attachments].timeout_seconds``)."""
     return float(config.attachments.timeout_seconds)
 
 
@@ -1992,7 +1992,7 @@ def _run_attachment(
 
     The CLI resolves the account/scope, checks the message and its attachment
     indexes and hands the extraction to ``AttachmentsEngine`` with the
-    configured per-attachment budget (``[attachments].timeout_seconds``). The
+    configured per-attachment budget (``[commands.attachments].timeout_seconds``). The
     success payload carries ``uid``, ``output_dir``, ``count``, ``attachments``
     and ``warnings``; the engine returns one record per requested attachment and
     every delivered file is scanned for active-content markers afterwards, so
@@ -2128,7 +2128,7 @@ def _resolve_search_times(args: argparse.Namespace) -> tuple[datetime, float | N
     ``E_BAD_TIME`` for an invalid value (exit 2), raised in the pre-validation
     of ``search`` before the home exists or the config is read. The shared
     ``now`` and resolved instants are stored on ``args`` and reused by
-    :func:`_build_filters` and by the ``[search].max_age`` check, so every
+    :func:`_build_filters` and by the ``[commands.search].max_age`` check, so every
     relative value of the invocation is evaluated against the same instant.
     """
     now = datetime.now()
@@ -2141,7 +2141,7 @@ def _resolve_search_times(args: argparse.Namespace) -> tuple[datetime, float | N
 
 
 def _enforce_search_max_age(args: argparse.Namespace, config: "Config") -> None:
-    """Reject a resolved ``--since``/``--until`` older than ``[search].max_age``.
+    """Reject a resolved ``--since``/``--until`` older than ``[commands.search].max_age``.
 
     ``E_TIME_OUT_OF_RANGE`` (exit 4), raised after the config is loaded and
     validated and before the run lock or any driver is opened. With
@@ -2161,9 +2161,9 @@ def _enforce_search_max_age(args: argparse.Namespace, config: "Config") -> None:
             raise MailqueryError(
                 "E_TIME_OUT_OF_RANGE",
                 f'{option} {value!r} is older than the allowed '
-                f'[search].max_age = "{max_age}"',
+                f'[commands.search].max_age = "{max_age}"',
                 f"request a window inside the last {max_age} (for example: "
-                f"--since 3mo) or raise [search].max_age in "
+                f"--since 3mo) or raise [commands.search].max_age in "
                 "~/.mailquery/config.toml",
             )
 
