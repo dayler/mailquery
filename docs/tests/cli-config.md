@@ -384,6 +384,30 @@ Requisitos: RF-105, AC-153, AC-154, AC-155 · Archivo: `tests/test_config_cli.py
 | .10 | N | Cuenta no declarada o carpeta ausente de `mailbox_list` ⇒ `E_USAGE` (exit `2`) sin modificar el archivo. |
 | .11 | P | `--dry-run` en `set`/`add`/`remove` muestra el contenido nuevo o un diff unificado sin crear respaldo ni escribir; una escritura real crea `.bak-<ts>` `0600`, deja `config.toml` `0600` y no toca `<driver>.toml`. |
 
+#### UT-CFG-11 — Núcleo de configuración en 3 raíces y `McpConfig`
+
+Requisitos: RF-110, RF-111, AC-175, AC-176 · Archivo: `tests/test_config_reorg.py`
+
+**Tabla: Casos de UT-CFG-11**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | [pendiente] `Config` vacío o ausente toma los defaults exactos (`commands.mcp.max_bytes = 40000`, `commands.url_display = "neutralize"`, `runtime.lock.backoff_factor = 2.0`). |
+| .02 | P | [pendiente] Tabla completa de 3 raíces (`[scope."..."]`, `[commands]` con sus subtablas, `[runtime]` con sus subtablas) parsea sus 19 claves escalares correctamente. |
+| .03 | B | [pendiente] `commands.mcp.max_bytes` acepta los bordes `4096` y `10000000`, y rechaza `4095`, `10000001`, `"4096"` y `True` con `E_CONFIG_INVALID` (exit `2`). |
+| .04 | P | [pendiente] `load_mcp_config(home)` lee `commands.mcp.max_bytes` en cada llamada y retorna `40000` si falta el archivo o el valor es inválido, sin lanzar excepción. |
+| .05 | N | [pendiente] Subtabla o clave desconocida dentro de `[commands]` o `[runtime]` ⇒ `E_CONFIG_INVALID` (exit `2`). |
+| .06 | N | [pendiente] Mezclar en el mismo archivo una sección heredada (p. ej. `[search]`) y su equivalente nueva (`[commands.search]`) ⇒ `E_CONFIG_INVALID`. |
+| .07 | P | [pendiente] `[commands].url_display` antes y después de subtablas `[commands.search]`, y tipos escalares inválidos (`commands = "bad"`). |
+| .08 | P | [pendiente] El adaptador temporal mantiene la compatibilidad con `tests/test_config.py` mientras no se retire. |
+| .09 | N | [pendiente] Sección heredada `[search]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands.search]`). |
+| .10 | N | [pendiente] Sección heredada `[new]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands.new]`). |
+| .11 | N | [pendiente] Sección heredada `[attachments]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands.attachments]`). |
+| .12 | N | [pendiente] Sección heredada `[content]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands].url_display`). |
+| .13 | N | [pendiente] Sección heredada `[logging]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[runtime.logging]`). |
+| .14 | N | [pendiente] Sección heredada `[lock]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[runtime.lock]`). |
+| .15 | N | [pendiente] `load_logging_config` y `load_mcp_config` ante un archivo con secciones heredadas siguen sin lanzar en `mcp serve` y devuelven defaults seguros (el proceso hijo devuelve `E_CONFIG_INVALID`). |
+
 #### UT-CLI-24 — Ayuda de `mailquery config`
 
 Requisitos: RF-105, AC-160 · Archivo: `tests/test_config_cli.py`
@@ -423,3 +447,13 @@ Requisitos: RF-106, AC-159, AC-160 · Archivo: `tests/test_init_wizard.py`
 |---|---|---|
 | .01 | P | Salida de cierre con hint de carpetas adicionales y bloques MCP (`mailquery mcp install` + su prompt inmediato) y skill (`mailquery skill install` + su prompt inmediato). |
 | .02 | P | `mailquery init --help`: exit `0`, texto plano sin ANSI, secciones `Options:`, `Examples:` y `Notes:` (§12.7). |
+
+#### UT-CLI-27 — Sin tope automático de `--max-bytes` en la CLI directa
+
+Requisitos: RF-110, AC-175 · Archivo: `tests/test_mcp_max_bytes.py`
+
+**Tabla: Casos de UT-CLI-27**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | [pendiente] `search`, `new` y `show` desde la CLI directa sin `--max-bytes` no aplican el tope automático de `40000`. |

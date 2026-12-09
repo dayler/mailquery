@@ -372,3 +372,20 @@ Requisitos: AC-161 · Archivo: `tests/test_harness_docs.py`
 | .01 | P | `README.md` y `README.es.md` documentan `mailquery init`, `mailquery config` y `mailquery mailboxes --text`/`--account`. |
 | .02 | P | `skills/mailquery/SKILL.md` y `docs/INTERFACES.md` documentan `init`, `config` y `mailboxes --text`/`--account`; la skill prohíbe al agente ejecutar `init` y `config set/add/remove`. |
 | .03 | P | `mailquery.__version__` es la alpha actual (≥ `a7`, derivada del paquete, sin literal fijo) y `mailquery --version` la reporta. |
+
+#### DOC-32 — Documentación de paginación, límites y `config.toml` en 3 raíces
+
+Requisitos: RF-108, RF-109, RF-110, RF-111, AC-178 · Archivo: `tests/test_docs_paginacion_config.py`
+
+**Tabla: Casos de DOC-32**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | [pendiente] `skills/mailquery/SKILL.md` es idéntico a `src/mailquery/data/SKILL.md` y documenta `--cursor`, `next_cursor`, los límites `500`/`200`, `100` grupos, `40000` en MCP, `--max-bytes 32768` para el shell y las 3 raíces de `config.toml`. |
+| .02 | P | [pendiente] `docs/config.example.toml` es idéntico a `src/mailquery/data/config.example.toml` y solo usa `[scope]`, `[commands]` y `[runtime]` (incluido `[commands.mcp] max_bytes = 40000`). |
+| .03 | P | [pendiente] `README.md` y `README.es.md` documentan `--cursor`, `next_cursor`, `--raw-cursor`, los límites `500`/`200`/`100`, `commands.mcp.max_bytes`, las 3 raíces y ejemplos de `mailquery config`. |
+| .04 | P | [pendiente] Cero textos obsoletos en `README*`, `SKILL.md`, `docs/INTERFACES.md`, `docs/recipes/*`, `docs/security/threat-model.md` y `scripts/install.*`. |
+| .05 | P | [pendiente] Las ayudas `--help` (raíz, `search`, `mcp`, `mcp serve`, `init`, `config`) reflejan los nuevos límites, `--cursor`, `--raw-cursor`, `commands.mcp.max_bytes = 40000` y las rutas de 3 raíces. |
+| .06 | P | [pendiente] `mailquery.__version__ == "3.0.0a8"`, visible en `mailquery --version`, `doctor --json` y `initialize` de `mcp serve`, y `"3.0.0a8"` no aparece en `README*`, `SKILL.md`, `INTERFACES.md` ni `docs/prd/`. |
+| .07 | P | [pendiente] Todos los comandos `mailquery search` de ejemplo en `README*` y `SKILL.md` siguen incluyendo `--since` y usan sintaxis válida. |
+| .08 | P | [pendiente] `sh -n scripts/install.sh` (y `shellcheck` si está instalado) pasa sin errores tras la actualización. |

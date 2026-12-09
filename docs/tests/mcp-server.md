@@ -354,3 +354,21 @@ Requisitos: RF-105, RF-106, AC-161 · Archivo: `tests/test_harness_docs.py`
 |---|---|---|
 | .01 | P | `tools/list` de `mailquery mcp serve` expone solo las 6 herramientas de lectura (`search`, `new`, `show`, `attachment`, `mailboxes`, `doctor`), sin `init`, `config`, `skill` ni `mcp install`, y `mailboxes` no incluye `text`. |
 | .02 | N | `build_argv("init", {})` y `build_argv("config", {})` fallan con `E_USAGE` (exit `2`). |
+
+#### UT-MCP-27 — `commands.mcp.max_bytes` automático y `cursor` en MCP
+
+Requisitos: RF-108, RF-110, AC-167, AC-172, AC-175 · Archivo: `tests/test_mcp_max_bytes.py`
+
+**Tabla: Casos de UT-MCP-27**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | [pendiente] `search` sin `count`, `new` y `show` que omiten `max_bytes` en MCP inyectan `--max-bytes=40000` tras el subcomando (detrás de `--log-level=debug` si se pasa y antes de `--` seguido de `-weird-uid` en `show`). |
+| .02 | P | [pendiente] `search` con `count: true` y sin `max_bytes` NO inyecta `--max-bytes` y se ejecuta con éxito en MCP. |
+| .03 | N | [pendiente] `search` con `count: true` y `max_bytes: 10000` explícito reenvía `--max-bytes=10000` y devuelve `E_USAGE`. |
+| .04 | P | [pendiente] `commands.mcp.max_bytes = 24576` en `config.toml` se aplica al omitir `max_bytes` en MCP; editar `config.toml` en disco surte efecto desde la siguiente `tools/call` sin reiniciar el servidor. |
+| .05 | P | [pendiente] Pasar `max_bytes: 12000` en la llamada MCP prevalece sobre `commands.mcp.max_bytes`. |
+| .06 | P | [pendiente] `mcp serve` arranca sin error cuando falta `config.toml` o tiene `commands.mcp.max_bytes = "bad"`, y la llamada al hijo reporta `E_CONFIG_INVALID`. |
+| .07 | P | [pendiente] Paginación completa de `search` vía MCP encadenando `next_cursor` → `cursor` con truncado automático por `max_bytes`, sin exceder `N − 1` bytes en `content[0].text`. |
+| .08 | P | [pendiente] `tools/list` de `search` expone `cursor` (`type: "string"`) y oculta `raw_cursor`. |
+| .09 | P | [pendiente] `SERVER_INSTRUCTIONS` documenta `cursor`/`next_cursor`, `commands.mcp.max_bytes` / `40000`, la restricción de `count` y `[commands.search].allow_include_mailbox`. |

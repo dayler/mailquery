@@ -171,3 +171,16 @@ Requisitos: RF-94, RF-70, AC-112, AC-115 · Archivo: `tests/test_group_count.py`
 | .02 | B | Con más de 50 grupos y `--max-bytes N` que recorta a menos de 50, `<n>` cuenta todos los grupos no entregados, incluidos los que superaban 50. |
 | .03 | B | `search --group-by from --max-bytes N` sin omitir ningún grupo de los ya armados mantiene `truncated`, `warnings[]` y `hint` de RF-70. |
 | .04 | B | Primer grupo mayor que `N`: se entrega completo y los restantes quedan omitidos. |
+
+#### UT-GRP-14 — Tope de `100` grupos en `--group-by`
+
+Requisitos: RF-109, AC-174 · Archivo: `tests/test_search_limits.py`
+
+**Tabla: Casos de UT-GRP-14**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | B | [pendiente] 100 grupos distintos en `--group-by from` ⇒ todos entregados y `truncated: false`. |
+| .02 | B | [pendiente] 101 grupos distintos ⇒ entrega 100, `truncated: true` y `W_RESULTS_TRUNCATED: 1 more group(s); refine the filters`. |
+| .03 | B | [pendiente] `--group-by from --limit 50` (máximo por grupo) OK; `--limit 51` ⇒ `E_USAGE` (sin cambio). |
+| .04 | B | [pendiente] 101 grupos con un `--max-bytes` pequeño cuentan todos los grupos omitidos en `W_RESULTS_TRUNCATED`. |

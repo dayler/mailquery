@@ -419,4 +419,42 @@ Requisitos: RF-99, RF-100, AC-140, AC-141, AC-142, AC-144 · Archivo: `tests/tes
 | .13 | P | Con `--group-by` y `--max-bytes`, los grupos/filas omitidos no aportan body-warnings. |
 | .14 | P | Una página completa conserva los body-warnings de todas las filas entregadas, sin suprimir ninguno. |
 
+#### UT-SR-31 — Límites de `--limit` en `search` (`500`/`200`)
+
+Requisitos: RF-109, AC-173 · Archivo: `tests/test_search_limits.py`
+
+**Tabla: Casos de UT-SR-31**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | B | [pendiente] `search` solo de metadatos con `--limit 500` ⇒ exit `0` y devuelve hasta 500 filas. |
+| .02 | B | [pendiente] `search` solo de metadatos con `--limit 501` ⇒ `E_USAGE` (exit `2`) en la validación previa, sin crear `~/.mailquery` ni abrir el store, nombrando `500` en `message` (`(max 500)`) y en `hint` (`1..500`). |
+| .03 | B | [pendiente] `--text foo --limit 200` y `--text foo --limit 201` ⇒ 200 OK; 201 `E_USAGE` nombrando `200` en `message` (`(max 200)`) y en `hint` (`1..200`). |
+| .04 | B | [pendiente] `--text-any a,b --limit 201` ⇒ `E_USAGE` nombrando `200` en `message` y en `hint`. |
+| .05 | B | [pendiente] `--fields snippet`, `--fields body` y `--fields all` con `--limit 200` ⇒ exit `0`; con `--limit 201` ⇒ `E_USAGE` nombrando `200` en `message` y en `hint`. |
+| .06 | B | [pendiente] `--text ""`, `--text-any "   "` o `--text "\u200b"` (sin términos efectivos) con `--limit 500` ⇒ permitido (`500`). |
+| .07 | N | [pendiente] `commands.search.default_limit = 201` en `config.toml` sigue rechazándose con `E_CONFIG_INVALID` (`1..200`). |
+
+#### UT-SR-32 — Paginación stateless con `--cursor` y corte fila a fila por `--max-bytes`
+
+Requisitos: RF-108, RF-110, AC-166, AC-167, AC-168, AC-169, AC-170, AC-171, AC-172 · Archivo: `tests/test_search_cursor.py`
+
+**Tabla: Casos de UT-SR-32**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | [pendiente] `--limit` trunca ⇒ `next_cursor` (`mqc1_<base64url>` sin `=`) ubicado entre `truncated` y `hint`, con el `hint` literal `"pass --cursor with next_cursor to continue, or narrow the filters / raise --limit"` sin duplicar el token; en la última página `truncated: false` y la clave `next_cursor` ausente (nunca `null` ni `""`); la página 1 con `count: 0` también omite `next_cursor`. |
+| .02 | P | [pendiente] Página posterior con `--cursor` que devuelve `count: 0` ⇒ `truncated: false`, sin `next_cursor` y `hint: null`. |
+| .03 | P/N | [pendiente] `search --count` y `search --group-by` (truncado por más de 100 grupos o no truncado) nunca incluyen `next_cursor`. |
+| .04 | P | [pendiente] `--max-bytes` corta fila a fila sin retroceder al segundo anterior, con el `hint` literal `"pass --cursor with next_cursor to continue, or narrow the filters / raise --max-bytes"`; si la primera fila sola excede `N`, entrega esa 1 fila completa; el fast-path `len(page)` no trunca si la página cabe entera. |
+| .05 | P | [pendiente] Ráfaga de `12` mensajes en el mismo segundo con `--limit 3` ⇒ 4 páginas, `len(seen) <= 5` en todos los tokens, 0 duplicados ni omisiones y fin sin `next_cursor`. |
+| .06 | P | [pendiente] Pérdida parcial de ancla (`seen[-1]` borrado y `seen[-2]` vivo en `d`) recupera el corte desde `seen[-2]`. |
+| .07 | P | [pendiente] `same_second` vacío (el único mensaje en `d` se borró o deja de cumplir `--unread`) continúa limpiamente en `< d` sin error. |
+| .08 | N | [pendiente] `same_second` no vacío con pérdida total de ancla (`seen` ausente) devuelve siempre `E_USAGE` (exit `2`). |
+| .09 | P | [pendiente] Ráfaga de más de 5 mensajes con `date_received: null` (en un plugin o backend de prueba que emite filas sin fecha) pagina en varias páginas sin duplicados ni omisiones. |
+| .10 | P | [pendiente] Empate multi-driver en el mismo segundo `d` preserva el orden total entre páginas. |
+| .11 | P | [pendiente] `--max-bytes` con `--cursor` en varias páginas con búsqueda binaria (incluido el caso con `len(page)` menor que `len(page)-1`) recorre todo sin duplicados ni omisiones. |
+| .12 | N | [pendiente] Validación previa y filtros: token mal formado, versión `2`, booleanos en `v`/`d`/`s`, JSON crudo sin `--raw-cursor`, `--cursor` o `--raw-cursor` combinado con `--count` o `--group-by`, `q` que no coincide e invariancia de `q` ante `--fields`/`--limit`/`--max-bytes`/`--compact`. |
+| .13 | P/N | [pendiente] Anclaje de `--since` relativo (`s = int(since)` desde la página 1) aunque avance el reloj; validación de `cursor.s` contra `commands.search.max_age` (`E_TIME_OUT_OF_RANGE`, exit `4`); `--raw-cursor` en CLI, ida y vuelta. |
+
 [partición pendiente] Este archivo supera 300 líneas; se recomienda separar los grupos de filtros y coincidencias en un área propia.
