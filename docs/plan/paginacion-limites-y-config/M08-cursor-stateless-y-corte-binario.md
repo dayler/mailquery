@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/paginacion-limites-y-config.md` (`AC-166`–`AC-171` completos y `AC-172` CLI/núcleo).
 - **Ola / lote:** 6 / 3. **Rama de lote:** `feature/paginacion-limites-y-config-batch-3`. **Rama de milestone:** `feature/paginacion-limites-y-config-m08`, creada desde el tip del lote 3 (tras integrar el lote 2).
-- **Commit base:** (asignado al lanzar). **Línea base de suite:** (asignada al lanzar).
+- **Commit base:** `c72c03cee55bc7e204d73ca647894143955a021c`. **Línea base de suite:** `Ran 2295 tests in 144.293s — FAILED (failures=14, errors=2, skipped=11)` (16 casos de `tests/test_smoke.py` con `E_PERMISSION` por falta de Full Disk Access).
 - **Depende de:** M06 (corte limpio de `config.toml`), M07 (lote 2 integrado). **Usado por:** M09.
 - **ACs:** AC-166, AC-167, AC-168, AC-169, AC-170, AC-171, AC-172 (CLI `--cursor`/`--raw-cursor`, validación previa, `cursor.s` vs `max_age`).
 
@@ -44,6 +44,7 @@ Crear `src/mailquery/cursor.py` con el protocolo de cursor stateless (`mqc1_<bas
 - `tests/test_search_cursor.py` (nuevo, `<= 1.050`)
 - `tests/test_search.py` (`UT-SR-21` y `_truncated_hint`, sin crecer sobre `3.876`)
 - `tests/test_outlook.py` (solo `OL-43.01` y `OL-43.02`, sin crecer sobre `7.772`)
+- `tests/test_content_wiring.py` (solo `UT-CW-06.01`; alcance ampliado por el orquestador al partir el trabajo restante de M08, 2026-12-09)
 - `docs/plan/paginacion-limites-y-config/M08-cursor-stateless-y-corte-binario.md`
 - `docs/plan/paginacion-limites-y-config/evidence/M08.md`
 - `docs/plan/paginacion-limites-y-config/work/M08-handoff.md`
@@ -82,9 +83,9 @@ Extraer toda la lógica y validaciones de cursor a `src/mailquery/cursor.py` par
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Crear `src/mailquery/cursor.py` (codificador, decodificador, hash `q`, `seen`, `apply_cursor_slice`, validadores CLI/max_age) | ⚪ |
-| 2 | Integrar `Filters.since_raw`/`until_raw`, cursor y corte binario sin `_retreat_to_second` en `search.py`, y registrar `--cursor`/`--raw-cursor` en `cli.py` | ⚪ |
-| 3 | Crear `tests/test_search_cursor.py` (`UT-SR-32.01`–`.13`), actualizar `UT-SR-21` (`test_search.py`) y `OL-43` (`test_outlook.py`), correr `one`/`suite`/`cov`/`verify-milestone.py` | ⚪ |
+| 1 | Crear `src/mailquery/cursor.py` (codificador, decodificador, hash `q`, `seen`, `apply_cursor_slice`, validadores CLI/max_age) | ✅ |
+| 2 | Integrar `Filters.since_raw`/`until_raw`, cursor y corte binario sin `_retreat_to_second` en `search.py`, y registrar `--cursor`/`--raw-cursor` en `cli.py` | ✅ |
+| 3 | Crear `tests/test_search_cursor.py` (`UT-SR-32.01`–`.13`), actualizar `UT-SR-21` (`test_search.py`) y `OL-43` (`test_outlook.py`), correr `one`/`suite`/`cov`/`verify-milestone.py` | ✅ (compuerta `suite` con 1 fallo fuera de alcance: `UT-CW-06.01`) |
 
 ## Pruebas
 
@@ -136,4 +137,6 @@ La de `RULES.md`, incluyendo confirmación de que `search.py <= 3373`, `cli.py <
 
 | Fecha | Fase | Nota |
 |---|---|---|
-| — | — | Pendiente de lanzamiento |
+| 2026-12-09 | 1 | `cursor.py` creado (420 líneas; token, `q`, `seen`, corte por ancla, validadores de CLI y de `max_age`). |
+| 2026-12-09 | 2 | `search.py` integra cursor, corte fila a fila y búsqueda binaria; `cli.py` registra `--cursor`/`--raw-cursor` y valida antes del home y tras `config.toml`. |
+| 2026-12-09 | 3 | `UT-SR-32.01`–`.13` creados, `UT-SR-21` y `OL-43` actualizados; `suite` en 2308 pruebas con 15 fallos + 2 errores, de los que 16 son los de la línea base y uno (`UT-CW-06.01`) queda fuera del alcance de escritura. |

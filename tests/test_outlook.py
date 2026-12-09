@@ -7706,8 +7706,8 @@ class OutlookMaxBytesTests(_OutlookCommandCase):
             str(self._N),
         ]
 
-    def test_ol_43_01_search_cuts_multibyte_rows_and_offers_until(self) -> None:
-        """OL-43.01: UTF-8 cut at N bytes, truncation warning and --until hint."""
+    def test_ol_43_01_search_cuts_multibyte_rows_and_offers_cursor(self) -> None:
+        """OL-43.01: UTF-8 cut at N bytes, truncation warning and cursor hint."""
         self.profile()
         raw = self.run_raw(*self.page_argv())
         self.assertLessEqual(self.size(raw), self._N)
@@ -7718,6 +7718,7 @@ class OutlookMaxBytesTests(_OutlookCommandCase):
         self.assertEqual(payload["count"], len(payload["messages"]))
         self.assertGreaterEqual(payload["count"], 1)
         self.assertLess(payload["count"], self._TOTAL)
+        self.assertIn("next_cursor", payload)
         self.assertEqual(
             payload["warnings"],
             [
@@ -7725,12 +7726,12 @@ class OutlookMaxBytesTests(_OutlookCommandCase):
                 f"{self._TOTAL - payload['count']} more message(s) omitted by --max-bytes"
             ],
         )
-        last = payload["messages"][-1]
         self.assertEqual(
             payload["hint"],
-            f"pass --until {last['date_received']} to continue, "
-            "or raise --max-bytes / narrow the filters",
+            "pass --cursor with next_cursor to continue, "
+            "or narrow the filters / raise --max-bytes",
         )
+        last = payload["messages"][-1]
         self.assertIn("Facturación 📧", last["subject"])
         self.assertIn("ñ", last["subject"])
 
@@ -7742,8 +7743,8 @@ class OutlookMaxBytesTests(_OutlookCommandCase):
         self.assertIs(compact["truncated"], True)
         self.assertGreaterEqual(compact["count"], payload["count"])
 
-    def test_ol_43_02_until_pages_cover_every_message_once(self) -> None:
-        """OL-43.02: repeating with the hint ``--until`` reaches every message once."""
+    def test_ol_43_02_cursor_pages_cover_every_message_once(self) -> None:
+        """OL-43.02: chaining the cursor reaches every message once."""
         self.profile()
         subjects: list[str] = []
         argv = self.page_argv()
@@ -7755,14 +7756,10 @@ class OutlookMaxBytesTests(_OutlookCommandCase):
             last_page = payload
             subjects.extend(str(message["subject"]) for message in payload["messages"])
             if not payload["truncated"]:
+                self.assertNotIn("next_cursor", payload)
                 break
-            match = re.fullmatch(
-                r"pass --until (\S+) to continue, "
-                r"or raise --max-bytes / narrow the filters",
-                str(payload["hint"]),
-            )
-            self.assertIsNotNone(match, payload["hint"])
-            argv = self.page_argv("--until", match.group(1))
+            self.assertIn("next_cursor", payload)
+            argv = self.page_argv("--cursor", payload["next_cursor"])
         assert last_page is not None
         self.assertIs(last_page["truncated"], False)
         self.assertEqual(len(subjects), len(set(subjects)))
