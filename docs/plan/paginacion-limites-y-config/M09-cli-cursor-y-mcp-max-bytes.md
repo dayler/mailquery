@@ -67,7 +67,7 @@ Ninguno (`1` archivo `src/`, `2` nuevos grupos máximos, `4` archivos de código
 |---|---|---|
 | 1 | Actualizar `mcp_server.py` (`_SKIPPED_ACTIONS`, `SERVER_INSTRUCTIONS`, inyección segura en `_tools_call`) | ✅ |
 | 2 | Crear `tests/test_mcp_max_bytes.py` y ajustar `runner.calls` en `test_mcp_server.py` y `test_mcp_matches.py` | ✅ |
-| 3 | Correr `one`, `suite`, `cov`, `verify-milestone.py`, evidencia y propuestas | 🟡 |
+| 3 | Correr `one`, `suite`, `cov`, `verify-milestone.py`, evidencia y propuestas | ✅ |
 
 ## Pruebas
 
@@ -119,4 +119,4 @@ La de `RULES.md`, incluyendo confirmación de `mcp_server.py <= 800` y `test_mcp
 |---|---|---|
 | 2026-12-09 | 1 | `raw_cursor` oculto, `SERVER_INSTRUCTIONS` ampliadas e inyección de `--max-bytes` en `_tools_call`; `mcp_server.py` en 632 líneas. |
 | 2026-12-09 | 2 | `test_mcp_max_bytes.py` (10 casos) y `runner.calls` actualizados; `test_mcp_server.py` en 1979 líneas. |
-| 2026-12-09 | 3 | `one` de los tres módulos en verde; pendientes `suite`, `cov` y `verify-milestone.py`. |
+| 2026-12-09 | 3 | `one` en verde (`10`/`98`/`6`); `suite` `Ran 2318 tests — FAILED (failures=14, errors=2, skipped=11)` solo con los fallos conocidos; `cov` 94.3% en `mcp_server.py`; `verify-milestone.py` `PASS`. Evidencia, propuestas y relevo escritos. |
