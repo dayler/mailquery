@@ -1,8 +1,8 @@
 """UT-CFG-11 — configuration core with three roots and ``McpConfig``.
 
 Covers RF-110, RF-111, AC-175 and AC-176: the ``[scope]``/``[commands]``/
-``[runtime]`` schema, ``commands.mcp.max_bytes``, the tolerant MCP reader and
-the temporary adapter for the former flat sections.
+``[runtime]`` schema, ``commands.mcp.max_bytes``, the tolerant readers and the
+rejection of the former flat sections.
 """
 
 from __future__ import annotations
@@ -245,42 +245,51 @@ class ConfigReorgTests(unittest.TestCase):
         self._invalid('[commands]\nurl_display = "raw"\n')
         self._invalid("[commands]\nurl_display = 1\n")
 
-    def test_ut_cfg_11_08_legacy_adapter_keeps_the_former_sections_working(self) -> None:
-        """UT-CFG-11.08 (AC-176): the temporary adapter reads the six former sections."""
-        config = self._load(LEGACY_SECTIONS)
-        self.assertEqual(config.logging, LoggingConfig(level="debug", max_size_mb=14, json=True))
-        self.assertEqual(
-            config.search,
-            SearchConfig(
-                default_limit=50,
-                max_scan=10000,
-                max_age="3mo",
-                max_age_seconds=90 * 86400,
-                allow_include_mailbox=True,
-            ),
+    def test_ut_cfg_11_08_legacy_sections_are_no_longer_read(self) -> None:
+        """UT-CFG-11.08 (AC-176): a file with the six former sections is rejected."""
+        self._invalid(LEGACY_SECTIONS)
+
+    def test_ut_cfg_11_09_legacy_search_section_is_rejected(self) -> None:
+        """UT-CFG-11.09 (AC-176): [search] ⇒ E_CONFIG_INVALID with the [commands.search] hint."""
+        error = self._invalid("[search]\ndefault_limit = 5\n")
+        self.assertEqual(error.hint, "[search] moved to [commands.search]")
+
+    def test_ut_cfg_11_10_legacy_new_section_is_rejected(self) -> None:
+        """UT-CFG-11.10 (AC-176): [new] ⇒ E_CONFIG_INVALID with the [commands.new] hint."""
+        error = self._invalid("[new]\ndefault_limit = 5\n")
+        self.assertEqual(error.hint, "[new] moved to [commands.new]")
+
+    def test_ut_cfg_11_11_legacy_attachments_section_is_rejected(self) -> None:
+        """UT-CFG-11.11 (AC-176): [attachments] ⇒ E_CONFIG_INVALID with the new path hint."""
+        error = self._invalid("[attachments]\nenabled = true\n")
+        self.assertEqual(error.hint, "[attachments] moved to [commands.attachments]")
+
+    def test_ut_cfg_11_12_legacy_content_section_is_rejected(self) -> None:
+        """UT-CFG-11.12 (AC-176): [content] ⇒ E_CONFIG_INVALID with the url_display hint."""
+        error = self._invalid('[content]\nurl_display = "keep"\n')
+        self.assertEqual(error.hint, "[content] moved to [commands].url_display")
+
+    def test_ut_cfg_11_13_legacy_logging_section_is_rejected(self) -> None:
+        """UT-CFG-11.13 (AC-176): [logging] ⇒ E_CONFIG_INVALID with the [runtime.logging] hint."""
+        error = self._invalid('[logging]\nlevel = "debug"\n')
+        self.assertEqual(error.hint, "[logging] moved to [runtime.logging]")
+
+    def test_ut_cfg_11_14_legacy_lock_section_is_rejected(self) -> None:
+        """UT-CFG-11.14 (AC-176): [lock] ⇒ E_CONFIG_INVALID with the [runtime.lock] hint."""
+        error = self._invalid("[lock]\nretries = 3\n")
+        self.assertEqual(error.hint, "[lock] moved to [runtime.lock]")
+
+    def test_ut_cfg_11_15_tolerant_readers_skip_legacy_sections(self) -> None:
+        """UT-CFG-11.15 (AC-176): the logging and MCP readers keep their defaults."""
+        content = (
+            "[search]\ndefault_limit = 5\n\n"
+            '[content]\nurl_display = "keep"\n\n'
+            "[lock]\nretries = 3\n"
         )
-        self.assertEqual(
-            config.new, NewConfig(default_limit=200, lookback="15min", lookback_seconds=900)
-        )
-        self.assertEqual(
-            config.attachments,
-            AttachmentsConfig(
-                enabled=False,
-                max_file_size_mb=10,
-                max_total_size_mb=30,
-                max_count=5,
-                timeout_seconds=20,
-            ),
-        )
-        self.assertEqual(config.content.url_display, "keep")
-        self.assertEqual(
-            config.lock, LockConfig(retries=3, initial_delay_ms=200, backoff_factor=1.5)
-        )
-        self.assertEqual(config.mcp, McpConfig())
-        self.assertEqual(
-            config.scopes, (ScopeEntry(key=ICLOUD_LABEL, mailbox_list=("Invoices",)),)
-        )
-        self.assertEqual(load_logging_config(self.home).level, "debug")
+        self._write(content)
+        self.assertEqual(load_logging_config(self.home), LoggingConfig())
+        self.assertEqual(load_mcp_config(self.home), McpConfig())
+        self._invalid(content)
 
 
 if __name__ == "__main__":
