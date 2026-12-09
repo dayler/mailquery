@@ -75,7 +75,7 @@ graph LR
 - **M07:** `src/mailquery/search.py`, `src/mailquery/cli.py`, `src/mailquery/cli_validation.py`, `tests/test_group_count.py` (`UT-GRP-04`, `UT-GRP-11.06`, `UT-GRP-13`), `tests/test_multidriver.py` (solo `UT-MD-08.04` L1148–L1170), `tests/test_cli.py` (solo `LimitValidationTests.test_search_limit_out_of_range`), `tests/test_search_limits.py` (nuevo).
 - **M08:** `src/mailquery/cursor.py` (nuevo), `src/mailquery/search.py`, `src/mailquery/cli.py`, `tests/test_search_cursor.py` (nuevo), `tests/test_search.py` (`L596`, `UT-SR-21.01`–`.07` L2614–L2920, L3278), `tests/test_outlook.py` (solo `OL-43.01` y `OL-43.02` L7709–L7772), `tests/test_content_wiring.py` (solo `UT-CW-06.01`; parte B, 2026-12-09).
 - **M09:** `src/mailquery/mcp_server.py`, `tests/test_mcp_max_bytes.py` (nuevo), `tests/test_mcp_server.py` (solo `runner.calls`), `tests/test_mcp_matches.py` (solo `runner.calls`).
-- **M10:** `src/mailquery/__init__.py`, `src/mailquery/cli_help.py`, `src/mailquery/data/SKILL.md`, `skills/mailquery/SKILL.md`, `README.md`, `README.es.md`, `docs/INTERFACES.md`, `docs/recipes/01-new-mail-digest.md`, `docs/recipes/02-search-invoices.md`, `docs/security/threat-model.md`, `scripts/install.sh`, `scripts/install.ps1`, `tests/test_packaging.py`, `tests/test_integration.py` (`DOC-01.03`, `DOC-19.01`, `DOC-20.01`, `DOC-24.01`/`.02`), `tests/test_group_count.py` (solo `DOC-11.01`), `tests/test_docs_paginacion_config.py` (nuevo).
+- **M10:** `src/mailquery/__init__.py`, `src/mailquery/cli_help.py`, `src/mailquery/data/SKILL.md`, `skills/mailquery/SKILL.md`, `README.md`, `README.es.md`, `docs/INTERFACES.md`, `docs/recipes/01-new-mail-digest.md`, `docs/recipes/02-search-invoices.md`, `docs/security/threat-model.md`, `scripts/install.sh`, `scripts/install.ps1`, `tests/test_packaging.py`, `tests/test_integration.py` (`DOC-01.03`, `DOC-19.01`, `DOC-20.01`, `DOC-24.01`/`.02`), `tests/test_group_count.py` (solo `DOC-11.01`), `src/mailquery/cli.py` (solo `_emit_doctor_report`, parte B, `D-18`), `tests/test_doctor.py`, `tests/test_outlook.py` (solo `UT-DR-10.02`), `tests/fixtures/expected/doctor.json`, `tests/fixtures/expected/outlook/doctor.json`, `tests/test_integration.py` (`_normalize`, parte B), `tests/test_docs_paginacion_config.py` (nuevo).
 - **Orquestador (documentos compartidos):** los listados en `RULES.md` (incluidos `docs/tests/TEST-CATALOG.md`, `docs/tests/plugin-runtime.md`, `docs/tests/smoke.md` y demás catálogos de `docs/tests/` aplicados desde `work/M<NN>-proposals.md`).
 
 ## Fases del plan
@@ -85,7 +85,7 @@ graph LR
 | Fase | Contenido | Estado |
 |---|---|---|
 | 0 Preparación | Plan aprobado; UC aprobada commiteada en `develop` (`c33a856`); esqueletos `[pendiente]` añadidos en `docs/tests/*` (`D-11`); línea base tomada en `f7ff83a` (`Ran 2265 tests`, 16 fallos conocidos de `tests/test_smoke.py`); ramas `feature/paginacion-limites-y-config` y `-batch-1` creadas; sonda de infraestructura ejecutada en `deepseek/deepseek-flash` | 🟢 |
-| 1 Implementación | Olas 1 a 8 (lotes 1, 2 y 3) | 🟡 |
+| 1 Implementación | Olas 1 a 8 (lotes 1, 2 y 3) | 🟢 |
 | 2 Integración | Lotes 1 y 2 integrados con CI en PR; lote 3 con revisión independiente local, aplicación completa de `docs/tests/*` (`TEST-CATALOG.md`, catálogos de área y matriz), conciliación del PRD (`docs/assets/reconciler-brief.md`) y matriz verde final | 🟡 |
 | 3 Cierre | Verificación manual de `README.md`/`README.es.md`, `CL-01`–`CL-12` completos y merge único a `develop` según `--merge` | ⚪ |
 

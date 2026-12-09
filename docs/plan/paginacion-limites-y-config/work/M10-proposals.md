@@ -9,6 +9,8 @@ tras retirar las marcas `[pendiente]`.
 
 Cambiar la fila `.01` del grupo DOC-11 para que verifique el tope de `100` grupos:
 
+**Tabla: Fila DOC-11.01 propuesta**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `search --help` describe `--group-by` con sus ocho claves (incluida `thread`), `--count` y el tope de `100` grupos. |
@@ -18,6 +20,8 @@ Cambiar la fila `.01` del grupo DOC-11 para que verifique el tope de `100` grupo
 Sin cambios: ya dice `[commands.attachments]` y coincide con la aserción actual.
 
 ### DOC-19.01
+
+**Tabla: Fila DOC-19.01 propuesta**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
@@ -30,6 +34,8 @@ Sustituir «el truncado al pasar de 50 hilos» por «el truncado al pasar de 100
 
 ### DOC-24.01 y DOC-24.02
 
+**Tabla: Filas DOC-24.01 y DOC-24.02 propuestas**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `README.md` y `README.es.md` documentan `--max-bytes` (`max_bytes` en MCP), la continuación con `--cursor`/`next_cursor` en `search`, el avance parcial del cursor en `new`, `not_delivered[]` en `show` y el tope automático `commands.mcp.max_bytes` en MCP; la cláusula de exclusión de `--count` incluye `--max-bytes` y no contiene `` `--fields`, `--group-by` or `--limit` `` en `README.md` ni `` `--fields`, `--group-by` ni `--limit` `` en `README.es.md`. |
@@ -41,6 +47,8 @@ Retirar `[pendiente]` de las ocho filas. La fila `.06` debe reflejar el código 
 la versión es visible en `mailquery --version`, en `serverInfo.version` de
 `mcp serve` y en la clave `version` del payload de `doctor --json` (con y sin
 `--failures`). Texto propuesto:
+
+**Tabla: Filas DOC-32.01 a DOC-32.08 propuestas**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
@@ -61,6 +69,8 @@ En la fila del prefijo `DOC`, retirar `[pendiente]` después de
 ## 3. `docs/tests/acceptance-matrix.md`
 
 Reemplazar la fila de `AC-178` por:
+
+**Tabla: Fila AC-178 propuesta para la matriz de aceptación**
 
 | Criterio | Qué exige | Casos | Goldens |
 |---|---|---|---|
