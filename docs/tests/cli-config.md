@@ -392,14 +392,14 @@ Requisitos: RF-110, RF-111, AC-175, AC-176 · Archivo: `tests/test_config_reorg.
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | [pendiente] `Config` vacío o ausente toma los defaults exactos (`commands.mcp.max_bytes = 40000`, `commands.url_display = "neutralize"`, `runtime.lock.backoff_factor = 2.0`). |
-| .02 | P | [pendiente] Tabla completa de 3 raíces (`[scope."..."]`, `[commands]` con sus subtablas, `[runtime]` con sus subtablas) parsea sus 19 claves escalares correctamente. |
-| .03 | B | [pendiente] `commands.mcp.max_bytes` acepta los bordes `4096` y `10000000`, y rechaza `4095`, `10000001`, `"4096"` y `True` con `E_CONFIG_INVALID` (exit `2`). |
-| .04 | P | [pendiente] `load_mcp_config(home)` lee `commands.mcp.max_bytes` en cada llamada y retorna `40000` si falta el archivo o el valor es inválido, sin lanzar excepción. |
-| .05 | N | [pendiente] Subtabla o clave desconocida dentro de `[commands]` o `[runtime]` ⇒ `E_CONFIG_INVALID` (exit `2`). |
-| .06 | N | [pendiente] Mezclar en el mismo archivo una sección heredada (p. ej. `[search]`) y su equivalente nueva (`[commands.search]`) ⇒ `E_CONFIG_INVALID`. |
-| .07 | P | [pendiente] `[commands].url_display` antes y después de subtablas `[commands.search]`, y tipos escalares inválidos (`commands = "bad"`). |
-| .08 | P | [pendiente] El adaptador temporal mantiene la compatibilidad con `tests/test_config.py` mientras no se retire. |
+| .01 | P | `Config` vacío o ausente toma los defaults exactos (`commands.mcp.max_bytes = 40000`, `commands.url_display = "neutralize"`, `runtime.lock.backoff_factor = 2.0`). |
+| .02 | P | Tabla completa de 3 raíces (`[scope."..."]`, `[commands]` con sus subtablas, `[runtime]` con sus subtablas) parsea sus 19 claves escalares correctamente. |
+| .03 | B | `commands.mcp.max_bytes` acepta los bordes `4096` y `10000000`, y rechaza `4095`, `10000001`, `"4096"` y `True` con `E_CONFIG_INVALID` (exit `2`). |
+| .04 | P | `load_mcp_config(home)` devuelve un `McpConfig` cuya `max_bytes` se relee en cada llamada y vale `40000` si falta el archivo o el valor es inválido, sin lanzar excepción. |
+| .05 | N | Subtabla o clave desconocida dentro de `[commands]` o `[runtime]` ⇒ `E_CONFIG_INVALID` (exit `2`). |
+| .06 | N | Mezclar en el mismo archivo una sección heredada (p. ej. `[search]`) y su equivalente nueva (`[commands.search]`) ⇒ `E_CONFIG_INVALID`. |
+| .07 | P | `[commands].url_display` antes y después de subtablas `[commands.search]`, y tipos escalares inválidos (`commands = "bad"`) ⇒ `E_CONFIG_INVALID`. |
+| .08 | P | El adaptador temporal mantiene la compatibilidad con `tests/test_config.py` y sigue leyendo las seis secciones heredadas. |
 | .09 | N | [pendiente] Sección heredada `[search]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands.search]`). |
 | .10 | N | [pendiente] Sección heredada `[new]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands.new]`). |
 | .11 | N | [pendiente] Sección heredada `[attachments]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[commands.attachments]`). |
