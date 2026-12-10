@@ -2411,8 +2411,10 @@ transforman.
 ```
 Cada `<message>.uid` es `"apple_mail:<n>"` (macOS) o `"outlook:<parte del
 uid>"` (Windows). `hint` (RF-14) es `null` cuando hay resultados y `truncated=false`; cuando
-`truncated=true` es un string accionable, p. ej. `"refina los filtros o sube
---limit (máx. 200)"`, y además se emite
+`truncated=true` es un string accionable, p. ej. `"pass --cursor with next_cursor to continue, or narrow the filters / raise
+--limit"` (o `… / raise --max-bytes` cuando el corte viene de `--max-bytes`). Con `truncated=true` la
+respuesta lleva además `next_cursor` (entre `truncated` y `hint`), que se pasa con `--cursor`
+para continuar; con `truncated=false` esa clave se omite. Además se emite
 `W_RESULTS_TRUNCATED: <N> more messages match; refine the filters or raise --limit`. Con
 `count: 0` y al menos una cuenta leída, `hint` es
 `no messages matched in <n> folder(s) of <m> account(s) configured in config.toml` (o `no messages matched in <n> folder(s) of <m> account(s); ask the user before searching other folders` si `[commands.search].allow_include_mailbox = true`, sin nombres y sin llamadas nuevas al driver); sin
