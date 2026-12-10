@@ -389,3 +389,4 @@ Requisitos: RF-108, RF-109, RF-110, RF-111, AC-178 · Archivo: `tests/test_docs_
 | .06 | P | `mailquery.__version__` es la pre-release alpha vigente, visible en `mailquery --version`, en `serverInfo.version` de `initialize` de `mcp serve` y en la clave `version` de `doctor --json` (con y sin `--failures`, y también cuando el doctor de Outlook agota su tiempo); el número de esa pre-release no aparece en `README*`, `SKILL.md`, `INTERFACES.md` ni `docs/prd/`. |
 | .07 | P | Todos los comandos `mailquery search` de ejemplo en `README*` y `SKILL.md` siguen incluyendo `--since` y usan sintaxis válida. |
 | .08 | P | `sh -n scripts/install.sh` (y `shellcheck` si está instalado) pasa sin errores tras la actualización. |
+| .09 | P | [pendiente] `mailquery attachment --help` indica que el comando depende de `[commands.attachments].enabled` y está limitado por los límites de la sección `[commands.attachments]` en `~/.mailquery/config.toml`. |
