@@ -22,7 +22,7 @@ Por tanto, el re-procesamiento **solo** aparece si una tarea consulta por estado
 | Riesgo | Efecto | Mitigación |
 |--------|--------|------------|
 | Borrar/recrear `~/.mailquery/state.json` | Primera corrida: `new` vuelve a emitir la ventana `[más reciente − lookback, más reciente]` (§12.3) | Aceptado por el dueño del producto; `doctor` avisa si el estado no existe; usar `--peek` para pruebas |
-| Cambiar `[new].lookback` | Aplica en la siguiente corrida; si se amplía, pueden re-emitirse mensajes que ya salieron del anillo | Aceptado por el dueño del producto |
+| Cambiar `[commands.new].lookback` | Aplica en la siguiente corrida; si se amplía, pueden re-emitirse mensajes que ya salieron del anillo | Aceptado por el dueño del producto |
 | Rebuild del índice de Mail (macOS) | Cambian los uid; la fecha se mantiene | El cursor usa la fecha; el anillo solo dedupe el solape |
 | Mensaje movido a otra carpeta del alcance dentro de la ventana de lookback (Windows) | Su `EntryID` cambia y, con él, su `uid`; puede re-emitirse una vez | Aceptado y documentado; el harness puede deduplicar por `message_id` si lo necesita |
 | Correos con fecha muy anterior al lookback | Podrían no emitirse por `new` | `lookback` de 10 min (configurable) cubre relojes/colas; para backfill usar `search --since` |

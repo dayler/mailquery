@@ -22,5 +22,5 @@ En el equipo de referencia (store vivo, ~66.000 mensajes, 2,5 GB): consulta de
 metadatos de 500 filas en 0,1–1 ms, resolución `uid → ruta` en < 1 ms y
 parseo de un `.emlx` medio en ~3,7 ms. Un escaneo de contenido sin acotar
 costaría ~4 minutos: por eso RF-15 exige filtros y un máximo de candidatos
-(`[search].max_scan`, §15.1). Los presupuestos p95 están en §19.
+(`[commands.search].max_scan`, §15.1). Los presupuestos p95 están en §19.
 

@@ -73,7 +73,7 @@ mailquery/
 │   └── plugin-<driver>/             # OPCIONAL: temporal de un plugin (propiedad del plugin)
 └── logs/
     ├── mailquery.log                # log del núcleo (rotación §14)
-    ├── mailquery.jsonl              # log del núcleo en JSON con [logging].json = true (rotación §14)
+    ├── mailquery.jsonl              # log del núcleo en JSON con [runtime.logging].json = true (rotación §14)
     └── <driver>.log                 # OPCIONAL: log de un plugin externo (propiedad del plugin; el núcleo no lo lee)
 ```
 
@@ -93,7 +93,7 @@ Antes de escribir cualquier byte se evalúan los nombres de **todos** los adjunt
 2. **Contenido (*magic bytes*) en el primer bloque decodificado:**
    - `4D 5A` (`MZ`), `7F 45 4C 46` (`\x7fELF`), `FE ED FA CE`/`FE ED FA CF`/`CE FA ED FE`/`CF FA ED FE`/`CA FE BA BE` (Mach-O/Universal) o `23 21` (`#!`).
    - El bloque se lee **antes** de crear el archivo en la caché (en Outlook, en el staging temporal de §23.1), con un máximo de 512 bytes.
-3. Si el flujo de un adjunto a extraer no se puede leer por un error de E/S, ⇒ `E_ATTACHMENT_UNREADABLE` y no se extrae ningún archivo del mensaje; si vence `[attachments].timeout_seconds`, ⇒ `E_CLIENT_TIMEOUT` (RF-49). Un flujo vacío (0 bytes) es válido: no tiene firma y pasa el control de contenido.
+3. Si el flujo de un adjunto a extraer no se puede leer por un error de E/S, ⇒ `E_ATTACHMENT_UNREADABLE` y no se extrae ningún archivo del mensaje; si vence `[commands.attachments].timeout_seconds`, ⇒ `E_CLIENT_TIMEOUT` (RF-49). Un flujo vacío (0 bytes) es válido: no tiene firma y pasa el control de contenido.
 
 #### 10.3.2 Catálogo de extensiones peligrosas
 

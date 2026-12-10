@@ -17,7 +17,7 @@ Comunes a ambos backends (los propios de cada plataforma están en §12.6; los d
 | Cliente ocupado de forma transitoria | Apple Mail y Outlook: reintento único; si persiste, `E_DB_BUSY` (Apple Mail) o `E_CLIENT_BUSY` (Outlook), exit 5. Un plugin que informa `busy` ⇒ `E_CLIENT_BUSY` (exit 5) sin reintento del núcleo. |
 | Outlook cerrado (Windows) | `E_OUTLOOK_NOT_RUNNING`, exit 6; nunca se lanza. |
 | Llamada a Outlook colgada más de 30 s (Windows) | RF-31. |
-| Operación de un driver que supera el timeout (30 s de metadatos, `[attachments].timeout_seconds` por adjunto extraído) | `E_CLIENT_TIMEOUT` (exit 3), sin reintento automático; staging limpio (RNF-21). |
+| Operación de un driver que supera el timeout (30 s de metadatos, `[commands.attachments].timeout_seconds` por adjunto extraído) | `E_CLIENT_TIMEOUT` (exit 3), sin reintento automático; staging limpio (RNF-21). |
 | `state.json` corrupto o con uids inválidos | `E_STATE_CORRUPT` (§11.2). |
 | Uid que ya no existe (rebuild del índice en macOS; mensaje movido en Windows) | `new` es tolerante (cursor por fecha); `show` debe repetir la búsqueda. |
 | Disco lleno al escribir estado | Exit 1; el cursor previo queda intacto (escritura atómica). |

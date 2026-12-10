@@ -57,7 +57,7 @@ Nada de esto convierte al correo en contenido "seguro": la inyección de prompt,
 **F2 — Corrección de defectos.**
 
 1. **Adjuntos de drivers remotos (BUG-01 de [`KNOWN-DEFECTS.md`](../KNOWN-DEFECTS.md)):** `attachment` extrae los adjuntos de un plugin con `attachments: "remote"`, que obtiene los bytes desde su origen con su propia red (ADR-22). El núcleo no abre red y trata esos bytes igual que los de un driver local: bloqueo, límites, SHA-256, caché, manifiesto y, con F1, `W_ATTACHMENT_ACTIVE_CONTENT`.
-2. **Tope de extracción:** el tope por adjunto es `[attachments].timeout_seconds`, 60 s por defecto, para todos los drivers. En un plugin externo es un corte duro: un plugin que se queda esperando la red no deja `attachment` colgado.
+2. **Tope de extracción:** el tope por adjunto es `[commands.attachments].timeout_seconds`, 60 s por defecto, para todos los drivers. En un plugin externo es un corte duro: un plugin que se queda esperando la red no deja `attachment` colgado.
 
 **F3 — Salida a medida de `search`, `new`, `show`, `doctor` y `mailboxes`.**
 
@@ -74,7 +74,7 @@ F3 hace que lo barato sea lo que sale por defecto y añade formas de pedir solo 
 9. **Tope de bytes por respuesta:** `search`, `new` y `show` aceptan `--max-bytes N` y cortan la respuesta JSON en un elemento completo para no superar ese tamaño en bytes UTF-8, con `W_RESULTS_TRUNCATED` en `search` y `new` y el `hint` que dice cómo continuar; el servidor MCP expone el mismo parámetro como `max_bytes` (RF-94).
 10. **Cuerpo sin texto citado:** `show`, `search` y `new` entregan el cuerpo sin la conversación anterior que cada respuesta cita; cada cita quitada deja el marcador `[quoted text omitted: N chars]`, el campo `quoted_chars` dice cuántos caracteres se quitaron y `--keep-quoted` entrega el cuerpo completo (RF-91).
 11. **Filtros de exclusión en `search`:** `search` acepta `--not-from` y `--not-subject`, que descartan los mensajes por remitente o por asunto; se aplican con los filtros de metadatos, antes de `--limit`, `--group-by`, `--count` y `--max-bytes`, y los mensajes descartados no son candidatos de `--text` (RF-95).
-12. **`--since` obligatorio y tope de antigüedad:** `search` exige siempre `--since TIEMPO`, y `[search].max_age` limita cuánto puede retroceder `--since` y `--until`; superar el tope da `E_TIME_OUT_OF_RANGE` (RF-96).
+12. **`--since` obligatorio y tope de antigüedad:** `search` exige siempre `--since TIEMPO`, y `[commands.search].max_age` limita cuánto puede retroceder `--since` y `--until`; superar el tope da `E_TIME_OUT_OF_RANGE` (RF-96).
 13. **`--text-any` (OR en cuerpo):** `search` acepta `--text-any PATRÓN`, repetible (OR sobre el cuerpo), combinable con `--text` (AND) en una sola pasada de lectura, para agrupar sinónimos o variantes idiomáticas en una sola llamada (RF-97).
 14. **`--matches` (contexto de coincidencia):** `search` acepta `--matches` junto a `--text` y añade a cada fila `matches[]`, con el recorte de texto alrededor de la primera coincidencia de cada patrón y su número de apariciones (`hits`), reutilizando el cuerpo ya leído durante el escaneo (RF-98).
 15. **Aviso de escaneo costoso y warnings agrupados:** `search` añade `W_COSTLY_SCAN` a `warnings[]` cuando un escaneo de cuerpo lee al menos 150 mensajes o dura al menos 3000 ms, y toda respuesta JSON de éxito de `search`, `new`, `show`, `attachment` y `mailboxes` agrupa los warnings con el mismo código `W_*` en una sola entrada `W_CODE (<N>): <item_1>, ...` en la posición de la primera aparición (RF-99, RF-100).
@@ -93,7 +93,7 @@ F3 hace que lo barato sea lo que sale por defecto y añade formas de pedir solo 
 2. **Una herramienta por comando:** `search`, `new`, `show`, `attachment`, `mailboxes` y `doctor`, con un parámetro por opción, generados desde el parser de la CLI (RF-85).
 3. **Cada llamada es una ejecución de la CLI:** el servidor la ejecuta como proceso hijo `mailquery --compact <comando>` y devuelve su JSON compacto tal cual, con cualquier driver declarado, nativo o plugin. El servidor no lee correo ni carga drivers y no añade dependencias (RF-86, ADR-51).
 4. **La skill sigue siendo la puerta de entrada:** usa las herramientas MCP si el servidor está registrado y la CLI si no, con las mismas recetas y reglas (RF-87).
-5. **Log en JSON:** la clave `[logging].json` escribe el log en `mailquery.jsonl`, un objeto JSON por línea; apagada por defecto (RF-88).
+5. **Log en JSON:** la clave `[runtime.logging].json` escribe el log en `mailquery.jsonl`, un objeto JSON por línea; apagada por defecto (RF-88).
 
 ---
 
