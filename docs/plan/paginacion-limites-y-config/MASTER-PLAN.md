@@ -90,7 +90,7 @@ graph LR
 | 0 Preparación | Plan aprobado; UC aprobada commiteada en `develop` (`c33a856`); esqueletos `[pendiente]` añadidos en `docs/tests/*` (`D-11`); línea base tomada en `f7ff83a` (`Ran 2265 tests`, 16 fallos conocidos de `tests/test_smoke.py`); ramas `feature/paginacion-limites-y-config` y `-batch-1` creadas; sonda de infraestructura ejecutada en `deepseek/deepseek-flash` | 🟢 |
 | 1 Implementación | Olas 1 a 8 (lotes 1, 2 y 3) | 🟢 |
 | 2 Integración | Lotes 1 y 2 integrados con CI en PR; lote 3 con revisión independiente local, aplicación completa de `docs/tests/*` (`TEST-CATALOG.md`, catálogos de área y matriz), conciliación del PRD (`docs/assets/reconciler-brief.md`) y matriz verde final | 🟡 |
-| 3 Cierre | Verificación manual de `README.md`/`README.es.md`, `CL-01`–`CL-12` completos y merge único a `develop` según `--merge` | ⚪ |
+| 3 Cierre | Verificación manual de `README.md`/`README.es.md`, `CL-01`–`CL-12` completos y merge único a `develop` según `--merge` | 🟡 |
 
 ## Lotes e integración
 
