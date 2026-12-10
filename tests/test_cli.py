@@ -62,6 +62,7 @@ from tests.fixtures.make_fixtures import (
     write_config,
     write_state,
 )
+from tests.help_expectations import ATTACHMENT_HELP_EXPECTED
 from tests.mocks import accounts_db_unavailable
 from tests.show_helpers import shown_message
 
@@ -231,38 +232,6 @@ class _CliTestCase(unittest.TestCase):
 # --------------------------------------------------------------------------- #
 
 
-_ATTACHMENT_HELP_EXPECTED = "\n".join(
-    (
-        "usage: mailquery attachment [-h] (--index N | --all) [--force] <uid>",
-        "",
-        "Recover local attachments of one message into ~/.mailquery/attachments/.",
-        "",
-        "Positional arguments:",
-        "  <uid>          message uid (as returned by search, new or show, e.g. apple_mail:83143;",
-        "                 the legacy unprefixed uid is accepted for the native driver)",
-        "",
-        "Options:",
-        "  -h, --help     show this help message and exit",
-        "  --index N      1-based attachment index to recover (as shown by `mailquery show <uid>`)",
-        "  --all          recover all attachments of the message; if any is blocked the whole message fails",
-        "  --force        re-extract from the driver and overwrite existing cached files",
-        "",
-        "Examples:",
-        "  mailquery show apple_mail:83143",
-        "  mailquery attachment apple_mail:83143 --index 1",
-        "  mailquery attachment apple_mail:83143 --all",
-        "",
-        "Notes:",
-        "  - If any attachment of the message matches a dangerous filename pattern, a blocked",
-        "    extension or executable content, the whole message is blocked: the command fails",
-        "    with E_ATTACHMENT_BLOCKED (exit 4) and no file is written (both --index and --all).",
-        "  - Attachments that cannot be recovered fail with E_ATTACHMENT_UNAVAILABLE (exit 3);",
-        "    corrupt or S/MIME attachments fail with E_ATTACHMENT_UNREADABLE (exit 3).",
-        "  - Files are saved with mode 0600 under",
-        "    ~/.mailquery/attachments/<driver>/<native_id>/<index:02d>_<sanitized_name>.",
-    )
-) + "\n"
-
 #: Every subcommand of the six-command CLI.
 ALL_COMMANDS = ("doctor", "mailboxes", "search", "new", "show", "attachment", "mcp")
 
@@ -330,7 +299,7 @@ class HelpContractTests(_CliTestCase):
     def test_ut_atc_09_02_attachment_help_matches_the_prd(self) -> None:
         """UT-ATC-09.02: ``attachment --help`` is the literal text of PRD §12.7."""
         stdout = self.help_text("attachment")
-        self.assertEqual(stdout, _ATTACHMENT_HELP_EXPECTED)
+        self.assertEqual(stdout, ATTACHMENT_HELP_EXPECTED)
         self.assert_human_readable(stdout)
 
     def test_ut_atc_09_03_every_help_and_example_parses(self) -> None:
