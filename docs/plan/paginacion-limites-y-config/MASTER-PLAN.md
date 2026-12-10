@@ -8,7 +8,7 @@
 
 - **Veredicto del plan:** listo (fecha 2026-12-09, revisiones ejecutadas 1 — 1 inicial + 0 revalidaciones)
 - **Aprobación:** aprobado por Ariel Dayler Salazar Hinojosa, 2026-12-09
-- **Veredicto de implementación:** verificado (fecha 2026-12-09, revisiones ejecutadas 3 — 1 revisión inicial + 2 revalidaciones). El trabajo posterior a las respuestas del dueño (nota en `attachment --help`, `D-22`) se verifica por separado.
+- **Veredicto de implementación:** verificado (fecha 2026-12-09, revisiones ejecutadas 3 — 1 revisión inicial + 2 revalidaciones). El trabajo posterior a las respuestas del dueño (nota en `attachment --help`, `D-22`, y conciliación del PRD) se verificó por separado el 2026-12-09: pasada A 5 de 5 ítems y pasada B 6 de 6 ítems, sin hallazgos bloqueantes; los 2 hallazgos no bloqueantes de documentación quedan corregidos.
 
 ## Preguntas sin resolver
 

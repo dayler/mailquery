@@ -755,6 +755,8 @@ protocolo v1: no está en la ABC ni en `plugin_api`.
 (`Capabilities`); `native_order` es una propiedad concreta derivada
 (`"numeric"`/`"text"`).
 
+**Tabla: Miembros de `MailBackend`**
+
 | Miembro | Devuelve |
 |---------|----------|
 | `driver` (propiedad) | `"apple_mail"`, `"outlook"` o el nombre del plugin |
