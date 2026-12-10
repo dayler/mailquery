@@ -26,9 +26,13 @@ mailquery search --since 2w --unread
 mailquery search --since 1mo --has-attachments
 mailquery search --since 2mo --from "*@banco.com*"
 
-# Tope de bytes por respuesta: corta en un elemento completo y dice cómo continuar
+# Límites de search: hasta 500 filas solo de metadatos (200 si lee el cuerpo) y 100 grupos
+mailquery search --since 1mo --limit 500
+mailquery search --since 1mo --group-by from --limit 3
+
+# Tope de bytes por respuesta: corta fila a fila y da next_cursor para continuar
 mailquery search --since 2w --fields snippet --max-bytes 4096
-mailquery search --since 2w --fields snippet --max-bytes 4096 --until 2026-11-25T14:22:10-04:00
+mailquery search --since 2w --fields snippet --max-bytes 4096 --cursor "mqc1_<next_cursor>"
 mailquery new --fields snippet --max-bytes 4096
 mailquery show apple_mail:83143 apple_mail:83150 --max-bytes 8192
 
@@ -56,10 +60,17 @@ mailquery attachment apple_mail:83143 --index 2
 mailquery attachment apple_mail:83143 --all
 mailquery attachment apple_mail:83143 --index 2 --force
 
+# Configuración en tres raíces: [scope], [commands] y [runtime]
+mailquery config path
+mailquery config list
+mailquery config get commands.search.max_age
+mailquery config set commands.mcp.max_bytes 32768
+mailquery config add "iCloud (you@icloud.com)" "Facturas"
+
 # Servidor MCP: registro en Claude Code (una sola vez)
 claude mcp add --scope user mailquery -- mailquery mcp serve
 
-# Servidor MCP: prueba manual en una terminal; escribir después una línea por mensaje
+# Servidor MCP: tope automático de 40000 bytes salvo con count (commands.mcp.max_bytes)
 mailquery mcp serve
 # {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"manual","version":"0"}}}
 # {"jsonrpc":"2.0","id":2,"method":"tools/list"}
