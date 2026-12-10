@@ -8,9 +8,11 @@
 
 - **Veredicto del plan:** listo (fecha 2026-12-09, revisiones ejecutadas 1 — 1 inicial + 0 revalidaciones)
 - **Aprobación:** aprobado por Ariel Dayler Salazar Hinojosa, 2026-12-09
-- **Veredicto de implementación:** pendiente de dos respuestas del dueño (fecha —, revisiones ejecutadas 3 — 1 revisión inicial + 2 revalidaciones; sin hallazgos abiertos)
+- **Veredicto de implementación:** verificado (fecha 2026-12-09, revisiones ejecutadas 3 — 1 revisión inicial + 2 revalidaciones). El trabajo posterior a las respuestas del dueño (nota en `attachment --help`, `D-22`) se verifica por separado.
 
 ## Preguntas sin resolver
+
+Ninguna. Resueltas el 2026-12-09: `Q-01` en `D-21` y `Q-02` en `D-22`.
 
 - **Q-01 — Contrato de plugins para filas sin fecha bajo `until`.** La página siguiente a un cursor con `d` entero consulta con `until = d + 1`, como prescribe la unidad. Un plugin que conserve las filas con `date_received` nula bajo `since` pero las descarte bajo `until` pierde esas filas cuando una página termina en una fila con fecha: la página siguiente devuelve `count: 0` y `hint: null`. Opciones: (a) aceptar el comportamiento y dejar constancia en el contrato de plugins de que `query()` no debe descartar esas filas bajo `until`; (b) cambiar la continuación para repetir la consulta sin `until` (cambio de especificación); (c) añadir una prueba que registre el comportamiento actual. Bloquea: el veredicto de implementación y la conciliación de `AC-171`.
 - **Q-02 — Referencias de configuración en `attachment --help`.** La unidad (bloque 5) lista esta ayuda entre las que citan `[commands.attachments].*`, pero `mailquery attachment --help` no nombra ninguna clave de configuración. Opciones: (a) añadir a la ayuda una nota sobre `[commands.attachments].enabled` y los límites de `[commands.attachments]`, con el mismo texto en la sección 12.7 del PRD; (b) dejar constancia en la unidad de que esta ayuda no tenía ninguna referencia que migrar. Bloquea: el veredicto de implementación y `RC-19`.
