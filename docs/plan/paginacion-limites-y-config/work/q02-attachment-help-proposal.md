@@ -17,6 +17,8 @@ The text lives in `_ATTACHMENT_EPILOG` in `src/mailquery/cli_help.py`, which
 
 **Table: Line counts of the files touched**
 
+**Tabla: Evidencia de la nota de ayuda**
+
 | File | Before | After |
 |---|---|---|
 | `src/mailquery/cli_help.py` | 206 | 224 |
