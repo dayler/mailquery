@@ -90,7 +90,7 @@ Requisitos: RF-01 · Archivo: `tests/test_search.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Cada corrida usa `[new].lookback` de la config actual, aunque el estado guarde otro, y lo guarda en `cursor.lookback_seconds`. |
+| .01 | P | Cada corrida usa `[commands.new].lookback` de la config actual, aunque el estado guarde otro, y lo guarda en `cursor.lookback_seconds`. |
 
 #### UT-SR-09 — Fechas inválidas
 
@@ -226,19 +226,19 @@ Requisitos: RF-91, AC-93, AC-96, AC-97, AC-99, AC-101, AC-102 · Archivo: `tests
 
 #### UT-SR-21 — Tope de bytes en `search` y `new`
 
-Requisitos: RF-94, RF-14, RF-72, RF-82, AC-110, AC-111, AC-113, AC-115 · Archivo: `tests/test_search.py`
+Requisitos: RF-94, RF-14, RF-72, RF-82, RF-108, AC-110, AC-111, AC-113, AC-115, AC-166, AC-167 · Archivo: `tests/test_search.py`
 
 **Tabla: Casos de UT-SR-21**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `search --max-bytes N` con acentos y emojis, sin `--compact` y con `--compact`: JSON válido, bytes UTF-8 en `stdout` con el LF final `≤ N`, filas completas, `truncated: true`, `count` igual a las filas entregadas, `W_RESULTS_TRUNCATED: <n> more message(s) omitted by --max-bytes` (con `--limit` recortando antes, `<n>` cuenta también los que excedían `--limit`) y `hint` con `--until <date_received>`; con el mismo `N`, `--compact` entrega al menos tantas filas como la salida indentada. |
-| .02 | P | Repetir `search` con el `--until <date_received>` del `hint` entrega la página siguiente sin duplicados ni omisiones hasta agotar las coincidencias. |
+| .01 | P | `search --max-bytes N` con acentos y emojis, sin `--compact` y con `--compact`: JSON válido, bytes UTF-8 en `stdout` con el LF final `≤ N`, filas completas, `truncated: true`, `count` igual a las filas entregadas, `W_RESULTS_TRUNCATED: <n> more message(s) omitted by --max-bytes` y `hint` literal `pass --cursor with next_cursor to continue, or narrow the filters / raise --max-bytes`; con el mismo `N`, `--compact` entrega al menos tantas filas como la salida indentada. |
+| .02 | P | Repetir `search` con el `next_cursor` del `hint` entrega la página siguiente sin duplicados ni omisiones hasta agotar las coincidencias; la última página no incluye `next_cursor`. |
 | .03 | P | `W_RESULTS_TRUNCATED` va tras los warnings de alcance y antes de los de mensaje; las filas omitidas no emiten warnings de mensaje y `printed_messages` recibe solo las filas entregadas. |
 | .04 | B | Cuando `--max-bytes` no omite ninguna fila de la página de `--limit`, se mantienen `truncated`, `warnings[]` y `hint` de RF-14, tanto si `--limit` truncó como si no. |
-| .05 | B | Tres mensajes con el mismo `date_received` tras filas de un segundo posterior: el corte retrocede antes de ese segundo y la página pedida con `--until <date_received>` entrega los tres sin omisiones ni duplicados. |
-| .06 | B | Corte dentro del bloque del primer segundo de la página, habiendo filas posteriores de otros segundos: se entregan todas las filas de ese primer segundo aunque superen `N`. |
-| .07 | B | Corte sobre filas con `date_received: null`: corta fila a fila sin retroceder (al menos 1) y el `hint` es `raise --max-bytes, reduce --fields or narrow the filters`. |
+| .05 | B | Varios mensajes con el mismo `date_received`: el corte por `--max-bytes` es fila a fila, sin retroceder al segundo anterior, y la página pedida con `--cursor` entrega las filas restantes sin omisiones ni duplicados. |
+| .06 | B | Corte dentro de un segundo con varias filas: la página entrega solo las filas que caben en `N` (prefijo del orden total) y no el bloque completo del segundo. |
+| .07 | B | Corte sobre filas con `date_received: null`: corta fila a fila (al menos 1) y el `hint` es el literal de `--max-bytes` de RF-108. |
 | .08 | P | `new --max-bytes N` con cursor guardado: entrega los más antiguos que quepan en `≤ N` bytes UTF-8 con el LF final, avanza cursor y anillo solo hasta el último entregado (sin `--peek`), `printed_messages` recibe solo las filas entregadas, las omitidas no emiten warnings de mensaje y la corrida siguiente entrega los restantes sin omisiones ni duplicados. |
 | .09 | P | `new --max-bytes N` en primera corrida sin cursor: entrega los más recientes de la ventana que quepan en `≤ N` bytes en orden ascendente, con `W_RESULTS_TRUNCATED` antes de `W_FIRST_RUN` y el `hint` literal de RF-94. |
 | .10 | B | `new --max-bytes N --limit L` con `len(merged) > L` y `--max-bytes` recortando aún más: `<n>` cuenta todos los mensajes nuevos no entregados, incluidos los que excedían `--limit`. |
@@ -281,11 +281,11 @@ Requisitos: RF-95, RF-15, AC-117, AC-118, AC-119, AC-120, AC-121 · Archivo: `te
 | .09 | P | Con `--max-bytes`, el corte se hace sobre las filas no excluidas. |
 | .10 | B | Cuando todas las filas quedan excluidas: `count: 0`, `hint` de RF-76 y exit 0. |
 | .12 | P | `search --text factura --since 2w --not-from jira` no lee el cuerpo de los excluidos y `scan.candidates` y `scan.messages_read` no los cuentan. |
-| .13 | B | Con `[search].max_scan` menor que los candidatos sin la exclusión y no menor que los que quedan con ella, no da `E_SCAN_TOO_LARGE`. |
+| .13 | B | Con `[commands.search].max_scan` menor que los candidatos sin la exclusión y no menor que los que quedan con ella, no da `E_SCAN_TOO_LARGE`. |
 | .14 | B | `--not-from ""`, `--not-subject "   "` y `--not-from "\u200b"` devuelven los mismos mensajes que sin esas opciones, con exit 0. |
 | .15 | P | Sobre el fixture nativo de Apple Mail: `--not-from` descarta por dirección y por nombre visible, `--not-subject` descarta por los términos en AND y la combinación con `--from` conserva el AND; las demás filas se mantienen. |
 
-#### UT-SR-24 — Tope `[search].max_age` en el núcleo de `search`
+#### UT-SR-24 — Tope `[commands.search].max_age` en el núcleo de `search`
 
 Requisitos: RF-96, RF-15, AC-124, AC-125, AC-128 · Archivo: `tests/test_search.py`
 
@@ -294,13 +294,13 @@ Requisitos: RF-96, RF-15, AC-124, AC-125, AC-128 · Archivo: `tests/test_search.
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | Default `"1y"` sin `config.toml`: `--since 3mo` y `--since 1y` pasan. |
-| .02 | N | Default `"1y"`: `--since 366d`, `--since 2y` y `--since 2020-01-01` ⇒ `E_TIME_OUT_OF_RANGE` (exit 4) nombrando `--since` y `[search].max_age`. |
-| .03 | N | `--since 1mo --until 2020-01-01` (o `--until 2y`) ⇒ `E_TIME_OUT_OF_RANGE` (exit 4) nombrando `--until` y `[search].max_age`. |
+| .02 | N | Default `"1y"`: `--since 366d`, `--since 2y` y `--since 2020-01-01` ⇒ `E_TIME_OUT_OF_RANGE` (exit 4) nombrando `--since` y `[commands.search].max_age`. |
+| .03 | N | `--since 1mo --until 2020-01-01` (o `--until 2y`) ⇒ `E_TIME_OUT_OF_RANGE` (exit 4) nombrando `--until` y `[commands.search].max_age`. |
 | .04 | N | Con `E_TIME_OUT_OF_RANGE`, el driver y el store nunca se abren. |
-| .05 | B | Con `[search].max_age = "3mo"`: `--since 90d` y `--since 3mo` pasan; `--since 91d` y `--since 4mo` ⇒ `E_TIME_OUT_OF_RANGE`. |
-| .06 | P | Con `[search].max_age = "none"` o `"NONE"`: `--since 10y` y `--since 2000-01-01` pasan. |
+| .05 | B | Con `[commands.search].max_age = "3mo"`: `--since 90d` y `--since 3mo` pasan; `--since 91d` y `--since 4mo` ⇒ `E_TIME_OUT_OF_RANGE`. |
+| .06 | P | Con `[commands.search].max_age = "none"` o `"NONE"`: `--since 10y` y `--since 2000-01-01` pasan. |
 | .07 | N | `--since foo` sigue dando `E_BAD_TIME` (exit 2) antes de leer `config.toml`. |
-| .08 | P | `search --text factura --since 2w` sin otro filtro no da `E_UNBOUNDED_SCAN` y sigue dando `E_SCAN_TOO_LARGE` (exit 4) si supera `[search].max_scan`. |
+| .08 | P | `search --text factura --since 2w` sin otro filtro no da `E_UNBOUNDED_SCAN` y sigue dando `E_SCAN_TOO_LARGE` (exit 4) si supera `[commands.search].max_scan`. |
 
 #### UT-SR-25 — Filtro disyuntivo de cuerpo `text_any` en el núcleo de `search`
 
@@ -320,8 +320,8 @@ Requisitos: RF-97, RF-09, RF-15, AC-129, AC-130, AC-131, AC-132 · Archivo: `tes
 | .08 | B | `text_any=("",)` / `("   ",)` / `("\u200b",)` se ignoran sin leer cuerpos (`scan.mode == "metadata"`, `scan.messages_read == 0`). |
 | .09 | B | `text_any=("", "login")` filtra por `"login"` (`scan.mode == "text"`). |
 | .10 | N | Mensaje con cuerpo `available=False` o `readable=False` no coincide con `text_any`. |
-| .11 | N | Candidatos > `[search].max_scan` con solo `text_any` ⇒ `E_SCAN_TOO_LARGE` (exit 4) nombrando `--text-any` y sin leer cuerpos (`opens_recipients` falso y verdadero). |
-| .12 | N | Candidatos > `[search].max_scan` combinando `text` + `text_any` (y `--to`/`--cc` cuando abren ítems) ⇒ `E_SCAN_TOO_LARGE` nombrando todas las banderas activas sin leer cuerpos. |
+| .11 | N | Candidatos > `[commands.search].max_scan` con solo `text_any` ⇒ `E_SCAN_TOO_LARGE` (exit 4) nombrando `--text-any` y sin leer cuerpos (`opens_recipients` falso y verdadero). |
+| .12 | N | Candidatos > `[commands.search].max_scan` combinando `text` + `text_any` (y `--to`/`--cc` cuando abren ítems) ⇒ `E_SCAN_TOO_LARGE` nombrando todas las banderas activas sin leer cuerpos. |
 | .13 | B | Mensajes descartados por `--not-from` o `--not-subject` no cuentan contra `max_scan` ni se leen sus cuerpos. |
 
 #### UT-SR-26 — Motor de contexto de coincidencia (`matches.py`) y rangos de cita
@@ -418,5 +418,45 @@ Requisitos: RF-99, RF-100, AC-140, AC-141, AC-142, AC-144 · Archivo: `tests/tes
 | .12 | P | Con `--max-bytes`, solo las filas entregadas aportan body-warnings. |
 | .13 | P | Con `--group-by` y `--max-bytes`, los grupos/filas omitidos no aportan body-warnings. |
 | .14 | P | Una página completa conserva los body-warnings de todas las filas entregadas, sin suprimir ninguno. |
+
+#### UT-SR-31 — Límites de `--limit` en `search` (`500`/`200`)
+
+Requisitos: RF-109, AC-173 · Archivo: `tests/test_search_limits.py`
+
+**Tabla: Casos de UT-SR-31**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | B | `search` solo de metadatos con `--limit 500` ⇒ exit `0` y devuelve hasta 500 filas. |
+| .02 | B | `search` solo de metadatos con `--limit 501` ⇒ `E_USAGE` (exit `2`) en la validación previa, sin crear `~/.mailquery` ni abrir el store, nombrando `500` en `message` (`(max 500)`) y en `hint` (`1..500`). |
+| .03 | B | `--text foo --limit 200` y `--text foo --limit 201` ⇒ 200 OK; 201 `E_USAGE` nombrando `200` en `message` (`(max 200)`) y en `hint` (`1..200`). |
+| .04 | B | `--text-any a,b --limit 201` ⇒ `E_USAGE` nombrando `200` en `message` y en `hint`. |
+| .05 | B | `--fields snippet`, `--fields body` y `--fields all` con `--limit 200` ⇒ exit `0`; con `--limit 201` ⇒ `E_USAGE` nombrando `200` en `message` y en `hint`. |
+| .06 | B | `--text ""`, `--text-any "   "` o `--text "\u200b"` (sin términos efectivos) con `--limit 500` ⇒ permitido (`500`). |
+| .07 | N | `commands.search.default_limit = 201` en `config.toml` sigue rechazándose con `E_CONFIG_INVALID` (`1..200`). |
+
+#### UT-SR-32 — Cursor stateless en `search` (`--cursor` / `next_cursor`)
+
+Requisitos: RF-108, RF-110, AC-166, AC-167, AC-168, AC-169, AC-170, AC-171, AC-172 · Archivo: `tests/test_search_cursor.py`
+
+**Tabla: Casos de UT-SR-32**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `search --limit` truncado: `next_cursor` (`mqc1_` + base64url sin `=`) entre `truncated` y `hint`, `hint` literal de `--limit` sin duplicar el token; última página sin `next_cursor` y `hint: null`; página 1 con `count: 0` también omite `next_cursor`. |
+| .02 | P | Página posterior con `--cursor` que devuelve `count: 0`: `truncated: false`, sin `next_cursor` y `hint: null`. |
+| .03 | P | `--count` y `--group-by` (truncado a más de 100 grupos y no truncado) nunca incluyen `next_cursor`; combinarlos con `--cursor` o `--raw-cursor` devuelve `E_USAGE` (exit 2) en la validación previa. |
+| .04 | P | `--max-bytes` corta fila a fila con `hint` literal de bytes; una primera fila mayor que `N` se entrega completa; una página que cabe entera no se trunca. |
+| .05 | P | 12 mensajes en el mismo segundo con `--limit 3`: 4 páginas, `len(seen) <= 5` en todos los tokens, sin duplicados ni omisiones y sin `next_cursor` al final. |
+| .06 | P | Pérdida parcial de ancla: sin `seen[-1]` pero con `seen[-2]` en `d`, la página siguiente recupera el corte desde `seen[-2]`. |
+| .07 | P | `same_second` vacío: la página siguiente continúa limpiamente en `< d` sin error. |
+| .08 | N | `same_second` no vacío sin ningún `uid` de `seen`: `E_USAGE` (exit 2). |
+| .09 | P | Más de 5 filas con `date_received: null` paginan en varias páginas sin duplicados ni omisiones. |
+| .10 | P | Empate multi-driver en el mismo segundo: el orden total `(date_received DESC, driver ASC, native_order_key DESC)` se conserva entre páginas. |
+| .11 | P | `--max-bytes` + `--cursor` recorre varias páginas hasta agotar resultados sin duplicados ni omisiones. |
+| .12 | N | Token mal formado, versión `2`, booleanos en `v`/`d`/`s`, `seen` vacío o con claves extra, JSON crudo sin `--raw-cursor` y `q` distinto ⇒ `E_USAGE` (exit 2); `q` es invariante ante `--fields`, `--limit`, `--max-bytes` y `--compact`. |
+| .13 | P/N | `--since` relativo anclado por `s = int(since)` desde la página 1 aunque avance el reloj; `cursor.s` anterior a `now - max_age` ⇒ `E_TIME_OUT_OF_RANGE` (exit 4); `--raw-cursor` emite y acepta el JSON compacto. |
+| .14 | P | `search --since 7d --cursor <token>` por la CLI con un `s` de hace unos dos años y `commands.search.max_age = "1y"` ⇒ exit `4` y `E_TIME_OUT_OF_RANGE`. |
+| .15 | P | `_max_bytes_length` sobre una página de varios cientos de filas que no cabe entera: el número de veces que se construye el payload candidato no supera `ceil(log2(n - 1)) + 2` y la longitud entregada queda entre `1` y `n - 1` (búsqueda binaria, no escaneo lineal). |
 
 [partición pendiente] Este archivo supera 300 líneas; se recomienda separar los grupos de filtros y coincidencias en un área propia.

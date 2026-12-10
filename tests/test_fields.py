@@ -88,7 +88,7 @@ def _warning_codes(warnings) -> list[str]:
 def _plugin_scope(home: Path) -> None:
     # The plugin rows carry a fixed 2023 date, so the max_age limit that would
     # reject them is disabled; these cases do not test the age limit.
-    write_config(home, f'[search]\nmax_age = "none"\n\n[scope."{DRIVER}:{ACCOUNT_LABEL}"]\n')
+    write_config(home, f'[commands.search]\nmax_age = "none"\n\n[scope."{DRIVER}:{ACCOUNT_LABEL}"]\n')
 
 
 def _registry(plugin: object) -> object:

@@ -84,7 +84,7 @@ Notas:
 - **Primera corrida** (no hay cursor guardado: es la primera vez, o se borró
   `~/.mailquery/state.json`): `new` no emite el histórico, pero tampoco una
   lista vacía. Emite, en orden ascendente, los mensajes recibidos en los
-  `[new].lookback` (default `10min`) anteriores al mensaje más reciente del
+  `[commands.new].lookback` (default `10min`) anteriores al mensaje más reciente del
   alcance (al menos ese) y añade `W_FIRST_RUN` al final de `warnings`. Esos
   mensajes cuentan como entregados: la siguiente corrida solo emite lo que llegue
   después. Con `--peek` no se escribe estado, así que la corrida sigue siendo
@@ -198,13 +198,13 @@ Outlook en lugar de reintentar en bucle; corregir con 2/3/4; exit 0 es éxito
 | Exit | Error típico | Acción |
 |------|--------------|--------|
 | `0` | — | Éxito. Si `count == 0`, terminar sin salida (o avisar de que no hay correo nuevo, según el precepto). |
-| `1` | `E_INTERNAL` | No reintentar en bucle. Avisar del fallo y sugerir revisar el log del núcleo: `~/.mailquery/logs/mailquery.log` o `~/.mailquery/logs/mailquery.jsonl` con `[logging].json = true`. |
+| `1` | `E_INTERNAL` | No reintentar en bucle. Avisar del fallo y sugerir revisar el log del núcleo: `~/.mailquery/logs/mailquery.log` o `~/.mailquery/logs/mailquery.jsonl` con `[runtime.logging].json = true`. |
 | `2` | `E_CONFIG_INVALID`, `E_CONFIG_ACCOUNT_UNKNOWN`, `E_ACCOUNT_AMBIGUOUS`, `E_ACCOUNT_LABELS_UNAVAILABLE`, `E_MAILBOX_NOT_FOUND` | Error de configuración: no reintentar; mostrar el `hint`, revisar `~/.mailquery/config.toml` con `mailquery doctor` y `mailquery mailboxes`. |
 | `3` | `E_PERMISSION` | Problema de permisos. macOS: conceder **Acceso total al disco** a la app del harness. Windows: Outlook denegó el acceso (directiva) o el harness no comparte sesión con Outlook. Verificar con `mailquery doctor`; no reintentar en bucle. |
 | `3` | `E_STATE_CORRUPT` | El cursor está corrupto: renombrar/eliminar `~/.mailquery/state.json`; el siguiente `new` será una primera corrida (emitirá `W_FIRST_RUN` y la ventana de `lookback`, que puede repetir mensajes ya vistos una vez; deduplicar por `message_id` si importa). |
 | `3` | `E_STORE_NOT_FOUND`, `E_SCHEMA_UNSUPPORTED` | macOS, entorno no válido: avisar y pedir revisar Apple Mail / actualizar `mailquery`; no reintentar. |
 | `3` | `E_DEPENDENCY_MISSING`, `E_CLIENT_UNSUPPORTED` | Windows: falta `pywin32` (`pipx reinstall mailquery`) o no hay Outlook clásico 16.0 (el nuevo Outlook no está soportado). Avisar; no reintentar. |
-| `3` | `E_CLIENT_TIMEOUT` | Windows: Outlook no respondió en 30 s (posible aviso de seguridad en pantalla). En `attachment`, un adjunto superó `[attachments].timeout_seconds` (60 s por defecto): avisar, revisar `mailquery doctor`, subir `timeout_seconds` si el plugin es lento y no reintentar en bucle. |
+| `3` | `E_CLIENT_TIMEOUT` | Windows: Outlook no respondió en 30 s (posible aviso de seguridad en pantalla). En `attachment`, un adjunto superó `[commands.attachments].timeout_seconds` (60 s por defecto): avisar, revisar `mailquery doctor`, subir `timeout_seconds` si el plugin es lento y no reintentar en bucle. |
 | `4` | `E_UNBOUNDED_SCAN`, `E_SCAN_TOO_LARGE` | No aplican a `new` (no tiene filtros); si aparecen, es un fallo interno: no reintentar. |
 | `5` | `E_LOCKED`, `E_DB_BUSY`, `E_CLIENT_BUSY` | Transitorio (otra ejecución en curso, store u Outlook ocupados): **reintentar una vez** tras una pausa breve. Si persiste, avisar. |
 | `6` | `E_OUTLOOK_NOT_RUNNING` | Windows: Outlook clásico no está abierto (o corre con otro usuario o nivel de integridad). Avisar al usuario de que abra Outlook con el mismo usuario y sin elevar, y reintentar más tarde; **no reintentar en bucle**. |

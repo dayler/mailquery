@@ -7,7 +7,7 @@ Requisitos: RF-29, PRD §13.2 · Archivo: `tests/test_install_scripts.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | Sintaxis, `--help`, `--print-config` y `--dry-run` de `install.sh` y `install.ps1` y de `skills/install.*` siguen pasando. |
-| .02 | P | La plantilla de configuración documenta `[attachments]` y sigue siendo TOML válida con defaults. |
+| .02 | P | La plantilla de configuración documenta `[commands.attachments]` y sigue siendo TOML válida con defaults. |
 | .03 | P | Se menciona `pipx inject mailquery <paquete>` para plugins y `mailquery -v` conserva `backend <nativo>`. |
 
 #### SMOKE-ATT-AM — Recuperación real de adjuntos en Apple Mail (macOS)

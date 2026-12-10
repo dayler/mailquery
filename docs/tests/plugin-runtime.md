@@ -111,7 +111,7 @@ Requisitos: AC-04 · Archivo: `tests/test_multidriver.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Un único cursor global; cada driver se consulta con el mismo `last_date_received` y `lookback`. |
+| .01 | P | Un único cursor global; cada driver se consulta con el mismo `last_date_received` y `[commands.new].lookback`. |
 | .02 | P | Primera corrida: ventana sobre el conjunto fusionado y anillo con uids prefijados. |
 | .03 | N | `cursor.last_uid` de un driver instalado pero no declarado: el cursor se conserva, se usa la fecha como marca y los uids de ese driver no se comparan. |
 | .04 | P | Los uids de drivers no declarados permanecen en el anillo sin romper `new`. |
@@ -172,7 +172,7 @@ Requisitos: RF-36, RF-38, RF-68, RF-70, AC-82, AC-83 · Archivo: `tests/test_mul
 | .01 | P | Plugin API 1 con `conversation_id` válido: `search` y `new` sin `--fields` mantienen la fila por defecto de seis campos sin `conversation_id`; con `--fields conversation_id` o `--fields all` y `show` sin `--fields` incluyen `"<plugin>:<id>"` tras `message_id`; `show --fields conversation_id` devuelve solo `uid` y `conversation_id` sin leer cuerpo ni adjuntos. |
 | .02 | N | Plugin API 1 que omite `conversation_id`, devuelve `None`, `""`, un valor no cadena (`123`) o un valor fuera del formato de RF-38 (espacio, salto de línea, `ESC`, `.abc`, `a..b` o más de 1.024 caracteres) emite `conversation_id: null` sin error ni warning, y sus mensajes sin conversación caen en un único grupo `"thread": null` al final. |
 | .03 | P | Multi-driver (`apple_mail` + plugin): con el mismo id nativo de conversación (`"999"`) en ambos drivers, `search --group-by thread` produce dos grupos distintos (`"apple_mail:999"` y `"<plugin>:999"`) sin mezclarlos. |
-| .04 | P | `search --group-by thread` con un plugin respeta `--limit`, el tope de 50 grupos y la omisión de `conversation_id` en las filas de grupo. |
+| .04 | P | `search --group-by thread` con un plugin respeta `--limit`, el tope de 100 grupos y la omisión de `conversation_id` en las filas de grupo. |
 
 
 #### UT-MD-09 — Uid completo en los warnings de un plugin

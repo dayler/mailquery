@@ -860,7 +860,7 @@ class RunLockTest(unittest.TestCase):
 _LOCKED_MESSAGE = "another mailquery run is already in progress"
 _EXHAUSTED_HINT = (
     "still held after {retries} retries: {path}; retry later "
-    "([lock] in ~/.mailquery/config.toml sets the retries)"
+    "([runtime.lock] in ~/.mailquery/config.toml sets the retries)"
 )
 _NO_RETRY_HINT = (
     "wait for the running invocation to finish and retry "

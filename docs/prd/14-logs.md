@@ -5,7 +5,7 @@ tags: [prd]
 
 ## 14. Logs
 
-**Archivo:** `~/.mailquery/logs/mailquery.log` (permisos: RNF-05), en **texto plano**, o, con `[logging].json = true`, `~/.mailquery/logs/mailquery.jsonl` en **JSON Lines** (RF-88). Cuando el archivo activo supera `[logging].max_size_mb` (default 10 MB) se rota: pasa a `mailquery.log.1` (o `mailquery.jsonl.1`), los anteriores se desplazan y se conservan **5** archivos rotados; el más antiguo se borra. El tamaño máximo en disco de cada formato es, por tanto, unas 6 veces `max_size_mb`. Cada ejecución escribe solo en el archivo de su formato: el del otro formato, con sus rotados, no se modifica, no se rota ni se borra.
+**Archivo:** `~/.mailquery/logs/mailquery.log` (permisos: RNF-05), en **texto plano**, o, con `[runtime.logging].json = true`, `~/.mailquery/logs/mailquery.jsonl` en **JSON Lines** (RF-88). Cuando el archivo activo supera `[runtime.logging].max_size_mb` (default 10 MB) se rota: pasa a `mailquery.log.1` (o `mailquery.jsonl.1`), los anteriores se desplazan y se conservan **5** archivos rotados; el más antiguo se borra. El tamaño máximo en disco de cada formato es, por tanto, unas 6 veces `max_size_mb`. Cada ejecución escribe solo en el archivo de su formato: el del otro formato, con sus rotados, no se modifica, no se rota ni se borra.
 **Regla:** `stdout` es solo el JSON de datos; nada de logs en `stdout`. Además de las excepciones de texto de RF-16, `mcp serve` escribe en `stdout` el protocolo MCP (RF-84); ninguna escribe logs en `stdout`.
 
 Formato de texto (estilo log4j):
@@ -16,7 +16,7 @@ Formato de texto (estilo log4j):
 2026-11-02 02:15:00,427 INFO  mailquery.cli run=abc123 event=end command=search exit_code=0 count=1 truncated=False warnings=0 warning_codes=- mode=metadata candidates=1 messages_read=0 duration_ms=304
 ```
 
-Formato JSON (`[logging].json = true`, RF-88): una línea por evento, cada una un único objeto JSON en UTF-8, con los mismos eventos, el mismo nivel y los mismos datos que el formato de texto.
+Formato JSON (`[runtime.logging].json = true`, RF-88): una línea por evento, cada una un único objeto JSON en UTF-8, con los mismos eventos, el mismo nivel y los mismos datos que el formato de texto.
 
 - `ts`: fecha y hora local en ISO 8601 con milisegundos y desfase; `level`: `ERROR`, `WARNING`, `INFO` o `DEBUG`; `logger` y `run`.
 - `fields`: un objeto con cada campo `clave=valor` del evento, con el mismo nombre y su valor completo. Un entero decimal es un número; `true` o `false`, en cualquier combinación de mayúsculas, un booleano; `-`, `null`; el resto, texto. `message` es siempre texto.

@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/paginacion-limites-y-config.md` (contribuye a `AC-177`).
 - **Ola / lote:** 2 / 1. **Rama de lote:** `feature/paginacion-limites-y-config-batch-1`. **Rama de milestone:** `feature/paginacion-limites-y-config-m02`, creada desde el tip del lote.
-- **Commit base:** (asignado al lanzar). **Línea base de suite:** (asignada al lanzar).
+- **Commit base:** `d05ce173304ad520e612ed5f37d36868882bddef`. **Línea base de suite:** `Ran 2273 tests in 142.665s — FAILED (failures=14, errors=2, skipped=11)`.
 - **Depende de:** M01 (`McpConfig` y estructura `config.py` en 3 raíces). **Usado por:** M03, M05.
 - **ACs:** AC-177 (`mailquery config` sobre 19 claves y rechazo de claves heredadas con `E_CONFIG_INVALID` + hint de migración).
 
@@ -65,9 +65,9 @@ Ninguno (justificado en `D-02` que modifique 5 archivos por acoplamiento directo
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Actualizar `_KEY_SPECS`, navegación/serialización anidada y rechazo de claves heredadas en `config_writer.py` y `config_cli.py` | ⚪ |
-| 2 | Actualizar `test_config_writer.py`, `test_config_cli.py` y `test_ut_pol_03` en `test_include_mailbox_policy.py` | ⚪ |
-| 3 | Correr compuerta final (`suite`, `cov`, `verify-milestone.py`), evidencia y propuestas para `docs/tests/cli-config.md` | ⚪ |
+| 1 | Actualizar `_KEY_SPECS`, navegación/serialización anidada y rechazo de claves heredadas en `config_writer.py` y `config_cli.py` | ✅ |
+| 2 | Actualizar `test_config_writer.py`, `test_config_cli.py` y `test_ut_pol_03` en `test_include_mailbox_policy.py` | ✅ |
+| 3 | Correr compuerta final (`suite`, `cov`, `verify-milestone.py`), evidencia y propuestas para `docs/tests/cli-config.md` | ✅ |
 
 ## Pruebas
 
@@ -107,4 +107,4 @@ La de `RULES.md`, incluyendo salida de `mailquery config list --json` (19 claves
 
 | Fecha | Fase | Nota |
 |---|---|---|
-| — | — | Pendiente de lanzamiento |
+| 2026-12-09 | 1–3 | Escritor y CLI con las 19 claves; tests y compuertas en verde, con los 16 fallos de entorno de la línea base. |

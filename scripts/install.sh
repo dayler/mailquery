@@ -43,7 +43,7 @@ Usage: scripts/install.sh [options]
 
 Install or reinstall the mailquery command with pipx and, when it does not
 exist yet, create ~/.mailquery/config.toml from docs/config.example.toml
-(including the documented [attachments] block). Read commands never modify
+(including the documented [commands.attachments] block). Read commands never modify
 config.toml; operator commands (`mailquery init`, `mailquery config`) manage it.
 Backend plugins: `pipx inject mailquery <plugin-package>` after installing.
 
@@ -318,4 +318,4 @@ log "  - Edit ~/.mailquery/config.toml and declare at least one account."
 log "  - Verify: mailquery doctor && mailquery mailboxes"
 log "  - Query:  mailquery search --since 1w"
 log "  - Plugins: pipx inject mailquery <plugin-package> (declared by their driver)"
-log "  - Attachments: mailquery attachment <uid> --index 1 (see the [attachments] block)"
+log "  - Attachments: mailquery attachment <uid> --index 1 (see the [commands.attachments] block)"

@@ -58,7 +58,7 @@ Requisitos: RF-52, RF-66 · Archivo: `tests/test_content_wiring.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Con la fila completa actual de `search`/`new` y `--fields all` en `show`, las filas son las de 2.0.x más `conversation_id`, y `content_notice` es la única clave nueva de la respuesta. |
+| .01 | P | Con la fila completa actual de `search`/`new` y `--fields all` en `show`, las filas son las de 2.0.x más `conversation_id`, y `content_notice` es la única clave nueva de la respuesta. Cuando la respuesta de `search` queda truncada, su lista de claves incluye `next_cursor` entre `truncated` y `hint`; las listas de `new` y de `show` no cambian. |
 | .02 | B | `state.json` y el manifiesto de una corrida de `new` y de `attachment` conservan su forma y contenido (sin `content_notice`). |
 
 #### UT-CW-07 — Cuerpo visible en los comandos
@@ -90,7 +90,7 @@ Requisitos: RF-54, RF-63 · Archivo: `tests/test_content_wiring.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | Sin opción ni clave ⇒ `neutralize`. |
-| .02 | P | `[content].url_display = "keep"` ⇒ `keep`; `"strip"` ⇒ `strip`. |
+| .02 | P | `[commands].url_display = "keep"` ⇒ `keep`; `"strip"` ⇒ `strip`. |
 | .03 | P | `--strip-links` con `url_display = "keep"` ⇒ `strip` en `search`, `new` y `show`. |
 | .04 | N | `doctor --strip-links`, `mailboxes --strip-links` y `attachment <uid> --all --strip-links` ⇒ `E_USAGE`, exit 2. |
 

@@ -51,23 +51,23 @@ Examples:
 
 Notes:
   --since is mandatory: every search asks for a window inside the allowed
-  history. The window is limited by [search].max_age in ~/.mailquery/config.toml
+  history. The window is limited by [commands.search].max_age in ~/.mailquery/config.toml
   (default "1y"; "none" disables the limit). A --since or --until that resolves
-  before now - [search].max_age fails with E_TIME_OUT_OF_RANGE (exit 4) before
+  before now - [commands.search].max_age fails with E_TIME_OUT_OF_RANGE (exit 4) before
   the client is opened. Start with --since 3mo and do not go further than 3
   months without checking with the user first; to allow older windows, raise
-  [search].max_age in ~/.mailquery/config.toml.
+  [commands.search].max_age in ~/.mailquery/config.toml.
   --to and --cc narrow on macOS but not on Windows, where checking them opens
   every message (they are validated like --text). An empty value does not
-  narrow. With more than [search].max_scan candidates after the filters the
+  narrow. With more than [commands.search].max_scan candidates after the filters the
   query fails with E_SCAN_TOO_LARGE (exit 4).
   --include-mailbox takes folders of declared accounts; INBOX is the inbox of the
-  first declared account. It is disabled by default ([search].allow_include_mailbox
+  first declared account. It is disabled by default ([commands.search].allow_include_mailbox
   = false, failing with E_INCLUDE_MAILBOX_DISABLED, exit 4, before opening the
   client); when enabled, adding extra folders emits W_SCOPE_EXPANDED and must only
   be used when the user explicitly asks to search outside ~/.mailquery/config.toml.
   URLs in the subject, the names, the headers and the body are neutralized by
-  default ([content].url_display = "keep" keeps the exact text); --strip-links
+  default ([commands].url_display = "keep" keeps the exact text); --strip-links
   replaces every URL with [link omitted]. The filters always compare the original
   text, so the results are the same in every mode.
   --fields adds fields to the default row (uid, subject, from, date_received,
@@ -76,12 +76,15 @@ Notes:
   --group-by groups the results by one or two keys (from, domain, mailbox, account,
   day, week, month, thread) and returns groups[] instead of messages[]; each group
   has its keys, count and newest messages. With --group-by, --limit is the messages per
-  group (0 to 50, 5 by default) and at most 50 groups are returned.
+  group (0 to 50, 5 by default) and at most 100 groups are returned.
   --count returns only the number of matching messages, without messages or
   truncated; it cannot be combined with --fields, --group-by, --limit or
   --max-bytes.
   --max-bytes caps the UTF-8 size of the response: the leading complete rows that
-  fit are delivered and the hint says how to continue with --until.
+  fit are delivered and the hint says how to continue with --cursor.
+  A truncated search carries next_cursor: pass it in --cursor to continue without
+  duplicates or gaps, or use --raw-cursor to read the raw JSON form while debugging.
+  --cursor and --raw-cursor cannot be combined with --count or --group-by.
   --matches adds a context snippet and a hit count for every --text pattern to
   each delivered row, so a row explains why it matched in the same call
   instead of one show per row or a repeated search; it requires --text and
@@ -95,6 +98,24 @@ Notes:
   before searching other folders when allow_include_mailbox = true).
 """
 
+_ATTACHMENT_EPILOG = """\
+Examples:
+  mailquery show apple_mail:83143
+  mailquery attachment apple_mail:83143 --index 1
+  mailquery attachment apple_mail:83143 --all
+
+Notes:
+  - The command is gated by [commands.attachments].enabled and bounded by the
+    limits of the [commands.attachments] section in ~/.mailquery/config.toml.
+  - If any attachment of the message matches a dangerous filename pattern, a blocked
+    extension or executable content, the whole message is blocked: the command fails
+    with E_ATTACHMENT_BLOCKED (exit 4) and no file is written (both --index and --all).
+  - Attachments that cannot be recovered fail with E_ATTACHMENT_UNAVAILABLE (exit 3);
+    corrupt or S/MIME attachments fail with E_ATTACHMENT_UNREADABLE (exit 3).
+  - Files are saved with mode 0600 under
+    ~/.mailquery/attachments/<driver>/<native_id>/<index:02d>_<sanitized_name>.
+"""
+
 _NEW_EPILOG = """\
 Examples:
   mailquery new
@@ -103,13 +124,13 @@ Examples:
 
 Notes:
   The first run (no saved cursor) emits, oldest first, the messages received in the
-  last [new].lookback before the newest message of the scope (at least that one) and
+  last [commands.new].lookback before the newest message of the scope (at least that one) and
   adds W_FIRST_RUN; with a smaller --limit, the most recent ones. Later runs emit what
   arrived after the cursor. --peek never writes the state.
   Messages with a null, invalid or future date are ignored until their date is valid.
   Accounts or folders added to config.toml do not emit their history: use search.
   URLs and link signals follow the message processing of search: the URLs are
-  neutralized by default ([content].url_display = "keep" keeps the exact text) and
+  neutralized by default ([commands].url_display = "keep" keeps the exact text) and
   --strip-links replaces them with [link omitted].
   --fields adds fields to the default row (uid, subject, from, date_received,
   is_read, has_attachments), comma-separated or with the option repeated; --fields
@@ -136,8 +157,11 @@ Notes:
   Each call runs one child `mailquery` process with empty stdin; the server
   never reads mail, state or drivers itself. Every child runs with `--compact`
   and delivers its JSON in compact form, on success and on error. The server
-  writes its own events to the active log file and never lets a log failure
-  reach stdout or stderr.
+  applies commands.mcp.max_bytes = 40000 by default to every search without
+  count: true, new and show call that omits max_bytes; raw_cursor is not part
+  of the search tool schema, and a truncated search carries next_cursor, which
+  the tool takes back as cursor. The server writes its own events to the active
+  log file and never lets a log failure reach stdout or stderr.
 """
 
 _MCP_SERVE_EPILOG = """\
@@ -150,6 +174,10 @@ Notes:
   is one `mailquery` child process that runs with `--compact`, and the JSON of
   the tool is delivered in compact form (one line, no indentation), on success
   and on error. `compact` is not a tool parameter: the server always sets it.
+  A truncated search carries next_cursor and the tool takes it back as cursor;
+  raw_cursor stays out of the schema. The server applies
+  commands.mcp.max_bytes = 40000 by default to every search without count: true,
+  new and show call that omits max_bytes.
   Register it once with Claude Code:
     claude mcp add --scope user mailquery -- mailquery mcp serve
   Generic mcpServers entry:

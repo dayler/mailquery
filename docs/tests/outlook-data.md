@@ -219,7 +219,7 @@ Requisitos: RF-15 · Archivo: `tests/test_outlook.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .03 | N | `--text x --to y --since 1y` ⇒ `--to` no acota; una sola validación y un solo error `E_SCAN_TOO_LARGE` nombrando `--text` y `--to`. |
-| .04 | N | `--to x --since 1y` con más candidatos que `max_scan` ⇒ `E_SCAN_TOO_LARGE`. |
+| .04 | N | `--to x --since 1y` con más candidatos que `[commands.search].max_scan` ⇒ `E_SCAN_TOO_LARGE`. |
 | .05 | P | `--to x --since 1d` ⇒ ejecuta; `scan.mode = metadata`; `scan.candidates` = mensajes antes de aplicar `--to`; `scan.messages_read` = items abiertos; solo el mensaje devuelto con cuerpo legible lee sus cabeceras de transporte (1 lectura de `PR_TRANSPORT_MESSAGE_HEADERS`). |
 | .06 | P | `--text` acotado ⇒ coincidencias en el cuerpo; `scan.mode = text`; cada candidato cuyo cuerpo se lee lee también sus cabeceras de transporte (3 lecturas, una por candidato legible). |
 | .07 | P | `--text x --to y --since 1d` ⇒ `scan.candidates` = mensajes antes de aplicar `--to`; el filtro de destinatarios abre todos los items pero solo el que coincide lee su cuerpo y sus cabeceras de transporte (1 lectura). |
@@ -270,14 +270,14 @@ Requisitos: RF-68, AC-82, AC-84 · Archivo: `tests/test_outlook.py`
 
 #### OL-43 — Tope de bytes en `search` sobre Outlook
 
-Requisitos: RF-94, AC-110 · Archivo: `tests/test_outlook.py`
+Requisitos: RF-94, RF-108, AC-110, AC-166, AC-167 · Archivo: `tests/test_outlook.py`
 
 **Tabla: Casos de OL-43**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `search --max-bytes N` sobre el doble de Outlook con acentos y emojis, sin `--compact` y con `--compact`: JSON válido, bytes UTF-8 en `stdout` con el LF final `≤ N`, `truncated: true`, `W_RESULTS_TRUNCATED`, `hint` con `--until` y `--compact` entrega al menos tantas filas como la salida indentada. |
-| .02 | P | Paginación en Outlook repitiendo `search` con el `--until` del `hint` entrega la página siguiente sin duplicados ni omisiones. |
+| .01 | P | `search --max-bytes N` sobre el doble de Outlook con acentos y emojis, sin `--compact` y con `--compact`: JSON válido, bytes UTF-8 en `stdout` con el LF final `≤ N`, `truncated: true`, `next_cursor` presente, `W_RESULTS_TRUNCATED` y `hint` literal de `--max-bytes`; `--compact` entrega al menos tantas filas como la salida indentada. |
+| .02 | P | Paginación en Outlook encadenando `--cursor` con el `next_cursor` entrega todas las páginas sin duplicados ni omisiones. |
 
 #### OL-44 — Filtros de exclusión en `search` sobre Outlook
 

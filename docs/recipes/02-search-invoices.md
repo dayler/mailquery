@@ -109,13 +109,13 @@ donde se indica):
 - **`--to` y `--cc` por plataforma.** En macOS acotan `--text` como cualquier
   otro filtro. En **Windows no acotan** `--text` (comprobar los destinatarios
   obliga a abrir cada mensaje): se validan igual que `--text`, así que
-  `--text "*factura*" --to ana@example.com` sin `--since` (u otro filtro de la
-  lista) falla con `E_UNBOUNDED_SCAN` también con `--to`. Acota siempre con
+  `--text "*factura*" --to ana@example.com` sin `--since` falla en la validación
+  previa con `E_USAGE` (exit 2): `--since` es obligatorio. Acota siempre con
   `--since` y usa `--to`/`--cc` solo para afinar.
-- **Máximo de candidatos**: si el acotamiento deja más de `search.max_scan`
+- **Máximo de candidatos**: si el acotamiento deja más de `commands.search.max_scan`
   candidatos (default 5000), el comando falla con `E_SCAN_TOO_LARGE` (exit 4)
   en lugar de devolver resultados parciales. Acota más (ventana menor, filtro
-  de remitente) o sube `search.max_scan` en `config.toml` (máx. 50000).
+  de remitente) o sube `commands.search.max_scan` en `config.toml` (máx. 50000).
 - **Comodines**: `*` = cualquier secuencia, `?` = un carácter; sin comodines se
   busca como subcadena, siempre insensible a mayúsculas y acentos. En
   `--subject`, varios términos separados por espacios son AND; en `--text`,
@@ -125,13 +125,19 @@ donde se indica):
   `1y`, `today`, `yesterday`, `now`; `--since` incluye, `--until` excluye.
 - **Alcance**: solo cuentas declaradas en `~/.mailquery/config.toml`; INBOX
   siempre + `mailbox_list` (+ `--include-mailbox` únicamente cuando
-  `[search].allow_include_mailbox = true` y el usuario lo autorice
+  `[commands.search].allow_include_mailbox = true` y el usuario lo autorice
   explícitamente; por defecto está deshabilitado con `E_INCLUDE_MAILBOX_DISABLED`).
   `--include-mailbox` no activa una cuenta no declarada (`E_ACCOUNT_NOT_IN_SCOPE`).
   Los nombres de carpeta son los de `mailquery mailboxes` (en Windows, la bandeja
   de entrada es siempre `INBOX`, también como prefijo: `INBOX/Facturas`).
-- **Límite**: default 20 resultados (`[search].default_limit`), máximo 200.
-  Con `--limit` se controla la página; `truncated: true` indica que hay más.
+- **Límite**: default 20 resultados (`[commands.search].default_limit`), máximo
+  500 en una búsqueda de metadatos y 200 cuando `--text`/`--text-any` lee
+  cuerpos. Con `--limit` se controla la página; `truncated: true` indica que hay
+  más. Toda respuesta truncada lleva `next_cursor`: pásalo en `--cursor` con los
+  mismos filtros para obtener la página siguiente sin duplicados ni omisiones
+  (`--cursor` no se combina con `--count` ni con `--group-by`).
+- **Agrupación**: con `--group-by`, `--limit` es el número de mensajes por grupo
+  (0 a 50, 5 por defecto) y la respuesta entrega como máximo 100 grupos.
 
 ## Campos JSON a consumir
 
@@ -245,16 +251,16 @@ Outlook en lugar de reintentar en bucle; corregir con 2/3/4; exit 0 es éxito
 | Exit | Error típico | Acción |
 |------|--------------|--------|
 | `0` | — | Éxito. Si `count == 0`, informar de que no hay facturas en la ventana y proponer ampliar `--since` a `1mo` (una sola variante). |
-| `1` | `E_INTERNAL` | No reintentar en bucle; avisar y revisar el log del núcleo: `~/.mailquery/logs/mailquery.log` o `~/.mailquery/logs/mailquery.jsonl` con `[logging].json = true`. |
+| `1` | `E_INTERNAL` | No reintentar en bucle; avisar y revisar el log del núcleo: `~/.mailquery/logs/mailquery.log` o `~/.mailquery/logs/mailquery.jsonl` con `[runtime.logging].json = true`. |
 | `2` | `E_CONFIG_INVALID`, `E_CONFIG_ACCOUNT_UNKNOWN`, `E_ACCOUNT_AMBIGUOUS`, `E_ACCOUNT_LABELS_UNAVAILABLE`, `E_ACCOUNT_NOT_IN_SCOPE`, `E_MAILBOX_NOT_FOUND` | Error de configuración: no reintentar; mostrar el `hint`, revisar `config.toml` con `mailquery doctor` y `mailquery mailboxes`. |
 | `2` | `E_BAD_TIME`, `E_BAD_FILTER` | Filtro/valor inválido (fecha o patrón): corregir el comando; no reintentar igual. |
 | `2` | `E_USAGE` | Argumento inválido; en `show`, un `uid` mal formado o inexistente: volver a tomarlo de `search`, sin modificarlo. |
 | `3` | `E_PERMISSION` | Problema de permisos. macOS: conceder **Acceso total al disco** a la app del harness. Windows: Outlook denegó el acceso (directiva) o el harness no comparte sesión con Outlook. Verificar con `mailquery doctor`; no reintentar en bucle. |
 | `3` | `E_STORE_NOT_FOUND`, `E_SCHEMA_UNSUPPORTED` | macOS, entorno no válido: avisar y pedir revisar Apple Mail / actualizar `mailquery`. |
 | `3` | `E_DEPENDENCY_MISSING`, `E_CLIENT_UNSUPPORTED` | Windows: falta `pywin32` (`pipx reinstall mailquery`) o no hay Outlook clásico 16.0 (el nuevo Outlook no está soportado). Avisar; no reintentar. |
-| `3` | `E_CLIENT_TIMEOUT` | Windows: Outlook no respondió en 30 s (posible aviso de seguridad en pantalla). En `attachment`, un adjunto superó `[attachments].timeout_seconds` (60 s por defecto): avisar, revisar `mailquery doctor`, subir `timeout_seconds` si el plugin es lento y no reintentar en bucle. |
+| `3` | `E_CLIENT_TIMEOUT` | Windows: Outlook no respondió en 30 s (posible aviso de seguridad en pantalla). En `attachment`, un adjunto superó `[commands.attachments].timeout_seconds` (60 s por defecto): avisar, revisar `mailquery doctor`, subir `timeout_seconds` si el plugin es lento y no reintentar en bucle. |
 | `4` | `E_UNBOUNDED_SCAN` | Falta acotamiento para `--text`: añadir `--since` (2w/1mo), `--from`, `--subject` o `--include-mailbox` (en Windows, `--to`/`--cc` no acotan). No reintentar igual. |
-| `4` | `E_SCAN_TOO_LARGE` | Demasiados candidatos: acotar más (ventana menor, filtro de remitente) o subir `search.max_scan` en `config.toml` (máx. 50000). No reintentar igual. |
+| `4` | `E_SCAN_TOO_LARGE` | Demasiados candidatos: acotar más (ventana menor, filtro de remitente) o subir `commands.search.max_scan` en `config.toml` (máx. 50000). No reintentar igual. |
 | `5` | `E_LOCKED`, `E_DB_BUSY`, `E_CLIENT_BUSY` | Transitorio (otra ejecución en curso, store u Outlook ocupados): **reintentar una vez** tras una pausa breve. Si persiste, avisar. |
 | `6` | `E_OUTLOOK_NOT_RUNNING` | Windows: Outlook clásico no está abierto (o corre con otro usuario o nivel de integridad). Avisar al usuario de que abra Outlook con el mismo usuario y sin elevar, y reintentar más tarde; **no reintentar en bucle**. |
 

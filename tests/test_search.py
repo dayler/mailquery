@@ -363,7 +363,7 @@ class SearchFixtureTest(unittest.TestCase):
         return state
 
     def use_lookback(self, text: str, seconds: int) -> Config:
-        """Replace ``[new].lookback`` of the loaded config (no file involved)."""
+        """Replace ``[commands.new].lookback`` of the loaded config (no file involved)."""
         self.config = dataclasses.replace(
             self.config,
             new=dataclasses.replace(
@@ -592,8 +592,8 @@ class SearchMetadataTest(SearchFixtureTest):
         self.assertEqual(limited["count"], 5)
         self.assertEqual(self.uids(limited), DEFAULT_UIDS[:5])
         self.assertTrue(limited["truncated"])
-        self.assertIsNotNone(limited["hint"])
-        self.assertIn("200", limited["hint"])
+        self.assertIn("next_cursor", limited["hint"])
+        self.assertIn("--cursor", limited["hint"])
         self.assertIn("W_RESULTS_TRUNCATED", warning_codes(limited["warnings"]))
         self.assertIn(
             "7 more messages match", " ".join(limited["warnings"])
@@ -2607,13 +2607,15 @@ class QuotedBodyTests(SearchFixtureTest):
 # --------------------------------------------------------------------------- #
 
 
-_BYTES_CONFIG = f'[scope."{PLUGIN_DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n'
+_BYTES_CONFIG = f'[scope."{PLUGIN_DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n[commands.search]\nmax_age = "none"\n'
 _BYTES_BASE = datetime(2026, 11, 10, 12, 0, tzinfo=timezone.utc)
 _BYTES_WARNING = "W_RESULTS_TRUNCATED: {n} more message(s) omitted by --max-bytes"
-_SEARCH_BYTES_HINT = (
-    "pass --until {until} to continue, or raise --max-bytes / narrow the filters"
+_SEARCH_LIMIT_HINT = (
+    "pass --cursor with next_cursor to continue, or narrow the filters / raise --limit"
 )
-_NULL_BYTES_HINT = "raise --max-bytes, reduce --fields or narrow the filters"
+_SEARCH_BYTES_HINT = (
+    "pass --cursor with next_cursor to continue, or narrow the filters / raise --max-bytes"
+)
 _NEW_BYTES_HINT = (
     "raise --max-bytes, reduce --fields or process the mail across several runs"
 )
@@ -2752,8 +2754,7 @@ class MaxBytesSearchTests(unittest.TestCase):
         self.assertEqual(payload["count"], len(payload["messages"]))
         expected = _BYTES_WARNING.format(n=12 - payload["count"])
         self.assertIn(expected, payload["warnings"])
-        self.assertTrue(payload["hint"].startswith("pass --until "))
-        self.assertIn("to continue, or raise --max-bytes / narrow the filters", payload["hint"])
+        self.assertEqual(payload["hint"], _SEARCH_BYTES_HINT)
 
         compact_raw, compact = self._ok(
             ["--compact", "search", "--since", "1y", "--max-bytes", "4096"], plugin
@@ -2771,7 +2772,7 @@ class MaxBytesSearchTests(unittest.TestCase):
         )
 
     def test_ut_sr_21_02_until_pages_cover_every_match_once(self) -> None:
-        """UT-SR-21.02: repeating with the hint ``--until`` reaches every message."""
+        """UT-SR-21.02: chaining the cursor reaches every message once."""
         plugin = FakePluginBackend(rows=self._rows(10, subject="Contrato 📧 {i} " + "á" * 400))
         seen: list[str] = []
         argv = ["search", "--since", "1y", "--max-bytes", "4096"]
@@ -2780,10 +2781,11 @@ class MaxBytesSearchTests(unittest.TestCase):
             self.assertLessEqual(self._size(raw), 4096)
             seen.extend(str(message["uid"]) for message in payload["messages"])
             if not payload["truncated"]:
+                self.assertNotIn("next_cursor", payload)
                 break
-            match = re.search(r"pass --until (\S+) to continue", str(payload["hint"]))
-            self.assertIsNotNone(match, payload["hint"])
-            argv = ["search", "--until", match.group(1), "--max-bytes", "4096"]
+            argv = [
+                "search", "--since", "1y", "--max-bytes", "4096", "--cursor", payload["next_cursor"]
+            ]
         self.assertEqual(len(seen), len(set(seen)))
         self.assertEqual(
             sorted(seen), sorted(prefixed_uid(f"m{index:02d}", PLUGIN_DRIVER) for index in range(10))
@@ -2834,10 +2836,10 @@ class MaxBytesSearchTests(unittest.TestCase):
             limited["warnings"],
             ["W_RESULTS_TRUNCATED: 9 more messages match; refine the filters or raise --limit"],
         )
-        self.assertEqual(limited["hint"], "refine the filters or raise --limit (max 200)")
+        self.assertEqual(limited["hint"], _SEARCH_LIMIT_HINT)
 
-    def test_ut_sr_21_05_cut_retreats_before_a_shared_second(self) -> None:
-        """UT-SR-21.05: three rows of one second never split between pages."""
+    def test_ut_sr_21_05_cut_does_not_retreat_to_the_previous_second(self) -> None:
+        """UT-SR-21.05: the byte cut stays row by row and the cursor resumes after it."""
         rows = [
             _bytes_row("a", seconds_ago=60, subject="A " + "a" * 900),
             _bytes_row("b", seconds_ago=120, subject="B " + "b" * 900),
@@ -2849,10 +2851,9 @@ class MaxBytesSearchTests(unittest.TestCase):
         needed = self._smallest_n(["search", "--since", "1y"], 2, plugin)
         _raw, first = self._ok(["search", "--max-bytes", str(needed + 1)], plugin)
         self.assertEqual(first["count"], 2)
-        match = re.search(r"pass --until (\S+) to continue", str(first["hint"]))
-        self.assertIsNotNone(match, first["hint"])
         second_raw, second = self._ok(
-            ["search", "--until", match.group(1), "--max-bytes", "10000000"], plugin
+            ["search", "--since", "1y", "--max-bytes", "10000000", "--cursor", first["next_cursor"]],
+            plugin,
         )
         self.assertLessEqual(self._size(second_raw), 10000000)
         self.assertEqual(
@@ -2861,8 +2862,8 @@ class MaxBytesSearchTests(unittest.TestCase):
         )
         self.assertIs(second["truncated"], False)
 
-    def test_ut_sr_21_06_first_second_block_is_delivered_whole(self) -> None:
-        """UT-SR-21.06: a cut inside the first second delivers that whole block."""
+    def test_ut_sr_21_06_cut_is_row_by_row_without_the_first_second_block(self) -> None:
+        """UT-SR-21.06: a cut inside a second delivers only the rows that fit."""
         rows = [
             _bytes_row("a", seconds_ago=60, subject="A " + "a" * 1500),
             _bytes_row("b", seconds_ago=60, subject="B " + "b" * 1500),
@@ -2872,13 +2873,14 @@ class MaxBytesSearchTests(unittest.TestCase):
         ]
         plugin = FakePluginBackend(rows=rows)
         raw, payload = self._ok(["search", "--since", "1y", "--max-bytes", "4096"], plugin)
-        self.assertEqual(payload["count"], 3)
+        expected = [prefixed_uid(uid, PLUGIN_DRIVER) for uid in ("c", "b", "a", "d", "e")]
         self.assertIs(payload["truncated"], True)
+        self.assertLess(payload["count"], len(expected))
+        self.assertLessEqual(self._size(raw), 4096)
         self.assertEqual(
-            sorted(str(message["uid"]) for message in payload["messages"]),
-            sorted(prefixed_uid(uid, PLUGIN_DRIVER) for uid in ("a", "b", "c")),
+            [str(message["uid"]) for message in payload["messages"]],
+            expected[: payload["count"]],
         )
-        self.assertGreater(self._size(raw), 4096)
 
     def test_ut_sr_21_07_null_dates_cut_row_by_row(self) -> None:
         """UT-SR-21.07: rows without a date are cut row by row and use their hint."""
@@ -2905,7 +2907,7 @@ class MaxBytesSearchTests(unittest.TestCase):
         self.assertLessEqual(size, 4096)
         self.assertGreaterEqual(payload["count"], 1)
         self.assertLess(payload["count"], 4)
-        self.assertEqual(payload["hint"], _NULL_BYTES_HINT)
+        self.assertEqual(payload["hint"], _SEARCH_BYTES_HINT)
         self.assertEqual(
             payload["warnings"][0],
             _BYTES_WARNING.format(n=4 - payload["count"]),
@@ -3030,7 +3032,7 @@ class MaxBytesSearchTests(unittest.TestCase):
 # --------------------------------------------------------------------------- #
 
 _EXCLUSION_CONFIG = (
-    f'[scope."{PLUGIN_DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n\n[search]\nmax_scan = 100\n'
+    f'[scope."{PLUGIN_DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n\n[commands.search]\nmax_scan = 100\n'
 )
 
 
@@ -3274,9 +3276,7 @@ class ExclusionFiltersTest(unittest.TestCase):
             payload["warnings"],
             ["W_RESULTS_TRUNCATED: 3 more messages match; refine the filters or raise --limit"],
         )
-        self.assertEqual(
-            payload["hint"], "refine the filters or raise --limit (max 200)"
-        )
+        self.assertEqual(payload["hint"], _SEARCH_LIMIT_HINT)
 
     def test_ut_sr_23_09_max_bytes_cuts_the_surviving_rows(self) -> None:
         """UT-SR-23.09 (AC-119): --max-bytes cuts the rows that were not excluded."""
@@ -3713,12 +3713,12 @@ class ShowMaxBytesTests(unittest.TestCase):
 
 
 # --------------------------------------------------------------------------- #
-# UT-SR-24 — the [search].max_age window over the CLI (RF-96, AC-124, AC-125, AC-128)
+# UT-SR-24 — the [commands.search].max_age window over the CLI (RF-96, AC-124, AC-125, AC-128)
 # --------------------------------------------------------------------------- #
 
 
 class SearchMaxAgeTests(unittest.TestCase):
-    """CLI ``search`` against the synthetic store: the ``[search].max_age`` window.
+    """CLI ``search`` against the synthetic store: the ``[commands.search].max_age`` window.
 
     Every run goes through ``cli.main`` with the fixture home and store, so the
     full pre-validation order applies (mandatory ``--since``, ``E_BAD_TIME``,
@@ -3757,7 +3757,7 @@ class SearchMaxAgeTests(unittest.TestCase):
         assert payload is not None
         self.assertEqual(payload["error"]["code"], "E_TIME_OUT_OF_RANGE")
         self.assertIn(option, payload["error"]["message"])
-        self.assertIn("[search].max_age", payload["error"]["message"])
+        self.assertIn("[commands.search].max_age", payload["error"]["message"])
         return payload
 
     def test_ut_sr_24_01_default_one_year_without_config_toml(self) -> None:
@@ -3796,7 +3796,7 @@ class SearchMaxAgeTests(unittest.TestCase):
 
     def test_ut_sr_24_05_max_age_three_months(self) -> None:
         """UT-SR-24.05 (AC-125): max_age = "3mo": 90d and 3mo pass; 91d and 4mo fail."""
-        write_config(self.fx.home, '[search]\nmax_age = "3mo"\n\n' + DEFAULT_CONFIG)
+        write_config(self.fx.home, '[commands.search]\nmax_age = "3mo"\n\n' + DEFAULT_CONFIG)
         for since in ("90d", "3mo"):
             with self.subTest(since=since):
                 code, payload, stderr = self.run_cli(["search", "--since", since, "--count"])
@@ -3811,7 +3811,7 @@ class SearchMaxAgeTests(unittest.TestCase):
             for since in ("10y", "2000-01-01"):
                 with self.subTest(max_age=max_age, since=since):
                     write_config(
-                        self.fx.home, f'[search]\nmax_age = "{max_age}"\n\n' + DEFAULT_CONFIG
+                        self.fx.home, f'[commands.search]\nmax_age = "{max_age}"\n\n' + DEFAULT_CONFIG
                     )
                     code, payload, stderr = self.run_cli(
                         ["search", "--since", since, "--count"]
@@ -3829,7 +3829,7 @@ class SearchMaxAgeTests(unittest.TestCase):
     def test_ut_sr_24_08_text_with_since_is_never_unbounded_scan(self) -> None:
         """UT-SR-24.08 (AC-128): --text with --since never emits E_UNBOUNDED_SCAN; max_scan still guards."""
         write_config(
-            self.fx.home, '[search]\nmax_scan = 100\nmax_age = "none"\n\n' + self.PLUGIN_SCOPE
+            self.fx.home, '[commands.search]\nmax_scan = 100\nmax_age = "none"\n\n' + self.PLUGIN_SCOPE
         )
 
         def recent_row(native_id: str, seconds_ago: float) -> dict:

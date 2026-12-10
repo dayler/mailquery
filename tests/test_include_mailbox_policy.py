@@ -1,4 +1,4 @@
-"""Tests for ``[search].allow_include_mailbox``, ``E_INCLUDE_MAILBOX_DISABLED``,
+"""Tests for ``[commands.search].allow_include_mailbox``, ``E_INCLUDE_MAILBOX_DISABLED``,
 ``W_SCOPE_EXPANDED`` and the skill/MCP/hint guardrails (RF-107, AC-162..AC-165).
 """
 
@@ -61,7 +61,7 @@ def _run_cli(
 
 
 class AllowIncludeMailboxConfigTests(unittest.TestCase):
-    """AC-162: ``[search].allow_include_mailbox`` parsing and ``mailquery config``."""
+    """AC-162: ``[commands.search].allow_include_mailbox`` parsing and ``mailquery config``."""
 
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory()
@@ -70,23 +70,23 @@ class AllowIncludeMailboxConfigTests(unittest.TestCase):
         self.addCleanup(cli_mod._close_logging_handlers)
 
     def test_ut_pol_01_default_is_false_without_file_section_or_key(self) -> None:
-        """UT-POL-01 (AC-162): missing file, [search], or key defaults to False."""
+        """UT-POL-01 (AC-162): missing file, [commands.search], or key defaults to False."""
         self.assertFalse(config_mod.load_config(self.home).search.allow_include_mailbox)
         write_config(self.home, f'[scope."{ICLOUD_LABEL}"]\n')
         self.assertFalse(config_mod.load_config(self.home).search.allow_include_mailbox)
-        write_config(self.home, '[search]\nmax_age = "1y"\n')
+        write_config(self.home, '[commands.search]\nmax_age = "1y"\n')
         self.assertFalse(config_mod.load_config(self.home).search.allow_include_mailbox)
 
     def test_ut_pol_02_accepts_booleans_and_rejects_non_booleans(self) -> None:
         """UT-POL-02 (AC-162): valid booleans load; strings, ints and lists fail."""
         for value in (True, False):
             literal = "true" if value else "false"
-            write_config(self.home, f"[search]\nallow_include_mailbox = {literal}\n")
+            write_config(self.home, f"[commands.search]\nallow_include_mailbox = {literal}\n")
             cfg = config_mod.load_config(self.home)
             self.assertIs(cfg.search.allow_include_mailbox, value)
         for bad in ('"true"', '"false"', "1", "0", "[]"):
             with self.subTest(bad=bad):
-                write_config(self.home, f"[search]\nallow_include_mailbox = {bad}\n")
+                write_config(self.home, f"[commands.search]\nallow_include_mailbox = {bad}\n")
                 with self.assertRaises(MailqueryError) as raised:
                     config_mod.load_config(self.home)
                 self.assertEqual(raised.exception.code, "E_CONFIG_INVALID")
@@ -96,7 +96,7 @@ class AllowIncludeMailboxConfigTests(unittest.TestCase):
         """UT-POL-03 (AC-162): ``mailquery config`` inspects and sets the key."""
         write_config(self.home, f'[scope."{ICLOUD_LABEL}"]\n')
         code, payload, _ = _run_cli(
-            self.home, ["config", "get", "search.allow_include_mailbox", "--json"]
+            self.home, ["config", "get", "commands.search.allow_include_mailbox", "--json"]
         )
         self.assertEqual(code, 0)
         assert payload is not None
@@ -106,14 +106,14 @@ class AllowIncludeMailboxConfigTests(unittest.TestCase):
         self.assertEqual(code, 0)
         assert listed is not None
         opts = {item["key"]: item for item in listed["options"]}
-        self.assertIn("search.allow_include_mailbox", opts)
-        self.assertIs(opts["search.allow_include_mailbox"]["value"], False)
-        self.assertIs(opts["search.allow_include_mailbox"]["default"], False)
+        self.assertIn("commands.search.allow_include_mailbox", opts)
+        self.assertIs(opts["commands.search.allow_include_mailbox"]["value"], False)
+        self.assertIs(opts["commands.search.allow_include_mailbox"]["default"], False)
 
         before = (self.home / "config.toml").read_text(encoding="utf-8")
         dry_code, _, _ = _run_cli(
             self.home,
-            ["config", "set", "search.allow_include_mailbox", "true", "--dry-run"],
+            ["config", "set", "commands.search.allow_include_mailbox", "true", "--dry-run"],
             parse_json=False,
         )
         self.assertEqual(dry_code, 0)
@@ -122,7 +122,7 @@ class AllowIncludeMailboxConfigTests(unittest.TestCase):
         for value, expected in (("true", True), ("false", False)):
             set_code, _, _ = _run_cli(
                 self.home,
-                ["config", "set", "search.allow_include_mailbox", value],
+                ["config", "set", "commands.search.allow_include_mailbox", value],
                 parse_json=False,
             )
             self.assertEqual(set_code, 0)
@@ -132,7 +132,7 @@ class AllowIncludeMailboxConfigTests(unittest.TestCase):
 
         bad_code, bad_payload, _ = _run_cli(
             self.home,
-            ["config", "set", "search.allow_include_mailbox", "maybe"],
+            ["config", "set", "commands.search.allow_include_mailbox", "maybe"],
             parse_json=False,
         )
         self.assertEqual(bad_code, 2)
@@ -186,7 +186,7 @@ class AllowIncludeMailboxEnforcementTests(unittest.TestCase):
     def test_ut_pol_06_allowed_extra_folder_emits_w_scope_expanded(self) -> None:
         """UT-POL-06 (AC-164): extra folders emit ``W_SCOPE_EXPANDED``; in-scope ones do not."""
         write_config(
-            self.fx.home, "[search]\nallow_include_mailbox = true\n\n" + DEFAULT_CONFIG
+            self.fx.home, "[commands.search]\nallow_include_mailbox = true\n\n" + DEFAULT_CONFIG
         )
         for extra in ([], ["--group-by", "from"], ["--count"]):
             with self.subTest(extra=extra):
@@ -226,7 +226,7 @@ class AllowIncludeMailboxEnforcementTests(unittest.TestCase):
         self.assertNotIn("--include-mailbox", disabled_payload["hint"])
 
         write_config(
-            self.fx.home, "[search]\nallow_include_mailbox = true\n\n" + DEFAULT_CONFIG
+            self.fx.home, "[commands.search]\nallow_include_mailbox = true\n\n" + DEFAULT_CONFIG
         )
         code, enabled_payload, _ = self._run_fx(
             ["search", "--since", "1y", "--subject", "zzz-none"]
@@ -256,7 +256,7 @@ class AllowIncludeMailboxMcpAndDocsTests(unittest.TestCase):
         definitions = mcp_server.tool_definitions(cli_mod.build_parser())
         search_tool = next(t for t in definitions if t["name"] == "search")
         desc = search_tool["inputSchema"]["properties"]["include_mailbox"]["description"]
-        self.assertIn("[search].allow_include_mailbox = true", desc)
+        self.assertIn("[commands.search].allow_include_mailbox = true", desc)
         self.assertIn("explicitly requests", desc)
 
         self.assertIn("allow_include_mailbox", mcp_server.SERVER_INSTRUCTIONS)

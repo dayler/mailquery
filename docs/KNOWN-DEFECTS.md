@@ -11,7 +11,7 @@ Estado (auditado el 2026-12-04 contra el código de `3.0.0a6`): **29 defectos ab
 | BUG-03 | "Qué mejoraría del skill": afirmaciones no verificadas y semánticas ausentes (absorbe BUG-32)                                    | Abierto (AC-03.1 y AC-03.5 pendientes)                                  | 2026-11-16 |
 | BUG-04 | `mailbox` se repite completo en cada fila de `search` (24 veces, 3 valores)                                                      | Cerrado el 2026-11-29 (RF-92)                                           | 2026-11-16 |
 | BUG-05 | Correos masivos: `to`/`cc` entregan la lista completa de cientos de destinatarios                                                | Abierto                                                                 | 2026-11-17 |
-| BUG-06 | `attachment --all`: el tope de `[attachments].timeout_seconds` no es por adjunto                                                 | Abierto                                                                 | 2026-11-18 |
+| BUG-06 | `attachment --all`: el tope de `[commands.attachments].timeout_seconds` no es por adjunto                                                 | Abierto                                                                 | 2026-11-18 |
 | BUG-07 | `search --count` y `--group-by` sin alcance devuelven la forma de `messages[]`                                                   | Abierto                                                                 | 2026-11-18 |
 | BUG-08 | Llamadas a un plugin sin el corte duro de 30 s                                                                                   | Abierto                                                                 | 2026-11-18 |
 | BUG-09 | Outlook: un item con solo cabeceras pierde los avisos del remitente cuando se pide el cuerpo                                     | Abierto                                                                 | 2026-11-18 |
@@ -395,7 +395,7 @@ aunque `headers` pase a ser opt-in.
 
 **Remediación propuesta:**
 
-1. Tope por defecto de `N = 10` entradas en `to` y en `cc` (configurable en `[content].max_recipients`), en `show` y en las filas de `search`/`new` que pidan `to`/`cc`.
+1. Tope por defecto de `N = 10` entradas en `to` y en `cc` (configurable mediante una clave nueva `max_recipients`, que se ubicará bajo la raíz `[commands]` al definirse), en `show` y en las filas de `search`/`new` que pidan `to`/`cc`.
 2. Con el tope activo, la respuesta añade `to_count`/`cc_count` (total real) y `recipients_truncated: true`, y emite el aviso `W_RECIPIENTS_TRUNCATED` con el total omitido.
 3. Si la dirección de la cuenta propietaria del buzón está entre los destinatarios, va siempre en la muestra, en su lista real (`to` o `cc`), aunque quede fuera de las `N` primeras. Así "¿me lo mandaron directo o en copia?" se sigue respondiendo.
 4. `headers.To`/`headers.Cc` aplican el mismo tope y terminan en `… (+96 more)`.
@@ -413,7 +413,7 @@ aunque `headers` pase a ser opt-in.
 | AC-05.5 | `search --to "<destinatario en la posición 98>"` encuentra el mensaje con el tope activo | `UT-RCP-05` |
 | AC-05.6 | Un mensaje con ≤10 destinatarios no cambia: sin `to_count`, sin `recipients_truncated` y sin aviso | `UT-RCP-06` |
 | AC-05.7 | Sobre el mensaje de 106 destinatarios, `show` sin `--fields` pesa ≤25 % del payload actual (medido: el piso sin listas es 14,5 %) | `UT-RCP-07` |
-| AC-05.8 | `[content].max_recipients`, `--recipients all` y `W_RECIPIENTS_TRUNCATED` quedan en `INTERFACES.md`, el PRD (nota de versión) y `SKILL.md`; suite en verde | suite, `DOC-11.…` |
+| AC-05.8 | La clave `max_recipients` (bajo la raíz `[commands]`), `--recipients all` y `W_RECIPIENTS_TRUNCATED` quedan en `INTERFACES.md`, el PRD (nota de versión) y `SKILL.md`; suite en verde | suite, `DOC-11.…` |
 
 **Nota de re-auditoría (2026-12-04):** con la fila mínima actual de `show` (RF-92/93), AC-05.7 ya se cumple de facto; el criterio relevante pasa a ser `--fields to,cc` y `--fields all`, tanto en `search`/`new` como en `show`.
 
@@ -422,7 +422,7 @@ tope con `to` o tiene uno propio.
 
 ---
 
-## BUG-06 — `attachment --all`: el tope de `[attachments].timeout_seconds` no es por adjunto
+## BUG-06 — `attachment --all`: el tope de `[commands.attachments].timeout_seconds` no es por adjunto
 
 **Registrado:** 2026-11-18, en la revisión de la conciliación de `PRD.md` v2.2.
 

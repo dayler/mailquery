@@ -24,34 +24,37 @@ tags: [prd]
 
 | Propiedad | Tipo | Obligatoria | Default | Valores válidos | Ejemplo | Qué hace |
 |-----------|------|-------------|---------|-----------------|---------|----------|
-| `[logging]` | tabla TOML | No | — | — | `[logging]` | Sección de logging. |
-| `logging.level` | string | No | `"info"` | `error`, `warning`, `info`, `debug` | `"debug"` | Nivel mínimo del log; `--log-level` lo sobrescribe. |
-| `logging.max_size_mb` | entero | No | `10` | 1–1024 | `50` | Tamaño en MB a partir del cual se rota el log; se conservan 5 archivos rotados (§14). |
-| `logging.json` | booleano | No | `false` | `true`, `false` | `true` | `true` escribe el log en JSON Lines en `mailquery.jsonl` en lugar de `mailquery.log` (§14, RF-88). |
-| `[search]` | tabla TOML | No | — | — | `[search]` | Defaults de búsqueda. |
-| `search.default_limit` | entero | No | `20` | 1–200 | `50` | Límite por defecto de `search`; `--limit` lo sobrescribe; no aplica con `--group-by` (RF-70). |
-| `search.max_scan` | entero | No | `5000` | 100–50000 | `10000` | Candidatos máximos al leer contenido: `--text` y, en Windows, `--to`/`--cc` (RF-15). |
-| `search.max_age` | string | No | `"1y"` | `"none"` o `<N>(d\|w\|mo\|y)` (sin distinguir mayúsculas; `w` = 7 días, `mo` = 30 días, `y` = 365 días), entre `1d` y `100y` inclusive | `"3mo"` | Tope duro de antigüedad de `search`: `--since`/`--until` no pueden ser anteriores a `now − max_age`; `"none"` lo desactiva. Sin flag de anulación en CLI ni MCP (RF-96). |
-| `search.allow_include_mailbox` | booleano | No | `false` | `true`, `false` | `true` | Permite `--include-mailbox` en CLI (`include_mailbox` en MCP); por defecto `false` (`E_INCLUDE_MAILBOX_DISABLED`, exit 4). Sin flag de anulación en CLI ni MCP (RF-107). |
-| `[new]` | tabla TOML | No | — | — | `[new]` | Defaults de `new`. |
-| `new.default_limit` | entero | No | `100` | 1–500 | `200` | Límite por defecto de `new`; `--limit` lo sobrescribe. |
-| `new.lookback` | string | No | `"10min"` | duración (`min`, `h`, `d`), 1 min–1 día | `"15min"` | Solape del cursor al buscar mensajes nuevos. |
-| `[attachments]` | tabla TOML | No | — | — | `[attachments]` | Configuración de recuperación local de adjuntos. |
-| `attachments.enabled` | booleano | No | `true` | `true`, `false` | `false` | Habilita o deshabilita `mailquery attachment`. |
-| `attachments.max_file_size_mb` | entero | No | `100` | 1–500 | `100` | Tamaño máximo por adjunto, en MB (1 MB = 1.048.576 bytes). |
-| `attachments.max_total_size_mb` | entero | No | `200` | 1–1024 (`>= max_file_size_mb`) | `200` | Tamaño máximo acumulado por ejecución. Un valor menor que `max_file_size_mb` ⇒ `E_CONFIG_INVALID`. |
-| `attachments.max_count` | entero | No | `50` | 1–500 | `20` | Máximo de adjuntos de `attachment --all` (incluye aciertos de caché). No aplica a `--index`. |
-| `attachments.timeout_seconds` | entero | No | `60` | 10–600 | `180` | Segundos máximos para leer cada adjunto en `mailquery attachment`, en cualquier driver; al vencer, `E_CLIENT_TIMEOUT` (RF-49). |
-| `[content]` | tabla TOML | No | — | — | `[content]` | Presentación del contenido no confiable. |
-| `content.url_display` | string | No | `"neutralize"` | `"neutralize"`, `"keep"`, `"strip"` | `"keep"` | Modo de visualización de URLs en el asunto, los nombres de remitente y destinatarios, `headers`, `body_text` y `snippet`; `--strip-links` lo sobrescribe. |
-| `[lock]` | tabla TOML | No | — | — | `[lock]` | Reintento del lock de ejecución ocupado (RF-89). |
-| `lock.retries` | entero | No | `5` | 0–10 | `3` | Reintentos después del primer intento cuando el lock de ejecución está ocupado; `0` = un solo intento (RF-89). |
-| `lock.initial_delay_ms` | entero | No | `150` | 10–5000 | `100` | Pausa en milisegundos antes del primer reintento (RF-89). |
-| `lock.backoff_factor` | número (entero o decimal) | No | `2` | 1–10 | `1.5` | Factor por el que crece cada pausa respecto de la anterior; con `1`, todas las pausas son iguales. Ninguna pausa pasa de 5000 ms (§15.6, RF-89). |
 | `[scope."<driver>:<cuenta>"]` | tabla TOML | No | `<driver>` nativo del SO | `<driver>`: `[a-z0-9_]{1,64}` instalado; `<cuenta>`: etiqueta/email/UUID de un backend interno o identificador opaco del plugin (resuelto dentro del driver) | `[scope."apple_mail:you@icloud.com"]` | Declara una cuenta observada y su driver. Si se omite `<driver>:`, usa el nativo del SO. |
 | `mailbox_list` | array de strings | No | `[]` | `path` de carpeta tal como aparece en `mailquery mailboxes`, su nombre o su URL (`mailboxes --fields name,url`), o `INBOX`; case-insensitive (resolución: §15.3) | `["Facturas", "[Gmail]/Important"]` | Carpetas adicionales a INBOX para esa cuenta. |
+| `[commands]` | tabla TOML | No | — | — | `[commands]` | Defaults compartidos por los comandos de datos. |
+| `commands.url_display` | string | No | `"neutralize"` | `"neutralize"`, `"keep"`, `"strip"` | `"keep"` | Modo de visualización de URLs en el asunto, los nombres de remitente y destinatarios, `headers`, `body_text` y `snippet`; `--strip-links` lo sobrescribe. |
+| `[commands.search]` | tabla TOML | No | — | — | `[commands.search]` | Defaults de `search`. |
+| `commands.search.default_limit` | entero | No | `20` | 1–200 | `50` | Límite por defecto de `search`; `--limit` lo sobrescribe; no aplica con `--group-by` (RF-70). |
+| `commands.search.max_scan` | entero | No | `5000` | 100–50000 | `10000` | Candidatos máximos al leer contenido: `--text` y, en Windows, `--to`/`--cc` (RF-15). |
+| `commands.search.max_age` | string | No | `"1y"` | `"none"` o `<N>(d\|w\|mo\|y)` (sin distinguir mayúsculas; `w` = 7 días, `mo` = 30 días, `y` = 365 días), entre `1d` y `100y` inclusive | `"3mo"` | Tope duro de antigüedad de `search`: `--since`/`--until` no pueden ser anteriores a `now − max_age`; `"none"` lo desactiva. Sin flag de anulación en CLI ni MCP (RF-96). |
+| `commands.search.allow_include_mailbox` | booleano | No | `false` | `true`, `false` | `true` | Permite `--include-mailbox` en CLI (`include_mailbox` en MCP); por defecto `false` (`E_INCLUDE_MAILBOX_DISABLED`, exit 4). Sin flag de anulación en CLI ni MCP (RF-107). |
+| `[commands.new]` | tabla TOML | No | — | — | `[commands.new]` | Defaults de `new`. |
+| `commands.new.default_limit` | entero | No | `100` | 1–500 | `200` | Límite por defecto de `new`; `--limit` lo sobrescribe. |
+| `commands.new.lookback` | string | No | `"10min"` | duración (`min`, `h`, `d`), 1 min–1 día | `"15min"` | Solape del cursor al buscar mensajes nuevos. |
+| `[commands.attachments]` | tabla TOML | No | — | — | `[commands.attachments]` | Configuración de recuperación local de adjuntos. |
+| `commands.attachments.enabled` | booleano | No | `true` | `true`, `false` | `false` | Habilita o deshabilita `mailquery attachment`. |
+| `commands.attachments.max_file_size_mb` | entero | No | `100` | 1–500 | `100` | Tamaño máximo por adjunto, en MB (1 MB = 1.048.576 bytes). |
+| `commands.attachments.max_total_size_mb` | entero | No | `200` | 1–1024 (`>= max_file_size_mb`) | `200` | Tamaño máximo acumulado por ejecución. Un valor menor que `max_file_size_mb` ⇒ `E_CONFIG_INVALID`. |
+| `commands.attachments.max_count` | entero | No | `50` | 1–500 | `20` | Máximo de adjuntos de `attachment --all` (incluye aciertos de caché). No aplica a `--index`. |
+| `commands.attachments.timeout_seconds` | entero | No | `60` | 10–600 | `180` | Segundos máximos para leer cada adjunto en `mailquery attachment`, en cualquier driver; al vencer, `E_CLIENT_TIMEOUT` (RF-49). |
+| `[commands.mcp]` | tabla TOML | No | — | — | `[commands.mcp]` | Límites del servidor MCP. |
+| `commands.mcp.max_bytes` | entero | No | `40000` | 4096–10000000 | `32768` | Tope de bytes que `mcp serve` inyecta como `--max-bytes` cuando una llamada de `search` (sin `count: true`), `new` o `show` lo omite (RF-110). |
+| `[runtime]` | tabla TOML | No | — | — | `[runtime]` | Ajustes de ejecución. |
+| `[runtime.logging]` | tabla TOML | No | — | — | `[runtime.logging]` | Sección de logging. |
+| `runtime.logging.level` | string | No | `"info"` | `error`, `warning`, `info`, `debug` | `"debug"` | Nivel mínimo del log; `--log-level` lo sobrescribe. |
+| `runtime.logging.max_size_mb` | entero | No | `10` | 1–1024 | `50` | Tamaño en MB a partir del cual se rota el log; se conservan 5 archivos rotados (§14). |
+| `runtime.logging.json` | booleano | No | `false` | `true`, `false` | `true` | `true` escribe el log en JSON Lines en `mailquery.jsonl` en lugar de `mailquery.log` (§14, RF-88). |
+| `[runtime.lock]` | tabla TOML | No | — | — | `[runtime.lock]` | Reintento del lock de ejecución ocupado (RF-89). |
+| `runtime.lock.retries` | entero | No | `5` | 0–10 | `3` | Reintentos después del primer intento cuando el lock de ejecución está ocupado; `0` = un solo intento (RF-89). |
+| `runtime.lock.initial_delay_ms` | entero | No | `150` | 10–5000 | `100` | Pausa en milisegundos antes del primer reintento (RF-89). |
+| `runtime.lock.backoff_factor` | número (entero o decimal) | No | `2` | 1–10 | `1.5` | Factor por el que crece cada pausa respecto de la anterior; con `1`, todas las pausas son iguales. Ninguna pausa pasa de 5000 ms (§15.6, RF-89). |
 
-El namespace `scope` es obligatorio en la ruta de las claves, pero **no hace falta escribir un encabezado `[scope]` vacío**: `[scope."<cuenta>"]` crea la tabla padre implícitamente. Las tablas de cuenta en el nivel superior no se admiten.
+El namespace `scope` es obligatorio en la ruta de las claves, pero **no hace falta escribir un encabezado `[scope]` vacío**: `[scope."<cuenta>"]` crea la tabla padre implícitamente. Las tablas de cuenta en el nivel superior no se admiten. Las únicas tablas raíz válidas son `[scope]`, `[commands]` y `[runtime]`; una sección heredada de primer nivel se rechaza con `E_CONFIG_INVALID` y un `hint` de migración (§15.3).
 
 Dentro de un bloque `[scope."<cuenta>"]` la única clave es `mailbox_list`. Todo lo que no aparece en esta tabla son valores fijos del producto (§15.6).
 
@@ -95,7 +98,8 @@ Si las etiquetas no están disponibles (solo puede ocurrir en macOS), las etique
 - Una referencia de `mailbox_list` se resuelve dentro de la cuenta de su bloque. Una de `--include-mailbox` se prueba en las cuentas declaradas, en el orden de sus bloques en `config.toml`, y se usa la primera que la resuelve (así, `--include-mailbox INBOX` es la bandeja de la primera cuenta declarada). Si no la resuelve ninguna: `E_ACCOUNT_NOT_IN_SCOPE` (exit 2; hint: declarar la cuenta en `config.toml`) si la resuelve una cuenta no declarada; si no, `E_MAILBOX_NOT_FOUND` con las carpetas de todas las cuentas declaradas.
 - Dentro de una cuenta, la referencia se resuelve sin distinguir mayúsculas: `INBOX` es siempre la bandeja de entrada de la cuenta; si no, una coincidencia exacta de `path` o URL gana a una de nombre; si varias carpetas coinciden por nombre, se usa la primera en el orden de `mailboxes[]` (macOS: orden del catálogo de carpetas de Mail; Windows: stores en el orden del perfil y, dentro de cada uno, carpetas en recorrido en profundidad en el orden en que Outlook las enumera).
 - Carpeta de `mailbox_list` (o de `--include-mailbox`) que no existe en esa cuenta ⇒ `E_MAILBOX_NOT_FOUND` (exit 2) con la lista de carpetas válidas.
-- Tipo incorrecto (p. ej. `mailbox_list = "Facturas"` en lugar de un array) o clave desconocida ⇒ `E_CONFIG_INVALID` (exit 2). La clave retirada `[logging].retention_days` es una clave desconocida más, con el hint `retention_days was replaced by max_size_mb`.
+- Tipo incorrecto (p. ej. `mailbox_list = "Facturas"` en lugar de un array) o clave desconocida ⇒ `E_CONFIG_INVALID` (exit 2). La clave retirada `[runtime.logging].retention_days` es una clave desconocida más, con el hint `retention_days was replaced by max_size_mb`.
+- Sección heredada de primer nivel (`[search]`, `[new]`, `[attachments]`, `[content]`, `[logging]`, `[lock]`) ⇒ `E_CONFIG_INVALID` (exit 2) con un `hint` que indica su nueva ruta: `[search] moved to [commands.search]`, `[new] moved to [commands.new]`, `[attachments] moved to [commands.attachments]`, `[content].url_display moved to [commands].url_display`, `[logging] moved to [runtime.logging]` y `[lock] moved to [runtime.lock]`. La validación de tablas y claves desconocidas se mantiene en todos los niveles (`[commands]`, `[commands.*]`, `[runtime]`, `[runtime.*]`, `[scope.*]`).
 - Valor fuera de rango (p. ej. `default_limit = 0` o `max_size_mb = 0`) o nivel/duración inválidos ⇒ `E_CONFIG_INVALID` (exit 2), con el rango válido en el `hint`.
 - Cuenta declarada que resuelve a un store excluido (solo Windows, §15.7) ⇒ warning `W_STORE_EXCLUDED: <etiqueta> at <ruta> is excluded: <reason>` (sin ` at <ruta>` si `path` es `null`); la cuenta no se lee. Aparece en `warnings` de `search`, `new`, `show` y `mailboxes`, y en el `detail` del chequeo `config` de `doctor`, que sigue con `ok=true`. Si todas las cuentas declaradas están excluidas, `search`/`new` devuelven `count: 0` con `W_STORE_EXCLUDED` y `W_NO_ACCOUNTS`. Las claves de `[scope]` resuelven contra las cuentas candidatas **y** las excluidas, para poder reportarlas en vez de dar `E_CONFIG_ACCOUNT_UNKNOWN`.
 - Sin bloques `[scope.*]` (o sin `config.toml`) ⇒ `W_NO_ACCOUNTS` (warning, no error): `search`/`new` devuelven `count: 0`; `mailboxes` marca `included: false`; `doctor` lista las cuentas disponibles (§12.8).
@@ -128,7 +132,7 @@ mailbox_list = ["INBOX/Facturas"]
 
 ### 15.5 Archivo completo (todas las propiedades)
 
-El ejemplo de macOS muestra **todo** lo que se puede configurar hoy, con las tres formas de identificar una cuenta. Las secciones `[logging]`, `[search]`, `[new]`, `[attachments]`, `[content]` y `[lock]` son idénticas en ambas plataformas; para Windows solo se muestran los bloques de cuenta. Cada equipo tiene su propio `config.toml`: en un archivo solo resuelven las cuentas del backend de ese equipo (una cuenta de otro backend ⇒ `E_CONFIG_ACCOUNT_UNKNOWN`). Son válidos tal cual, sustituyendo etiquetas y carpetas por las tuyas.
+El ejemplo de macOS muestra **todo** lo que se puede configurar hoy, con las tres formas de identificar una cuenta. Las secciones `[commands]` y `[runtime]` son idénticas en ambas plataformas; para Windows solo se muestran los bloques de cuenta. Cada equipo tiene su propio `config.toml`: en un archivo solo resuelven las cuentas del backend de ese equipo (una cuenta de otro backend ⇒ `E_CONFIG_ACCOUNT_UNKNOWN`). Son válidos tal cual, sustituyendo etiquetas y carpetas por las tuyas.
 
 **macOS (Apple Mail)**, archivo completo:
 
@@ -139,41 +143,44 @@ El ejemplo de macOS muestra **todo** lo que se puede configurar hoy, con las tre
 # Este archivo es OPCIONAL: sin él no se observa ninguna cuenta.
 # Solo se leen las cuentas declaradas aquí; las demás quedan excluidas.
 # Dentro de cada cuenta declarada, INBOX se incluye SIEMPRE.
-# Claves desconocidas ⇒ E_CONFIG_INVALID (exit 2).
+# Solo valen las tablas raíz [scope], [commands] y [runtime]; una sección
+# heredada o una clave desconocida ⇒ E_CONFIG_INVALID (exit 2).
 # ============================================================================
 
 # El namespace `scope` es obligatorio en las claves, pero no hace falta
 # escribir [scope] por separado: [scope."..."] crea la tabla padre implícita.
 
-# --- Valores globales -------------------------------------------------------
-[logging]
-level = "info"                 # error | warning | info | debug
-max_size_mb = 10               # 1..1024; rota al superar este tamaño (5 rotados)
-json = false                   # true: JSON Lines en mailquery.jsonl
+# --- Comandos de datos ------------------------------------------------------
+[commands]
+url_display = "neutralize"     # neutralize | keep | strip (--strip-links fuerza strip)
 
-[search]
+[commands.search]
 default_limit = 20             # 1..200
 max_scan = 5000                # 100..50000
 max_age = "1y"                 # "none" o 1d..100y; tope duro de --since/--until (RF-96)
 allow_include_mailbox = false  # true | false; habilita --include-mailbox (RF-107)
 
-[new]
+[commands.new]
 default_limit = 100            # 1..500
 lookback = "10min"             # 1min..1d
 
-[attachments]
+[commands.attachments]
 enabled = true                 # true | false
 max_file_size_mb = 100         # 1..500
 max_total_size_mb = 200        # 1..1024 (>= max_file_size_mb)
 max_count = 50                 # 1..500
 timeout_seconds = 60           # 10..600, segundos por adjunto en `attachment`
 
-# --- Presentación del contenido no confiable --------------------------------
-[content]
-url_display = "neutralize"     # neutralize | keep | strip (--strip-links fuerza strip)
+[commands.mcp]
+max_bytes = 40000              # 4096..10000000; --max-bytes automático en `mcp serve` (RF-110)
 
-# --- Reintento del lock de ejecución ----------------------------------------
-[lock]
+# --- Ejecución: log y lock de ejecución -------------------------------------
+[runtime.logging]
+level = "info"                 # error | warning | info | debug
+max_size_mb = 10               # 1..1024; rota al superar este tamaño (5 rotados)
+json = false                   # true: JSON Lines en mailquery.jsonl
+
+[runtime.lock]
 retries = 5                    # 0..10; 0 = un solo intento
 initial_delay_ms = 150         # 10..5000
 backoff_factor = 2             # 1..10, entero o decimal
@@ -208,7 +215,7 @@ mailbox_list = ["Recovered Messages (you@gmail.com)"]
 
 ```toml
 # ~/.mailquery/config.toml — Windows + Outlook clásico: solo cambian las cuentas
-# ([logging], [search], [new], [attachments], [content] y [lock] como en el ejemplo de macOS).
+# ([commands] y [runtime] como en el ejemplo de macOS).
 
 # --- Cuentas observadas (declararlas es lo que las activa) -----------------
 # Cuenta Exchange en modo caché: INBOX (la bandeja de entrada, sea cual sea el
@@ -267,17 +274,19 @@ Los valores configurables están en §15.1. Estos son los que se mantienen fijos
 | Cuerpo por respuesta de `show` | 60.000 caracteres | Suma de `body_text` de los mensajes entregados; el que haría pasar el tope y los siguientes van a `not_delivered[]`. |
 | HTML → texto | Activado | Según RF-53; para el cuerpo, la búsqueda por contenido y los snippets. |
 | Texto citado | Omitido por defecto en `body_text` y en el `snippet`; cada cita se sustituye por `[quoted text omitted: N chars]` | `--keep-quoted` (MCP: `keep_quoted`) entrega el cuerpo completo y `quoted_chars: 0` (RF-91). |
-| Logs | Rutas (`mailquery.log`, `mailquery.jsonl`) y 5 archivos rotados por formato (§14) | Nivel, tamaño de rotación y formato se configuran en `[logging]`. |
-| Lock | `~/.mailquery/locks/mailquery.lock`; como mucho 5000 ms por pausa entre reintentos | Automático; evita corridas solapadas. Los reintentos, la primera pausa y el factor de crecimiento se configuran en `[lock]` (§15.1, RF-89). |
+| Logs | Rutas (`mailquery.log`, `mailquery.jsonl`) y 5 archivos rotados por formato (§14) | Nivel, tamaño de rotación y formato se configuran en `[runtime.logging]`. |
+| Lock | `~/.mailquery/locks/mailquery.lock`; como mucho 5000 ms por pausa entre reintentos | Automático; evita corridas solapadas. Los reintentos, la primera pausa y el factor de crecimiento se configuran en `[runtime.lock]` (§15.1, RF-89). |
 | Directorio de adjuntos | `~/.mailquery/attachments/<driver>/<native_id>/` | `native_id` se sustituye por un identificador estable de 32 hex derivado de `uid` solo si `<native_id>` o la ruta exceden los límites de la plataforma (límites y fórmula en §10.3.3). |
 | Staging | subdirectorio transitorio bajo `~/.mailquery/tmp/` | Se limpia al terminar, con éxito o no; el núcleo no toca archivos de plugins ni cachés del backend. |
 | Longitud de `driver` | ≤ 64 caracteres (`[a-z0-9_]{1,64}`) | Se usa como componente de archivo/directorio; 64 deja margen a `<driver>.toml`, `logs/<driver>.log` y `tmp/plugin-<driver>/`. |
 | Longitud de `sanitized_name` | `sanitized_name` (con prefijo, en JSON y en el archivo) ≤ 153 bytes UTF-8; nombre sin prefijo (raíz + extensión) ≤ 150 bytes; extensión ≤ 20 bytes | Si el prefijo mide más de 3 bytes (índice ≥ 100), la raíz se reduce en la diferencia. |
-| Unidad de tamaño | 1 MB = 1.048.576 bytes | Se aplica a `[logging].max_size_mb` y a todos los límites de `[attachments]`. |
-| Timeouts | 30 s metadatos | Sin configuración; el tope por adjunto extraído es `[attachments].timeout_seconds` (RF-49). |
+| Unidad de tamaño | 1 MB = 1.048.576 bytes | Se aplica a `[runtime.logging].max_size_mb` y a todos los límites de `[commands.attachments]`. |
+| Timeouts | 30 s metadatos | Sin configuración; el tope por adjunto extraído es `[commands.attachments].timeout_seconds` (RF-49). |
 | Mensajes por grupo de `--group-by` | 5 por defecto (de 0 a 50 con `--limit`) | RF-70. |
-| Grupos de `--group-by` | 50 como máximo | Si hay más, `truncated: true` y `W_RESULTS_TRUNCATED` (RF-70). |
-| Tope de bytes por respuesta | `4096` a `10000000` bytes | Rango válido de `--max-bytes` (`max_bytes` en el servidor MCP); fuera de rango ⇒ `E_USAGE` (exit 2) en la validación previa. Sin valor por defecto ni clave en `config.toml` (RF-94). |
+| Grupos de `--group-by` | 100 como máximo | Si hay más, `truncated: true` y `W_RESULTS_TRUNCATED` (RF-70). |
+| Filas por respuesta de `search` | 500 en búsquedas solo de metadatos y 200 cuando se escanea o lee el cuerpo | Un `--limit` por encima del máximo efectivo ⇒ `E_USAGE` (exit 2) en la validación previa (RF-109). |
+| Uids recordados en el cursor de `search` | `MAX_SEEN = 5` | `seen` guarda los últimos 5 uids entregados del segundo de la frontera; no es configurable (RF-108). |
+| Tope de bytes por respuesta | `4096` a `10000000` bytes | Rango válido de `--max-bytes` (`max_bytes` en el servidor MCP); fuera de rango ⇒ `E_USAGE` (exit 2) en la validación previa. La CLI directa no tiene valor por defecto; `mcp serve` aplica `commands.mcp.max_bytes` (default `40000`) cuando la llamada omite `max_bytes`, salvo con `search --count` (RF-94, RF-110). |
 
 ---
 

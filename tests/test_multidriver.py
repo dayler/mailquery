@@ -1146,10 +1146,10 @@ class ConversationThreadPluginTest(MultiDriverCase):
         self.assertEqual(len(threads), len(set(threads)))
 
     def test_ut_md_08_04_limit_and_group_cap(self) -> None:
-        """UT-MD-08.04: ``--limit`` and the 50-group cap apply, and the field is omitted."""
+        """UT-MD-08.04: ``--limit`` and the 100-group cap apply, and the field is omitted."""
         rows = [
             self.plugin_row(f"T{index}", minutes_ago=index, conversation_id=str(1000 + index))
-            for index in range(51)
+            for index in range(101)
         ]
         rows.append(self.plugin_row("same-thread-2", minutes_ago=1, conversation_id=rows[0]["conversation_id"]))
         plugin = FakePluginBackend(rows=rows)
@@ -1162,7 +1162,7 @@ class ConversationThreadPluginTest(MultiDriverCase):
             group_by=("thread",),
         )
         self.assertTrue(payload["truncated"])
-        self.assertEqual(len(payload["groups"]), 50)
+        self.assertEqual(len(payload["groups"]), 100)
         self.assertIn("W_RESULTS_TRUNCATED", [w.split(":", 1)[0] for w in payload["warnings"]])
         for group in payload["groups"]:
             self.assertEqual(len(group["messages"]), 1)

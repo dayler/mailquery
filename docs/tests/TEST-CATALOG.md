@@ -30,23 +30,23 @@ Qué verifica cada caso con ID de la suite de `tests/`, qué requisito del [PRD]
 | UT-BOD | Origen del cuerpo (HTML) y cabeceras del remitente en los backends | `tests/test_body_sources.py` | [`content.md`](content.md) |
 | UT-CW | Contenido no confiable en los comandos: campos saneados, filtros con A2, warnings y errores saneados, `content_notice`, modos de URL y `--strip-links`, señales de enlaces y del remitente, logs sin contenido, determinismo y reglas de seguridad documentadas | `tests/test_content_wiring.py` | [`content-wiring.md`](content-wiring.md) |
 | UT-FLD | Fila por defecto de `search`/`new` y `--fields` en `search`, `new` y `show` | `tests/test_fields.py` | [`output-shape.md`](output-shape.md) |
-| UT-GRP | `--group-by`, `--count` y `hint` de `search` sin resultados | `tests/test_group_count.py` | [`groups.md`](groups.md) |
+| UT-GRP | `--group-by`, `--count` y `hint` de `search` sin resultados | `tests/test_group_count.py`, `tests/test_search_limits.py` | [`groups.md`](groups.md) |
 | UT-MBX | Salida de `mailboxes` agrupada por cuenta, su `--fields` y el recuento diferido | `tests/test_mailboxes.py` | [`output-shape.md`](output-shape.md) |
 | UT-DR | `doctor --failures`, sección de plugins y diagnóstico sin *preflight* | `tests/test_doctor.py`, `tests/test_outlook.py` | [`doctor.md`](doctor.md) |
-| UT-CLI | Opciones, códigos de salida y `doctor` | `tests/test_cli.py` | [`cli-config.md`](cli-config.md) |
+| UT-CLI | Opciones, códigos de salida y `doctor` | `tests/test_cli.py`, `tests/test_mcp_max_bytes.py` | [`cli-config.md`](cli-config.md) |
 | UT-SNI | `--show-native-id` en `show` | `tests/test_show_native_id.py` | [`log-output.md`](log-output.md) |
-| UT-CFG | Configuración | `tests/test_config.py`, `tests/test_cli.py` | [`cli-config.md`](cli-config.md) |
+| UT-CFG | Configuración | `tests/test_config.py`, `tests/test_cli.py`, `tests/test_config_reorg.py` | [`cli-config.md`](cli-config.md) |
 | UT-LOG | Log | `tests/test_logging.py`, `tests/test_cli.py`, `tests/test_outlook.py` | [`log-output.md`](log-output.md) |
 | UT-INS | Instalador de Windows | `tests/test_install_scripts.py` | [`cli-config.md`](cli-config.md) |
 | UT-ST | `state.json`, lock y migración | `tests/test_state.py`, `tests/test_cli.py` | [`state-backends.md`](state-backends.md) |
-| UT-SR | `search`, `new`, `show` y `mailboxes` sobre Apple Mail | `tests/test_search.py`, `tests/test_search_text_any.py`, `tests/test_matches_engine.py`, `tests/test_search_matches.py`, `tests/test_warnings_search.py` | [`search.md`](search.md) |
+| UT-SR | `search`, `new`, `show` y `mailboxes` sobre Apple Mail | `tests/test_search.py`, `tests/test_search_text_any.py`, `tests/test_matches_engine.py`, `tests/test_search_matches.py`, `tests/test_warnings_search.py`, `tests/test_search_limits.py`, `tests/test_search_cursor.py` | [`search.md`](search.md) |
 | UT-STO | Copias temporales del store | `tests/test_store.py` | [`state-backends.md`](state-backends.md) |
 | UT-BE | Selección e interfaz de backend | `tests/test_backends.py` | [`state-backends.md`](state-backends.md) |
 | UT-PL | Registro de drivers, capacidades y API de plugin | `tests/test_plugins.py` | [`plugins.md`](plugins.md) |
 | UT-UID | uid prefijado | `tests/test_uid.py` | [`state-backends.md`](state-backends.md) |
-| UT-MCP | Servidor MCP por stdio: protocolo, herramientas, argumentos, ejecución de llamadas, log del servidor y rotación | `tests/test_mcp_server.py`, `tests/test_mcp_text_any.py`, `tests/test_mcp_matches.py`, `tests/test_warnings_integration.py` | [`mcp-server.md`](mcp-server.md) |
+| UT-MCP | Servidor MCP por stdio: protocolo, herramientas, argumentos, ejecución de llamadas, log del servidor y rotación | `tests/test_mcp_server.py`, `tests/test_mcp_text_any.py`, `tests/test_mcp_matches.py`, `tests/test_warnings_integration.py`, `tests/test_mcp_max_bytes.py` | [`mcp-server.md`](mcp-server.md) |
 | UT-NID | Librería de ids cortos y caché de ids nativos: cálculo, apertura, formato, errores, asignación y acceso de plugin | `tests/test_native_ids.py` | [`native-ids.md`](native-ids.md) |
-| UT-DRV | `[scope]`, `[attachments]` y chequeo `driver` | `tests/test_config.py`, `tests/test_cli.py` | [`plugins.md`](plugins.md) |
+| UT-DRV | `[scope]`, `[commands.attachments]` y chequeo `driver` | `tests/test_config.py`, `tests/test_cli.py` | [`plugins.md`](plugins.md) |
 | UT-MD | Ejecución multi-driver | `tests/test_multidriver.py` | [`plugin-runtime.md`](plugin-runtime.md) |
 | UT-ERR | Errores y timeouts de plugin | `tests/test_plugins.py`, `tests/test_multidriver.py` | [`plugin-runtime.md`](plugin-runtime.md) |
 | UT-ATT | Motor de adjuntos: bloqueo, sanitización, caché y límites | `tests/test_attachments.py` | [`attachments-engine.md`](attachments-engine.md) |
@@ -58,7 +58,7 @@ Qué verifica cada caso con ID de la suite de `tests/`, qué requisito del [PRD]
 | OL | Backend de Outlook sobre el doble | `tests/test_outlook.py` | [`outlook-runtime.md`](outlook-runtime.md), [`outlook-data.md`](outlook-data.md) |
 | TC | Punta a punta por `cli.main`: goldens, gates de solo lectura, recetas, empaquetado | `tests/test_integration.py`, `tests/test_readonly.py`, `tests/test_outlook.py`, `tests/test_packaging.py` | [`end-to-end.md`](end-to-end.md) |
 | PKG | Metadatos del paquete y entry points | `tests/test_packaging.py`, `tests/test_install_scripts.py` | [`packaging.md`](packaging.md) |
-| DOC | READMEs, skill, ayudas, `config.example.toml`, estructura de la documentación, del PRD y de las unidades de cambio | `tests/test_integration.py`, `tests/test_packaging.py`, `tests/test_content_wiring.py`, `tests/test_remote_attachments.py`, `tests/test_prd_structure.py`, `tests/test_changes_structure.py`, `tests/test_warnings_docs.py` | [`docs-packaging.md`](docs-packaging.md), [`docs-structure.md`](docs-structure.md) |
+| DOC | READMEs, skill, ayudas, `config.example.toml`, estructura de la documentación, del PRD y de las unidades de cambio | `tests/test_integration.py`, `tests/test_packaging.py`, `tests/test_content_wiring.py`, `tests/test_remote_attachments.py`, `tests/test_prd_structure.py`, `tests/test_changes_structure.py`, `tests/test_warnings_docs.py`, `tests/test_docs_paginacion_config.py` | [`docs-packaging.md`](docs-packaging.md), [`docs-structure.md`](docs-structure.md) |
 | INS-SMOKE | Instaladores | `tests/test_install_scripts.py` | [`smoke.md`](smoke.md) |
 | SMOKE | Cliente de correo real del equipo | `tests/test_smoke.py` | [`smoke.md`](smoke.md) |
 

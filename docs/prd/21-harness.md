@@ -15,7 +15,7 @@ tags: [prd]
 6. Tratar `uid` según RF-25: string opaco `"<driver>:<native_id>"`.
 7. La herramienta no programa tareas: el harness decide el momento (cron externo, evento, petición del usuario).
 8. Sin *preflight*: `doctor` y `mailboxes` solo para diagnosticar (RF-75).
-9. Alcance de carpetas: el harness se mantiene dentro de las cuentas y carpetas declaradas en `~/.mailquery/config.toml` (`[search].allow_include_mailbox` es `false` por defecto) y nunca usa `--include-mailbox` / `include_mailbox` sin autorización explícita del usuario (RF-107).
+9. Alcance de carpetas: el harness se mantiene dentro de las cuentas y carpetas declaradas en `~/.mailquery/config.toml` (`[commands.search].allow_include_mailbox` es `false` por defecto) y nunca usa `--include-mailbox` / `include_mailbox` sin autorización explícita del usuario (RF-107).
 
 ### 21.2 Recetas / preceptos (`docs/recipes/`)
 
@@ -35,7 +35,7 @@ Ejemplo `01-new-mail-digest.md`:
 - `attachment`: sin efectos sobre el correo ni sobre el estado de `new`; solo escribe en `~/.mailquery/tmp/`, en `~/.mailquery/attachments/` y, con un driver que la usa, en la caché de ids nativos (RF-81). Como cualquier comando, puede crear `~/.mailquery`, escribir en el log y tomar el lock.
 - `new`: exactamente-una-vez por corrida (cursor + dedupe); `--peek` para inspección. Con un driver que usa la caché de ids nativos, `new` puede escribir además en ella, también con `--peek` (RF-82).
 - Una llamada MCP tiene los mismos efectos que el comando equivalente: cada `tools/call` es una ejecución de la CLI (RF-86). Varias sesiones del harness con su propio servidor comparten lo mismo que dos ejecuciones de la CLI: el lock, el estado de `new`, las cachés y el log. Una llamada reintenta el lock lo mismo que su comando; el servidor no añade espera ni reintento propios (RF-89).
-- Dos ejecuciones que coinciden se turnan: un comando de datos que encuentra el lock de ejecución ocupado lo reintenta con pausas crecientes según `[lock]`, y `E_LOCKED` (exit 5) queda para los reintentos agotados; el harness solo lo reintenta entonces (RF-89, §21.1).
+- Dos ejecuciones que coinciden se turnan: un comando de datos que encuentra el lock de ejecución ocupado lo reintenta con pausas crecientes según `[runtime.lock]`, y `E_LOCKED` (exit 5) queda para los reintentos agotados; el harness solo lo reintenta entonces (RF-89, §21.1).
 
 ### 21.4 Servidor MCP
 
@@ -45,6 +45,8 @@ Ejemplo `01-new-mail-digest.md`:
 - **Registro genérico:** la entrada `"mailquery": {"command": "mailquery", "args": ["mcp", "serve"]}` dentro de `mcpServers` (RF-87).
 - **Skill:** sigue siendo la puerta de entrada. Si las herramientas de `mailquery` están disponibles, las usa en lugar de la CLI; si no, usa la CLI, con las mismas recetas, reglas de seguridad y lectura de errores (RF-73, RF-87).
 - **Ejecución:** una herramienta por comando (`search`, `new`, `show`, `attachment`, `mailboxes`, `doctor`); cada llamada es un proceso hijo de la CLI con el mismo intérprete del servidor y con `--compact`, así que servidor e hijo son siempre la misma instalación, con los mismos plugins, y cada herramienta entrega JSON compacto sin sangría (RF-85, RF-86, RF-93).
+- **Tope de bytes automático:** cuando una llamada a `search` (sin `count: true`), `new` o `show` omite `max_bytes`, el servidor inyecta `--max-bytes=<efectivo>` en el proceso hijo, con precedencia argumento de la llamada > `commands.mcp.max_bytes` (`40000` por defecto) > `40000`; con `search` y `count: true` no se inyecta, y un `max_bytes` explícito junto a `count: true` se reenvía para que el hijo devuelva `E_USAGE` (RF-110). El valor efectivo se consulta en cada `tools/call`, así que un cambio en `config.toml` aplica sin reiniciar el servidor (RF-86).
+- **Paginación de `search`:** la herramienta expone `cursor` (`string`, opcional) y devuelve `next_cursor` en toda respuesta truncada (por `--limit` o por `max_bytes`); pasar ese valor como `cursor` en la llamada siguiente continúa la búsqueda sin duplicados ni omisiones. `raw_cursor` no se expone en el esquema MCP (RF-108).
 - **Permisos de la app que lanza el servidor:** el servidor y sus hijos corren con la identidad de quien lo lanza. En macOS, el Acceso total al disco lo necesita la app que lanza el servidor (§16.1), no la terminal; en Windows, el harness corre en la misma sesión y con el mismo nivel de integridad que Outlook (§13). Si falta, cada llamada devuelve `E_PERMISSION` o `E_OUTLOOK_NOT_RUNNING` y `doctor` lo diagnostica.
 - **Entorno y stdin de los plugins:** el proceso hijo hereda el entorno del harness, no el de la shell del usuario, y tiene stdin vacío. Un plugin se configura en `~/.mailquery/<driver>.toml` (RF-37); uno que necesita interacción falla con su error, normalmente `E_PLUGIN_FAILED`.
 - **Depuración sin harness:** en una terminal, `mailquery mcp serve` y después, una línea cada uno, un `initialize` y `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`; las respuestas salen una por línea en stdout. El log del servidor está en el archivo activo de §14 (Anexo E).

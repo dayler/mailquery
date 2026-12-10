@@ -93,7 +93,7 @@ class ReadOnlyStoreTest(unittest.TestCase):
         # Default fixture config declares the three accounts (two extra folders).
         write_config(
             self.fx.home,
-            "[search]\nallow_include_mailbox = true\n\n" + DEFAULT_CONFIG,
+            "[commands.search]\nallow_include_mailbox = true\n\n" + DEFAULT_CONFIG,
         )
         self.initial_files, self.initial_dirs = _snapshot(self.fx.root)
 

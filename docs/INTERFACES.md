@@ -142,7 +142,7 @@ proceso hijo. `init` y `config` son comandos de operador: gestionan
 ├── config.toml
 ├── state.json                  # 0600
 ├── logs/mailquery.log          # formato de texto (por defecto)
-├── logs/mailquery.jsonl        # con [logging].json = true
+├── logs/mailquery.jsonl        # con [runtime.logging].json = true
 ├── locks/mailquery.lock
 ├── tmp/                        # 0700, staging
 ├── attachments/<driver>/<native_id>/   # caché de adjuntos, 0700/0600
@@ -238,7 +238,7 @@ Reglas:
 - `mcp_server.py` no importa drivers, plugins, `config`, `search`, `state` ni
   `backends`: solo `errors`, `logging_setup`, `output` y `__version__`, más
   `cli.build_parser` de forma perezosa (dentro de `_default_parser`). `cli` lo
-  importa perezosamente dentro de `_run_mcp`, que lee `[logging]`, configura el
+  importa perezosamente dentro de `_run_mcp`, que lee `[runtime.logging]`, configura el
   log del servidor y le pasa los flujos de entrada y salida. El servidor nunca
   lee correo, estado, configuración ni un driver.
 - `plugins/**` (API pública de plugin) y `backends/registry.py` solo importan
@@ -506,11 +506,11 @@ configuración vigente; `mailquery.log` antes de la primera) y
 exc_info=False)`, que registra un evento estructurado con sus pares
 `clave=valor` en orden y un `text` libre, sin cambiar la línea de texto
 renderizada. `~/.mailquery/logs/mailquery.log` en texto o
-`~/.mailquery/logs/mailquery.jsonl` con `[logging].json = true`; ambos 0600 y
+`~/.mailquery/logs/mailquery.jsonl` con `[runtime.logging].json = true`; ambos 0600 y
 directorio 0700. **Una ejecución escribe solo en el archivo de su formato** y
 nunca abre, rota ni borra el del otro. **Rotación por tamaño**
 (`RotatingFileHandler`, `maxBytes = max_size_mb` MiB, 5 archivos rotados fijos;
-`max_size_mb` viene de `[logging].max_size_mb`).
+`max_size_mb` viene de `[runtime.logging].max_size_mb`).
 
 Con el formato JSON Lines, cada línea es un objeto con `ts` (ISO 8601 local con
 milisegundos y desfase), `level`, `logger`, `run`, `fields` (los pares del
@@ -597,7 +597,7 @@ paso por el módulo usa una única envoltura:
   `wrap_driver` no enruta `attachment_stream` por `call_driver` en un driver
   externo, para que la creación no quede cortada por `METADATA_TIMEOUT_SECONDS`.
 - `EXTRACTION_TIMEOUT_SECONDS = 60.0`: valor por defecto documentado del tope
-  por adjunto; la fuente efectiva es `[attachments].timeout_seconds` de
+  por adjunto; la fuente efectiva es `[commands.attachments].timeout_seconds` de
   `config.py`. `plugins/__init__.py` mantiene su reexportación.
 - `map_plugin_error(exc, *, driver, attachments)` y
   `sanitize_error_field(value, max_bytes)` son las piezas puras (mapeo y
@@ -755,6 +755,8 @@ protocolo v1: no está en la ABC ni en `plugin_api`.
 (`Capabilities`); `native_order` es una propiedad concreta derivada
 (`"numeric"`/`"text"`).
 
+**Tabla: Miembros de `MailBackend`**
+
 | Miembro | Devuelve |
 |---------|----------|
 | `driver` (propiedad) | `"apple_mail"`, `"outlook"` o el nombre del plugin |
@@ -767,7 +769,7 @@ protocolo v1: no está en la ABC ni en `plugin_api`.
 | `mailboxes()` | `Sequence[MailboxRow]` (contadores = items buscables, sin borrados) |
 | `excluded_stores()` | `[{label, path, reason}]`; siempre `[]` en Apple Mail |
 | `resolve_mailbox(account_uuid, ref)` | `MailboxRow` o `None` (nombre, path, URL o alias `INBOX`, sin distinguir mayúsculas) |
-| `query(mailbox_ids, since=None, until=None, unread=False, flagged=False, has_attachments=False, order="desc")` | `list[MessageRow]`; cada fila con `native_order_key` |
+| `query(mailbox_ids, since=None, until=None, unread=False, flagged=False, has_attachments=False, order="desc")` | `list[MessageRow]`; cada fila con `native_order_key`. No debe descartar las filas con `date_received` nula cuando recibe `until` si las conserva cuando recibe `since`: la continuación con `--cursor` vuelve a consultar con `until` y esas filas nunca se entregarían. |
 | `membership(uids)` | `dict[LegacyUid, set]`: carpetas de cada uid (dedupe y `mailbox`) |
 | `duplicate_counts(mailbox_ids)` | `dict`: copias por clave global (`duplicate_count`) |
 | `recipients(uids)` | `dict[LegacyUid, Any]`: to/cc por uid |
@@ -1002,7 +1004,7 @@ seguidos o no de `-<seq>`) sin abrir COM. Implementa §9.2 con la correspondenci
   barrido de sesiones huérfanas propias en la llamada siguiente). Un
   `E_ACCESSDENIED` es `E_PERMISSION`, un rechazo transitorio persistente
   `E_CLIENT_BUSY` y un cuelgue el watchdog de 30 s por llamada COM (RF-31,
-  `E_CLIENT_TIMEOUT` por el vigilante COM); el tope de `[attachments].timeout_seconds`
+  `E_CLIENT_TIMEOUT` por el vigilante COM); el tope de `[commands.attachments].timeout_seconds`
   (60 s por defecto, 10–600) lo aplica el motor de adjuntos mientras consume el stream. No resuelve referencias,
   no descarga y no abre red; `size_bytes` desconocido ⇒ `None`.
 - `load_headers(row) -> HeaderRow` (gancho interno, fuera del protocolo v1): un
@@ -1271,7 +1273,7 @@ valida con `mailquery.uid` y la instalación del driver con `is_installed`.
   ms, sin decimales y como mucho 5.000 ms (tope fijo); `sleep` recibe segundos
   y una prueba puede sustituirlo. Al agotar los reintentos lanza `E_LOCKED`
   (exit 5) con el message `another mailquery run is already in progress` y el
-  hint `still held after <R> retries: <ruta>; retry later ([lock] in
+  hint `still held after <R> retries: <ruta>; retry later ([runtime.lock] in
   ~/.mailquery/config.toml sets the retries)`; con un solo intento (sin `retry`
   o con `retries = 0`), el hint es `wait for the running invocation to finish
   and retry (the harness should only retry exit code 5)`. No poder crear o
@@ -1281,24 +1283,28 @@ valida con `mailquery.uid` y la instalación del driver con `is_installed`.
 ### `config.py`
 
 Esquema cerrado de `config.toml`, resolución de alcance por driver y
-`[attachments]` y `[lock]` (PRD §6.5 RF-34, §6.6 RF-40, RF-47, RF-49, RF-89, §15).
+`[commands.attachments]` y `[runtime.lock]` (PRD §6.5 RF-34, §6.6 RF-40, RF-47, RF-49, RF-89, §15).
 
 Tipos: `LoggingConfig(level, max_size_mb, json)`, `SearchConfig(default_limit,
 max_scan, max_age, max_age_seconds, allow_include_mailbox)`, `NewConfig(default_limit, lookback, lookback_seconds)`,
 `AttachmentsConfig(enabled, max_file_size_mb, max_total_size_mb, max_count,
 timeout_seconds)`,
-`ContentConfig(url_display)`, `LockConfig(retries, initial_delay_ms,
+`McpConfig(max_bytes)`, `ContentConfig(url_display)`, `LockConfig(retries, initial_delay_ms,
 backoff_factor)`, `ScopeEntry(key, mailbox_list, driver, account)`,
-`Config(home, logging, search, new, attachments, content, lock, scopes)` y
+`Config(home, logging, search, new, attachments, mcp, content, lock, scopes)` y
 `ResolvedScope(account_uuid, account_label, account_email, mailboxes, driver)`.
+Las únicas tablas raíz válidas son `[scope]`, `[commands]` y `[runtime]`
+(`ROOT_KEYS`); `[commands]` contiene `url_display` y las subtablas
+`[commands.search]`, `[commands.new]`, `[commands.attachments]` y
+`[commands.mcp]`, y `[runtime]` contiene `[runtime.logging]` y `[runtime.lock]`.
 
 - `LoggingConfig`: `level`, `max_size_mb` y `json` (por defecto `info`, `10` y
-  `false`). `[logging].json` es booleano; un valor que no lo sea ⇒
-  `E_CONFIG_INVALID` (exit 2) con el mensaje `[logging].json must be a boolean:
+  `false`). `[runtime.logging].json` es booleano; un valor que no lo sea ⇒
+  `E_CONFIG_INVALID` (exit 2) con el mensaje `[runtime.logging].json must be a boolean:
   <valor>` y el hint `use true or false`.
 - `load_logging_config(home) -> LoggingConfig`: lee **solo** la tabla
-  `[logging]` y **nunca lanza**: un archivo ausente o ilegible, un TOML
-  inválido o una tabla `[logging]` inválida devuelven los valores por defecto
+  `[runtime.logging]` y **nunca lanza**: un archivo ausente o ilegible, un TOML
+  inválido o una tabla `[runtime.logging]` inválida devuelven los valores por defecto
   (`info`, `10` MiB y texto), de modo que quien solo necesita el log no queda
   bloqueado por el resto del archivo. La usa el subcomando `mcp serve` antes
   de configurar su log.
@@ -1311,11 +1317,11 @@ backoff_factor)`, `ScopeEntry(key, mailbox_list, driver, account)`,
 - `ContentConfig`: `url_display` decide cómo se muestran las URLs en el asunto,
   los nombres, `headers`, `body_text` y `snippet`; valores `neutralize` (default),
   `keep` y `strip`. `cli._url_mode` aplica la precedencia `--strip-links` >
-  `[content].url_display` > `neutralize`.
+  `[commands].url_display` > `neutralize`.
 - `LockConfig`: `retries: int = 5`, `initial_delay_ms: int = 150` y
   `backoff_factor: float = 2.0` (constantes `DEFAULT_LOCK_*`, `MIN_LOCK_*` y
   `MAX_LOCK_*`); rangos `0..10`, `10..5000` y `1..10` (`backoff_factor` acepta
-  entero o decimal; un `bool` no es número). La tabla `[lock]` y sus claves son
+  entero o decimal; un `bool` no es número). La tabla `[runtime.lock]` y sus claves son
   opcionales y `Config.lock` vale `LockConfig()` sin ella. Esquema cerrado
   (`LOCK_KEYS`): una clave desconocida, un valor de otro tipo o fuera de rango
   ⇒ `E_CONFIG_INVALID` (exit 2) con las claves admitidas o el rango válido en
@@ -1355,27 +1361,79 @@ backoff_factor)`, `ScopeEntry(key, mailbox_list, driver, account)`,
   `show`/`attachment`: un driver instalado sin bloque ⇒
   `E_ACCOUNT_NOT_IN_SCOPE` (exit 2) con el hint de declarar la cuenta, sin
   cargarlo. Los comandos de datos no consultan un driver no declarado.
-- Validación estricta: `[logging]`, `[search]`, `[new]`, `[attachments]`,
-  `[content]` y `[scope."<driver>:<cuenta>"]`; cualquier clave/sección
-  desconocida ⇒ `E_CONFIG_INVALID` (exit 2). En `[content]`, un `url_display`
+- Validación estricta: `[runtime.logging]`, `[commands.search]`, `[commands.new]`, `[commands.attachments]`,
+  `[commands]` y `[scope."<driver>:<cuenta>"]`; cualquier clave/sección
+  desconocida ⇒ `E_CONFIG_INVALID` (exit 2). En `[commands]`, un `url_display`
   fuera de `neutralize`/`keep`/`strip` o que no sea string ⇒
   `E_CONFIG_INVALID` con el mensaje
-  `[content].url_display must be one of neutralize, keep, strip (got '<v>')` y
-  el hint `set [content].url_display = "neutralize", "keep" or "strip" in
+  `[commands].url_display must be one of neutralize, keep, strip (got '<v>')` y
+  el hint `set [commands].url_display = "neutralize", "keep" or "strip" in
   ~/.mailquery/config.toml`; `content` que no es tabla ⇒
   `E_CONFIG_INVALID` (`content must be a TOML table`). `parse_duration` min/h/d,
   1 min–1 día.
 `[scope.**]` sin prefijo conserva el comportamiento de 2.0.1 (regresión).
+`load_mcp_config(home) -> McpConfig` lee solo `commands.mcp.max_bytes`
+(`40000` por defecto; rango `4096..10000000`) y nunca lanza; `mcp serve` la usa
+en cada llamada.
+
+### `config_schema.py`
+
+Esquema cerrado de las tres raíces: dataclasses de la configuración, rangos y
+claves (`LOG_KEYS`, `SEARCH_KEYS`, `NEW_KEYS`, `MCP_KEYS`, `LOCK_KEYS`,
+`ROOT_KEYS`) y el parser
+estricto que convierte el TOML decodificado en `Config`. Una tabla raíz
+heredada de primer nivel ⇒ `E_CONFIG_INVALID` (exit 2) con un hint que nombra
+su ruta nueva (por ejemplo, la búsqueda pasa a `[commands.search]`, el logging a
+`[runtime.logging]` y el lock a `[runtime.lock]`). No abre ningún store: valida
+`[scope]` y delega el driver en un registro inyectado.
+
+### `config_writer.py`
+
+Escritor atómico y validador en memoria: renderiza el documento a TOML
+determinista (claves escalares de `[commands]` antes de sus subtablas),
+valida el texto resultante, guarda una copia `config.toml.bak-<AAAAMMDDhhmmss>`
+y reemplaza el archivo con permisos `0600` mediante un temporal en el mismo
+directorio. Expone `CONFIG_KEYS` (rutas con puntos de las 19 claves escalares),
+`apply_config_change`, `get_effective_value`, `load_raw_config`,
+`lookup_config_key`, `parse_scalar_text` y `render_config_toml`; nunca toca
+`<driver>.toml`.
+
+### `config_cli.py`
+
+Implementa `mailquery config path/list/get/set/add/remove`. `get/set` usan
+claves con puntos (`commands.url_display`, `commands.search.max_age`,
+`commands.mcp.max_bytes`, `runtime.logging.level`, `runtime.lock.retries`, …) y
+rechazan una clave heredada de dos segmentos con `E_CONFIG_INVALID` (exit 2) y
+un hint de migración. Las escrituras pasan por `apply_config_change`.
+
+### `cursor.py`
+
+Paginación stateless de `search`. `SearchCursor(version, date_received, seen,
+query_hash, since)`, `MAX_SEEN` (5), `CURSOR_PREFIX` (`mqc1_`) y
+`CURSOR_VERSION` (1); `encode_cursor`/`decode_cursor` codifican
+`mqc1_<base64url>` (o el JSON crudo con `raw`), `validate_cursor_cli_args`
+rechaza `--cursor`/`--raw-cursor` con `--count` o `--group-by` (`E_USAGE`),
+`compute_query_hash`/`filters_query_hash` fijan el fingerprint de los filtros,
+`page_bounds`/`apply_cursor_slice` aplican el corte por ancla sobre
+`same_second` (`last_match_idx + 1:`) y `page_cursor`/`next_cursor_state`
+emiten el token de la página. Un token malformado o usado con otros filtros ⇒
+`E_USAGE`; un ancla anterior a `[commands.search].max_age` ⇒
+`E_TIME_OUT_OF_RANGE` (exit 4).
 
 ### `search.py`
 `Filters(...)`, `ScanStats`, `parse_relative_time(value, now=None)`,
 `wildcard_to_regex(pattern)`, `matches(pattern, text)`,
 `run_search(backend, config, filters, *, drivers=None, native=None,
-url_mode="neutralize", fields=None, group_by=None, count=False)`,
+url_mode="neutralize", fields=None, group_by=None, count=False,
+keep_quoted=False, include_matches=False, max_bytes=None, compact=False,
+generated_at=None, allow_include_mailbox=False, cursor_token=None,
+raw_cursor=False)`,
 `run_new(backend, config, state_store, *, peek=False, limit=None, clock=None,
-drivers=None, native=None, url_mode="neutralize", fields=None)`,
+drivers=None, native=None, url_mode="neutralize", fields=None,
+keep_quoted=False, max_bytes=None, compact=False, generated_at=None)`,
 `run_show(backend, config, uid, *, driver=None, drivers=None, native=None,
-url_mode="neutralize", fields=None, show_native_id=False)` (`show_native_id`
+url_mode="neutralize", fields=None, show_native_id=False, keep_quoted=False,
+max_bytes=None, compact=False, generated_at=None)` (`show_native_id`
 solo sustituye el uid impreso por la forma nativa que da el gancho opcional
 `display_native_id`),
 `run_mailboxes(backend, config, *, drivers=None, native=None, fields=None)`.
@@ -1391,6 +1449,18 @@ uid **nativo** ya validado por `cli` (`parse_native_id` del driver del prefijo,
 antes de abrir el store, PRD §12.11); los mensajes de error de `run_show`
 (`E_USAGE`, `E_ACCOUNT_NOT_IN_SCOPE`) muestran el uid prefijado.
 `state_store` es un `StateStore` creado con `is_installed` del registro.
+`SEARCH_MAX_LIMIT_BODY` (200) es el máximo de `--limit` cuando `--text` o
+`--text-any` lee cuerpos; `SEARCH_MAX_LIMIT_METADATA` (500) es el máximo en una
+búsqueda de metadatos y `NEW_MAX_LIMIT` (500) el de `new`. `max_bytes` acota la
+respuesta medida (`None` = sin tope en la CLI); `compact` decide la forma
+compacta de la medida y `generated_at` fija el instante de la cabecera.
+
+**Paginación stateless (`cursor.py`).** Con `cursor_token` (o `raw_cursor`)
+`run_search` decodifica y valida el token (`E_USAGE` si es inválido o si se
+combina con `count`/`group_by`), aplica el corte por ancla y emite `next_cursor`
+en toda respuesta plana truncada por `--limit` o `--max-bytes`; el detalle vive
+en la sección `cursor.py`. En `run_new` `max_bytes` corta la página y un corte
+sin `--peek` avanza el cursor y el anillo solo con los mensajes entregados.
 
 **Orden canónico de campos.** `SEARCH_ROW_FIELDS`, `DEFAULT_ROW_FIELDS` y `SHOW_FIELDS` son tuplas
 públicas con el orden exacto de las claves de la fila de `messages[]` y de `message` de `show`;
@@ -1406,7 +1476,7 @@ canónico, sea cual sea el orden de la lista. El cuerpo solo se lee si se entreg
 entrega un campo de cuerpo o `attachments`; los destinatarios solo si se entregan `to`/`cc` (o `headers`
 en `show`); los adjuntos solo si `show` entrega `attachments`. `Filters.text_any` (RF-97) evalúa
 disyunción (`OR`) en la misma pasada que `--text` (`AND`), ignorando valores vacíos o solo invisibles y
-sujeto a `[search].max_scan` (`E_SCAN_TOO_LARGE`). `mailbox` y `duplicate_count` se siguen calculando
+sujeto a `[commands.search].max_scan` (`E_SCAN_TOO_LARGE`). `mailbox` y `duplicate_count` se siguen calculando
 para la deduplicación aunque no se entreguen. Las cabeceras de A6 salen del `BodyRow` cuando el cuerpo se
 leyó y, si no, del gancho `load_headers(row)` de los backends nativos (un plugin no lo tiene); solo cuentan
 en `scan.messages_read` las lecturas efectivas.
@@ -1425,7 +1495,7 @@ mensaje los justifica. El resto del procesamiento (A4, `--strip-links`, truncado
 no cambia.
 
 **Agrupación y recuento (F3, RF-70/RF-71/RF-76).** `GROUP_KEYS` (`from`, `domain`,
-`mailbox`, `account`, `day`, `week`, `month`, `thread`), `GROUP_MAX_KEYS` (2), `GROUP_MAX_GROUPS` (50),
+`mailbox`, `account`, `day`, `week`, `month`, `thread`), `GROUP_MAX_KEYS` (2), `GROUP_MAX_GROUPS` (100),
 `GROUP_DEFAULT_LIMIT` (5) y `GROUP_MAX_LIMIT` (50) son constantes públicas. Con `group_by`,
 `run_search` agrupa los mensajes **después** de los filtros y de la deduplicación y devuelve
 `{count, truncated, hint, groups, scan, warnings}`: cada grupo lleva sus claves en el orden
@@ -1439,13 +1509,13 @@ sin dirección o sin `@`), `day`/`week`/`month` salen de `date_received` en
 etiqueta cuando no hay) y `account` usa esa misma etiqueta.
 Orden: grupos sin claves `null` por su mensaje más reciente descendente, los grupos sin
 fechas después y, al final, los grupos con alguna clave `null`; a igualdad, claves
-ascendentes con `null` al final (`mailbox` como cadena). Más de 50 grupos ⇒
+ascendentes con `null` al final (`mailbox` como cadena). Más de 100 grupos ⇒
 `truncated: true`, `W_RESULTS_TRUNCATED: <n> more group(s); refine the filters` y hint
 `<n> more group(s); refine the filters`; `count` sigue siendo el total de mensajes. Con
 `count`, `run_search` devuelve `{count, hint, warnings, scan}` sin `messages` ni
 `truncated`, con solo warnings de alcance y, si `scan.mode == "text"` supera el umbral de RF-99,
 `W_COSTLY_SCAN`, sin leer cabeceras ni entregar cuerpos. El `hint` de un
-`search` con `count: 0` es `no messages matched in <n> folder(s) of <m> account(s) configured in config.toml` (o `no messages matched in <n> folder(s) of <m> account(s); ask the user before searching other folders` cuando `[search].allow_include_mailbox = true`): `<m>` son las cuentas
+`search` con `count: 0` es `no messages matched in <n> folder(s) of <m> account(s) configured in config.toml` (o `no messages matched in <n> folder(s) of <m> account(s); ask the user before searching other folders` cuando `[commands.search].allow_include_mailbox = true`): `<m>` son las cuentas
 de `resolved` (nunca las excluidas) y `<n>` sus carpetas únicas (INBOX, `mailbox_list` y
 `--include-mailbox`); sin cuentas leídas es `null`. Se calcula del alcance ya resuelto, sin
 llamadas nuevas al driver. Las filas emitidas son las únicas que se leen (cabeceras de A6 o
@@ -1462,7 +1532,7 @@ cross-driver), y los resultados se fusionan con el orden total
 el driver de forma interna (`_mq_driver`, no se emite); `--limit` se aplica
 tras el merge, `truncated`/`hint` se calculan sobre el total fusionado,
 `scan.candidates` y `scan.messages_read` suman por driver y el presupuesto de
-`[search].max_scan` compara la **suma** de candidatos de todos los drivers.
+`[commands.search].max_scan` compara la **suma** de candidatos de todos los drivers.
 `run_mailboxes` concatena los drivers en el orden de aparición de sus bloques
 `[scope]`: cada cuenta de `accounts[]` lleva sus carpetas en `mailboxes[]`
 (`path` e `included` siempre; `name`, `url`, `total` y `unread` solo si se piden
@@ -1518,13 +1588,13 @@ por uid prefijado y el cursor avanza con esa misma clave total. Dedupe por clave
 global con prioridad INBOX > carpeta normal > buzón agregado;
 `duplicate_count` = copias en el alcance (≥ 1); límites y `truncated`/`hint`
 según PRD §12.2/§12.3. `--text` obliga a acotamiento (ver §5) y máximo de
-candidatos (`[search].max_scan`). Los mensajes con fecha nula, ≤ 0 o futura
+candidatos (`[commands.search].max_scan`). Los mensajes con fecha nula, ≤ 0 o futura
 (respecto de `clock`) no entran en `new` ni mueven el cursor.
 **Primera corrida de `new`** (PRD §12.3): sin cursor guardado emite, en orden
 ascendente y respetando `--limit`, los mensajes de `[D − lookback, D]` (`D` =
 fecha del más reciente válido del alcance) y añade `W_FIRST_RUN` al final de
 `warnings`; el cursor avanza al último emitido (no hay una primera corrida vacía).
-`[new].lookback` de la config actual aplica de inmediato.
+`[commands.new].lookback` de la config actual aplica de inmediato.
 **Warnings de alcance** (todas las corridas de `search`, `new`, `show` y
 `mailboxes`), en este orden (PRD §12.3, paso 6): `W_NO_ACCOUNTS` (si no queda
 ninguna cuenta declarada legible; no aplica a `show`), un
@@ -1543,7 +1613,7 @@ accounts_db=None, backend=None) -> int`. Los 4 kwargs son **solo para tests**
 (`get_backend`). `-h/--help` y `-v/--version` en texto y exit 0; `--log-level`
 global; JSON de error en `stdout` + resumen humano en `stderr`; exit codes
 según `errors.CODE_EXIT`; lock automático (los comandos de datos construyen el
-`RunLock` con `retry=config.lock` y reintentan según `[lock]`; el chequeo
+`RunLock` con `retry=config.lock` y reintentan según `[runtime.lock]`; el chequeo
 `lock` de `doctor` lo construye sin `retry` y hace un solo intento); validación del uid de `show` **antes
 de crear el home** (PRD §12.11): `uid.parse_uid` con el driver nativo y
 `BackendRegistry.is_installed` (un formato inválido ⇒ `E_USAGE`, un driver no
@@ -1553,9 +1623,9 @@ disponible). Después de leer `config.toml` y antes de construir el backend,
 `show` exige que el driver del prefijo aparezca en `[scope]`
 (`driver_in_scope`/`require_driver_in_scope` de `config.py`): un driver
 instalado sin bloque ⇒ `E_ACCOUNT_NOT_IN_SCOPE` sin cargarlo. `--strip-links` es una opción de `search`, `new` y `show` (`store_true`), con la
-ayuda `replace every URL with [link omitted] (overrides [content].url_display)`;
+ayuda `replace every URL with [link omitted] (overrides [commands].url_display)`;
 ningún otro comando la acepta (argparse ⇒ `E_USAGE`, exit 2). `_url_mode(config,
-args)` calcula el modo efectivo (`--strip-links` > `[content].url_display` >
+args)` calcula el modo efectivo (`--strip-links` > `[commands].url_display` >
 `neutralize`) y `_execute` lo pasa como `url_mode=` a `run_search`, `run_new` y
 `run_show`. `--fields` es una opción de `search`, `new`, `show` y `mailboxes`
 (`action="append"`, `metavar="LIST"`): cada valor se parte por comas, se
@@ -1640,8 +1710,8 @@ options, examples y notes; columnas alineadas a 17 y ≤ 100 columnas) y la
 ayuda raíz lista los comandos de datos y `mcp` con la línea de exits de §12.7.
 `_run_command` implementa la precedencia de §12.11 filas 1–10 **antes** de
 llamar al motor de adjuntos: (1) argumentos; (2) sintaxis del uid y driver instalado,
-antes de crear el home; (3) config (incluye `[attachments]` y `[scope]`);
-(4) `[attachments].enabled=false` solo para `attachment` ⇒
+antes de crear el home; (3) config (incluye `[commands.attachments]` y `[scope]`);
+(4) `[commands.attachments].enabled=false` solo para `attachment` ⇒
 `E_ATTACHMENTS_DISABLED` (2); (5) el driver del prefijo debe estar declarado
 (`E_ACCOUNT_NOT_IN_SCOPE` sin cargarlo), se abre y se comprueban sus
 capacidades: solo `attachments: "none"` ⇒ `E_ATTACHMENT_UNAVAILABLE`
@@ -1662,7 +1732,7 @@ veces; la CLI no reimplementa bloqueo, límites ni caché. El éxito es el JSON
 de §12.11 con `uid` prefijado, `output_dir` absoluto (`message_dir`), `count`,
 ocho campos por adjunto y `warnings[]` (puede llevar
 `W_ATTACHMENT_ACTIVE_CONTENT`). El presupuesto de extracción es
-`[attachments].timeout_seconds` (60 s por defecto), leído con el seam
+`[commands.attachments].timeout_seconds` (60 s por defecto), leído con el seam
 `_attachment_timeout(config)` y pasado al motor como factoría
 `lambda: time.monotonic() + timeout`, una por adjunto. Para un driver externo el
 CLI pasa además `stream_guard=AttachmentStreamGuard(driver)` (véase la sección de
@@ -1673,7 +1743,7 @@ limpio y sin archivos nuevos. Tras `AttachmentsEngine.recover`, el CLI recorre
 `W_ATTACHMENT_ACTIVE_CONTENT: attachment <index> contains <tipo> in <uid>` por
 adjunto y tipo con `attachments.active_content_types(path)`; también inspecciona
 los aciertos de caché, A7 queda fuera del tope y no cambia el exit.
-`show` no aplica `[attachments].enabled`.
+`show` no aplica `[commands.attachments].enabled`.
 `bind_command(command)` del backend si existe; todo `E_INTERNAL`
 (también un `MailqueryError`, p. ej. `ComCallError`) se registra en el log con
 su traceback (solo los frames y el tipo: el mensaje ya va saneado en la línea
@@ -1737,9 +1807,9 @@ herramienta MCP nunca expone `text`.
 
 **Comando `mcp serve`.** `mailquery mcp serve` arranca el servidor MCP por
 stdio. `main` despacha `command == "mcp"` a `_run_mcp(home, args.log_level)` sin
-construir backend, abrir lock ni leer el store: `_run_mcp` lee solo `[logging]`
+construir backend, abrir lock ni leer el store: `_run_mcp` lee solo `[runtime.logging]`
 con `load_logging_config`, configura el log del servidor con
-`setup_server_logging` (nivel `--log-level` o `[logging].level`, tamaño y
+`setup_server_logging` (nivel `--log-level` o `[runtime.logging].level`, tamaño y
 formato), registra `event=start command=mcp`, adapta los flujos con
 `_mcp_streams` (UTF-8 sin traducción de fin de línea sobre el `buffer` de
 `stdin`), ejecuta `mcp_server.serve(stdin, stdout,
@@ -1786,8 +1856,10 @@ Interfaz pública:
 atiende como lote y se responde con un array (un lote vacío y un elemento que
 no es objeto dan `-32600`). `initialize` devuelve `protocolVersion`,
 `capabilities.tools`, `serverInfo` (`mailquery` y `__version__`) e
-`instructions` (estrategia de búsqueda: el coste de `text` y filtrar un
-resultado previo en vez de repetir el escaneo); `ping`
+`instructions` (estrategia de búsqueda: el coste de `text`, filtrar un
+resultado previo en vez de repetir el escaneo, el `next_cursor` de toda respuesta
+truncada —que se pasa como `cursor`— y el tope automático de
+`commands.mcp.max_bytes`); `ping`
 devuelve `{}`; `tools/list` devuelve las definiciones; `tools/call` ejecuta una
 llamada. Las notificaciones (sin `id` y `notifications/*`) no se responden, un
 método desconocido da `-32601`, una petición mal formada `-32600`, una línea
@@ -1799,8 +1871,8 @@ respuesta se escribe como JSON compacto en UTF-8 más `\n` y se vacía el búfer
 opción larga, con el nombre del primer flag largo sin `--` y con `-` cambiado
 por `_`; la descripción es la ayuda de la opción. `log_level` se añade desde el
 parser raíz con su `enum`; `uid` es la posición de `show` y `attachment` y es
-obligatorio. No se exponen `--help`, `doctor --json`, `mailboxes --text` ni `show
---show-native-id`. Los tipos son `boolean` (`store_true`/`store_false`),
+obligatorio. No se exponen `--help`, `--raw-cursor`, `doctor --json`,
+`mailboxes --text` ni `show --show-native-id`. Los tipos son `boolean` (`store_true`/`store_false`),
 `integer` (`type=int` y `attachment.index`), `enum` (opciones con `choices`),
 `array` de strings (`action="append"`) o `string`; `additionalProperties` es
 `false`.
@@ -1814,6 +1886,13 @@ cuando el parámetro es verdadero. Un parámetro desconocido, con tipo
 equivocado, con un NUL, fuera del `enum` o que haría superar el límite de argv
 devuelve un resultado de error con `isError: true` y el JSON de error de la CLI
 (`error.code` `E_USAGE`), sin lanzar el proceso hijo.
+
+**Tope automático de bytes.** `_with_default_max_bytes(tool, arguments, ...)`
+inyecta `commands.mcp.max_bytes` (40000 por defecto, leído con
+`load_mcp_config` en cada llamada) en `search` sin `count: true`, `new` y `show`
+cuando la llamada omite `max_bytes`; un valor explícito prevalece y `search` con
+`count: true` nunca recibe el tope. Un cambio en `config.toml` aplica desde la
+llamada siguiente.
 
 **Límite de argv.** Antes de ejecutar, el servidor rechaza un argv que supere
 el límite de la plataforma y nombra el parámetro más largo: en POSIX compara
@@ -2081,7 +2160,7 @@ class AttachmentsEngine:
   límite. El motor la invoca una vez por adjunto, antes de leer su primer
   bloque, y el mismo instante acota la pantalla de contenido y la extracción.
   El comando `attachment` pasa el presupuesto de
-  `[attachments].timeout_seconds` (60 s por defecto, también en `--all`); al
+  `[commands.attachments].timeout_seconds` (60 s por defecto, también en `--all`); al
   vencer ⇒ `E_CLIENT_TIMEOUT` (exit 3) con el mensaje y el hint de RF-49,
   staging limpio y sin archivos nuevos. El motor **no** fija políticas de tiempo
   por sí solo.
@@ -2275,7 +2354,7 @@ class StagedAttachment:
 | `E_ATTACHMENT_UNREADABLE` | 3 | `corrupt`/`smime`/`unreadable` o error de lectura del stream; antes de publicar. |
 | `E_PERMISSION` | 3 | Permisos del driver o de la caché/staging (`EACCES`). |
 | `E_IO` | 3 | E/S al escribir el staging, publicar o por `tmp/` y `attachments/` en sistemas de archivos distintos (DP-01). |
-| `E_CLIENT_TIMEOUT` | 3 | Vence el `deadline` inyectado por el comando `attachment`, o el `stream_guard` de un plugin externo agota el presupuesto: mensaje `attachment <i> ('<nombre>') of message <uid> did not respond within the timeout` y hint `raise [attachments].timeout_seconds in ~/.mailquery/config.toml if the driver is slow; run "mailquery doctor" and do not retry in a loop`. |
+| `E_CLIENT_TIMEOUT` | 3 | Vence el `deadline` inyectado por el comando `attachment`, o el `stream_guard` de un plugin externo agota el presupuesto: mensaje `attachment <i> ('<nombre>') of message <uid> did not respond within the timeout` y hint `raise [commands.attachments].timeout_seconds in ~/.mailquery/config.toml if the driver is slow; run "mailquery doctor" and do not retry in a loop`. |
 | `E_CLIENT_BUSY` | 5 | `reason=busy` del driver (reintentable). |
 | `E_PLUGIN_FAILED` | 3 | `reason` desconocido o metadatos inválidos del driver; nunca `E_INTERNAL` en la frontera de plugin. |
 | `E_USAGE` | 2 | Índice solicitado fuera de rango o uid inválido (defensivo; el comando valida antes). |
@@ -2320,7 +2399,7 @@ agrupa por código (`warnings.group_warnings`, RF-100) en `output.build_success_
 y los identificadores y rutas no se transforman.
 Las URLs de `subject`, `from.name`, `to[].name`, `cc[].name`, los valores de
 `headers`, `body_text`, `snippet` y `matches[].text` se renderizan según
-`[content].url_display` (`neutralize` por defecto: `hxxps://`, `[:]`,
+`[commands].url_display` (`neutralize` por defecto: `hxxps://`, `[:]`,
 `www[.]`, `[\\]`, dominio no ASCII en punycode y URLs de más de 2.048
 caracteres acortadas) o `--strip-links` (`[link omitted]`). Los nombres de
 adjuntos, las direcciones, los identificadores, `warnings[]` y los errores no se
@@ -2334,11 +2413,13 @@ transforman.
 ```
 Cada `<message>.uid` es `"apple_mail:<n>"` (macOS) o `"outlook:<parte del
 uid>"` (Windows). `hint` (RF-14) es `null` cuando hay resultados y `truncated=false`; cuando
-`truncated=true` es un string accionable, p. ej. `"refina los filtros o sube
---limit (máx. 200)"`, y además se emite
+`truncated=true` es un string accionable, p. ej. `"pass --cursor with next_cursor to continue, or narrow the filters / raise
+--limit"` (o `… / raise --max-bytes` cuando el corte viene de `--max-bytes`). Con `truncated=true` la
+respuesta lleva además `next_cursor` (entre `truncated` y `hint`), que se pasa con `--cursor`
+para continuar; con `truncated=false` esa clave se omite. Además se emite
 `W_RESULTS_TRUNCATED: <N> more messages match; refine the filters or raise --limit`. Con
 `count: 0` y al menos una cuenta leída, `hint` es
-`no messages matched in <n> folder(s) of <m> account(s) configured in config.toml` (o `no messages matched in <n> folder(s) of <m> account(s); ask the user before searching other folders` si `[search].allow_include_mailbox = true`, sin nombres y sin llamadas nuevas al driver); sin
+`no messages matched in <n> folder(s) of <m> account(s) configured in config.toml` (o `no messages matched in <n> folder(s) of <m> account(s); ask the user before searching other folders` si `[commands.search].allow_include_mailbox = true`, sin nombres y sin llamadas nuevas al driver); sin
 cuentas leídas es `null` y aparece `W_NO_ACCOUNTS`.
 
 Con `--group-by`, `messages[]` se sustituye por `groups[]` (RF-70):
@@ -2356,7 +2437,7 @@ mucho `--limit`, 5 por defecto y 0–50); `count` de la respuesta es el total de
 cumplen los filtros. La clave `thread` vale el `conversation_id` del mensaje (`"<driver>:<id>"` o
 `null`); todos los mensajes sin conversación forman un único grupo `"thread": null` al final de
 `groups[]`, y las filas de los grupos omiten `conversation_id` aunque se pida con
-`--fields conversation_id` o `--fields all`. Con más de 50 grupos, `truncated: true`, hint `<n> more group(s);
+`--fields conversation_id` o `--fields all`. Con más de 100 grupos, `truncated: true`, hint `<n> more group(s);
 refine the filters` y `W_RESULTS_TRUNCATED: <n> more group(s); refine the filters`.
 
 Con `--count` (RF-71), la respuesta es exactamente:
@@ -2459,8 +2540,11 @@ puede diagnosticar. Es la verificación tras instalar o actualizar y el diagnós
 hace falta antes de cada comando. Con `--json`, payload máquina:
 
 ```json
-{"checks": [{"name": "store", "ok": true, "detail": "V10 ..."}], "plugins": []}
+{"version": "...", "checks": [{"name": "store", "ok": true, "detail": "V10 ..."}], "plugins": []}
 ```
+
+`version` es la versión de la aplicación en ejecución (la misma de `mailquery --version`) y está
+presente con y sin `--failures`.
 
 Con `--failures`, `checks` conserva solo los chequeos evaluados con `ok: false` (también los
 `not evaluated: <causa concreta>`), `not_evaluated` va justo después de `checks` con los nombres de
@@ -2556,11 +2640,11 @@ sobre estándar (`ok`, `command: "config"`, `generated_at`) y respetan el flag
 global `--compact`:
 
 ```json
-{"ok": true, "command": "config", "generated_at": "...", "path": "...", "exists": true, "accounts": [{"key": "...", "driver": "...", "mailbox_list": []}], "options": [{"key": "search.max_age", "value": "1y", "default": "1y", "is_default": true}], "warnings": []}
+{"ok": true, "command": "config", "generated_at": "...", "path": "...", "exists": true, "accounts": [{"key": "...", "driver": "...", "mailbox_list": []}], "options": [{"key": "commands.search.max_age", "value": "1y", "default": "1y", "is_default": true}], "warnings": []}
 ```
 
 ```json
-{"ok": true, "command": "config", "generated_at": "...", "key": "search.max_age", "value": "1y", "warnings": []}
+{"ok": true, "command": "config", "generated_at": "...", "key": "commands.search.max_age", "value": "1y", "warnings": []}
 ```
 
 ### Error

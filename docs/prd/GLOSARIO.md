@@ -25,9 +25,17 @@ Base SQLite de `~/.mailquery` que relaciona cada id corto impreso con su `native
 
 Conjunto de mensajes que el cliente de correo reúne en un mismo hilo. En la salida, los mensajes con el mismo `conversation_id`: `"<driver>:<id>"`, o `null` cuando el mensaje no tiene conversación. `search --group-by thread` agrupa por ella.
 
+### Corte por ancla (`same_second` / `seen`)
+
+Mecanismo de paginación que recorta la partición del mismo segundo `d` después de la última aparición de cualquiera de los últimos `MAX_SEEN = 5` `uid`s entregados, sin comparar identificadores nativos.
+
 ### Cursor
 
 Marca de agua `(fecha de recepción, uid)` que da a `new` su semántica de procesamiento único.
+
+### Cursor opaco (`next_cursor` / `--cursor`)
+
+Token stateless `mqc1_<base64url>` emitido por `search` cuando `truncated: true` que codifica la frontera de paginación (`v`, `d`, `seen`, `q`, `s`) para continuar en una llamada posterior sin mantener estado en disco.
 
 ### Filtro de exclusión
 
@@ -67,7 +75,7 @@ Dato del mensaje que dice que es una respuesta: las cabeceras `In-Reply-To` o `R
 
 ### Reintento del lock
 
-Nuevo intento de tomar el lock de ejecución que un comando de datos hace, tras una pausa creciente, cuando lo encuentra ocupado; el número de reintentos y las pausas se configuran en `[lock]` (RF-89).
+Nuevo intento de tomar el lock de ejecución que un comando de datos hace, tras una pausa creciente, cuando lo encuentra ocupado; el número de reintentos y las pausas se configuran en `[runtime.lock]` (RF-89).
 
 ### `sanitized_name`
 

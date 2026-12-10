@@ -13,7 +13,7 @@ Requisitos: AC-46, AC-49 · Archivo: `tests/test_group_count.py`
 | .03 | B | `--limit 0` → `messages: []` en cada grupo y `count` correcto. |
 | .04 | P | `--fields snippet` añade `snippet` a las filas de los grupos. |
 | .05 | P | La deduplicación se aplica antes de agrupar (el duplicado Gmail/INBOX del store sintético cuenta una vez). |
-| .06 | P | Con `[search].default_limit = 20` en la configuración, `--group-by from` sin `--limit` da 5 mensajes por grupo (RF-70: `default_limit` no aplica). |
+| .06 | P | Con `[commands.search].default_limit = 20` en la configuración, `--group-by from` sin `--limit` da 5 mensajes por grupo (RF-70: `default_limit` no aplica). |
 
 #### UT-GRP-02 — Dos claves y fechas
 
@@ -46,7 +46,7 @@ Requisitos: AC-50 · Archivo: `tests/test_group_count.py`
 | .04 | B | `--limit 50` con `--group-by` es válido (hasta 50 mensajes por grupo). |
 | .05 | N | D-24: `--group-by ""` y `--group-by from,` ⇒ `unknown key '' in --group-by`; `--group-by FROM` ⇒ `unknown key 'FROM' in --group-by`; `--group-by "from, month"` equivale a `--group-by from,month`. |
 
-#### UT-GRP-04 — Más de 50 grupos
+#### UT-GRP-04 — Más de 100 grupos
 
 Requisitos: AC-51 · Archivo: `tests/test_group_count.py`
 
@@ -54,9 +54,9 @@ Requisitos: AC-51 · Archivo: `tests/test_group_count.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Con 53 remitentes: 50 grupos, `truncated: true`, hint `3 more group(s); refine the filters`, warning `W_RESULTS_TRUNCATED: 3 more group(s); refine the filters`; `count` es el total de mensajes de los 53 grupos. |
-| .02 | B | Exactamente 50 remitentes: 50 grupos, `truncated: false`, sin `W_RESULTS_TRUNCATED`. |
-| .03 | B | 51 remitentes: 50 grupos, `truncated: true`, `1 more group(s); refine the filters`. |
+| .01 | P | Con 103 remitentes: 100 grupos, `truncated: true`, hint `3 more group(s); refine the filters`, warning `W_RESULTS_TRUNCATED: 3 more group(s); refine the filters`; `count` es el total de mensajes de los 103 grupos. |
+| .02 | B | Exactamente 100 remitentes: 100 grupos, `truncated: false`, sin `W_RESULTS_TRUNCATED`. |
+| .03 | B | 101 remitentes: 100 grupos, `truncated: true`, `1 more group(s); refine the filters`. |
 
 #### UT-GRP-05 — `--count`
 
@@ -70,7 +70,7 @@ Requisitos: AC-52, AC-58 · Archivo: `tests/test_group_count.py`
 | .02 | P | Con 250 mensajes (plugin falso) el `count` es 250, sin el límite de 200 ni de `--limit`, y después de deduplicar. |
 | .03 | P | Cero resultados → `count: 0`, hint de RF-76, exit 0. |
 | .04 | N | `--count` con `--fields`, con `--group-by`, con `--limit` y con `--max-bytes` ⇒ `E_USAGE` con el mensaje `--count cannot be combined with --fields, --group-by, --limit or --max-bytes` y el hint literales. |
-| .05 | N | `--count --text x --since 1y` con más candidatos que `[search].max_scan` ⇒ `E_SCAN_TOO_LARGE`; sin `--since` (obligatorio) ⇒ `E_USAGE`. |
+| .05 | N | `--count --text x --since 1y` con más candidatos que `[commands.search].max_scan` ⇒ `E_SCAN_TOO_LARGE`; sin `--since` (obligatorio) ⇒ `E_USAGE`. |
 
 #### UT-GRP-06 — `new` sin agrupación ni recuento
 
@@ -144,7 +144,7 @@ Requisitos: RF-70, AC-83 · Archivo: `tests/test_group_count.py`
 | .03 | B | Todos los mensajes con `conversation_id: null` forman un único grupo `"thread": null` al final de `groups[]`. |
 | .04 | P | Con `--group-by thread --fields conversation_id` y `--group-by thread --fields all`, `conversation_id` se omite de las filas de `groups[].messages[]`. |
 | .05 | P | Deduplicación antes de agrupar: un mensaje duplicado en dos carpetas se cuenta una sola vez en su grupo `thread`. |
-| .06 | B | Más de 50 conversaciones trunca a 50 grupos con `truncated: true`, `W_RESULTS_TRUNCATED` y el `hint` de RF-70. |
+| .06 | B | Más de 100 conversaciones trunca a 100 grupos con `truncated: true`, `W_RESULTS_TRUNCATED` y el `hint` de RF-70. |
 | .07 | P | Mensajes recibidos (`INBOX`) y enviados (`Sent`, con `--include-mailbox`) que comparten `conversation_id` quedan reunidos en el mismo grupo `thread`. |
 
 #### UT-GRP-12 — Agrupación `--group-by mailbox` como cadena
@@ -168,6 +168,19 @@ Requisitos: RF-94, RF-70, AC-112, AC-115 · Archivo: `tests/test_group_count.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `search --group-by from --max-bytes N` corta por grupo completo dentro de `≤ N` bytes UTF-8 con el LF final, mantiene `count` igual al total de mensajes coincidentes, devuelve `truncated: true`, `W_RESULTS_TRUNCATED: <n> more group(s) omitted by --max-bytes` y el `hint` literal sin `--until`, y omite los warnings y `printed_messages` de los grupos descartados. |
-| .02 | B | Con más de 50 grupos y `--max-bytes N` que recorta a menos de 50, `<n>` cuenta todos los grupos no entregados, incluidos los que superaban 50. |
+| .02 | B | Con más de 100 grupos y `--max-bytes N` que recorta a menos de 100, `<n>` cuenta todos los grupos no entregados, incluidos los que superaban 100. |
 | .03 | B | `search --group-by from --max-bytes N` sin omitir ningún grupo de los ya armados mantiene `truncated`, `warnings[]` y `hint` de RF-70. |
 | .04 | B | Primer grupo mayor que `N`: se entrega completo y los restantes quedan omitidos. |
+
+#### UT-GRP-14 — Tope de `100` grupos en `--group-by`
+
+Requisitos: RF-109, AC-174 · Archivo: `tests/test_search_limits.py`
+
+**Tabla: Casos de UT-GRP-14**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | B | 100 grupos distintos en `--group-by from` ⇒ todos entregados y `truncated: false`. |
+| .02 | B | 101 grupos distintos ⇒ entrega 100, `truncated: true` y `W_RESULTS_TRUNCATED: 1 more group(s); refine the filters`. |
+| .03 | B | `--group-by from --limit 50` (máximo por grupo) OK; `--limit 51` ⇒ `E_USAGE` (sin cambio). |
+| .04 | B | 101 grupos con un `--max-bytes` pequeño cuentan todos los grupos omitidos en `W_RESULTS_TRUNCATED`. |

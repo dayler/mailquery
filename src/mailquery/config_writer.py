@@ -27,8 +27,29 @@ from mailquery.errors import config_error
 
 _BOOL_TRUE = ("true", "yes", "1", "on")
 _BOOL_FALSE = ("false", "no", "0", "off")
-_SECTION_ORDER = ("logging", "search", "new", "attachments", "content", "lock")
+_SECTION_ORDER = (
+    "commands", "runtime", "logging", "search", "new", "attachments", "content", "lock",
+)
 _SCOPE_SECTION = "scope"
+_COMMAND_TABLES = ("search", "new", "attachments", "mcp")
+_RUNTIME_TABLES = ("logging", "lock")
+_TABLE_CHILDREN = {"commands": _COMMAND_TABLES, "runtime": _RUNTIME_TABLES}
+_BODY_KEYS = {
+    "commands": ("url_display",),
+    "commands.search": _config.SEARCH_KEYS,
+    "commands.new": _config.NEW_KEYS,
+    "commands.attachments": _config.ATTACHMENTS_KEYS,
+    "commands.mcp": _config.MCP_KEYS,
+    "runtime": (),
+    "runtime.logging": _config.LOG_KEYS,
+    "runtime.lock": _config.LOCK_KEYS,
+    "logging": _config.LOG_KEYS,
+    "search": _config.SEARCH_KEYS,
+    "new": _config.NEW_KEYS,
+    "attachments": _config.ATTACHMENTS_KEYS,
+    "content": _config.CONTENT_KEYS,
+    "lock": _config.LOCK_KEYS,
+}
 
 
 def _invalid(message: str, hint: str, log: str = "invalid configuration"):
@@ -39,11 +60,15 @@ def _invalid(message: str, hint: str, log: str = "invalid configuration"):
 class ConfigKey:
     """One scalar configuration key accepted by ``get``/``set``.
 
-    ``kind`` selects the parser; ``minimum``, ``maximum`` and ``choices``
-    bound the accepted values; ``default`` applies when the key is absent.
+    ``root`` is the top-level table (``commands`` or ``runtime``), ``table`` the
+    subtable that holds the key (empty for a direct scalar) and ``name`` the key
+    inside it. ``kind`` selects the parser; ``minimum``, ``maximum`` and
+    ``choices`` bound the accepted values; ``default`` applies when the key is
+    absent.
     """
 
-    section: str
+    root: str
+    table: str
     name: str
     kind: str
     default: Any
@@ -52,84 +77,145 @@ class ConfigKey:
     choices: tuple[str, ...] = ()
 
     @property
+    def parts(self) -> tuple[str, ...]:
+        return (self.root, self.table, self.name) if self.table else (self.root, self.name)
+
+    @property
     def dotted(self) -> str:
-        return f"{self.section}.{self.name}"
+        return ".".join(self.parts)
+
+    @property
+    def config_attr(self) -> str:
+        """Validated-config attribute that stores the key."""
+        if self.root == "commands":
+            return self.table or "content"
+        return self.table
 
 
-def _key(section, name, kind, default, minimum=None, maximum=None, choices=()):
-    return ConfigKey(section, name, kind, default, minimum, maximum, choices)
+def _key(root, table, name, kind, default, minimum=None, maximum=None, choices=()):
+    return ConfigKey(root, table, name, kind, default, minimum, maximum, choices)
 
 
 _KEY_SPECS = (
-    _key("logging", "level", "str", _config.DEFAULT_LOG_LEVEL, choices=_config.LOG_LEVELS),
-    _key("logging", "max_size_mb", "int", _config.DEFAULT_MAX_SIZE_MB,
-         _config.MIN_MAX_SIZE_MB, _config.MAX_MAX_SIZE_MB),
-    _key("logging", "json", "bool", False),
-    _key("search", "default_limit", "int", _config.DEFAULT_SEARCH_LIMIT,
+    _key("commands", "", "url_display", "str", _config.DEFAULT_URL_DISPLAY,
+         choices=_config.URL_DISPLAY_MODES),
+    _key("commands", "search", "default_limit", "int", _config.DEFAULT_SEARCH_LIMIT,
          _config.MIN_SEARCH_LIMIT, _config.MAX_SEARCH_LIMIT),
-    _key("search", "max_scan", "int", _config.DEFAULT_SEARCH_MAX_SCAN,
+    _key("commands", "search", "max_scan", "int", _config.DEFAULT_SEARCH_MAX_SCAN,
          _config.MIN_SEARCH_MAX_SCAN, _config.MAX_SEARCH_MAX_SCAN),
-    _key("search", "max_age", "max_age", _config.DEFAULT_SEARCH_MAX_AGE),
-    _key(
-        "search",
-        "allow_include_mailbox",
-        "bool",
-        _config.DEFAULT_SEARCH_ALLOW_INCLUDE_MAILBOX,
-    ),
-    _key("new", "default_limit", "int", _config.DEFAULT_NEW_LIMIT,
+    _key("commands", "search", "max_age", "max_age", _config.DEFAULT_SEARCH_MAX_AGE),
+    _key("commands", "search", "allow_include_mailbox", "bool",
+         _config.DEFAULT_SEARCH_ALLOW_INCLUDE_MAILBOX),
+    _key("commands", "new", "default_limit", "int", _config.DEFAULT_NEW_LIMIT,
          _config.MIN_NEW_LIMIT, _config.MAX_NEW_LIMIT),
-    _key("new", "lookback", "duration", _config.DEFAULT_LOOKBACK),
-    _key("attachments", "enabled", "bool", _config.DEFAULT_ATTACHMENTS_ENABLED),
-    _key("attachments", "max_file_size_mb", "int", _config.DEFAULT_MAX_FILE_SIZE_MB,
-         _config.MIN_MAX_FILE_SIZE_MB, _config.MAX_MAX_FILE_SIZE_MB),
-    _key("attachments", "max_total_size_mb", "int", _config.DEFAULT_MAX_TOTAL_SIZE_MB,
-         _config.MIN_MAX_TOTAL_SIZE_MB, _config.MAX_MAX_TOTAL_SIZE_MB),
-    _key("attachments", "max_count", "int", _config.DEFAULT_MAX_COUNT,
+    _key("commands", "new", "lookback", "duration", _config.DEFAULT_LOOKBACK),
+    _key("commands", "attachments", "enabled", "bool",
+         _config.DEFAULT_ATTACHMENTS_ENABLED),
+    _key("commands", "attachments", "max_file_size_mb", "int",
+         _config.DEFAULT_MAX_FILE_SIZE_MB, _config.MIN_MAX_FILE_SIZE_MB,
+         _config.MAX_MAX_FILE_SIZE_MB),
+    _key("commands", "attachments", "max_total_size_mb", "int",
+         _config.DEFAULT_MAX_TOTAL_SIZE_MB, _config.MIN_MAX_TOTAL_SIZE_MB,
+         _config.MAX_MAX_TOTAL_SIZE_MB),
+    _key("commands", "attachments", "max_count", "int", _config.DEFAULT_MAX_COUNT,
          _config.MIN_MAX_COUNT, _config.MAX_MAX_COUNT),
-    _key("attachments", "timeout_seconds", "int",
+    _key("commands", "attachments", "timeout_seconds", "int",
          _config.DEFAULT_ATTACHMENT_TIMEOUT_SECONDS,
          _config.MIN_ATTACHMENT_TIMEOUT_SECONDS, _config.MAX_ATTACHMENT_TIMEOUT_SECONDS),
-    _key("content", "url_display", "str", _config.DEFAULT_URL_DISPLAY,
-         choices=_config.URL_DISPLAY_MODES),
-    _key("lock", "retries", "int", _config.DEFAULT_LOCK_RETRIES,
+    _key("commands", "mcp", "max_bytes", "int", _config.DEFAULT_MCP_MAX_BYTES,
+         _config.MIN_MCP_MAX_BYTES, _config.MAX_MCP_MAX_BYTES),
+    _key("runtime", "logging", "level", "str", _config.DEFAULT_LOG_LEVEL,
+         choices=_config.LOG_LEVELS),
+    _key("runtime", "logging", "max_size_mb", "int", _config.DEFAULT_MAX_SIZE_MB,
+         _config.MIN_MAX_SIZE_MB, _config.MAX_MAX_SIZE_MB),
+    _key("runtime", "logging", "json", "bool", False),
+    _key("runtime", "lock", "retries", "int", _config.DEFAULT_LOCK_RETRIES,
          _config.MIN_LOCK_RETRIES, _config.MAX_LOCK_RETRIES),
-    _key("lock", "initial_delay_ms", "int", _config.DEFAULT_LOCK_INITIAL_DELAY_MS,
-         _config.MIN_LOCK_INITIAL_DELAY_MS, _config.MAX_LOCK_INITIAL_DELAY_MS),
-    _key("lock", "backoff_factor", "float", _config.DEFAULT_LOCK_BACKOFF_FACTOR,
-         _config.MIN_LOCK_BACKOFF_FACTOR, _config.MAX_LOCK_BACKOFF_FACTOR),
+    _key("runtime", "lock", "initial_delay_ms", "int",
+         _config.DEFAULT_LOCK_INITIAL_DELAY_MS, _config.MIN_LOCK_INITIAL_DELAY_MS,
+         _config.MAX_LOCK_INITIAL_DELAY_MS),
+    _key("runtime", "lock", "backoff_factor", "float",
+         _config.DEFAULT_LOCK_BACKOFF_FACTOR, _config.MIN_LOCK_BACKOFF_FACTOR,
+         _config.MAX_LOCK_BACKOFF_FACTOR),
 )
 
-#: Scalar keys accepted by ``get``/``set``, keyed by ``"<section>.<name>"``.
+#: Scalar keys accepted by ``get``/``set``, keyed by their dotted path.
 CONFIG_KEYS: dict[str, ConfigKey] = {spec.dotted: spec for spec in _KEY_SPECS}
-_SECTION_KEYS = {section: tuple(s.name for s in _KEY_SPECS if s.section == section) for section in _SECTION_ORDER}
 
 
-def lookup_config_key(key: str) -> ConfigKey:
-    """Return the catalog entry for ``key`` or raise ``E_CONFIG_INVALID``."""
+def _legacy_path(spec: ConfigKey) -> str | None:
+    """Two-segment path the key used before the three-root layout, if any."""
+    if spec.root == "runtime":
+        return f"{spec.table}.{spec.name}"
+    if spec.table in ("search", "new", "attachments"):
+        return f"{spec.table}.{spec.name}"
+    if not spec.table:
+        return f"content.{spec.name}"
+    return None
+
+
+_LEGACY_KEY_PATHS = {
+    path: spec.dotted for spec in _KEY_SPECS if (path := _legacy_path(spec)) is not None
+}
+
+
+def _exact_key(key: Any) -> ConfigKey | None:
     try:
         return CONFIG_KEYS[key]
     except (KeyError, TypeError):
-        valid = ", ".join(sorted(CONFIG_KEYS))
+        return None
+
+
+def _legacy_target(key: Any) -> str | None:
+    if not isinstance(key, str):
+        return None
+    return _LEGACY_KEY_PATHS.get(key)
+
+
+def _resolve_config_key(key: Any, *, allow_legacy: bool) -> ConfigKey:
+    spec = _exact_key(key)
+    if spec is not None:
+        return spec
+    target = _legacy_target(key)
+    if target is not None:
+        if allow_legacy:
+            return CONFIG_KEYS[target]
         raise _invalid(
-            f"unknown configuration key: {key!r}",
-            f"use one of the documented keys: {valid}",
-            "unknown configuration key",
-        ) from None
+            f"configuration key {key!r} uses the former layout",
+            f"use {target} instead",
+            "configuration key moved",
+        )
+    valid = ", ".join(sorted(CONFIG_KEYS))
+    raise _invalid(
+        f"unknown configuration key: {key!r}",
+        f"use one of the documented keys: {valid}",
+        "unknown configuration key",
+    )
+
+
+def lookup_config_key(key: str) -> ConfigKey:
+    """Return the catalog entry for ``key`` or raise ``E_CONFIG_INVALID``.
+
+    A two-segment key from the former layout raises with a hint that names its
+    current dotted path.
+    """
+    return _resolve_config_key(key, allow_legacy=False)
 
 
 def get_effective_value(config: Config, key: str) -> Any:
     """Return the effective value of ``key`` from a validated ``Config``."""
     spec = lookup_config_key(key)
-    return getattr(getattr(config, spec.section), spec.name)
+    return getattr(getattr(config, spec.config_attr), spec.name)
 
 
 def parse_scalar_text(key: str, text: str) -> Any:
     """Parse a textual value for ``key`` and validate its type and range.
 
     Returns the typed value and raises ``E_CONFIG_INVALID`` for an unknown
-    key, an unparsable value or one outside the documented range.
+    key, an unparsable value or one outside the documented range. A
+    two-segment key from the former layout resolves to its current path.
     """
-    spec = lookup_config_key(key)
+    spec = _resolve_config_key(key, allow_legacy=True)
     raw = text.strip() if isinstance(text, str) else text
     if spec.kind == "bool":
         lowered = str(raw).strip().lower()
@@ -247,35 +333,68 @@ def _toml_value(value: Any) -> str:
     )
 
 
-def _render_body(lines: list[str], section: str, table: Mapping[str, Any]) -> None:
-    canonical = _SECTION_KEYS.get(section, ())
+def _render_body(
+    lines: list[str], order_key: str, table: Mapping[str, Any], *, scalars_only: bool = False
+) -> None:
+    canonical = _BODY_KEYS.get(order_key, ())
     ordered = [name for name in canonical if name in table]
     ordered.extend(name for name in table if name not in ordered)
     for name in ordered:
-        lines.append(f"{_toml_key(name)} = {_toml_value(table[name])}")
+        value = table[name]
+        if scalars_only and isinstance(value, Mapping):
+            continue
+        lines.append(f"{_toml_key(name)} = {_toml_value(value)}")
+
+
+def _table_header(parts: tuple[str, ...]) -> str:
+    return ".".join(_toml_key(part) for part in parts)
+
+
+def _nested_children(root: str, table: Mapping[str, Any]) -> list[str]:
+    children: list[str] = []
+    for name in _TABLE_CHILDREN.get(root, ()):
+        if name not in table:
+            continue
+        if not isinstance(table[name], Mapping):
+            raise _invalid(
+                f"[{root}.{name}] must be a TOML table",
+                "declare its keys below the table header",
+            )
+        children.append(name)
+    children.extend(
+        name for name, value in table.items()
+        if isinstance(value, Mapping) and name not in children
+    )
+    return children
 
 
 def _render_table(
-    lines: list[str], name: str, table: Any, *, scoped: bool = False
+    lines: list[str], parts: tuple[str, ...], table: Any, *, scoped: bool = False
 ) -> None:
     if not isinstance(table, Mapping):
         raise _invalid(
-            f"[{name}] must be a TOML table", "define its keys below the section header"
+            f"[{_table_header(parts)}] must be a TOML table",
+            "define its keys below the section header",
         )
     if scoped:
         for account, block in table.items():
             if not isinstance(block, Mapping):
                 raise _invalid(
-                    f"[{name}.{_toml_key(account)}] must be a table",
+                    f"[{_table_header((*parts, account))}] must be a table",
                     "declare each account as its own table",
                 )
-            lines.append(f"[{name}.{_toml_key(account)}]")
+            lines.append(f"[{_table_header((*parts, account))}]")
             _render_body(lines, "", block)
             lines.append("")
         return
-    header = name if all(char.isalnum() or char in "_-" for char in name) else _toml_string(name)
-    lines.append(f"[{header}]")
-    _render_body(lines, name, table)
+    lines.append(f"[{_table_header(parts)}]")
+    root = parts[0]
+    if len(parts) == 1 and root in _TABLE_CHILDREN:
+        _render_body(lines, root, table, scalars_only=True)
+        for child in _nested_children(root, table):
+            _render_table(lines, (*parts, child), table[child])
+    else:
+        _render_body(lines, ".".join(parts) if len(parts) > 1 else parts[0], table)
     lines.append("")
 
 
@@ -283,8 +402,10 @@ def render_config_toml(doc: Mapping[str, Any]) -> str:
     """Render a configuration document to deterministic TOML text.
 
     Scalar root keys come first, then the known sections in a fixed order,
-    ``[scope."<account>"]`` blocks last. Section keys follow the catalog order;
-    account and mailbox names are quoted and escaped.
+    with ``[scope."<account>"]`` blocks last. Inside ``[commands]`` and
+    ``[runtime]`` the direct scalar keys come before their subtables, so the
+    document is valid TOML. Section keys follow the catalog order; account and
+    mailbox names are quoted and escaped.
     """
     if not isinstance(doc, Mapping):
         raise _invalid(
@@ -305,7 +426,7 @@ def render_config_toml(doc: Mapping[str, Any]) -> str:
         tables.remove(_SCOPE_SECTION)
         tables.append(_SCOPE_SECTION)
     for name in tables:
-        _render_table(lines, name, doc[name], scoped=(name == _SCOPE_SECTION))
+        _render_table(lines, (name,), doc[name], scoped=(name == _SCOPE_SECTION))
     text = "\n".join(lines).rstrip("\n")
     return f"{text}\n" if text else "\n"
 

@@ -22,6 +22,7 @@ from functools import cmp_to_key
 from typing import TYPE_CHECKING, Any, Callable, Collection, Iterable, Mapping, NamedTuple, Sequence
 
 from mailquery import config as config_module
+from mailquery import cursor as cursor_module
 from mailquery import output
 from mailquery import uid as uid_module
 from mailquery.attachments import classify_name
@@ -59,8 +60,8 @@ _INTERNAL_DRIVERS = frozenset({"apple_mail", "outlook"})
 
 
 # Limits fixed by the product contract.
-SEARCH_MAX_LIMIT = 200
-NEW_MAX_LIMIT = 500
+SEARCH_MAX_LIMIT = SEARCH_MAX_LIMIT_BODY = 200
+NEW_MAX_LIMIT = SEARCH_MAX_LIMIT_METADATA = 500
 MAX_SCAN_HARD_LIMIT = 50_000
 
 #: Keys ``search --group-by`` accepts, in the order its help lists them.
@@ -68,7 +69,7 @@ GROUP_KEYS = ("from", "domain", "mailbox", "account", "day", "week", "month", "t
 #: Grouping keys of one run, at most.
 GROUP_MAX_KEYS = 2
 #: Groups one response delivers, at most.
-GROUP_MAX_GROUPS = 50
+GROUP_MAX_GROUPS = 100
 #: Messages per group without ``--limit``.
 GROUP_DEFAULT_LIMIT = 5
 #: Messages per group with ``--limit``, at most.
@@ -256,6 +257,8 @@ class Filters:
     has_attachments: bool = False
     include_mailboxes: tuple[str, ...] = ()
     limit: int | None = None
+    since_raw: str | None = None
+    until_raw: str | None = None
 
 
 @dataclass(frozen=True)
@@ -585,6 +588,8 @@ def run_search(
     compact: bool = False,
     generated_at: str | None = None,
     allow_include_mailbox: bool = False,
+    cursor_token: str | None = None,
+    raw_cursor: bool = False,
 ) -> dict:
     """Return the ``search`` payload.
 
@@ -631,6 +636,20 @@ def run_search(
     any_terms = _filter_terms(filters.text_any)
     reads_bodies = bool(text_terms or any_terms)
     mode = "text" if reads_bodies else "metadata"
+    query_hash = cursor_module.filters_query_hash(filters)
+    cursor = (
+        cursor_module.decode_cursor(cursor_token, raw=raw_cursor)
+        if cursor_token is not None
+        else None
+    )
+    if cursor is not None and cursor.query_hash != query_hash:
+        raise MailqueryError(
+            "E_USAGE",
+            "the cursor belongs to other filters",
+            "rerun the search without --cursor",
+        )
+    effective_since, effective_until = cursor_module.page_bounds(filters, cursor)
+    cursor_since = cursor_module.cursor_since(filters, cursor)
     opens_recipients = {
         driver: _recipients_open_items(run.backend) for driver, run in runs.items()
     }
@@ -667,8 +686,8 @@ def run_search(
             continue
         rows = run.backend.query(
             ids,
-            since=filters.since,
-            until=filters.until,
+            since=None if effective_since is None else float(effective_since),
+            until=effective_until,
             unread=filters.unread,
             flagged=filters.flagged,
             has_attachments=filters.has_attachments,
@@ -711,6 +730,8 @@ def run_search(
         )
 
     merged = _merge_ordered(canonical, _run_backends(runs), descending=True)
+    if cursor is not None:
+        merged = cursor_module.apply_cursor_slice(merged, cursor)
     if count:
         scan = _scan_dict(
             mode, candidates, _counted_reads(runs, opened_before, scan_reads, {}), started
@@ -728,7 +749,7 @@ def run_search(
             opened_before=opened_before, scan_reads=scan_reads, max_bytes=max_bytes,
             compact=compact, generated_at=generated_at, allow_include_mailbox=allow_include,
         )
-    limit = _search_limit(config, filters.limit)
+    limit = _search_limit(config, filters.limit, reads_bodies or loads_body)
     page = merged[:limit]
     truncated = len(merged) > limit
 
@@ -757,19 +778,31 @@ def run_search(
         message_warnings=body_warnings,
     )
 
+    def _next_cursor(length: int) -> str:
+        return cursor_module.page_cursor(
+            page, length, cursor, query_hash, cursor_since, raw=raw_cursor
+        )
+
     def _standard_payload() -> dict:
-        return {
+        payload = {
             "count": len(messages),
             "truncated": truncated,
-            "hint": (
-                _search_hint(truncated)
-                if merged
-                else _no_results_hint(*scope_size, allow_include_mailbox=allow_include)
-            ),
-            "messages": messages,
-            "scan": scan,
-            "warnings": standard_warnings,
         }
+        if truncated:
+            payload["next_cursor"] = _next_cursor(len(messages))
+        payload["hint"] = (
+            _search_hint(truncated)
+            if merged
+            else (
+                None
+                if cursor is not None
+                else _no_results_hint(*scope_size, allow_include_mailbox=allow_include)
+            )
+        )
+        payload["messages"] = messages
+        payload["scan"] = scan
+        payload["warnings"] = standard_warnings
+        return payload
 
     def _cut_payload(length: int) -> dict:
         cut_warnings = assemble_search_warnings(scope_warnings, scan,
@@ -778,7 +811,8 @@ def run_search(
         return {
             "count": length,
             "truncated": True,
-            "hint": _search_bytes_hint(page[length - 1]),
+            "next_cursor": _next_cursor(length),
+            "hint": cursor_module.SEARCH_BYTES_HINT,
             "messages": messages[:length],
             "scan": scan,
             "warnings": cut_warnings,
@@ -799,7 +833,6 @@ def run_search(
             generated_at=generated_at,
             max_bytes=max_bytes,
         )
-        length = _retreat_to_second(page, length)
     payload = _standard_payload() if length == len(page) else _cut_payload(length)
     _notify_printed_messages(runs, page[:length])
     return payload
@@ -3054,9 +3087,9 @@ def _cursor_payload(cursor: Cursor | None) -> dict | None:
 # --------------------------------------------------------------------------- #
 
 
-def _search_limit(config: "Config", limit: int | None) -> int:
+def _search_limit(config: "Config", limit: int | None, reads_body: bool) -> int:
     raw = limit if limit is not None else getattr(config.search, "default_limit", 20)
-    return _bounded_limit(raw, SEARCH_MAX_LIMIT, 20)
+    return _bounded_limit(raw, SEARCH_MAX_LIMIT_BODY if reads_body else SEARCH_MAX_LIMIT_METADATA, 20)
 
 
 def _new_limit(config: "Config", limit: int | None) -> int:
@@ -3111,45 +3144,6 @@ def _delivered_rows(page: Sequence[dict], length: int, first_run: bool) -> list[
     if not length:
         return []
     return list(page[-length:] if first_run else page[:length])
-
-
-def _retreat_to_second(page: Sequence[dict], length: int) -> int:
-    """Move a cut that falls inside a second block back to that block's start.
-
-    ``length`` is a prefix length of ``page``, whose rows come newest first.
-    When the last delivered row and the first omitted row share the same
-    ``date_received`` second, the cut moves to the first row of that second so
-    that no message of a second is split between two pages. When that would
-    leave no row, the whole block of the first second of the page is delivered
-    instead, even if it exceeds ``--max-bytes``. Rows with a null
-    ``date_received`` are cut row by row.
-    """
-    if not 0 < length < len(page):
-        return length
-    last = page[length - 1]
-    following = page[length]
-    if last.get("date_received") is None or following.get("date_received") is None:
-        return length
-    second = _date_key(last)
-    if _date_key(following) != second:
-        return length
-    start = length - 1
-    while (
-        start > 0
-        and page[start - 1].get("date_received") is not None
-        and _date_key(page[start - 1]) == second
-    ):
-        start -= 1
-    if start > 0:
-        return start
-    end = length
-    while (
-        end < len(page)
-        and page[end].get("date_received") is not None
-        and _date_key(page[end]) == second
-    ):
-        end += 1
-    return end
 
 
 def _driver(backend: "MailBackend") -> str:
@@ -3252,17 +3246,6 @@ def _groups_bytes_warning(remaining: int) -> str:
     return f"W_RESULTS_TRUNCATED: {remaining} more group(s) omitted by --max-bytes"
 
 
-def _search_bytes_hint(row: dict) -> str:
-    """Hint of a ``search`` response cut by ``--max-bytes``."""
-    timestamp = output.iso_timestamp(row.get("date_received"))
-    if timestamp is None:
-        return "raise --max-bytes, reduce --fields or narrow the filters"
-    return (
-        f"pass --until {timestamp} to continue, or raise --max-bytes / "
-        "narrow the filters"
-    )
-
-
 def _new_bytes_hint() -> str:
     """Hint of a ``new`` response cut by ``--max-bytes``."""
     return (
@@ -3306,19 +3289,28 @@ def _max_bytes_length(
 
     ``build`` returns the payload of the response that would deliver the first
     (or last) ``length`` items. A response always delivers at least one item.
+    A whole page that fits is returned without further builds; otherwise a
+    binary search over ``1..length - 1`` finds the longest prefix that fits.
     """
-    for candidate in range(length, 0, -1):
-        if (
-            _envelope_size(
-                command,
-                build(candidate),
-                compact=compact,
-                generated_at=generated_at,
-            )
-            <= max_bytes
-        ):
-            return candidate
-    return 1
+    if length <= 0:
+        return 0
+
+    def fits(candidate: int) -> bool:
+        return _envelope_size(
+            command, build(candidate), compact=compact, generated_at=generated_at
+        ) <= max_bytes
+
+    if fits(length):
+        return length
+    low, high, best = 1, length - 1, 1
+    while low <= high:
+        middle = (low + high) // 2
+        if fits(middle):
+            best = middle
+            low = middle + 1
+        else:
+            high = middle - 1
+    return best
 
 
 def _truncated_warning(remaining: int) -> str:
@@ -3331,7 +3323,7 @@ def _truncated_warning(remaining: int) -> str:
 def _search_hint(truncated: bool) -> str | None:
     if not truncated:
         return None
-    return f"refine the filters or raise --limit (max {SEARCH_MAX_LIMIT})"
+    return cursor_module.SEARCH_LIMIT_HINT
 
 
 def _new_hint(truncated: bool) -> str | None:

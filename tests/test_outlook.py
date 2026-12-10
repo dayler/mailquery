@@ -1294,7 +1294,7 @@ class OutlookDoctorFailuresTests(_HungCommandCase, unittest.TestCase):
             [check["name"] for check in payload["checks"]],
             list(_OUTLOOK_DOCTOR_CHECKS),
         )
-        self.assertEqual(list(payload), ["ok", "command", "generated_at", "checks", "plugins", "warnings"])
+        self.assertEqual(list(payload), ["ok", "command", "generated_at", "version", "checks", "plugins", "warnings"])
         self.assertEqual([section["driver"] for section in payload["plugins"]], ["graph"])
         plugin = payload["plugins"][0]
         self.assertEqual([check["name"] for check in plugin["checks"]], ["config"])
@@ -4433,7 +4433,7 @@ class OutlookReadOnlyGateTests(_CommandScenarioCase):
         self, scenario: fk.FakeOutlook, scope: str
     ) -> tuple[fk.FakeOutlook, list[tuple[tuple[str, ...], int, dict]]]:
         """Every command of the sweep over one fake scenario."""
-        fake = self.use(scenario, "[search]\nallow_include_mailbox = true\n\n" + scope)
+        fake = self.use(scenario, "[commands.search]\nallow_include_mailbox = true\n\n" + scope)
         (self.home / "state.json").unlink(missing_ok=True)  # each scenario starts afresh
         runs: list[tuple[str, ...]] = [
             ("mailboxes",),
@@ -4873,7 +4873,7 @@ class OutlookContentScanTests(_CommandScenarioCase):
                 f"m{index}", subject=f"m{index}", sender=_ANA, to=[_BEA],
                 received=now - timedelta(days=index + 1),
             )
-        self.use(fake, self._SCOPE + "[search]\nmax_scan = 100\n")
+        self.use(fake, self._SCOPE + "[commands.search]\nmax_scan = 100\n")
         error = self.run_error(
             4, "E_SCAN_TOO_LARGE", "search", "--text", "presupuesto", "--to", "bea", "--since", "1y"
         )
@@ -4894,7 +4894,7 @@ class OutlookContentScanTests(_CommandScenarioCase):
                 f"m{index}", subject=f"m{index}", sender=_ANA, to=[_BEA],
                 received=now - timedelta(days=index + 1),
             )
-        self.use(fake, self._SCOPE + "[search]\nmax_scan = 100\n")
+        self.use(fake, self._SCOPE + "[commands.search]\nmax_scan = 100\n")
         error = self.run_error(4, "E_SCAN_TOO_LARGE", "search", "--to", "bea", "--since", "1y")
         self.assertIn("--to", error["message"])
         self.assertIn("101", error["message"])
@@ -7185,7 +7185,7 @@ class OutlookThreadGroupingTests(_OutlookCommandCase):
     HEX_B = "9B10E3A0112233445566778899AABBCC"
 
     def with_threads(self) -> fk.FakeOutlook:
-        hdr = "[search]\nallow_include_mailbox = true\n\n"
+        hdr = "[commands.search]\nallow_include_mailbox = true\n\n"
         fake = self.use(fk.FakeOutlook.item_matrix(_ITEMS_NOW), hdr + _ITEM_SCOPE)
         sent = fake.folder("exchange:sent")
         fake.item("normal").conversation_id = bytes.fromhex(self.HEX_A)
@@ -7706,8 +7706,8 @@ class OutlookMaxBytesTests(_OutlookCommandCase):
             str(self._N),
         ]
 
-    def test_ol_43_01_search_cuts_multibyte_rows_and_offers_until(self) -> None:
-        """OL-43.01: UTF-8 cut at N bytes, truncation warning and --until hint."""
+    def test_ol_43_01_search_cuts_multibyte_rows_and_offers_cursor(self) -> None:
+        """OL-43.01: UTF-8 cut at N bytes, truncation warning and cursor hint."""
         self.profile()
         raw = self.run_raw(*self.page_argv())
         self.assertLessEqual(self.size(raw), self._N)
@@ -7718,6 +7718,7 @@ class OutlookMaxBytesTests(_OutlookCommandCase):
         self.assertEqual(payload["count"], len(payload["messages"]))
         self.assertGreaterEqual(payload["count"], 1)
         self.assertLess(payload["count"], self._TOTAL)
+        self.assertIn("next_cursor", payload)
         self.assertEqual(
             payload["warnings"],
             [
@@ -7725,12 +7726,12 @@ class OutlookMaxBytesTests(_OutlookCommandCase):
                 f"{self._TOTAL - payload['count']} more message(s) omitted by --max-bytes"
             ],
         )
-        last = payload["messages"][-1]
         self.assertEqual(
             payload["hint"],
-            f"pass --until {last['date_received']} to continue, "
-            "or raise --max-bytes / narrow the filters",
+            "pass --cursor with next_cursor to continue, "
+            "or narrow the filters / raise --max-bytes",
         )
+        last = payload["messages"][-1]
         self.assertIn("Facturación 📧", last["subject"])
         self.assertIn("ñ", last["subject"])
 
@@ -7742,8 +7743,8 @@ class OutlookMaxBytesTests(_OutlookCommandCase):
         self.assertIs(compact["truncated"], True)
         self.assertGreaterEqual(compact["count"], payload["count"])
 
-    def test_ol_43_02_until_pages_cover_every_message_once(self) -> None:
-        """OL-43.02: repeating with the hint ``--until`` reaches every message once."""
+    def test_ol_43_02_cursor_pages_cover_every_message_once(self) -> None:
+        """OL-43.02: chaining the cursor reaches every message once."""
         self.profile()
         subjects: list[str] = []
         argv = self.page_argv()
@@ -7755,14 +7756,10 @@ class OutlookMaxBytesTests(_OutlookCommandCase):
             last_page = payload
             subjects.extend(str(message["subject"]) for message in payload["messages"])
             if not payload["truncated"]:
+                self.assertNotIn("next_cursor", payload)
                 break
-            match = re.fullmatch(
-                r"pass --until (\S+) to continue, "
-                r"or raise --max-bytes / narrow the filters",
-                str(payload["hint"]),
-            )
-            self.assertIsNotNone(match, payload["hint"])
-            argv = self.page_argv("--until", match.group(1))
+            self.assertIn("next_cursor", payload)
+            argv = self.page_argv("--cursor", payload["next_cursor"])
         assert last_page is not None
         self.assertIs(last_page["truncated"], False)
         self.assertEqual(len(subjects), len(set(subjects)))

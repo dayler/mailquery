@@ -24,7 +24,7 @@ Requisitos: AC-55 · Archivo: `tests/test_group_count.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `search --help` describe `--group-by` con sus ocho claves (incluida `thread`) y `--count`. |
+| .01 | P | `search --help` describe `--group-by` con sus ocho claves (incluida `thread`), `--count` y el tope de `100` grupos. |
 | .02 | P | Los dos README documentan `--group-by` con sus claves (incluida `thread`), `--count` con ejemplos (`domain,month`) y el `hint` de cero resultados. |
 | .03 | P | La skill explica `--group-by` (con `thread`) y `--count` y que `new` no los admite. |
 
@@ -66,7 +66,7 @@ Requisitos: AC-21 · Archivo: `tests/test_integration.py`
 |---|---|---|
 | .01 | P | Contiene todos los comandos declarados en `cli.COMMANDS` y ningún texto con «five commands», «six commands», «seven commands» ni sus equivalentes en español. |
 | .02 | P | Describe el `uid` como string prefijado y la aceptación del uid legado; no hay ejemplos con uid entero. |
-| .03 | P | Documenta `[scope."<driver>:<cuenta>"]`, `[attachments]`, `attachment`, `show.attachments`, `doctor driver`, `--version drivers` y los exit codes/errores nuevos. |
+| .03 | P | Documenta `[scope."<driver>:<cuenta>"]`, `[commands.attachments]`, `attachment`, `show.attachments`, `doctor driver`, `--version drivers` y los exit codes/errores nuevos. |
 | .04 | N | No contiene marcas obsoletas: `five commands`, `baseline` como concepto vigente, `retention_days`, uid entero en JSON, `attachments` solo con `name`, `preflight`, `list accounts, folders, counters`, `standard library only`, ni presenta `3.0.0` como versión publicada. |
 | .05 | P | Los bloques de ejemplo de JSON y comandos coinciden con el contrato implementado (uid string, `cached_path`, `drivers:` y la salida `show` con `messages[]`, `failed[]` y `not_delivered[]`). |
 
@@ -126,11 +126,11 @@ Requisitos: AC-21 · Archivo: `tests/test_integration.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Parsea con el cargador real, esquema cerrado, defaults documentados y `[attachments]` comentada. |
-| .02 | P | Incluye un ejemplo de `[scope]` con prefijo y otro sin prefijo, las tablas `[content]` y `[lock]` entre las secciones documentadas permitidas y ninguna sección desconocida. |
+| .01 | P | Parsea con el cargador real, esquema cerrado, defaults documentados y `[commands.attachments]` comentada. |
+| .02 | P | Incluye un ejemplo de `[scope]` con prefijo y otro sin prefijo, las tablas `[commands]` y `[runtime.lock]` entre las secciones documentadas permitidas y ninguna sección desconocida. |
 | .03 | N | No conserva claves de versiones anteriores. |
-| .04 | P | El ejemplo contiene el bloque comentado `# [content]` con `# url_display = "neutralize"`; una copia en un temporal con ese bloque descomentado se carga con el cargador real y da `url_display == "neutralize"`. |
-| .05 | P | Dentro del bloque comentado `# [attachments]` existe la línea `# timeout_seconds = 60 …`; una copia en un temporal con el bloque descomentado (como en DOC-06.01) da `timeout_seconds == 60` con el cargador real. El ejemplo sigue con todas las secciones comentadas. |
+| .04 | P | El ejemplo contiene el bloque comentado `# [commands]` con `# url_display = "neutralize"`; una copia en un temporal con ese bloque descomentado se carga con el cargador real y da `url_display == "neutralize"`. |
+| .05 | P | Dentro del bloque comentado `# [commands.attachments]` existe la línea `# timeout_seconds = 60 …`; una copia en un temporal con el bloque descomentado (como en DOC-06.01) da `timeout_seconds == 60` con el cargador real. El ejemplo sigue con todas las secciones comentadas. |
 
 
 #### DOC-07 — Actualización de seguridad de `css-inline` en los README
@@ -204,8 +204,8 @@ Requisitos: RF-88, AC-77 · Archivo: `tests/test_packaging.py`, `tests/test_inte
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `README.md` y `README.es.md` documentan `[logging].json`, el archivo `mailquery.jsonl` y que cada ejecución escribe solo en el archivo del formato activo. |
-| .02 | P | `docs/config.example.toml` tiene `# json = false` dentro del bloque comentado `[logging]`; una copia con el bloque descomentado se carga con el cargador real y da `json` `false`. |
+| .01 | P | `README.md` y `README.es.md` documentan `[runtime.logging].json`, el archivo `mailquery.jsonl` y que cada ejecución escribe solo en el archivo del formato activo. |
+| .02 | P | `docs/config.example.toml` tiene `# json = false` dentro del bloque comentado `[runtime.logging]`; una copia con el bloque descomentado se carga con el cargador real y da `json` `false`. |
 
 
 #### DOC-19 — Documentación del reintento del lock
@@ -216,8 +216,8 @@ Requisitos: RF-89 · Archivo: `tests/test_integration.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `README.md` y `README.es.md` documentan `[lock]` con `retries`, `initial_delay_ms` y `backoff_factor`, sus valores por defecto 5, 150 y 2, sus rangos y `retries = 0`. |
-| .02 | P | `docs/config.example.toml` se lee con el cargador real, y su sección `[lock]` declara los valores por defecto de `LockConfig`. |
+| .01 | P | `README.md` y `README.es.md` documentan `[runtime.lock]` con `retries`, `initial_delay_ms` y `backoff_factor`, sus valores por defecto 5, 150 y 2, sus rangos y `retries = 0`; el bloque TOML se parsea bajo la raíz `runtime`. |
+| .02 | P | `docs/config.example.toml` se lee con el cargador real, y su sección `[runtime.lock]` declara los valores por defecto de `LockConfig`. |
 | .03 | N | Ni los README ni `docs/security/threat-model.md` describen `E_LOCKED` como rechazo inmediato del lock de ejecución ni "más `E_LOCKED`" como efecto de varias sesiones; `docs/INTERFACES.md` no describe el lock como no bloqueante. |
 
 
@@ -229,7 +229,7 @@ Requisitos: RF-73, AC-82, AC-83 · Archivo: `tests/test_integration.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `skills/mailquery/SKILL.md` documenta `--group-by thread`, la omisión de `conversation_id` en las filas de grupo, el ejemplo `--group-by thread --limit 1 --fields mailbox`, `--include-mailbox` para incluir los enviados y el truncado al pasar de 50 hilos. |
+| .01 | P | `skills/mailquery/SKILL.md` documenta `--group-by thread`, la omisión de `conversation_id` en las filas de grupo, el ejemplo `--group-by thread --limit 1 --fields mailbox`, `--include-mailbox` para incluir los enviados y el truncado al pasar de 100 grupos (threads). |
 | .02 | P | `README.md` y `README.es.md` documentan `conversation_id` (en el orden canónico de `search`/`new` y de `show`), `thread` en `--group-by` (con la omisión de `conversation_id` en las filas) y un ejemplo con `--group-by thread`. |
 
 
@@ -277,8 +277,8 @@ Requisitos: RF-73, RF-94 · Archivo: `tests/test_integration.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `README.md` y `README.es.md` documentan `--max-bytes` (`max_bytes` en MCP), la continuación con `--until` en `search`, el avance parcial del cursor en `new` y `not_delivered[]` en `show`; la cláusula de exclusión de `--count` incluye `--max-bytes` y no contiene `` `--fields`, `--group-by` or `--limit` `` en `README.md` ni `` `--fields`, `--group-by` ni `--limit` `` en `README.es.md`. |
-| .02 | P | `skills/mailquery/SKILL.md` documenta `--max-bytes`, `max_bytes`, `--until`, el cursor parcial en `new` y `not_delivered[]` en `show`, incluye `--max-bytes` en la exclusión de `--count` y ya no contiene `` `--fields`, `--group-by` or `--limit` `` ni `--count cannot be combined with --fields, --group-by or --limit`. |
+| .01 | P | `README.md` y `README.es.md` documentan `--max-bytes` (`max_bytes` en MCP), la continuación con `--cursor`/`next_cursor` en `search`, el avance parcial del cursor en `new`, `not_delivered[]` en `show` y el tope automático `commands.mcp.max_bytes` en MCP; la cláusula de exclusión de `--count` incluye `--max-bytes` y no contiene `` `--fields`, `--group-by` or `--limit` `` en `README.md` ni `` `--fields`, `--group-by` ni `--limit` `` en `README.es.md`. |
+| .02 | P | `skills/mailquery/SKILL.md` documenta `--max-bytes`, `max_bytes`, `--cursor`/`next_cursor`, el cursor parcial en `new` y `not_delivered[]` en `show`, incluye `--max-bytes` en la exclusión de `--count` y ya no contiene `` `--fields`, `--group-by` or `--limit` `` ni `--count cannot be combined with --fields, --group-by or --limit`. |
 | .03 | P | `search --help`, `new --help` y `show --help` muestran el texto literal de `--max-bytes` y `search --help` ya no contiene `it cannot be combined with --fields, --group-by or --limit`. |
 
 #### DOC-25 — Documentación de filtros de exclusión
@@ -293,7 +293,7 @@ Requisitos: RF-73, RF-95 · Archivo: `tests/test_integration.py`
 | .02 | P | `skills/mailquery/SKILL.md` documenta `--not-from`, `--not-subject`, `not_from` y `not_subject`, su repetición (AND salvo `--text-any`, cuya repetición es OR), que solo existen en `search` y la recomendación de patrones completos. |
 | .03 | N | No quedan los textos obsoletos de CL-06 en los documentos consumidores, con espacios normalizados: `Repetir un flag también es AND` y `repeatable flags are AND`. |
 
-#### DOC-26 — Documentación de `--since` obligatorio y de `[search].max_age`
+#### DOC-26 — Documentación de `--since` obligatorio y de `[commands.search].max_age`
 
 Requisitos: RF-96, AC-128 · Archivo: `tests/test_packaging.py`
 
@@ -301,9 +301,9 @@ Requisitos: RF-96, AC-128 · Archivo: `tests/test_packaging.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `docs/config.example.toml` declara `max_age = "1y"` en `[search]`, documenta `"none"` y `3mo`, y pasa `load_config()` al descomentar `[search]`. |
-| .02 | P | `README.md` y `README.es.md` documentan `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE` y la recomendación de `3mo`, y no contienen `E_UNBOUNDED_SCAN`. |
-| .03 | P | `skills/mailquery/SKILL.md` documenta `--since` obligatorio, `[search].max_age`, `E_TIME_OUT_OF_RANGE` y la recomendación de preguntar al usuario antes de pasar de `3mo`, y no contiene `E_UNBOUNDED_SCAN`. |
+| .01 | P | `docs/config.example.toml` declara `max_age = "1y"` en `[commands.search]`, documenta `"none"` y `3mo`, y pasa `load_config()` al descomentar `[commands.search]`. |
+| .02 | P | `README.md` y `README.es.md` documentan `--since` obligatorio, `[commands.search].max_age`, `E_TIME_OUT_OF_RANGE` y la recomendación de `3mo`, y no contienen `E_UNBOUNDED_SCAN`. |
+| .03 | P | `skills/mailquery/SKILL.md` documenta `--since` obligatorio, `[commands.search].max_age`, `E_TIME_OUT_OF_RANGE` y la recomendación de preguntar al usuario antes de pasar de `3mo`, y no contiene `E_UNBOUNDED_SCAN`. |
 | .04 | P | Todos los ejemplos de `mailquery search` en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` incluyen `--since`. |
 | .05 | P | Ninguna tabla añadida o modificada carece de título (`**Table: ...**` / `**Tabla: ...**`). |
 
@@ -315,7 +315,7 @@ Requisitos: RF-97, AC-133 · Archivo: `tests/test_packaging.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `README.md` y `README.es.md` documentan `--text-any` (`text_any` en MCP), su semántica OR y combinación AND con `--text`, su sujeción a `[search].max_scan` y la pauta anti-inflado (`--limit`, `--count`/`--group-by`, `show`). |
+| .01 | P | `README.md` y `README.es.md` documentan `--text-any` (`text_any` en MCP), su semántica OR y combinación AND con `--text`, su sujeción a `[commands.search].max_scan` y la pauta anti-inflado (`--limit`, `--count`/`--group-by`, `show`). |
 | .02 | P | `skills/mailquery/SKILL.md` documenta `--text-any`, `text_any`, su combinación con `--text` y la pauta anti-inflado de contexto. |
 | .03 | P | Los ejemplos con `--text-any` en `README.md`, `README.es.md` y `skills/mailquery/SKILL.md` incluyen `--since` (coherente con DOC-26.04). |
 | .04 | N | Ninguno de los tres documentos afirma que `--text` es el único filtro de cuerpo ni que repetir cualquier filtro positivo sea siempre AND sin aclarar la excepción de `--text-any` (CL-06). |
@@ -372,3 +372,21 @@ Requisitos: AC-161 · Archivo: `tests/test_harness_docs.py`
 | .01 | P | `README.md` y `README.es.md` documentan `mailquery init`, `mailquery config` y `mailquery mailboxes --text`/`--account`. |
 | .02 | P | `skills/mailquery/SKILL.md` y `docs/INTERFACES.md` documentan `init`, `config` y `mailboxes --text`/`--account`; la skill prohíbe al agente ejecutar `init` y `config set/add/remove`. |
 | .03 | P | `mailquery.__version__` es la alpha actual (≥ `a7`, derivada del paquete, sin literal fijo) y `mailquery --version` la reporta. |
+
+#### DOC-32 — Documentación de paginación, límites y `config.toml` en 3 raíces
+
+Requisitos: RF-108, RF-109, RF-110, RF-111, AC-178 · Archivo: `tests/test_docs_paginacion_config.py`
+
+**Tabla: Casos de DOC-32**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `skills/mailquery/SKILL.md` es idéntico a `src/mailquery/data/SKILL.md` y documenta `--cursor`, `next_cursor`, los límites `500`/`200`, `100` grupos, `40000` en MCP, `--max-bytes 32768` para el shell y las 3 raíces de `config.toml`. |
+| .02 | P | `docs/config.example.toml` es idéntico a `src/mailquery/data/config.example.toml` y solo usa `[scope]`, `[commands]` y `[runtime]` (incluido `[commands.mcp] max_bytes = 40000`). |
+| .03 | P | `README.md` y `README.es.md` documentan `--cursor`, `next_cursor`, `--raw-cursor`, los límites `500`/`200`/`100`, `commands.mcp.max_bytes`, las 3 raíces y ejemplos de `mailquery config`. |
+| .04 | P | Cero textos obsoletos en `README*`, `SKILL.md`, `docs/INTERFACES.md`, `docs/recipes/*`, `docs/security/threat-model.md` y `scripts/install.*`. |
+| .05 | P | Las ayudas `--help` (raíz, `search`, `mcp`, `mcp serve`, `init`, `config`) reflejan los nuevos límites, `--cursor`, `--raw-cursor`, `commands.mcp.max_bytes = 40000` y las rutas de 3 raíces. |
+| .06 | P | `mailquery.__version__` es la pre-release alpha vigente, visible en `mailquery --version`, en `serverInfo.version` de `initialize` de `mcp serve` y en la clave `version` de `doctor --json` (con y sin `--failures`, y también cuando el doctor de Outlook agota su tiempo); el número de esa pre-release no aparece en `README*`, `SKILL.md`, `INTERFACES.md` ni `docs/prd/`. |
+| .07 | P | Todos los comandos `mailquery search` de ejemplo en `README*` y `SKILL.md` siguen incluyendo `--since` y usan sintaxis válida. |
+| .08 | P | `sh -n scripts/install.sh` (y `shellcheck` si está instalado) pasa sin errores tras la actualización. |
+| .09 | P | `mailquery attachment --help` indica que el comando depende de `[commands.attachments].enabled` y está limitado por los límites de la sección `[commands.attachments]` en `~/.mailquery/config.toml`. |

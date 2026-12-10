@@ -13,7 +13,7 @@ tags: [cambio]
 
 ## Estado
 
-aprobado
+conciliado (2026-12-09)
 
 ## Contexto
 
@@ -245,65 +245,70 @@ Ninguna
 
 | ID | Contrato | Archivo | Ancla | Qué cambia | Estado |
 |---|---|---|---|---|---|
-| RC-01 | Resumen de capacidades y rutas de configuración | `01-resumen.md` | `9. **Tope de bytes por respuesta:**` | Añadir paginación stateless con `--cursor`/`next_cursor`, default `commands.mcp.max_bytes` en `mcp serve`, límites `500`/`200`/`100` y rutas `[commands.*]` / `[runtime.*]` (RF-108–RF-111). | pendiente |
-| RC-02 | Objetivos con rutas de configuración | `03-objetivos.md` | O22 | Actualizar `[attachments].timeout_seconds` a `[commands.attachments].timeout_seconds` (RF-111). | pendiente |
-| RC-03 | Requisitos funcionales existentes afectados y nuevos requisitos | `06-requisitos-funcionales.md` | RF-11; RF-14; RF-15; RF-18; RF-40; RF-47; RF-48; RF-49; RF-54; RF-63; RF-70; RF-71; RF-75; RF-76; RF-84; RF-85; RF-86; RF-87; RF-88; RF-89; RF-94; RF-95; RF-96; RF-97; RF-98; RF-101; RF-105; RF-106; RF-107; después de RF-107 | Actualizar límites `500`/`200` y `next_cursor` en RF-14, `100` grupos en RF-70, incompatibilidad `--count`+`--cursor`/`--raw-cursor` en RF-71, `commands.mcp.max_bytes` (excluyendo `search --count`) y ocultación de `raw_cursor` en RF-84–RF-87, retirada de retroceso por segundo en RF-94, y rutas `[commands.*]`/`[runtime.*]` en todos los RF citados; añadir RF-108, RF-109, RF-110 y RF-111. | pendiente |
-| RC-04 | Requisitos no funcionales con rutas de configuración | `07-requisitos-no-funcionales.md` | `## 7. Requisitos no funcionales` | Actualizar referencias de secciones heredadas de `config.toml` a `[commands.*]` / `[runtime.*]` (RF-111). | pendiente |
-| RC-05 | Decisiones de arquitectura | `08-adr.md` | después de ADR-56 | Añadir ADR-57 (paginación stateless por corte de ancla) y ADR-58 (reorganización en 3 raíces y `commands.mcp.max_bytes = 40000`), y actualizar rutas heredadas en ADRs vigentes. | pendiente |
-| RC-06 | Arquitectura con rutas de configuración | `09-arquitectura.md` | `## 9. Arquitectura` | Actualizar menciones de secciones heredadas de `config.toml` a `[commands.*]` / `[runtime.*]` (RF-111). | pendiente |
-| RC-07 | Carpetas y caché con rutas de configuración | `10-carpetas-y-cache.md` | `## 10. Estructura de carpetas` | Actualizar menciones de `[attachments]` / `[logging]` a `[commands.attachments]` / `[runtime.logging]` (RF-111). | pendiente |
-| RC-08 | Opciones y límites de `search` | `12.02-search.md` | `### 12.2` | Añadir filas `--cursor TOKEN` y `--raw-cursor`; actualizar límites (`500`/`200`, `100` grupos) y rutas `[commands.search].*` y `[commands].url_display` (RF-108, RF-109, RF-111). | pendiente |
-| RC-09 | Opciones y rutas de configuración en `new` | `12.03-new.md` | `### 12.3` | Actualizar rutas a `[commands.new].*`, `[commands].url_display` y anotar `commands.mcp.max_bytes` en MCP (RF-110, RF-111). | pendiente |
-| RC-10 | Opciones y rutas de configuración en `show` | `12.04-show.md` | `### 12.4` | Actualizar ruta a `[commands].url_display` y anotar `commands.mcp.max_bytes` en MCP (RF-110, RF-111). | pendiente |
-| RC-11 | Contrato JSON de `search` | `12.05-1-contrato-json.md` | `### 12.5 Contrato de salida (JSON)` | Documentar `next_cursor` (omitido si `truncated: false`), `hint` unificado sin `--until`, y `hint: null` en página vacía con `--cursor` (RF-108). | pendiente |
-| RC-12 | Ejemplos de contenido con rutas de configuración | `12.05-3-ejemplos-contenido-salida.md` | `#### Ejemplos de contenido no confiable y de salida a medida` | Actualizar referencias a `[content].url_display` por `[commands].url_display` (RF-111). | pendiente |
-| RC-13 | Ejemplo de `--max-bytes` en `search` | `12.05-5-ejemplos-tope-bytes.md` | `#### Ejemplo de tope de bytes por respuesta` | Sustituir `hint` con `--until` por `next_cursor` y `hint` unificado; retirar explicación de retroceso por segundo y bloque del primer segundo; describir corte fila a fila (RF-108, RF-110). | pendiente |
-| RC-14 | Diccionario de errores | `12.06-errores.md` | `### 12.6 Códigos de salida y diccionario de errores` | Documentar `E_USAGE` de `--cursor`/`--raw-cursor`, `E_TIME_OUT_OF_RANGE` para `cursor.s`, `E_CONFIG_INVALID` para secciones y claves heredadas, y actualizar todas las rutas de `config.toml` (RF-108, RF-111). | pendiente |
-| RC-15 | Ayuda CLI raíz y subcomandos | `12.07-ayuda.md` | `### 12.7 Ayuda` | Actualizar rutas `[runtime.logging]` y `[runtime.lock]` en ayuda raíz y comandos base (RF-111). | pendiente |
-| RC-16 | Ayuda CLI de `search`, `mcp`, `init` y `config` | `12.07-2-ayuda.md` | `Cada subcomando añade sus secciones`; `usage: mailquery mcp [-h]` | Reflejar `--cursor`, `--raw-cursor`, límites `500`/`200`/`100`, `commands.mcp.max_bytes = 40000` en `mcp`, y claves de 3 raíces en `search`, `init --advanced` y `config` (RF-108–RF-111). | pendiente |
-| RC-17 | Diagnóstico `doctor` con rutas nuevas | `12.08-doctor.md` | `### 12.8` | Actualizar menciones de `[lock]` y secciones de `config.toml` a `[runtime.lock]` y 3 raíces (RF-111). | pendiente |
-| RC-18 | Catálogo de warnings | `12.10-warnings.md` | `### 12.10 Catálogo de warnings` | Cambiar `50 grupos` a `100 grupos` y `[search].allow_include_mailbox` a `[commands.search].allow_include_mailbox` (RF-109, RF-111). | pendiente |
-| RC-19 | Comando `attachment` con rutas nuevas | `12.11-attachment.md` | `### 12.11` | Actualizar menciones de `[attachments].*` a `[commands.attachments].*` (RF-111). | pendiente |
-| RC-20 | Precedencia y orden de validación | `12.12-precedencia.md` | `1. La configuración`; `2. Modo de URL`; `### 12.12 Precedencia` | Actualizar `[content]`/`[search]` a `[commands]`/`[commands.search]`, añadir orden de validación previa de `--cursor`/`--raw-cursor` y `--limit` (`500`/`200`), y validación de `cursor.s` contra `max_age` (RF-108, RF-109, RF-111). | pendiente |
-| RC-21 | Logs con rutas nuevas | `14-logs.md` | `## 14. Logs` | Actualizar `[logging].*` a `[runtime.logging].*` (RF-111). | pendiente |
-| RC-22 | Esquema de configuración de 3 raíces y valores fijos | `15-configuracion.md` | `### 15.1 Tabla de propiedades configurables`; `### 15.3 Validación y errores`; `### 15.5 Archivo completo (todas las propiedades)`; `### 15.6 Valores fijos (no configurables)` | Reorganizar toda la tabla y el ejemplo completo en 3 raíces (`[scope]`, `[commands]`, `[runtime]`), añadir `commands.mcp.max_bytes = 40000`, documentar rechazo de secciones heredadas en §15.3 y actualizar §15.6 (`MAX_SEEN = 5`, `100` grupos, `500`/`200` filas, default MCP `40000`) (RF-108–RF-111). | pendiente |
-| RC-23 | Comportamiento ante errores con rutas nuevas | `17-comportamiento-errores.md` | `## 17. Comportamiento ante errores` | Actualizar referencias de secciones heredadas a `[commands.*]` / `[runtime.*]` (RF-111). | pendiente |
-| RC-24 | Procesamiento único y lock con rutas nuevas | `18-procesamiento-unico.md` | `## 18. Procesamiento único e idempotencia` | Actualizar referencias de `[lock]` / `[new]` a `[runtime.lock]` / `[commands.new]` (RF-111). | pendiente |
-| RC-25 | Criterios de aceptación (parte 1) | `20-criterios-aceptacion.md` | AC-17; AC-28; AC-34; AC-43; AC-45; AC-52; AC-77; AC-79; AC-80; AC-110; AC-111; AC-112; AC-120; AC-123; AC-124; AC-125; AC-126; AC-127; AC-128; AC-132; AC-137; AC-141 | Actualizar `AC-110`/`AC-111`/`AC-112` (corte fila a fila, `next_cursor`, `100` grupos) y actualizar rutas de `config.toml` y límite `500`/`200` en los ACs citados (RF-108–RF-111). | pendiente |
-| RC-26 | Criterios de aceptación (parte 2) y nuevos ACs | `20-2-criterios-aceptacion.md` | AC-157; AC-162; AC-163; AC-164; AC-165; después de AC-165 | Actualizar rutas de `config.toml` en `AC-157` y `AC-162`–`AC-165`; añadir `AC-166`–`AC-178`. | pendiente |
-| RC-27 | Operación con el harness y servidor MCP | `21-harness.md` | `### 21.4 Servidor MCP` | Documentar `commands.mcp.max_bytes = 40000` automático (excluido en `search --count`), paginación con `cursor`/`next_cursor`, exclusión de `raw_cursor` y `[runtime.lock]` (RF-108, RF-110, RF-111). | pendiente |
-| RC-28 | Cambios visibles en 3.0.0 | `22-versiones.md` | `### 22.4 Cambios visibles en 3.0.0 (amplían §22.2)` | Añadir filas para paginación stateless `--cursor`, límites `500`/`200`/`100`, default `commands.mcp.max_bytes = 40000` en MCP y reorganización de `config.toml` en 3 raíces (RF-108–RF-111). | pendiente |
-| RC-29 | Riesgos con rutas de configuración | `23-riesgos.md` | `## 23. Riesgos y mitigaciones` | Actualizar menciones de secciones heredadas de `config.toml` a `[commands.*]` / `[runtime.*]` (RF-111). | pendiente |
-| RC-30 | Anexo B con rutas de configuración | `anexos/B-hechos-macos.md` | `### Anexo B — Hechos verificados en macOS` | Actualizar referencia heredada de `config.toml` a `[commands.*]` / `[runtime.*]` (RF-111). | pendiente |
-| RC-31 | Ejemplos de invocación | `anexos/E-ejemplos-invocacion.md` | `### Anexo E — Ejemplos de invocación` | Actualizar ejemplos de `search` (`--cursor`), `config` (3 raíces) y `mcp` (RF-108–RF-111). | pendiente |
+| RC-01 | Resumen de capacidades y rutas de configuración | `01-resumen.md` | `9. **Tope de bytes por respuesta:**` | Añadir paginación stateless con `--cursor`/`next_cursor`, default `commands.mcp.max_bytes` en `mcp serve`, límites `500`/`200`/`100` y rutas `[commands.*]` / `[runtime.*]` (RF-108–RF-111). | conciliado |
+| RC-02 | Objetivos con rutas de configuración | `03-objetivos.md` | O22 | Actualizar `[attachments].timeout_seconds` a `[commands.attachments].timeout_seconds` (RF-111). | conciliado |
+| RC-03 | Requisitos funcionales existentes afectados y nuevos requisitos | `06-requisitos-funcionales.md` | RF-11; RF-14; RF-15; RF-18; RF-40; RF-47; RF-48; RF-49; RF-54; RF-63; RF-70; RF-71; RF-75; RF-76; RF-84; RF-85; RF-86; RF-87; RF-88; RF-89; RF-94; RF-95; RF-96; RF-97; RF-98; RF-101; RF-105; RF-106; RF-107; después de RF-107 | Actualizar límites `500`/`200` y `next_cursor` en RF-14, `100` grupos en RF-70, incompatibilidad `--count`+`--cursor`/`--raw-cursor` en RF-71, `commands.mcp.max_bytes` (excluyendo `search --count`) y ocultación de `raw_cursor` en RF-84–RF-87, retirada de retroceso por segundo en RF-94, y rutas `[commands.*]`/`[runtime.*]` en todos los RF citados; añadir RF-108, RF-109, RF-110 y RF-111. | conciliado |
+| RC-04 | Requisitos no funcionales con rutas de configuración | `07-requisitos-no-funcionales.md` | `## 7. Requisitos no funcionales` | Actualizar referencias de secciones heredadas de `config.toml` a `[commands.*]` / `[runtime.*]` (RF-111). | conciliado |
+| RC-05 | Decisiones de arquitectura | `08-adr.md` | después de ADR-56 | Añadir ADR-57 (paginación stateless por corte de ancla) y ADR-58 (reorganización en 3 raíces y `commands.mcp.max_bytes = 40000`), y actualizar rutas heredadas en ADRs vigentes. | conciliado |
+| RC-06 | Arquitectura con rutas de configuración | `09-arquitectura.md` | `## 9. Arquitectura` | Actualizar menciones de secciones heredadas de `config.toml` a `[commands.*]` / `[runtime.*]` (RF-111). | conciliado |
+| RC-07 | Carpetas y caché con rutas de configuración | `10-carpetas-y-cache.md` | `## 10. Estructura de carpetas` | Actualizar menciones de `[attachments]` / `[logging]` a `[commands.attachments]` / `[runtime.logging]` (RF-111). | conciliado |
+| RC-08 | Opciones y límites de `search` | `12.02-search.md` | `### 12.2` | Añadir filas `--cursor TOKEN` y `--raw-cursor`; actualizar límites (`500`/`200`, `100` grupos) y rutas `[commands.search].*` y `[commands].url_display` (RF-108, RF-109, RF-111). | conciliado |
+| RC-09 | Opciones y rutas de configuración en `new` | `12.03-new.md` | `### 12.3` | Actualizar rutas a `[commands.new].*`, `[commands].url_display` y anotar `commands.mcp.max_bytes` en MCP (RF-110, RF-111). | conciliado |
+| RC-10 | Opciones y rutas de configuración en `show` | `12.04-show.md` | `### 12.4` | Actualizar ruta a `[commands].url_display` y anotar `commands.mcp.max_bytes` en MCP (RF-110, RF-111). | conciliado |
+| RC-11 | Contrato JSON de `search` | `12.05-1-contrato-json.md` | `### 12.5 Contrato de salida (JSON)` | Documentar `next_cursor` (omitido si `truncated: false`), `hint` unificado sin `--until`, y `hint: null` en página vacía con `--cursor` (RF-108). | conciliado |
+| RC-12 | Ejemplos de contenido con rutas de configuración | `12.05-3-ejemplos-contenido-salida.md` | `#### Ejemplos de contenido no confiable y de salida a medida` | Actualizar referencias a `[content].url_display` por `[commands].url_display` (RF-111). | conciliado |
+| RC-13 | Ejemplo de `--max-bytes` en `search` | `12.05-5-ejemplos-tope-bytes.md` | `#### Ejemplo de tope de bytes por respuesta` | Sustituir `hint` con `--until` por `next_cursor` y `hint` unificado; retirar explicación de retroceso por segundo y bloque del primer segundo; describir corte fila a fila (RF-108, RF-110). | conciliado |
+| RC-14 | Diccionario de errores | `12.06-errores.md` | `### 12.6 Códigos de salida y diccionario de errores` | Documentar `E_USAGE` de `--cursor`/`--raw-cursor`, `E_TIME_OUT_OF_RANGE` para `cursor.s`, `E_CONFIG_INVALID` para secciones y claves heredadas, y actualizar todas las rutas de `config.toml` (RF-108, RF-111). | conciliado |
+| RC-15 | Ayuda CLI raíz y subcomandos | `12.07-ayuda.md` | `### 12.7 Ayuda` | Actualizar rutas `[runtime.logging]` y `[runtime.lock]` en ayuda raíz y comandos base (RF-111). | conciliado |
+| RC-16 | Ayuda CLI de `search`, `mcp`, `init` y `config` | `12.07-2-ayuda.md` | `Cada subcomando añade sus secciones`; `usage: mailquery mcp [-h]` | Reflejar `--cursor`, `--raw-cursor`, límites `500`/`200`/`100`, `commands.mcp.max_bytes = 40000` en `mcp`, y claves de 3 raíces en `search`, `init --advanced` y `config` (RF-108–RF-111). | conciliado |
+| RC-17 | Diagnóstico `doctor` con rutas nuevas y versión | `12.08-doctor.md` | `### 12.8` | Actualizar menciones de `[lock]` y secciones de `config.toml` a `[runtime.lock]` y 3 raíces (RF-111); añadir la clave `version` del payload de `doctor --json` (valor de `mailquery.__version__`, situada tras `generated_at`, presente con y sin `--failures`). | conciliado |
+| RC-18 | Catálogo de warnings | `12.10-warnings.md` | `### 12.10 Catálogo de warnings` | Cambiar `50 grupos` a `100 grupos` y `[search].allow_include_mailbox` a `[commands.search].allow_include_mailbox` (RF-109, RF-111). | conciliado |
+| RC-19 | Comando `attachment` con rutas nuevas | `12.11-attachment.md` | `### 12.11` | Actualizar menciones de `[attachments].*` a `[commands.attachments].*` (RF-111). | conciliado |
+| RC-20 | Precedencia y orden de validación | `12.12-precedencia.md` | `1. La configuración`; `2. Modo de URL`; `### 12.12 Precedencia` | Actualizar `[content]`/`[search]` a `[commands]`/`[commands.search]`, añadir orden de validación previa de `--cursor`/`--raw-cursor` y `--limit` (`500`/`200`), y validación de `cursor.s` contra `max_age` (RF-108, RF-109, RF-111). | conciliado |
+| RC-21 | Logs con rutas nuevas | `14-logs.md` | `## 14. Logs` | Actualizar `[logging].*` a `[runtime.logging].*` (RF-111). | conciliado |
+| RC-22 | Esquema de configuración de 3 raíces y valores fijos | `15-configuracion.md` | `### 15.1 Tabla de propiedades configurables`; `### 15.3 Validación y errores`; `### 15.5 Archivo completo (todas las propiedades)`; `### 15.6 Valores fijos (no configurables)` | Reorganizar toda la tabla y el ejemplo completo en 3 raíces (`[scope]`, `[commands]`, `[runtime]`), añadir `commands.mcp.max_bytes = 40000`, documentar rechazo de secciones heredadas en §15.3 y actualizar §15.6 (`MAX_SEEN = 5`, `100` grupos, `500`/`200` filas, default MCP `40000`) (RF-108–RF-111). | conciliado |
+| RC-23 | Comportamiento ante errores con rutas nuevas | `17-comportamiento-errores.md` | `## 17. Comportamiento ante errores` | Actualizar referencias de secciones heredadas a `[commands.*]` / `[runtime.*]` (RF-111). | conciliado |
+| RC-24 | Procesamiento único y lock con rutas nuevas | `18-procesamiento-unico.md` | `## 18. Procesamiento único e idempotencia` | Actualizar referencias de `[lock]` / `[new]` a `[runtime.lock]` / `[commands.new]` (RF-111). | conciliado |
+| RC-25 | Criterios de aceptación (parte 1) | `20-criterios-aceptacion.md` | AC-17; AC-28; AC-34; AC-43; AC-45; AC-52; AC-77; AC-79; AC-80; AC-110; AC-111; AC-112; AC-120; AC-123; AC-124; AC-125; AC-126; AC-127; AC-128; AC-132; AC-137; AC-141 | Actualizar `AC-110`/`AC-111`/`AC-112` (corte fila a fila, `next_cursor`, `100` grupos) y actualizar rutas de `config.toml` y límite `500`/`200` en los ACs citados (RF-108–RF-111). | conciliado |
+| RC-26 | Criterios de aceptación (parte 2) y nuevos ACs | `20-2-criterios-aceptacion.md` | AC-157; AC-162; AC-163; AC-164; AC-165; después de AC-165 | Actualizar rutas de `config.toml` en `AC-157` y `AC-162`–`AC-165`; añadir `AC-166`–`AC-178`. | conciliado |
+| RC-27 | Operación con el harness y servidor MCP | `21-harness.md` | `### 21.4 Servidor MCP` | Documentar `commands.mcp.max_bytes = 40000` automático (excluido en `search --count`), paginación con `cursor`/`next_cursor`, exclusión de `raw_cursor` y `[runtime.lock]` (RF-108, RF-110, RF-111). | conciliado |
+| RC-28 | Cambios visibles en 3.0.0 | `22-versiones.md` | `### 22.4 Cambios visibles en 3.0.0 (amplían §22.2)` | Añadir filas para paginación stateless `--cursor`, límites `500`/`200`/`100`, default `commands.mcp.max_bytes = 40000` en MCP y reorganización de `config.toml` en 3 raíces (RF-108–RF-111). | conciliado |
+| RC-29 | Riesgos con rutas de configuración | `23-riesgos.md` | `## 23. Riesgos y mitigaciones` | Actualizar menciones de secciones heredadas de `config.toml` a `[commands.*]` / `[runtime.*]` (RF-111). | conciliado |
+| RC-30 | Anexo B con rutas de configuración | `anexos/B-hechos-macos.md` | `### Anexo B — Hechos verificados en macOS` | Actualizar referencia heredada de `config.toml` a `[commands.*]` / `[runtime.*]` (RF-111). | conciliado |
+| RC-31 | Ejemplos de invocación | `anexos/E-ejemplos-invocacion.md` | `### Anexo E — Ejemplos de invocación` | Actualizar ejemplos de `search` (`--cursor`), `config` (3 raíces) y `mcp` (RF-108–RF-111). | conciliado |
+| RC-32 | Contrato de drivers para filas sin fecha bajo `until` | `12.02-search.md` | `### 12.2` | Junto con las opciones de `--cursor`, dejar constancia del contrato de drivers: un driver no debe descartar filas con `date_received` nula cuando recibe `until` si las conserva cuando recibe `since`; la continuación con cursor vuelve a consultar con `until`, y esas filas nunca se entregarían. | conciliado |
+| RC-33 | Nota de configuración en `attachment --help` | `12.07-2-ayuda.md` | `usage: mailquery attachment [-h] (--index N` | Añadir a la ayuda de `attachment` la misma frase que muestra `mailquery attachment --help`: «The command is gated by [commands.attachments].enabled and bounded by the limits of the [commands.attachments] section in ~/.mailquery/config.toml.» | conciliado |
 
 ## Documentos consumidores
 
-- README.md: pendiente
-- README.es.md: pendiente
-- docs/config.example.toml: pendiente
-- src/mailquery/data/config.example.toml: pendiente
-- skills/mailquery/SKILL.md: pendiente
-- src/mailquery/data/SKILL.md: pendiente
-- docs/INTERFACES.md: pendiente
-- docs/recipes/01-new-mail-digest.md: pendiente
-- docs/recipes/02-search-invoices.md: pendiente
-- docs/security/threat-model.md: pendiente
-- docs/tests/TEST-CATALOG.md: pendiente
-- docs/tests/acceptance-matrix.md: pendiente
-- docs/tests/search.md: pendiente
-- docs/tests/groups.md: pendiente
-- docs/tests/cli-config.md: pendiente
-- docs/tests/mcp-server.md: pendiente
-- docs/tests/content-wiring.md: pendiente
-- docs/tests/attachments-command.md: pendiente
-- docs/tests/log-output.md: pendiente
-- docs/tests/docs-packaging.md: pendiente
-- docs/tests/outlook-data.md: pendiente
-- docs/tests/plugin-runtime.md: pendiente
-- docs/tests/plugins.md: pendiente
-- docs/tests/smoke.md: pendiente
-- docs/tests/state-backends.md: pendiente
+- README.md: actualizado
+- README.es.md: actualizado
+- docs/config.example.toml: actualizado
+- src/mailquery/data/config.example.toml: actualizado
+- skills/mailquery/SKILL.md: actualizado
+- src/mailquery/data/SKILL.md: actualizado
+- docs/INTERFACES.md: actualizado
+- docs/recipes/01-new-mail-digest.md: actualizado
+- docs/recipes/02-search-invoices.md: actualizado
+- docs/security/threat-model.md: actualizado
+- docs/tests/TEST-CATALOG.md: actualizado
+- docs/tests/acceptance-matrix.md: actualizado
+- docs/tests/search.md: actualizado
+- docs/tests/groups.md: actualizado
+- docs/tests/cli-config.md: actualizado
+- docs/tests/mcp-server.md: actualizado
+- docs/tests/content-wiring.md: actualizado
+- docs/tests/attachments-command.md: actualizado
+- docs/tests/log-output.md: actualizado
+- docs/tests/docs-packaging.md: actualizado
+- docs/tests/outlook-data.md: actualizado
+- docs/tests/plugin-runtime.md: actualizado
+- docs/tests/plugins.md: actualizado
+- docs/tests/smoke.md: actualizado
+- docs/tests/state-backends.md: actualizado
+- docs/ROADMAP.md: actualizado
+- docs/PERFORMANCE-BACKLOG.md: actualizado
+- docs/KNOWN-DEFECTS.md: actualizado
 
 ## Checklist de conciliación
 
@@ -311,18 +316,18 @@ Ninguna
 
 | ID | Ítem | Cómo se verifica | Estado |
 |---|---|---|---|
-| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | pendiente |
-| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | pendiente |
-| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | pendiente |
-| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | pendiente |
-| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | pendiente |
-| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: `pass --until`, `retrocede hasta antes de ese segundo`, `primer segundo de la página`, `máx. 200 en search`, `max 200`, `50 grupos`, `por encima de 50`, `sin valor por defecto ni clave en config.toml`, `[search]`, `[new]`, `[attachments]`, `[content]`, `[logging]`, `[lock]`, `search.max_age`, `search.default_limit`, `search.max_scan`, `search.allow_include_mailbox`, `new.default_limit`, `new.lookback`, `attachments.enabled`, `attachments.timeout_seconds`, `content.url_display`, `logging.level`, `logging.max_size_mb`, `logging.json`, `lock.retries` | Búsqueda de cada texto | pendiente |
+| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | cumplido |
+| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | cumplido |
+| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | cumplido |
+| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | cumplido |
+| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | cumplido |
+| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: `pass --until`, `retrocede hasta antes de ese segundo`, `primer segundo de la página`, `máx. 200 en search`, `max 200`, `50 grupos`, `por encima de 50`, `sin valor por defecto ni clave en config.toml`, `[search]`, `[new]`, `[attachments]`, `[content]`, `[logging]`, `[lock]`, `search.max_age`, `search.default_limit`, `search.max_scan`, `search.allow_include_mailbox`, `new.default_limit`, `new.lookback`, `attachments.enabled`, `attachments.timeout_seconds`, `content.url_display`, `logging.level`, `logging.max_size_mb`, `logging.json`, `lock.retries`. Excepción: los nombres heredados se conservan en los TCs de rechazo y de pista de migración de `docs/tests/cli-config.md` y en los registros fechados de `docs/KNOWN-DEFECTS.md` (correcciones y deuda documental registradas el 2026-12-01, y la descripción de una captura real con `50 grupos`) | Búsqueda de cada texto | cumplido |
 | CL-07 | El defecto registrado está cerrado | Su entrada de `docs/KNOWN-DEFECTS.md` | no aplica |
-| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | pendiente |
-| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | pendiente |
-| CL-10 | Copias embebidas (`src/mailquery/data/config.example.toml` y `src/mailquery/data/SKILL.md`) idénticas a `docs/config.example.toml` y `skills/mailquery/SKILL.md` | Comparación directa / tests de empaquetado | pendiente |
-| CL-11 | `tools/list` de `mcp serve` expone `cursor` en `search`, oculta `raw_cursor`, refleja `commands.mcp.max_bytes` en `SERVER_INSTRUCTIONS` y no inyecta `--max-bytes` en `search --count` | Tests de `mcp-server` | pendiente |
-| CL-12 | `mailquery.__version__` en `src/mailquery/__init__.py` incrementado a la siguiente pre-release alpha (§22.3), reflejado en `--version`, `doctor` y `serverInfo.version`, sin repetir el número alpha en PRD ni documentación | `mailquery --version` y búsqueda en `docs/` | pendiente |
+| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | cumplido |
+| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | cumplido |
+| CL-10 | Copias embebidas (`src/mailquery/data/config.example.toml` y `src/mailquery/data/SKILL.md`) idénticas a `docs/config.example.toml` y `skills/mailquery/SKILL.md` | Comparación directa / tests de empaquetado | cumplido |
+| CL-11 | `tools/list` de `mcp serve` expone `cursor` en `search`, oculta `raw_cursor`, refleja `commands.mcp.max_bytes` en `SERVER_INSTRUCTIONS` y no inyecta `--max-bytes` en `search --count` | Tests de `mcp-server` | cumplido |
+| CL-12 | `mailquery.__version__` en `src/mailquery/__init__.py` incrementado a la siguiente pre-release alpha (§22.3), reflejado en `--version`, `doctor` y `serverInfo.version`, sin repetir el número alpha en PRD ni documentación | `mailquery --version` y búsqueda en `docs/` | cumplido |
 
 ## Desviaciones aprobadas
 

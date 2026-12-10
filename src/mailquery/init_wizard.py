@@ -57,9 +57,9 @@ Notes:
 
 #: Advanced keys asked by ``--advanced``, with the prompt shown for each one.
 _ADVANCED_KEYS = (
-    ("search.max_age", "Maximum message age (for example 1y, 6mo or none)"),
-    ("attachments.enabled", "Process attachments (true or false)"),
-    ("content.url_display", "URL display (neutralize, keep or strip)"),
+    ("commands.search.max_age", "Maximum message age (for example 1y, 6mo or none)"),
+    ("commands.attachments.enabled", "Process attachments (true or false)"),
+    ("commands.url_display", "URL display (neutralize, keep or strip)"),
 )
 
 #: Code and exit path used when the native environment cannot be used.
@@ -122,8 +122,8 @@ def register_init_parser(
     parser.add_argument(
         "--advanced",
         action="store_true",
-        help="interactive only: ask for search.max_age, attachments.enabled and "
-        "content.url_display",
+        help="interactive only: ask for commands.search.max_age, "
+        "commands.attachments.enabled and commands.url_display",
     )
 
 
@@ -581,15 +581,27 @@ def _apply_advanced(
                 rejected = exc
                 _write(stdout, f"  {style.warn(f'Invalid value: {exc.message}. {exc.hint}')}\n")
                 continue
-            section, name = key.split(".", 1)
-            table = doc.setdefault(section, {})
-            if not isinstance(table, dict):
-                raise config_error(
-                    f"[{section}] must be a TOML table",
-                    f"fix the [{section}] section before running init",
-                )
-            table[name] = value
+            _store_advanced(doc, key, value)
             break
+
+
+def _store_advanced(doc: dict[str, Any], key: str, value: Any) -> None:
+    """Store ``value`` at the dotted ``key`` path, creating missing tables."""
+    parts = key.split(".")
+    table = doc
+    for depth, part in enumerate(parts[:-1], 1):
+        child = table.get(part)
+        if child is None:
+            child = {}
+            table[part] = child
+        elif not isinstance(child, dict):
+            path = ".".join(parts[:depth])
+            raise config_error(
+                f"[{path}] must be a TOML table",
+                f"fix the [{path}] section before running init",
+            )
+        table = child
+    table[parts[-1]] = value
 
 
 def _warn_missing_inbox(

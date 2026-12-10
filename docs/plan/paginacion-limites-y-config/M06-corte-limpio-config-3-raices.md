@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/paginacion-limites-y-config.md` (completa `AC-176`).
 - **Ola / lote:** 5 / 2 (en paralelo con M07). **Rama de lote:** `feature/paginacion-limites-y-config-batch-2`. **Rama de milestone:** `feature/paginacion-limites-y-config-m06`, creada desde el tip del lote.
-- **Commit base:** (asignado al lanzar). **Línea base de suite:** (asignada al lanzar).
+- **Commit base:** `0299e6f35cd2044867cf1f8bc17e6ad0bc0d33d8`. **Línea base de suite:** `Ran 2277 tests in 140.493s — FAILED (failures=14, errors=2, skipped=11)`.
 - **Depende de:** M05 (fixtures migrados). **Usado por:** M08.
 - **ACs:** AC-176 (completo: rechazo de las 6 secciones heredadas de primer nivel con `E_CONFIG_INVALID` + hint de migración).
 
@@ -29,6 +29,7 @@ Retirar el adaptador de compatibilidad temporal de `config_schema.py`, rechazar 
 - `src/mailquery/plugins/api.py` (docstring L76, sin crecer sobre `876`)
 - `tests/test_config.py` (sin crecer sobre `1.699`)
 - `tests/test_config_reorg.py` (`<= 1.050`)
+- `src/mailquery/config.py` (solo `load_logging_config`; alcance ampliado por el orquestador en el relevo del 2026-12-09 para retirar la lectura de la antigua `[logging]`)
 - `docs/plan/paginacion-limites-y-config/M06-corte-limpio-config-3-raices.md`
 - `docs/plan/paginacion-limites-y-config/evidence/M06.md`
 - `docs/plan/paginacion-limites-y-config/work/M06-handoff.md`
@@ -63,9 +64,9 @@ Ninguno (completa la fase Contract de `D-02`).
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Retirar shim en `config_schema.py`, añadir rechazo explícito con hint de las 6 secciones heredadas, actualizar `plugins/api.py` | ⚪ |
-| 2 | Migrar `tests/test_config.py` y añadir `UT-CFG-11.09`–`.15` en `tests/test_config_reorg.py` | ⚪ |
-| 3 | Correr `one`, `suite`, `cov` y `verify-milestone.py`; evidencia y propuestas | ⚪ |
+| 1 | Retirar shim en `config_schema.py`, añadir rechazo explícito con hint de las 6 secciones heredadas, actualizar `plugins/api.py` | ✅ |
+| 2 | Migrar `tests/test_config.py` y añadir `UT-CFG-11.09`–`.15` en `tests/test_config_reorg.py` | ✅ |
+| 3 | Correr `one`, `suite`, `cov` y `verify-milestone.py`; evidencia y propuestas | ✅ |
 
 ## Pruebas
 
@@ -104,4 +105,4 @@ La de `RULES.md`, más confirmación de que `tests/test_config.py <= 1699` líne
 
 | Fecha | Fase | Nota |
 |---|---|---|
-| — | — | Pendiente de lanzamiento |
+| 2026-12-09 | 1–3 | Shim retirado y secciones heredadas rechazadas con hint; tests migrados; `suite`, `cov` y `verify-milestone.py` en verde con los 16 fallos de entorno de la línea base. Evidencia y propuestas en el plan. |
