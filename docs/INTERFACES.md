@@ -767,7 +767,7 @@ protocolo v1: no está en la ABC ni en `plugin_api`.
 | `mailboxes()` | `Sequence[MailboxRow]` (contadores = items buscables, sin borrados) |
 | `excluded_stores()` | `[{label, path, reason}]`; siempre `[]` en Apple Mail |
 | `resolve_mailbox(account_uuid, ref)` | `MailboxRow` o `None` (nombre, path, URL o alias `INBOX`, sin distinguir mayúsculas) |
-| `query(mailbox_ids, since=None, until=None, unread=False, flagged=False, has_attachments=False, order="desc")` | `list[MessageRow]`; cada fila con `native_order_key` |
+| `query(mailbox_ids, since=None, until=None, unread=False, flagged=False, has_attachments=False, order="desc")` | `list[MessageRow]`; cada fila con `native_order_key`. No debe descartar las filas con `date_received` nula cuando recibe `until` si las conserva cuando recibe `since`: la continuación con `--cursor` vuelve a consultar con `until` y esas filas nunca se entregarían. |
 | `membership(uids)` | `dict[LegacyUid, set]`: carpetas de cada uid (dedupe y `mailbox`) |
 | `duplicate_counts(mailbox_ids)` | `dict`: copias por clave global (`duplicate_count`) |
 | `recipients(uids)` | `dict[LegacyUid, Any]`: to/cc por uid |
