@@ -98,6 +98,24 @@ Notes:
   before searching other folders when allow_include_mailbox = true).
 """
 
+_ATTACHMENT_EPILOG = """\
+Examples:
+  mailquery show apple_mail:83143
+  mailquery attachment apple_mail:83143 --index 1
+  mailquery attachment apple_mail:83143 --all
+
+Notes:
+  - The command is gated by [commands.attachments].enabled and bounded by the
+    limits of the [commands.attachments] section in ~/.mailquery/config.toml.
+  - If any attachment of the message matches a dangerous filename pattern, a blocked
+    extension or executable content, the whole message is blocked: the command fails
+    with E_ATTACHMENT_BLOCKED (exit 4) and no file is written (both --index and --all).
+  - Attachments that cannot be recovered fail with E_ATTACHMENT_UNAVAILABLE (exit 3);
+    corrupt or S/MIME attachments fail with E_ATTACHMENT_UNREADABLE (exit 3).
+  - Files are saved with mode 0600 under
+    ~/.mailquery/attachments/<driver>/<native_id>/<index:02d>_<sanitized_name>.
+"""
+
 _NEW_EPILOG = """\
 Examples:
   mailquery new

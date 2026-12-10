@@ -247,6 +247,13 @@ class DocsPaginationConfigTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_doc_32_09_attachment_help_names_configuration_keys(self) -> None:
+        """DOC-32.09: `attachment --help` names the keys that gate and bound the command."""
+        text = _help(["attachment", "--help"])
+        for needle in ("[commands.attachments].enabled", "[commands.attachments]"):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, text)
+
 
 if __name__ == "__main__":  # pragma: no cover
     unittest.main()

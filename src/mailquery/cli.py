@@ -31,6 +31,7 @@ from mailquery.backends import backend_class, get_backend
 from mailquery.backends.base import ExcludedStoreError, MessageNotFound
 from mailquery.backends.registry import BackendRegistry, package_version
 from mailquery.cli_help import (
+    _ATTACHMENT_EPILOG,
     _DOCTOR_EPILOG,
     _MCP_EPILOG,
     _MCP_SERVE_EPILOG,
@@ -162,22 +163,6 @@ Output: one JSON object on stdout for every command, in UTF-8 (this help,
 Exit codes: 0 ok | 2 usage or config error | 3 environment error
             | 4 rejected query or blocked attachments | 5 busy or transient error
             | 6 mail client not running
-"""
-
-_ATTACHMENT_EPILOG = """\
-Examples:
-  mailquery show apple_mail:83143
-  mailquery attachment apple_mail:83143 --index 1
-  mailquery attachment apple_mail:83143 --all
-
-Notes:
-  - If any attachment of the message matches a dangerous filename pattern, a blocked
-    extension or executable content, the whole message is blocked: the command fails
-    with E_ATTACHMENT_BLOCKED (exit 4) and no file is written (both --index and --all).
-  - Attachments that cannot be recovered fail with E_ATTACHMENT_UNAVAILABLE (exit 3);
-    corrupt or S/MIME attachments fail with E_ATTACHMENT_UNREADABLE (exit 3).
-  - Files are saved with mode 0600 under
-    ~/.mailquery/attachments/<driver>/<native_id>/<index:02d>_<sanitized_name>.
 """
 
 _ATTACHMENT_USAGE = "mailquery attachment [-h] (--index N | --all) [--force] <uid>"
