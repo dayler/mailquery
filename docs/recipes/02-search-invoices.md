@@ -130,10 +130,11 @@ donde se indica):
   `--include-mailbox` no activa una cuenta no declarada (`E_ACCOUNT_NOT_IN_SCOPE`).
   Los nombres de carpeta son los de `mailquery mailboxes` (en Windows, la bandeja
   de entrada es siempre `INBOX`, también como prefijo: `INBOX/Facturas`).
-- **Límite**: default 20 resultados (`[commands.search].default_limit`), máximo
-  500 en una búsqueda de metadatos y 200 cuando `--text`/`--text-any` lee
-  cuerpos. Con `--limit` se controla la página; `truncated: true` indica que hay
-  más. Toda respuesta truncada lleva `next_cursor`: pásalo en `--cursor` con los
+- **Límite**: default 20 resultados (configurable con
+  `[commands.search].default_limit` en `config.toml`), máximo fijo de 500 en una
+  búsqueda de metadatos y 200 cuando se leen cuerpos (`--text`, `--text-any` o
+  `--fields` con `snippet`, `body` o `all`). Con `--limit` se controla la
+  página; `truncated: true` indica que hay más. Toda respuesta truncada lleva `next_cursor`: pásalo en `--cursor` con los
   mismos filtros para obtener la página siguiente sin duplicados ni omisiones
   (`--cursor` no se combina con `--count` ni con `--group-by`).
 - **Agrupación**: con `--group-by`, `--limit` es el número de mensajes por grupo

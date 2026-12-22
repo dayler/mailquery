@@ -31,6 +31,7 @@ from mailquery.backends import backend_class, get_backend
 from mailquery.backends.base import ExcludedStoreError, MessageNotFound
 from mailquery.backends.registry import BackendRegistry, package_version
 from mailquery.cli_help import (
+    SEARCH_LIMIT_HELP,
     _ATTACHMENT_EPILOG,
     _DOCTOR_EPILOG,
     _MCP_EPILOG,
@@ -52,7 +53,6 @@ from mailquery.config import (
     DEFAULT_MAX_SIZE_MB,
     LOG_LEVELS,
     MAX_NEW_LIMIT,
-    MAX_SEARCH_LIMIT,
     Config,
     app_home,
     declared_drivers,
@@ -94,7 +94,6 @@ from mailquery.plugins import (
 from mailquery.plugins.api import AttachmentStreamGuard, RESERVED_DRIVER_NAMES
 from mailquery.search import (
     MAILBOX_FIELDS,
-    SEARCH_MAX_LIMIT_METADATA,
     SEARCH_ROW_FIELDS,
     SHOW_FIELDS,
     Filters,
@@ -499,8 +498,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--limit",
         type=int,
         metavar="N",
-        help=f"maximum number of results (default: [commands.search].default_limit; "
-        f"max {MAX_SEARCH_LIMIT} with a body scan or {SEARCH_MAX_LIMIT_METADATA} on metadata)",
+        help=SEARCH_LIMIT_HELP,
     )
     search_parser.add_argument(
         "--max-bytes", type=int, metavar="N", help=MAX_BYTES_HELP

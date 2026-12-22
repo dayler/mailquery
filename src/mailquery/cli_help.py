@@ -6,6 +6,16 @@ not grow when the help is refreshed.
 
 from __future__ import annotations
 
+from mailquery.config import DEFAULT_SEARCH_LIMIT
+from mailquery.search import SEARCH_MAX_LIMIT_BODY, SEARCH_MAX_LIMIT_METADATA
+
+SEARCH_LIMIT_HELP = (
+    f"maximum number of results (default: {DEFAULT_SEARCH_LIMIT}, configurable with "
+    "[commands.search].default_limit in config.toml; fixed maximum: "
+    f"{SEARCH_MAX_LIMIT_METADATA} on metadata or {SEARCH_MAX_LIMIT_BODY} when bodies are read, "
+    "that is, with --text, --text-any or --fields including snippet, body or all)"
+)
+
 _DOCTOR_EPILOG = """\
 Examples:
   mailquery doctor

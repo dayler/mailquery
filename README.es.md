@@ -700,8 +700,10 @@ declarada. `config` nunca lee ni escribe `~/.mailquery/<driver>.toml`, y
 
 Filtros: `--subject`, `--text`, `--text-any`, `--from`, `--to`, `--cc`,
 `--not-from`, `--not-subject`, `--since`, `--until`, `--unread`, `--flagged`,
-`--has-attachments`, `--include-mailbox` y `--limit` (default 20; máx. 500 en una
-búsqueda de metadatos o 200 cuando `--text`/`--text-any` lee cuerpos),
+`--has-attachments`, `--include-mailbox` y `--limit` (default 20,
+configurable con `[commands.search].default_limit` en `config.toml`; máximo fijo
+de 500 en una búsqueda de metadatos o 200 cuando se leen cuerpos, es decir, con
+`--text`, `--text-any` o `--fields` con `snippet`, `body` o `all`),
 `--cursor TOKEN` y `--raw-cursor` (paginación sin estado, ver abajo) y
 `--max-bytes N` (el tope de la respuesta, ver abajo).
 `--fields` añade campos a la fila por defecto (ver
