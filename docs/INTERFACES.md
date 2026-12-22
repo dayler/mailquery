@@ -1449,9 +1449,11 @@ uid **nativo** ya validado por `cli` (`parse_native_id` del driver del prefijo,
 antes de abrir el store, PRD §12.11); los mensajes de error de `run_show`
 (`E_USAGE`, `E_ACCOUNT_NOT_IN_SCOPE`) muestran el uid prefijado.
 `state_store` es un `StateStore` creado con `is_installed` del registro.
-`SEARCH_MAX_LIMIT_BODY` (200) es el máximo de `--limit` cuando `--text` o
-`--text-any` lee cuerpos; `SEARCH_MAX_LIMIT_METADATA` (500) es el máximo en una
-búsqueda de metadatos y `NEW_MAX_LIMIT` (500) el de `new`. `max_bytes` acota la
+`SEARCH_MAX_LIMIT_BODY` (200) es el máximo de `--limit` cuando se leen cuerpos
+(`--text`, `--text-any` o `--fields` con `snippet`, `body` o `all`);
+`SEARCH_MAX_LIMIT_METADATA` (500) es el máximo en una búsqueda de metadatos y
+`NEW_MAX_LIMIT` (500) el de `new`. Los tres son fijos: `config.toml` solo cambia
+el valor por defecto (`default_limit`). `max_bytes` acota la
 respuesta medida (`None` = sin tope en la CLI); `compact` decide la forma
 compacta de la medida y `generated_at` fija el instante de la cabecera.
 
@@ -1856,7 +1858,8 @@ Interfaz pública:
 atiende como lote y se responde con un array (un lote vacío y un elemento que
 no es objeto dan `-32600`). `initialize` devuelve `protocolVersion`,
 `capabilities.tools`, `serverInfo` (`mailquery` y `__version__`) e
-`instructions` (estrategia de búsqueda: el coste de `text`, filtrar un
+`instructions` (cuántas llamadas hacer: un listado y, por defecto, como mucho un
+`show` con todos los uids; estrategia de búsqueda: el coste de `text`, filtrar un
 resultado previo en vez de repetir el escaneo, el `next_cursor` de toda respuesta
 truncada —que se pasa como `cursor`— y el tope automático de
 `commands.mcp.max_bytes`); `ping`

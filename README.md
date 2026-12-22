@@ -690,8 +690,10 @@ never exposes it.
 
 Filters: `--subject`, `--text`, `--text-any`, `--from`, `--to`, `--cc`,
 `--not-from`, `--not-subject`, `--since`, `--until`, `--unread`, `--flagged`,
-`--has-attachments`, `--include-mailbox`, `--limit` (default 20; max 500 on a
-metadata search or 200 when `--text`/`--text-any` reads bodies),
+`--has-attachments`, `--include-mailbox`, `--limit` (default 20,
+configurable with `[commands.search].default_limit` in `config.toml`; fixed maximum
+of 500 on a metadata search or 200 when bodies are read, that is, with `--text`,
+`--text-any` or `--fields` including `snippet`, `body` or `all`),
 `--cursor TOKEN` and `--raw-cursor` (stateless pagination, see below) and
 `--max-bytes N` (the response cap, see below).
 `--fields` adds fields to the default row (see below).
