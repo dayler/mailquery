@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/arquitectura-plugins-agnostica.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 4 / 2. **Rama de lote:** `feature/plugins-agnosticos-y-telemetria-batch-2`. **Rama de milestone:** `feature/plugins-agnosticos-y-telemetria-m07`, creada desde la punta de la rama de lote.
-- **Commit base:** (entregado por el orquestador al lanzar). **Línea base de suite:** (entregada por el orquestador al lanzar).
+- **Commit base:** `b3f9ee9` (punta de `feature/plugins-agnosticos-y-telemetria-batch-2`). **Línea base de suite:** Ran 2333 tests, OK (skipped=9).
 - **Depende de:** M04 (`mailquery.plugins` ampliado y `BackendRegistry` agnóstico). **Usado por:** M08.
 - **ACs:** AC-180 (módulos internos de `outlook` bajo `src/mailquery_plugins/outlook/` consumiendo solo `mailquery.plugins`, stdlib y `pywin32`), AC-187 (`W_STORE_EXCLUDED` y `W_BODY_NOT_LOCAL` vía `PluginContext.emit_warning` / `BodyRow.warnings`).
 
