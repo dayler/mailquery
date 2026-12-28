@@ -41,3 +41,12 @@
 
 - La contabilidad POSIX de `command_line_fits` suma 4 bytes más que la fórmula retirada (terminador por cada uno de `exec`/`-P`/`-m`/`mailquery`/`--compact`). El umbral de rechazo es idéntico y el margen es despreciable; es una mejora de exactitud, no una regresión.
 - `cursors`, `source.location` y la ausencia de `excluded_stores` no tienen aserciones dedicadas en los 4 módulos MCP: se verifican por paridad literal con la salida del hijo (pass-through), tal y como declara la evidencia. Correcto para el alcance de M14a.
+
+## Ronda 2 (confirmación)
+
+**Veredicto final: APROBADO.**
+
+- **Hallazgo nº1 resuelto:** el commit `40cdb56 docs(plan): correct M14a evidence base line count for test_mcp_server` corrige exactamente `evidencia/M14a.md` L16 («base 1962, tope 1979» → «base 1979, tope 1979») y L28 («1976 (base 1962; ≤ 1979)» → «1976 (base 1979; ≤ 1979)»). Verificado: `git show 40cdb56` solo toca ese fichero (2 inserciones, 2 borrados); `grep 1962` en el directorio del plan no devuelve restos en `evidencia/` (la única coincidencia es la descripción del hallazgo en este mismo fichero, L38, que es el registro histórico correcto).
+- **Base real confirmada:** `git show de1ba2d:tests/test_mcp_server.py | wc -l` = 1979, `git show 3013c24:...` = 1979, `HEAD` = 1976. «base 1979» es correcto y el NO-CRECEN se cumple (decreció 3 líneas).
+- **Sin hallazgos adicionales:** no hay otros hallazgos pendientes; el código quedó APROBADO en ronda 1 sin hallazgos bloqueantes ni mayores.
+
