@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/arquitectura-plugins-agnostica.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 2 / 1. **Rama de lote:** `feature/plugins-agnosticos-y-telemetria-batch-1`. **Rama de milestone:** `feature/plugins-agnosticos-y-telemetria-m02`, creada desde la punta de la rama de lote.
-- **Commit base:** (entregado por el orquestador al lanzar). **Línea base de suite:** (entregada por el orquestador al lanzar).
+- **Commit base:** 167be65709403d1fa18aa9438664d205de67fb31. **Línea base de suite:** "Ran 2333 tests, OK (skipped=9)".
 - **Depende de:** M01 (errores planos, `E_CLIENT_NOT_RUNNING`/`E_CLIENT_BUSY` y validación `W_*`). **Usado por:** M04, M05, M06, M07, M08, M11, M13.
 - **ACs:** AC-181 (contrato `PluginContext`, `load_headers`, `body_html`, `excluded_reason`, `Capabilities.execution`), AC-186 (`Reason` + `plugin_code`), AC-187 (`emit_warning`).
 
