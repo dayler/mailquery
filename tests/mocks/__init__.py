@@ -86,10 +86,7 @@ def accounts_db_unavailable() -> Iterator[Path]:
     """Point the default accounts database at a path that does not exist."""
     with tempfile.TemporaryDirectory(prefix="mailquery-noaccounts-") as tmp:
         missing = Path(tmp) / "Accounts4.sqlite"
-        targets = (
-            "mailquery_plugins.apple_mail.accounts.default_accounts_db_path",
-            "mailquery.cli.default_accounts_db_path",
-        )
+        targets = ("mailquery_plugins.apple_mail.accounts.default_accounts_db_path",)
         with contextlib.ExitStack() as stack:
             for target in targets:
                 try:
