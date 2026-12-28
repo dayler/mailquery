@@ -74,10 +74,10 @@ En `3b5b5f2` (buscar por nombre):
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Limpiar `backends/base.py` | ⚪ |
-| 2 | Dividir `plugins/api.py` + `plugins/runtime.py` y ampliar `Reason`, `PluginError`, `Capabilities`, `PluginContext` | ⚪ |
-| 3 | Reexportar superficie completa en `plugins/__init__.py` y adaptar `tests/fakes/` | ⚪ |
-| 4 | Tests (`UT-PL-07`, `UT-ERR-05` en `test_plugins_v1.py`), evidencia y cierre | ⚪ |
+| 1 | Limpiar `backends/base.py` | ✅ |
+| 2 | Dividir `plugins/api.py` + `plugins/runtime.py` y ampliar `Reason`, `PluginError`, `Capabilities`, `PluginContext` | ✅ |
+| 3 | Reexportar superficie completa en `plugins/__init__.py` y adaptar `tests/fakes/` | ✅ |
+| 4 | Tests (`UT-PL-07`, `UT-ERR-05` en `test_plugins_v1.py`), evidencia y cierre | ✅ |
 
 ## Pruebas
 
@@ -116,3 +116,4 @@ La indicada en `REGLAS.md`, más confirmación de que `plugins/api.py` y `plugin
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 1–4 | `base.py` limpio, división `api.py`/`runtime.py`, superficie completa, `UT-PL-07` y `UT-ERR-05`; puertas en verde en `5293323` (evidencia en commit posterior). `RESERVED_DRIVER_NAMES` queda como alias de compatibilidad fuera de `__all__` hasta M05–M13; `ExcludedStoreError` se mantiene como shim hasta M13. |
