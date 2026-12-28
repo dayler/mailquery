@@ -118,3 +118,11 @@ La medición ad-hoc de M05 (87.4 % con `--source=src/mailquery_plugins`, registr
 - **Lanzamiento paralelo:** `implementer-m10` (task-17) ∥ `implementer-m11` (task-18), deepseek-flash; ambos `in_progress` con owner propio (rev 4). Ámbitos disjuntos (M10: config_cli/init_wizard/mailboxes_text; M11: search_plugins/search/output); M11 no depende de los cambios de M10 (usa el contrato config.py de M09).
 - **Independencia de gates verificada:** `test_output.py` importa `mailquery.output` directo; `search.py`/`output.py` no importan cli/config_cli/init_wizard ⇒ el gate de M11 no hereda la rojez R-01 que repara M10. `search.py` L341 llama `platform_native_driver` solo en runtime (M11 retira `_native_driver`).
 - **IDs libres asignados:** M10 UT-CFG-12 (UT-CLI-28 reservado a M13/M15); M11 UT-MD-14/15. Pendiente: telemetría tras handoffs, W8=M12 (depende M11), cierre B3 (task-20 runner + task-21 scribe).
+
+### M10 — config CLI/init/mailboxes (lote 3, GREEN)
+
+- **Puertas:** gate 1 `test_config_cli_unit` `Ran 15 tests OK` exit 0; cov `mailboxes_text.py` 90.5 %; `verify-milestone.py` `PASS`/`clean: True`; `git diff --check` exit 0. Líneas config_cli 690 / init_wizard 774 / mailboxes_text 129 (≤800); test nuevo 519 (≤1050). 8 files +992/−299, commits `3f13102..05d9c86`.
+- **R-01 reparada:** `test_packaging.py` `38 tests OK (skipped=1)` con los 2 DOC reanudados (guard M09 retirado por import sano de config_cli); queda 1 skip worktree PKG-01.02 (diferido a cierre B3). Legados test_config_cli/test_init_wizard/test_mailboxes_cli rojos hasta M15b BY DESIGN.
+- **Telemetría:** implementer-m10 74 calls / pico 227k ⇒ ALERT solo por pico, dentro de precedentes (M08 192k…M05 282k), puertas verdes ⇒ ACEPTADO. Relanzamientos M10 = 0.
+- **Interpretación consignada:** `metadata.get("internal")` ya no existe en registry ⇒ `init` no salta `RESERVED_DRIVER_NAMES` (plugins declarables); el alias solo elige reglas de matching de cuentas (`opaque=False` reserved).
+- **Integración:** merge de código M10 retenido hasta el handoff de M11 (M10+M11 juntos en cierre W7 para no mover la base src de batch-3 durante las puertas de M11). task-17 completada. Propuestas RC-07/19/22 + alta UT-CFG-12 → scribe cierre B3.
