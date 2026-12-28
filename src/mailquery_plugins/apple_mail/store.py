@@ -10,89 +10,43 @@ This module must never write inside ``~/Library/Mail``.
 
 from __future__ import annotations
 
+import logging
 import plistlib
 import shutil
-import logging
 import sqlite3
 import tempfile
-import time
 import unicodedata
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Sequence
 from urllib.parse import unquote, urlsplit
 
-from mailquery.errors import MailqueryError
-from mailquery.logging_setup import get_logger, log_event
+from mailquery_plugins.apple_mail.store_query import (
+    REQUIRED_COLUMNS,
+    STRATEGY_COPY,
+    STRATEGY_LIVE,
+    _connect_with_retry,
+    _internal_error,
+    _mailbox_counters,
+    _missing_columns,
+    _permission_error,
+    _schema_fingerprint,
+    _schema_unsupported,
+    _store_not_found,
+    _temporary_dir_inside_store_error,
+    run_query,
+)
 
 SUPPORTED_VERSIONS = ("V9", "V10", "V11")
 
-# Minimum column fingerprint required from each table. Keys are
-# table names, values the columns that must exist for the schema to be usable.
-REQUIRED_COLUMNS: dict[str, tuple[str, ...]] = {
-    "messages": (
-        "ROWID",
-        "message_id",
-        "global_message_id",
-        "sender",
-        "subject",
-        "date_sent",
-        "date_received",
-        "mailbox",
-        "flags",
-        "read",
-        "flagged",
-        "deleted",
-        "size",
-    ),
-    "subjects": ("ROWID", "subject"),
-    "addresses": ("ROWID", "address", "comment"),
-    "recipients": ("message", "address", "type", "position"),
-    "mailboxes": ("ROWID", "url"),
-    "labels": ("message_id", "mailbox_id"),
-    "attachments": ("message", "name"),
-    "message_global_data": ("ROWID", "message_id_header"),
-}
-
-# Connection strategies.
-STRATEGY_LIVE = "live_ro"
-STRATEGY_COPY = "copy_ro"
-
-_RETRY_DELAY_SECONDS = 0.1
 _ENVELOPE_INDEX_NAME = "Envelope Index"
 
-
-def _log():
-    """Return a logger that carries the current ``run_id``."""
-    return get_logger("mailquery.store")
+_LOGGER = logging.getLogger("mailquery_plugins.apple_mail.store")
+_LOGGER.addHandler(logging.NullHandler())
 
 
-# --------------------------------------------------------------------------- #
-# Errors
-# --------------------------------------------------------------------------- #
-
-
-def _permission_error(path: Path, action: str, detail: str = "") -> MailqueryError:
-    reason = detail or "permission denied"
-    return MailqueryError(
-        "E_PERMISSION",
-        f"cannot {action} {path}: {reason}",
-        "grant Full Disk Access to the app running mailquery "
-        "(System Settings -> Privacy & Security -> Full Disk Access) and retry",
-        log_message=f"cannot {action} a store path: permission denied",
-    )
-
-
-def _store_not_found(message: str, hint: str, log_message: str | None = None) -> MailqueryError:
-    return MailqueryError("E_STORE_NOT_FOUND", message, hint, log_message)
-
-
-def _schema_unsupported(message: str, hint: str) -> MailqueryError:
-    return MailqueryError("E_SCHEMA_UNSUPPORTED", message, hint)
-
-
-def _internal_error(message: str, hint: str = "", log_message: str | None = None) -> MailqueryError:
-    return MailqueryError("E_INTERNAL", message, hint, log_message)
+def _log() -> logging.Logger:
+    """Return the module logger."""
+    return _LOGGER
 
 
 # --------------------------------------------------------------------------- #
@@ -158,31 +112,38 @@ def _fallback_version_dir(mail_root: Path) -> str | None:
 
 def _find_version_uuid(version_dir: Path) -> str:
     """Find the version uuid directory (``<mailbox>.mbox/<uuid>/Data``)."""
-    try:
-        account_dirs = sorted(version_dir.iterdir())
-    except OSError:
-        return ""
-    for account_dir in account_dirs:
-        try:
-            if not account_dir.is_dir():
-                continue
-            mailbox_dirs = sorted(account_dir.iterdir())
-        except OSError:
-            continue
-        for mailbox_dir in mailbox_dirs:
+    for account_dir in _subdirectories(version_dir):
+        for mailbox_dir in _subdirectories(account_dir):
             if not mailbox_dir.name.endswith(".mbox"):
                 continue
-            try:
-                children = sorted(mailbox_dir.iterdir())
-            except OSError:
-                continue
-            for child in children:
-                try:
-                    if (child / "Data").is_dir():
-                        return child.name
-                except OSError:
-                    continue
+            for child in _subdirectories(mailbox_dir):
+                if _is_data_directory(child):
+                    return child.name
     return ""
+
+
+def _subdirectories(path: Path) -> list[Path]:
+    """Return the sorted subdirectories of ``path``; unreadable yields empty."""
+    try:
+        entries = sorted(path.iterdir())
+    except OSError:
+        return []
+    result: list[Path] = []
+    for entry in entries:
+        try:
+            if entry.is_dir():
+                result.append(entry)
+        except OSError:
+            continue
+    return result
+
+
+def _is_data_directory(child: Path) -> bool:
+    """Return True when ``child`` has a ``Data`` subdirectory."""
+    try:
+        return (child / "Data").is_dir()
+    except OSError:
+        return False
 
 
 def detect_version(mail_root: Path | None = None) -> StoreVersion:
@@ -244,7 +205,7 @@ def detect_version(mail_root: Path | None = None) -> StoreVersion:
     if not version_uuid:
         version_uuid = _find_version_uuid(version_dir)
         if version_uuid:
-            log_event(_log(), logging.DEBUG, text="recovered version uuid from disk")
+            _log().debug("recovered version uuid from disk")
 
     return StoreVersion(
         mail_root=root,
@@ -256,102 +217,8 @@ def detect_version(mail_root: Path | None = None) -> StoreVersion:
 
 
 # --------------------------------------------------------------------------- #
-# Read-only SQLite connection helpers
+# Temporary copy helpers
 # --------------------------------------------------------------------------- #
-
-
-def _connect_readonly(path: Path) -> sqlite3.Connection:
-    """Open ``path`` in SQLite read-only URI mode with ``query_only`` set."""
-    uri = Path(path).expanduser().resolve().as_uri() + "?mode=ro"
-    connection = sqlite3.connect(uri, uri=True)
-    try:
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA query_only=ON")
-    except (sqlite3.Error, OSError):
-        connection.close()
-        raise
-    return connection
-
-
-def _is_busy(exc: sqlite3.Error) -> bool:
-    """Return True when ``exc`` says the database is locked or busy."""
-    text = str(exc).lower()
-    return "locked" in text or "busy" in text
-
-
-def run_query(
-    connection: sqlite3.Connection,
-    sql: str,
-    params: Sequence[Any] = (),
-    *,
-    first: bool = False,
-) -> Any:
-    """Run a read query; a locked database is retried once after 100 ms.
-
-    Returns ``fetchall()`` (or ``fetchone()`` with ``first``). A lock that
-    persists raises ``E_DB_BUSY``; any other ``sqlite3`` error propagates.
-    """
-    for attempt in (1, 2):
-        try:
-            cursor = connection.execute(sql, params)
-            return cursor.fetchone() if first else cursor.fetchall()
-        except sqlite3.OperationalError as exc:
-            if not _is_busy(exc):
-                raise
-            if attempt == 1:
-                time.sleep(_RETRY_DELAY_SECONDS)
-                continue
-            raise MailqueryError(
-                "E_DB_BUSY",
-                "the Envelope Index is locked by another process",
-                "close Apple Mail or wait a moment and retry; mailquery "
-                "never forces a lock on the live database",
-                "the Envelope Index is locked",
-            ) from exc
-    raise _internal_error(  # pragma: no cover - the loop always returns/raises
-        "the Envelope Index query failed", "retry the command"
-    )
-
-
-def _connect_with_retry(path: Path) -> sqlite3.Connection:
-    """Open the database, retrying once after a short delay when locked."""
-    for attempt in (1, 2):
-        try:
-            return _connect_readonly(path)
-        except sqlite3.OperationalError as exc:
-            locked = _is_busy(exc)
-            if locked and attempt == 1:
-                time.sleep(_RETRY_DELAY_SECONDS)
-                continue
-            if locked:
-                raise MailqueryError(
-                    "E_DB_BUSY",
-                    f"the Envelope Index is locked: {path} ({exc})",
-                    "close Apple Mail or wait a moment and retry; mailquery "
-                    "never forces a lock on the live database",
-                    "the Envelope Index is locked",
-                ) from exc
-            raise _store_not_found(
-                f"cannot open the Envelope Index at {path}: {exc}",
-                "check that the file is a readable SQLite database and that the "
-                "app running mailquery has Full Disk Access",
-                "cannot open the Envelope Index",
-            ) from exc
-        except sqlite3.Error as exc:
-            raise _internal_error(
-                f"cannot open Envelope Index at {path}: {exc}",
-                "verify the file is a readable SQLite database",
-                "cannot open the Envelope Index",
-            ) from exc
-        except OSError as exc:
-            # macOS TCC (/Full Disk Access) can surface as a raw PermissionError
-            # or OSError from sqlite3.connect(), not only as sqlite3.Error.
-            raise _permission_error(path, "open", str(exc)) from exc
-    raise _internal_error(  # pragma: no cover - the loop always returns/raises
-        f"cannot open Envelope Index at {path}",
-        "restart mailquery and retry",
-        "cannot open the Envelope Index",
-    )
 
 
 def _is_within(path: Path, parent: Path) -> bool:
@@ -372,13 +239,7 @@ def _ensure_tmp_dir(tmp_root: Path | None, mail_root: Path) -> Path:
     """Validate/create the temporary directory used by the copy strategy."""
     tmp_dir = Path(tmp_root) if tmp_root is not None else _default_tmp_root()
     if _is_within(tmp_dir, mail_root):
-        raise MailqueryError(
-            "E_PERMISSION",
-            f"refusing to use {tmp_dir} as a temporary directory: "
-            "it is inside the Apple Mail store",
-            "point the temporary directory to the app home (~/.mailquery/tmp)",
-            "refusing to use a temporary directory inside the Apple Mail store",
-        )
+        raise _temporary_dir_inside_store_error(tmp_dir)
     try:
         tmp_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     except PermissionError as exc:
@@ -474,36 +335,6 @@ def _mailbox_directory(version: StoreVersion, mailbox: Mailbox, segments: tuple[
 
 
 # --------------------------------------------------------------------------- #
-# Schema fingerprint
-# --------------------------------------------------------------------------- #
-
-
-def _table_columns(connection: sqlite3.Connection, table: str) -> set[str]:
-    quoted = table.replace('"', '""')
-    try:
-        rows = connection.execute(f'PRAGMA table_info("{quoted}")').fetchall()
-    except sqlite3.Error:
-        return set()
-    return {str(row[1]) for row in rows}  # column name is field 1
-
-
-def _schema_fingerprint(connection: sqlite3.Connection) -> dict[str, bool]:
-    result: dict[str, bool] = {}
-    for table, required in REQUIRED_COLUMNS.items():
-        columns = _table_columns(connection, table)
-        result[table] = all(column in columns for column in required)
-    return result
-
-
-def _missing_columns(connection: sqlite3.Connection) -> list[str]:
-    missing: list[str] = []
-    for table, required in REQUIRED_COLUMNS.items():
-        columns = _table_columns(connection, table)
-        missing.extend(f"{table}.{column}" for column in required if column not in columns)
-    return missing
-
-
-# --------------------------------------------------------------------------- #
 # Public data model
 # --------------------------------------------------------------------------- #
 
@@ -563,49 +394,6 @@ def _mailbox_from_row(
     )
 
 
-def _mailbox_counters(connection: sqlite3.Connection) -> dict[int, tuple[int, int]]:
-    """Recalculate counts from ``messages`` + ``labels``.
-
-    Membership is ``messages.mailbox = X`` OR a ``labels`` row pointing at X,
-    so a Gmail message physically stored in ``[Gmail]/All Mail`` still counts
-    for INBOX/label mailboxes. The counters stored in ``mailboxes`` are
-    ignored on purpose: Apple Mail reports unreliable values for virtual
-    folders.
-    """
-    query = """
-        WITH memberships AS (
-            SELECT m.mailbox AS mailbox_id, m.ROWID AS message_rowid
-            FROM messages AS m
-            WHERE COALESCE(m.deleted, 0) = 0
-            UNION
-            SELECT l.mailbox_id AS mailbox_id, l.message_id AS message_rowid
-            FROM labels AS l
-            JOIN messages AS m ON m.ROWID = l.message_id
-            WHERE COALESCE(m.deleted, 0) = 0
-        )
-        SELECT mb.ROWID AS rowid,
-               COUNT(mem.message_rowid) AS message_count,
-               COALESCE(
-                   SUM(
-                       CASE
-                           WHEN mem.message_rowid IS NOT NULL
-                                AND COALESCE(msg.read, 0) = 0
-                           THEN 1 ELSE 0
-                       END
-                   ), 0
-               ) AS unread_count
-        FROM mailboxes AS mb
-        LEFT JOIN memberships AS mem ON mem.mailbox_id = mb.ROWID
-        LEFT JOIN messages AS msg ON msg.ROWID = mem.message_rowid
-        GROUP BY mb.ROWID
-    """
-    rows = run_query(connection, query)
-    return {
-        int(row["rowid"]): (int(row["message_count"] or 0), int(row["unread_count"] or 0))
-        for row in rows
-    }
-
-
 # --------------------------------------------------------------------------- #
 # Store
 # --------------------------------------------------------------------------- #
@@ -659,9 +447,9 @@ class EnvelopeStore:
     def mailboxes_with_counters(self) -> tuple[Mailbox, ...]:
         """The folder catalog with ``total``/``unread`` recalculated once.
 
-        The counters come from :func:`_mailbox_counters` and are cached for the
-        life of the store, so a second request in the same process reads no
-        table again.
+        The counters are recalculated from ``messages`` and ``labels`` and are
+        cached for the life of the store, so a second request in the same
+        process reads no table again.
         """
         if self._counted_mailboxes is None:
             counters = _mailbox_counters(self.connection)
@@ -771,7 +559,7 @@ def probe_envelope_index(version: StoreVersion, tmp_root: Path | None = None) ->
     """Open the Envelope Index with the read-only connection strategy, read it and close it.
 
     Returns ``live_ro`` (``-shm`` present) or ``copy_ro``. The schema is not
-    checked: that is the ``schema`` check of ``doctor``.
+    checked here.
     """
     index = version.envelope_index
     try:
@@ -847,7 +635,7 @@ def open_store(mail_root: Path | None = None, tmp_root: Path | None = None) -> E
                 "the Apple Mail index drifted from the supported layout "
                 "(V9/V10/V11); update mailquery or check `mailquery doctor`",
             )
-        log_event(_log(), logging.DEBUG, (("strategy", strategy),), text="opened Envelope Index")
+        _log().debug("opened Envelope Index (strategy=%s)", strategy)
         return store
     except Exception:
         if work_dir is not None:

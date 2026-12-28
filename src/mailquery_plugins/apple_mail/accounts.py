@@ -8,15 +8,19 @@ never writes to the database.
 
 from __future__ import annotations
 
-import shutil
 import logging
+import shutil
 import sqlite3
 import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
-from mailquery.logging_setup import get_logger, log_event
+#: Warning code for accounts whose visible labels cannot be read.
+W_ACCOUNT_LABELS_UNAVAILABLE = "W_ACCOUNT_LABELS_UNAVAILABLE"
+
+#: Fallback warning detail when labels are unavailable without a known cause.
+_LABELS_UNAVAILABLE_DETAIL = "account labels are unavailable; UUIDs are shown instead"
 
 # Column fingerprint required from the Core Data accounts schema.
 REQUIRED_COLUMNS: dict[str, tuple[str, ...]] = {
@@ -59,10 +63,13 @@ _MAIL_TYPE_MARKERS = ("imap", "exchange", "ews", "onmydevice")
 _RETRY_DELAY_SECONDS = 0.1
 _ACCOUNTS_DB_NAME = "Accounts4.sqlite"
 
+_LOGGER = logging.getLogger("mailquery_plugins.apple_mail.accounts")
+_LOGGER.addHandler(logging.NullHandler())
 
-def _log():
-    """Return a logger that carries the current ``run_id``."""
-    return get_logger("mailquery.accounts")
+
+def _log() -> logging.Logger:
+    """Return the module logger."""
+    return _LOGGER
 
 
 @dataclass(frozen=True)
@@ -234,6 +241,17 @@ class AccountLabels:
         self._ensure_loaded()
         return self._warning
 
+    def unavailable_warning(self) -> str | None:
+        """``W_ACCOUNT_LABELS_UNAVAILABLE: <reason>`` when labels are unavailable.
+
+        Returns ``None`` when the accounts labels were read successfully.
+        """
+        self._ensure_loaded()
+        if self._available:
+            return None
+        detail = self._warning or _LABELS_UNAVAILABLE_DETAIL
+        return f"{W_ACCOUNT_LABELS_UNAVAILABLE}: {detail}"
+
     def all(self) -> list[AccountLabel]:
         self._ensure_loaded()
         return [self._labels[uuid] for uuid in self._order]
@@ -256,9 +274,9 @@ class AccountLabels:
         if label is not None:
             return label.label
         if not self.available:
-            log_event(_log(), logging.WARNING, text="account labels unavailable; using uuid")
+            _log().warning("account labels unavailable; using uuid")
         else:
-            log_event(_log(), logging.WARNING, text="no visible label for an account; using uuid")
+            _log().warning("no visible label for an account; using uuid")
         return str(uuid)
 
     def _ensure_loaded(self) -> None:

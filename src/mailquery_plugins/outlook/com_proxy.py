@@ -1,49 +1,33 @@
-"""COM access to classic Outlook.
+"""Read-only COM proxy, watchdog and error mapping for classic Outlook.
 
-This is the ONLY module that imports ``win32com``, ``pythoncom`` or
-``pywintypes``, and it does so lazily inside functions: importing it on Linux or
-macOS never touches pywin32.
+The Outlook plugin modules import pywin32 lazily inside functions, so importing
+this module on Linux or macOS never touches it. This module provides:
 
-What it provides:
-
-* Client detection (:func:`connect`), in this order: pywin32
-  importable, ``HKCR\\Outlook.Application\\CurVer`` registered and >= 16.0, then a
-  running instance obtained with ``GetActiveObject`` only. Outlook is never
-  launched.
-* The pywin32 cache confined to ``<home>/tmp/gen_py`` (``win32com.__gen_path__``
-  set before ``win32com.client`` is imported; dynamic dispatch).
-* :class:`ReadOnlyCom`, the read-only proxy with the explicit whitelist
-  :data:`READONLY_MEMBERS`.
+* The read-only proxy (:class:`ReadOnlyCom`) over an Outlook COM object with the
+  explicit member whitelist :data:`READONLY_MEMBERS`.
 * The COM watchdog (:class:`Watchdog`): one daemon thread; every COM call made
-  through the proxy is bounded by :data:`CALL_TIMEOUT_SECONDS`.
-* COM error mapping: one retry after 100 ms for transient
-  rejections, then ``E_CLIENT_BUSY``; ``E_ACCESSDENIED`` is ``E_PERMISSION``;
-  anything else is :class:`ComCallError` (``E_INTERNAL`` carrying the HRESULT,
-  which the backend may catch for the expected cases).
-* Read-only helpers outside the OOM: registry (:class:`WinRegistry`), drive type
-  (:func:`get_drive_type`) and the SecurityCenter2 antivirus query
-  (:class:`WmiSecurityCenter`).
-
-Test seams: the ``outlook_app`` connector, the
-``registry`` and ``security_center`` objects, the ``pywin32`` flag, the
-module-level :data:`CALL_TIMEOUT_SECONDS` and :func:`get_drive_type`.
+  through the proxy is bounded by :data:`CALL_TIMEOUT_SECONDS`. Expiry reports
+  the timeout and ends the command through the plugin context callback.
+* COM error mapping: one retry after 100 ms for transient rejections, then a
+  busy error; access denied is a permission error; anything else is
+  :class:`ComCallError`, which carries the HRESULT for the caller to classify
+  and otherwise becomes a generic plugin failure.
+* The MAPI property tags and value helpers shared by the Outlook plugin
+  modules.
 """
 
 from __future__ import annotations
 
-import logging
-import os
-import sys
+import math
 import threading
 import time
 from contextlib import contextmanager
 from datetime import date, datetime
 from datetime import time as dt_time
-from pathlib import Path
+from datetime import timezone
 from typing import Any, Callable, Iterator
 
-from mailquery.errors import MailqueryError
-from mailquery.logging_setup import active_log_filename, get_logger, log_event
+from mailquery.plugins import PluginContext, PluginError, Reason
 
 # --------------------------------------------------------------------------- #
 # Constants and seams
@@ -56,11 +40,6 @@ MIN_MAJOR_VERSION = 16
 CALL_TIMEOUT_SECONDS = 30.0
 #: Delay before the single retry of a transient rejection.
 RETRY_DELAY_SECONDS = 0.1
-
-HKCR = "HKCR"
-HKCU = "HKCU"
-HKLM = "HKLM"
-CURVER_KEY = r"Outlook.Application\CurVer"
 
 # HRESULTs (unsigned).
 RPC_E_CALL_REJECTED = 0x80010001
@@ -82,36 +61,10 @@ DISPATCH_PROPERTYGET = 0x2
 #: their DISPIDs are looked up per object, not per kind.
 PER_OBJECT_DISPID_KINDS = frozenset({"Item"})
 
-# GetDriveTypeW results.
-DRIVE_UNKNOWN = 0
-DRIVE_NO_ROOT_DIR = 1
-DRIVE_REMOVABLE = 2
-DRIVE_FIXED = 3
-DRIVE_REMOTE = 4
-
 #: Detail of the running ``doctor`` check when a COM call times out.
 DOCTOR_TIMEOUT_DETAIL = (
     "timeout after 30 s: Outlook did not respond (possible security prompt)"
 )
-
-# Outlook Object Model Guard policies. Group
-# Policy values of Outlook 2016+ (user configuration); the PromptOOM* values apply
-# only with AdminSecurityMode = 3 ("use Outlook Security Group Policy").
-OOM_POLICY_KEY = r"Software\Policies\Microsoft\Office\16.0\Outlook\Security"
-ADMIN_SECURITY_MODE = "AdminSecurityMode"
-ADMIN_SECURITY_MODE_GROUP_POLICY = 3
-PROMPT_OOM_ADDRESS_INFORMATION = "PromptOOMAddressInformationAccess"
-PROMPT_OOM_ADDRESS_BOOK = "PromptOOMAddressBookAccess"
-OOM_DENY = 0  # automatically deny
-OOM_PROMPT = 1  # prompt user
-OOM_APPROVE = 2  # automatically approve (3 = prompt based on computer security)
-OOM_SETTING_NAMES = {
-    OOM_DENY: "automatically deny",
-    OOM_PROMPT: "prompt user",
-    OOM_APPROVE: "automatically approve",
-}
-#: ``AntiVirusProduct.productState`` bit set while real-time protection is on.
-ANTIVIRUS_ENABLED_BIT = 0x1000
 
 HINT_DEPENDENCY = "pipx reinstall mailquery"
 HINT_UNSUPPORTED = (
@@ -127,20 +80,24 @@ HINT_TIMEOUT = (
     "Outlook may be showing a security prompt or a dialog; check the Outlook "
     "window and run `mailquery doctor`"
 )
+
+#: Reason value of an unexpected COM failure: it maps to the generic plugin
+#: failure (the core never trusts a plugin-owned error code or message).
+UNEXPECTED_COM_REASON = "com_call_failed"
+
+
 def hint_internal() -> str:
-    """Hint of an unexpected COM failure, naming the active log file."""
-    return (
-        "run `mailquery doctor` and check "
-        f"~/.mailquery/logs/{active_log_filename()} for details"
-    )
+    """Hint of an unexpected COM failure, pointing at the active log file."""
+    return "run `mailquery doctor` and check the active log file for details"
 
 
 def hint_readonly() -> str:
-    """Hint of a member the read-only proxy blocks, naming the active log file."""
+    """Hint of a member the read-only proxy blocks."""
     return (
         "this is a mailquery bug: the read-only proxy blocked an Outlook member; "
-        f"report it with ~/.mailquery/logs/{active_log_filename()}"
+        "report it with the active log file"
     )
+
 
 # --------------------------------------------------------------------------- #
 # Read-only whitelist
@@ -148,10 +105,10 @@ def hint_readonly() -> str:
 
 #: ``{kind: {member: returned kind or None}}``. A member whose entry names a kind
 #: returns a proxy of that kind; ``None`` is a scalar returned as is. Exact-case
-#: match; anything else, every assignment and every ``_``/dunder name is
-#: ``E_INTERNAL`` before reaching COM. Collections are read with ``Count`` and
-#: ``Item(i)`` only. The address book (``AddressEntry``, ``GetExchangeUser``...)
-#: is never whitelisted.
+#: match; anything else, every assignment and every ``_``/dunder name fails
+#: before reaching COM. Collections are read with ``Count`` and ``Item(i)`` only.
+#: The address book (``AddressEntry``, ``GetExchangeUser``...) is never
+#: whitelisted.
 READONLY_MEMBERS: dict[str, dict[str, str | None]] = {
     "Application": {"Version": None, "Session": "NameSpace"},
     "NameSpace": {
@@ -257,74 +214,224 @@ _SCALAR_TYPES = (
 )
 
 # --------------------------------------------------------------------------- #
+# MAPI property tags
+# --------------------------------------------------------------------------- #
+
+PROPTAG = "http://schemas.microsoft.com/mapi/proptag/0x"
+PR_RECORD_KEY = PROPTAG + "0FF90102"
+PR_FOLDER_TYPE = PROPTAG + "36010003"
+PR_MESSAGE_FLAGS = PROPTAG + "0E070003"
+PR_MSG_STATUS = PROPTAG + "0E170003"
+# Item properties.
+PR_LONGTERM_ENTRYID_FROM_TABLE = PROPTAG + "66700102"
+PR_MESSAGE_DELIVERY_TIME = PROPTAG + "0E060040"
+PR_CLIENT_SUBMIT_TIME = PROPTAG + "00390040"
+PR_SUBJECT = PROPTAG + "0037001F"
+PR_SENDER_NAME = PROPTAG + "0C1A001F"
+PR_SENDER_SMTP_ADDRESS = PROPTAG + "5D01001F"
+PR_SENDER_EMAIL_ADDRESS = PROPTAG + "0C1F001F"
+PR_SENDER_ADDRTYPE = PROPTAG + "0C1E001F"
+PR_SENDER_ENTRYID = PROPTAG + "0C190102"
+PR_FLAG_STATUS = PROPTAG + "10900003"
+PR_MESSAGE_SIZE = PROPTAG + "0E080003"
+PR_INTERNET_MESSAGE_ID = PROPTAG + "1035001F"
+PR_CONVERSATION_ID = PROPTAG + "30130102"
+PR_HASATTACH = PROPTAG + "0E1B000B"
+PID_LID_SMART_NO_ATTACH = (
+    "http://schemas.microsoft.com/mapi/id/{00062008-0000-0000-C000-000000000046}/8514000B"
+)
+PR_SMTP_ADDRESS = PROPTAG + "39FE001F"
+PR_ADDRTYPE = PROPTAG + "3002001F"
+PR_EMAIL_ADDRESS = PROPTAG + "3003001F"
+PR_ATTACHMENT_HIDDEN = PROPTAG + "7FFE000B"
+PR_TRANSPORT_MESSAGE_HEADERS = PROPTAG + "007D001F"
+PR_IN_REPLY_TO_ID = PROPTAG + "1042001F"
+PR_INTERNET_REFERENCES = PROPTAG + "1039001F"
+PR_CONVERSATION_INDEX = PROPTAG + "00710102"
+PR_CONTENT_COUNT = PROPTAG + "36020003"
+PR_CONTENT_UNREAD = PROPTAG + "36030003"
+PR_MESSAGE_CLASS = PROPTAG + "001A001F"
+
+# --------------------------------------------------------------------------- #
+# MAPI value helpers
+# --------------------------------------------------------------------------- #
+
+
+def text(value: Any) -> str:
+    """``value`` when it is a string, else the empty string."""
+    return value if isinstance(value, str) else ""
+
+
+def hex_value(value: Any) -> str:
+    """Binary property as uppercase hex (``""`` when missing)."""
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return bytes(value).hex().upper()
+    return ""
+
+
+def as_int(value: Any) -> int:
+    """``value`` when it is an int, else ``0``."""
+    return value if isinstance(value, int) else 0
+
+
+def entry_key(value: Any) -> str:
+    """Normalised EntryID: binary as uppercase hex, text trimmed and uppercased."""
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return bytes(value).hex().upper()
+    return text(value).strip().upper()
+
+
+def smtp_address(smtp: Any, email: Any, addrtype: Any) -> str:
+    """The SMTP address an item carries; never an Exchange DN.
+
+    ``PR_*_SMTP_ADDRESS`` first; else ``PR_*_EMAIL_ADDRESS`` only when the
+    address type is ``SMTP``; else ``""``.
+    """
+    if text(smtp):
+        return smtp
+    if text(addrtype).upper() == "SMTP" and text(email):
+        return email
+    return ""
+
+
+def get_property(accessor: ReadOnlyCom, schema: str) -> Any:
+    """``PropertyAccessor.GetProperty``; a missing property is ``None``."""
+    try:
+        return accessor.GetProperty(schema)
+    except ComCallError as exc:
+        if exc.hresult == MAPI_E_NOT_FOUND:
+            return None
+        raise
+
+
+def recipient_address(accessor: ReadOnlyCom) -> str:
+    """SMTP address of a recipient from its own properties (no address book)."""
+    smtp = get_property(accessor, PR_SMTP_ADDRESS)
+    if text(smtp):
+        return smtp
+    addrtype = get_property(accessor, PR_ADDRTYPE)
+    if text(addrtype).upper() != "SMTP":
+        return ""
+    return smtp_address(None, get_property(accessor, PR_EMAIL_ADDRESS), addrtype)
+
+
+def utc_epoch(value: Any) -> int | None:
+    """Unix seconds of a MAPI time property, whose wall clock is UTC."""
+    if not isinstance(value, datetime):
+        return None
+    try:
+        return math.floor(value.replace(tzinfo=timezone.utc).timestamp())
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+def order_key(row: MessageRow) -> tuple[bool, int, str]:
+    """``(date_received, native_order_key)``; a row without date sorts first, like SQL ``NULL``."""
+    received = row["date_received"]
+    return received is not None, int(received or 0), str(row["native_order_key"])
+
+
+# --------------------------------------------------------------------------- #
 # Errors
 # --------------------------------------------------------------------------- #
 
 
-class ComCallError(MailqueryError):
-    """A COM failure the proxy does not map itself: ``E_INTERNAL`` with its HRESULT.
+class ComCallError(PluginError):
+    """A COM failure the proxy does not map itself: it carries the HRESULT.
 
-    The backend catches the expected ones (missing property, item not found,
-    unavailable store) by ``hresult``; anything uncaught reaches the CLI as
-    ``E_INTERNAL`` with a hint.
+    The caller catches the expected ones (missing property, item not found,
+    unavailable store) by ``hresult``; anything uncaught is reported as a
+    generic plugin failure with the plugin-owned COM code.
     """
 
     def __init__(self, hresult: int | None) -> None:
         self.hresult = hresult
         text = f"0x{hresult:08X}" if hresult is not None else "unknown"
+        message = f"unexpected Outlook COM error (HRESULT {text})"
         super().__init__(
-            "E_INTERNAL",
-            f"unexpected Outlook COM error (HRESULT {text})",
-            hint_internal(),
+            UNEXPECTED_COM_REASON,
+            hint=hint_internal(),
+            detail=message,
+            log_message=message,
+            plugin_code="E_OUTLOOK_COM_UNAVAILABLE",
         )
 
 
-def dependency_missing() -> MailqueryError:
-    return MailqueryError(
-        "E_DEPENDENCY_MISSING",
-        "pywin32 cannot be imported by the mailquery interpreter",
-        HINT_DEPENDENCY,
+def dependency_missing() -> PluginError:
+    """A required pywin32 dependency cannot be imported."""
+    return PluginError(
+        Reason.DEPENDENCY_MISSING,
+        hint=HINT_DEPENDENCY,
+        detail="pywin32 cannot be imported",
+        log_message="pywin32 cannot be imported",
+        plugin_code="E_OUTLOOK_PYWIN32_MISSING",
     )
 
 
-def client_unsupported(message: str) -> MailqueryError:
-    return MailqueryError("E_CLIENT_UNSUPPORTED", message, HINT_UNSUPPORTED)
-
-
-def outlook_not_running() -> MailqueryError:
-    return MailqueryError(
-        "E_OUTLOOK_NOT_RUNNING",
-        "classic Outlook is not running (mailquery never launches it)",
-        HINT_NOT_RUNNING,
+def client_unsupported(message: str) -> PluginError:
+    """Classic Outlook is not registered or is older than the minimum version."""
+    return PluginError(
+        Reason.CLIENT_UNSUPPORTED,
+        hint=HINT_UNSUPPORTED,
+        detail=message,
+        log_message=message,
     )
 
 
-def client_busy() -> MailqueryError:
-    return MailqueryError(
-        "E_CLIENT_BUSY", "Outlook rejected the call because it is busy", HINT_BUSY
+def outlook_not_running() -> PluginError:
+    """No classic Outlook instance is available for attachment."""
+    return PluginError(
+        Reason.CLIENT_NOT_RUNNING,
+        hint=HINT_NOT_RUNNING,
+        detail="classic Outlook is not running (mailquery never launches it)",
+        log_message="classic Outlook is not running",
+        plugin_code="E_OUTLOOK_COM_UNAVAILABLE",
     )
 
 
-def permission_denied() -> MailqueryError:
-    return MailqueryError(
-        "E_PERMISSION", "Outlook denied access to its object model", HINT_PERMISSION
+def client_busy() -> PluginError:
+    """A transient COM rejection persisted after the single retry."""
+    return PluginError(
+        Reason.BUSY,
+        hint=HINT_BUSY,
+        detail="Outlook rejected the call because it is busy",
+        log_message="Outlook rejected the call because it is busy",
     )
 
 
-def client_timeout(seconds: float) -> MailqueryError:
-    return MailqueryError(
-        "E_CLIENT_TIMEOUT",
-        f"Outlook did not respond within {seconds:g} s (possible security prompt)",
-        HINT_TIMEOUT,
+def permission_denied() -> PluginError:
+    """Outlook denied programmatic access to its object model."""
+    return PluginError(
+        Reason.PERMISSION,
+        hint=HINT_PERMISSION,
+        detail="Outlook denied access to its object model",
+        log_message="Outlook denied access to its object model",
     )
 
 
-def readonly_violation(kind: str, name: str, reason: str) -> MailqueryError:
-    """``E_INTERNAL`` for a member the proxy refuses (raised before reaching COM)."""
-    return MailqueryError(
-        "E_INTERNAL",
-        f"read-only proxy refused {kind}.{name}: {reason}",
-        hint_readonly(),
+def client_timeout(seconds: float) -> PluginError:
+    """Outlook did not answer a COM call within the deadline."""
+    return PluginError(
+        Reason.TIMEOUT,
+        hint=HINT_TIMEOUT,
+        detail=f"Outlook did not respond within {seconds:g} s (possible security prompt)",
+        log_message="Outlook did not respond within the timeout",
+    )
+
+
+def timeout_detail(seconds: float) -> str:
+    """Detail reported through the abort callback when a COM call expires."""
+    return f"Outlook did not respond within {seconds:g} s (possible security prompt)"
+
+
+def readonly_violation(kind: str, name: str, reason: str) -> PluginError:
+    """A member the proxy refuses (raised before reaching COM)."""
+    detail = f"read-only proxy refused {kind}.{name}: {reason}"
+    return PluginError(
+        UNEXPECTED_COM_REASON,
+        hint=hint_readonly(),
+        detail=detail,
+        log_message=detail,
     )
 
 
@@ -363,7 +470,7 @@ def hresult_of(exc: BaseException) -> int | None:
     return value
 
 
-def map_com_error(exc: BaseException) -> MailqueryError:
+def map_com_error(exc: BaseException) -> PluginError:
     """Final mapping of a COM error, after any retry."""
     code = hresult_of(exc)
     if code in TRANSIENT_HRESULTS:
@@ -387,26 +494,37 @@ class Watchdog:
     when a COM call starts and disarms it when the call returns, so Python time
     between calls never counts. When a deadline expires, ``on_expire(self,
     seconds)`` runs in the watchdog thread; the default handler
-    (:func:`default_on_expire`) ends the process.
+    (:func:`default_on_expire`) calls the plugin context ``abort_on_timeout``
+    callback, which reports the timeout and ends the command.
 
     ``command`` is the running command (set by the backend's ``bind_command``);
     ``doctor_handler`` is the doctor-mode hook: when ``command`` is
     ``"doctor"`` and it is set, the default handler calls
     ``doctor_handler(seconds)`` instead, which must complete the report and end
-    the process with exit 0 (``OutlookBackend.bind_doctor_timeout``).
+    the process with exit 0.
     """
 
     def __init__(
-        self, *, timeout: float | None = None, on_expire: ExpireHandler | None = None
+        self,
+        *,
+        timeout: float | None = None,
+        on_expire: ExpireHandler | None = None,
+        context: PluginContext | None = None,
     ) -> None:
         self._timeout = timeout
         self._on_expire = on_expire
+        self._context = context
         self._cond = threading.Condition()
         self._deadline: float | None = None
         self._armed_seconds = 0.0
         self._thread: threading.Thread | None = None
         self.command: str | None = None
         self.doctor_handler: Callable[[float], None] | None = None
+
+    @property
+    def context(self) -> PluginContext | None:
+        """Plugin context whose callbacks report a timeout and log failures."""
+        return self._context
 
     @property
     def seconds(self) -> float:
@@ -465,47 +583,36 @@ class Watchdog:
             try:
                 handler(self, seconds)
             except Exception:  # noqa: BLE001 - the watchdog thread must survive
-                log_event(get_logger("mailquery.outlook"), logging.ERROR, text="event=watchdog_error", exc_info=True)
+                self._log_watchdog_error()
+
+    def _log_watchdog_error(self) -> None:
+        context = self._context
+        if context is None:
+            return
+        try:
+            context.log_event("watchdog_error", exc_info=True)
+        except Exception:  # noqa: BLE001 - logging never kills the watchdog thread
+            pass
 
 
 def default_on_expire(watchdog: Watchdog, seconds: float) -> None:
-    """Watchdog expiry outside ``doctor``: report ``E_CLIENT_TIMEOUT`` and ``os._exit(3)``.
+    """Watchdog expiry outside ``doctor``: abort through the plugin context.
 
-    Writes the error JSON (stdout) and its summary (stderr) exactly as the CLI
-    does, logs the error, flushes stdout, stderr and the log, and ends the
-    process: the main thread is blocked inside COM and cannot be interrupted.
+    In ``doctor`` mode with a ``doctor_handler``, that handler completes the
+    report and ends the process with exit 0. Otherwise the context
+    ``abort_on_timeout`` callback reports ``E_CLIENT_TIMEOUT`` and ends the
+    command; without a context the timeout error is raised directly.
     """
     if watchdog.doctor_mode and watchdog.doctor_handler is not None:
-        watchdog.doctor_handler(seconds)  # completes the doctor report, os._exit(0)
+        watchdog.doctor_handler(seconds)
         return
-    error = client_timeout(seconds)
-    command = watchdog.command or "-"
-    try:
-        from mailquery import cli  # lazy: the CLI owns the error rendering
-
-        try:
-            cli._report_error(error, command)
-        finally:
-            cli._log_error(get_logger("mailquery.cli"), command, error)
-    finally:
-        _flush_everything()
-        os._exit(error.exit_code)
+    context = watchdog.context
+    if context is None:
+        raise client_timeout(seconds)
+    context.abort_on_timeout(seconds, timeout_detail(seconds))
 
 
-def _flush_everything() -> None:
-    for stream in (sys.stdout, sys.stderr):
-        try:
-            stream.flush()
-        except Exception:  # noqa: BLE001 - best effort before os._exit
-            pass
-    for handler in logging.getLogger("mailquery").handlers:
-        try:
-            handler.flush()
-        except Exception:  # noqa: BLE001
-            pass
-
-
-#: The process-wide watchdog (a single daemon thread).
+#: The process-wide watchdog used when the caller passes none (a single daemon thread).
 WATCHDOG = Watchdog()
 
 
@@ -538,8 +645,8 @@ class ReadOnlyCom:
     Properties are read when accessed and methods when called, each one under
     the watchdog and the retry policy; the returned COM objects are proxies
     too. Everything else, every assignment or deletion and every private or
-    dunder name raises ``E_INTERNAL`` before the COM object is touched. The only
-    name answered by the proxy itself is ``__class__`` (the proxy class), so that
+    dunder name fails before the COM object is touched. The only name answered
+    by the proxy itself is ``__class__`` (the proxy class), so that
     ``isinstance`` checks keep working. A pywin32 object is called through its
     ``IDispatch`` directly (:func:`_direct_member`); any other target (the
     in-memory fake) through ``getattr``. The whitelist check is the same.
@@ -585,7 +692,9 @@ class ReadOnlyCom:
         return _wrap(value, result_kind, watchdog)
 
     def __setattr__(self, name: str, value: Any) -> None:
-        raise readonly_violation(object.__getattribute__(self, "_mq_kind"), name, "assignment")
+        raise readonly_violation(
+            object.__getattribute__(self, "_mq_kind"), name, "assignment"
+        )
 
     def __delattr__(self, name: str) -> None:
         raise readonly_violation(object.__getattribute__(self, "_mq_kind"), name, "deletion")
@@ -669,224 +778,3 @@ def _wrap(value: Any, kind: str | None, watchdog: Watchdog) -> Any:
         return value
     # An unexpected object from a scalar member: proxied with no member allowed.
     return ReadOnlyCom(value, "Opaque", watchdog)
-
-
-# --------------------------------------------------------------------------- #
-# Detection and connection
-# --------------------------------------------------------------------------- #
-
-
-def import_pywin32(gen_path: Path) -> Any:
-    """Import pywin32 with its cache confined to ``gen_path``; return ``win32com.client``.
-
-    ``win32com.__gen_path__`` (and the ``win32com.gen_py`` package path) are set
-    before ``win32com.client`` is imported, so the generated-code cache never
-    goes to ``%TEMP%``. Dispatch stays dynamic. Any import
-    failure is ``E_DEPENDENCY_MISSING``.
-    """
-    try:
-        import win32com
-    except ImportError as exc:
-        raise dependency_missing() from exc
-    target = Path(gen_path)
-    target.mkdir(parents=True, exist_ok=True)
-    win32com.__gen_path__ = str(target)
-    gen_py = sys.modules.get("win32com.gen_py")
-    if gen_py is not None and hasattr(gen_py, "__path__"):
-        gen_py.__path__ = [str(target)]
-    try:
-        import pythoncom  # noqa: F401 - initialises COM for this thread
-        import pywintypes  # noqa: F401
-        import win32com.client
-    except ImportError as exc:
-        raise dependency_missing() from exc
-    return win32com.client
-
-
-class WinRegistry:
-    """Read-only registry access with ``winreg`` (``get_value`` like the fake)."""
-
-    def get_value(self, hive: str, key: str, name: str = "") -> Any:
-        try:
-            import winreg
-        except ImportError as exc:  # not Windows
-            raise FileNotFoundError(2, "no Windows registry") from exc
-        roots = {
-            HKCR: winreg.HKEY_CLASSES_ROOT,
-            HKCU: winreg.HKEY_CURRENT_USER,
-            HKLM: winreg.HKEY_LOCAL_MACHINE,
-        }
-        with winreg.OpenKey(roots[hive.upper()], key, 0, winreg.KEY_READ) as handle:
-            value, _kind = winreg.QueryValueEx(handle, name)
-        return value
-
-
-def pywin32_gen_path() -> str | None:
-    """``win32com.__gen_path__`` if pywin32 is already imported (never imports it)."""
-    module = sys.modules.get("win32com")
-    value = getattr(module, "__gen_path__", None) if module is not None else None
-    return str(value) if value is not None else None
-
-
-def _policy_dword(registry: Any, name: str) -> int | None:
-    try:
-        value = registry.get_value(HKCU, OOM_POLICY_KEY, name)
-    except OSError:
-        return None
-    if isinstance(value, bool) or not isinstance(value, int):
-        return None
-    return value
-
-
-def oom_policy(registry: Any) -> tuple[str, int] | None:
-    """The Outlook security policy that decides programmatic access, or ``None``.
-
-    Read-only. Only with ``AdminSecurityMode = 3`` do the ``PromptOOM*`` values
-    apply. ``PromptOOMAddressInformationAccess`` covers what mailquery reads
-    (addresses, recipients, bodies, MAPI properties): deny (0) or prompt (1)
-    decide, then a deny of ``PromptOOMAddressBookAccess`` (Outlook then denies
-    every program), then approve (2). Missing values and 3 ("prompt based on
-    computer security") decide nothing.
-    """
-    if _policy_dword(registry, ADMIN_SECURITY_MODE) != ADMIN_SECURITY_MODE_GROUP_POLICY:
-        return None
-    information = _policy_dword(registry, PROMPT_OOM_ADDRESS_INFORMATION)
-    if information in (OOM_DENY, OOM_PROMPT):
-        return PROMPT_OOM_ADDRESS_INFORMATION, int(information)
-    if _policy_dword(registry, PROMPT_OOM_ADDRESS_BOOK) == OOM_DENY:
-        return PROMPT_OOM_ADDRESS_BOOK, OOM_DENY
-    if information == OOM_APPROVE:
-        return PROMPT_OOM_ADDRESS_INFORMATION, OOM_APPROVE
-    return None
-
-
-def active_antivirus(products: list[dict[str, Any]]) -> list[str]:
-    """Display names of the SecurityCenter2 antivirus products whose protection is on."""
-    names = []
-    for product in products:
-        try:
-            state = int(product.get("productState", 0))
-        except (TypeError, ValueError):
-            continue
-        if state & ANTIVIRUS_ENABLED_BIT:
-            names.append(str(product.get("displayName") or "unknown"))
-    return names
-
-
-def outlook_major_version(registry: Any) -> int | None:
-    """Major version from ``HKCR\\Outlook.Application\\CurVer`` (``None`` if not registered)."""
-    try:
-        value = registry.get_value(HKCR, CURVER_KEY, "")
-    except OSError:
-        return None
-    if not isinstance(value, str):
-        return None
-    try:
-        return int(value.rsplit(".", 1)[-1])
-    except ValueError:
-        return None
-
-
-def check_registration(registry: Any) -> int:
-    """Second detection step: registered and >= 16.0, else ``E_CLIENT_UNSUPPORTED``."""
-    major = outlook_major_version(registry)
-    if major is None:
-        raise client_unsupported("classic Outlook is not registered in COM")
-    if major < MIN_MAJOR_VERSION:
-        raise client_unsupported(
-            f"classic Outlook {major}.0 is not supported (16.0 or later is required)"
-        )
-    return major
-
-
-def connect(
-    *,
-    outlook_app: Any = None,
-    registry: Any = None,
-    pywin32: bool | None = None,
-    gen_path: Path | None = None,
-    watchdog: Watchdog | None = None,
-) -> ReadOnlyCom:
-    """Detect classic Outlook and return the read-only Application proxy.
-
-    ``outlook_app`` is the connector (``GetActiveObject(prog_id)``); without it,
-    pywin32's ``win32com.client`` is imported (cache in ``gen_path``) and used.
-    ``pywin32`` fixes the result of the pywin32 check (default: ``True`` with an
-    injected connector, else the real import). Never ``Dispatch``/``DispatchEx``
-    or ``EnsureDispatch``: Outlook is never launched.
-    """
-    guard = watchdog if watchdog is not None else WATCHDOG
-    if pywin32 is False:
-        raise dependency_missing()
-    connector = outlook_app
-    if connector is None:
-        if gen_path is None:
-            from mailquery.config import app_home
-
-            gen_path = app_home() / "tmp" / "gen_py"
-        connector = import_pywin32(gen_path)
-    check_registration(registry if registry is not None else WinRegistry())
-    try:
-        application = call_com(guard, lambda: connector.GetActiveObject(PROG_ID))
-    except ComCallError as exc:
-        if exc.hresult == MK_E_UNAVAILABLE:
-            raise outlook_not_running() from exc
-        if exc.hresult == CO_E_CLASSSTRING:
-            raise client_unsupported("classic Outlook is not registered in COM") from exc
-        raise
-    if application is None:
-        raise outlook_not_running()
-    return ReadOnlyCom(application, "Application", guard)
-
-
-# --------------------------------------------------------------------------- #
-# Read-only helpers outside the OOM
-# --------------------------------------------------------------------------- #
-
-
-def get_drive_type(root: str) -> int:
-    """``GetDriveTypeW`` of a drive root such as ``"Z:\\\\"`` (``DRIVE_REMOTE`` = 4).
-
-    Used to detect network PSTs; a removable disk is local. Outside
-    Windows it returns ``DRIVE_UNKNOWN``.
-    """
-    import ctypes
-
-    windll = getattr(ctypes, "windll", None)
-    if windll is None:
-        return DRIVE_UNKNOWN
-    return int(windll.kernel32.GetDriveTypeW(ctypes.c_wchar_p(str(root))))
-
-
-class WmiSecurityCenter:
-    """Read-only WMI query of ``root\\SecurityCenter2`` ``AntiVirusProduct``.
-
-    Same interface as the injected ``security_center`` of the tests:
-    :meth:`antivirus_products` returns ``[{"displayName", "productState"}]`` and
-    raises ``OSError`` when SecurityCenter2 cannot be queried (e.g. on Windows
-    Server). It does not go through the OOM whitelist: it never talks to Outlook.
-    """
-
-    MONIKER = "winmgmts:{impersonationLevel=impersonate}!\\\\.\\root\\SecurityCenter2"
-    QUERY = "SELECT displayName, productState FROM AntiVirusProduct"
-
-    def __init__(self, gen_path: Path) -> None:
-        self._gen_path = Path(gen_path)
-
-    def antivirus_products(self) -> list[dict[str, Any]]:
-        try:
-            client = import_pywin32(self._gen_path)
-            service = client.GetObject(self.MONIKER)
-            products = []
-            for product in service.ExecQuery(self.QUERY):
-                products.append(
-                    {
-                        "displayName": str(product.displayName),
-                        "productState": int(product.productState),
-                    }
-                )
-            return products
-        except MailqueryError as exc:
-            raise OSError(f"SecurityCenter2 unavailable: {exc.message}") from exc
-        except Exception as exc:  # noqa: BLE001 - any COM/WMI failure means "unavailable"
-            raise OSError(f"SecurityCenter2 unavailable: {type(exc).__name__}") from exc

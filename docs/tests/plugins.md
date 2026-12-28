@@ -203,3 +203,33 @@ Requisitos: RF-112, RF-114, RF-117, AC-179, AC-182, AC-188, AC-189 · Archivo: `
 | .17 | N | Shim `backends/__init__.py` solo importa `__future__` y `typing` a nivel de módulo (AST); sus stubs `get_backend`/`backend_class` lanzan `RuntimeError`. |
 | .18 | P/N | `paths.py`: `path_limits()` delega en `_platform`; layout `cache_root`/`message_dir`/`attachment_path`; fallback a `stable_identifier` por componente y por ruta; validación de `sanitized_name`; rechazo de uid vacío/sin driver/sin nativo/no prefijado (`E_USAGE`). |
 | .19 | P | `cli_style.py`: `supports_color` delega en `_platform`; variantes de `TerminalStyle` (colores, glifos ASCII/Unicode, reglas, pasos, `for_stream`). |
+
+#### UT-PL-09 — `AppleMailBackend` como plugin
+
+Requisitos: RF-113, RF-116, RF-118, AC-187 · Archivo: `tests/test_apple_mail_plugin.py`
+
+**Tabla: Casos de UT-PL-09**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | N | `check_compatibility()` en no-macOS lanza `PluginError` con `Reason.OS_INCOMPATIBLE` y `plugin_code="E_APPLE_MAIL_UNSUPPORTED_OS"`. |
+| .02 | P | `W_ACCOUNT_LABELS_UNAVAILABLE` se emite vía `PluginContext.emit_warning` y llega a `warnings` de la operación, sin `labels_available` ni `E_ACCOUNT_LABELS_UNAVAILABLE`. |
+| .03 | P | `BodySource.location` lleva la ruta del `.emlx` del mensaje (y `None` cuando no hay), en lugar de `emlx_path`. |
+| .04 | P | `MessageRow.dedupe_key` transporta el `global_message_id` del mensaje en las filas de Apple Mail. |
+| .05 | N | Los fallos de store `BUSY`, `STORE_NOT_FOUND`, `SCHEMA_UNSUPPORTED` y `PERMISSION` del backend lanzan `PluginError` con su `Reason` y un `plugin_code` del plugin. |
+
+#### UT-PL-10 — `OutlookBackend` como plugin
+
+Requisitos: RF-113, RF-116, RF-118, AC-187 · Archivo: `tests/test_outlook_plugin.py`
+
+**Tabla: Casos de UT-PL-10**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | N | `check_compatibility()` en no-Windows lanza `PluginError` con `Reason.OS_INCOMPATIBLE` y `plugin_code="E_OUTLOOK_UNSUPPORTED_OS"`. |
+| .02 | N | `check_compatibility()` en Windows sin `pywin32` lanza `PluginError` con `Reason.DEPENDENCY_MISSING` y `plugin_code="E_OUTLOOK_PYWIN32_MISSING"`. |
+| .03 | P | `Capabilities.execution` de `OutlookBackend` es `"direct"`. |
+| .04 | P | `W_STORE_EXCLUDED` se emite vía `PluginContext.emit_warning` y llega a `warnings` de la operación. |
+| .05 | P | `AccountRow.excluded_reason` de una cuenta declarada excluida lleva el motivo de la exclusión. |
+| .06 | N | Outlook no en ejecución lanza `PluginError(Reason.CLIENT_NOT_RUNNING, plugin_code="E_OUTLOOK_COM_UNAVAILABLE")`. |
+| .07 | P | El watchdog COM llama a `PluginContext.abort_on_timeout()` del contexto inyectado cuando vence el plazo. |

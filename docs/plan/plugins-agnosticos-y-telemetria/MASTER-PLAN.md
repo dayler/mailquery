@@ -30,10 +30,10 @@ Ninguna.
 | [M02 — Superficie ampliada `mailquery.plugins` y protocolo `backends/base.py`](M02-plugins-api-base.md) | — (UC 1) | ✅ | M01 | AC-181, AC-186, AC-187 | 2 | 1 |
 | [M03 — `uid` prefijado, `state.json` `schema: 3` y `logging_setup` con `_platform.py`](M03-uid-state-logging.md) | — (UC 1) | ✅ | M01 | AC-179, AC-185 | 2 | 1 |
 | [M04 — Registro dinámico de entry points y migración a `_platform.py`](M04-registry-platform.md) | — (UC 1) | ✅ | M02 | AC-182, AC-188, AC-189 | 3 | 1 |
-| [M05 — Módulos base del plugin `apple_mail` (`store`, `emlx`, `accounts`)](M05-apple-mail-modulos.md) | — (UC 1) | ⚪ | M04 | AC-180, AC-187 | 4 | 2 |
-| [M06 — `AppleMailBackend`, retirada de legados y tests de `apple_mail`](M06-apple-mail-backend.md) | — (UC 1) | ⚪ | M05 | AC-180, AC-187 | 5 | 2 |
-| [M07 — Módulos base del plugin `outlook` (COM y auxiliares)](M07-outlook-modulos.md) | — (UC 1) | ⚪ | M04 | AC-180, AC-187 | 4 | 2 |
-| [M08 — `OutlookBackend`, retirada de legados y tests de `outlook`](M08-outlook-backend.md) | — (UC 1) | ⚪ | M07 | AC-180, AC-187 | 5 | 2 |
+| [M05 — Módulos base del plugin `apple_mail` (`store`, `emlx`, `accounts`)](M05-apple-mail-modulos.md) | — (UC 1) | ✅ | M04 | AC-180, AC-187 | 4 | 2 |
+| [M06 — `AppleMailBackend`, retirada de legados y tests de `apple_mail`](M06-apple-mail-backend.md) | — (UC 1) | ✅ | M05 | AC-180, AC-187 | 5 | 2 |
+| [M07 — Módulos base del plugin `outlook` (COM y auxiliares)](M07-outlook-modulos.md) | — (UC 1) | ✅ | M04 | AC-180, AC-187 | 4 | 2 |
+| [M08 — `OutlookBackend`, retirada de legados y tests de `outlook`](M08-outlook-backend.md) | — (UC 1) | ✅ | M07 | AC-180, AC-187 | 5 | 2 |
 | [M09 — Empaquetado y configuración con prefijo `<driver>:` obligatorio](M09-packaging-config.md) | — (UC 1) | ⚪ | M03, M06, M08 | AC-180, AC-185 | 6 | 3 |
 | [M10 — `config_cli`, `init_wizard` y `mailboxes_text` sin backend nativo](M10-config-cli-init-mailboxes.md) | — (UC 1) | ⚪ | M09 | AC-185, AC-188 | 7 | 3 |
 | [M11 — Motor de consultas (`search_plugins`, `search`, `output`): degradación parcial, `body_html` y `cursors`](M11-search-degradacion-cursors.md) | — (UC 1) | ⚪ | M03, M09 | AC-181, AC-182, AC-183, AC-185, AC-187, AC-188 | 7 | 3 |
