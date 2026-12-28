@@ -683,7 +683,12 @@ class MailboxCounterTests(StoreTestCase, unittest.TestCase):
 
 
 class PluginImportBoundaryTests(unittest.TestCase):
-    """AC-180: plugin modules import only stdlib and the public plugin API."""
+    """AC-180: plugin modules import only the public plugin API from mailquery.
+
+    Optional third-party dependencies (for example pywin32 on Windows) are
+    allowed; only imports of mailquery modules outside ``mailquery.plugins``
+    violate the plugin boundary (RF-113).
+    """
 
     SOURCE_ROOT = Path(__file__).resolve().parents[1] / "src" / "mailquery_plugins"
 
@@ -702,7 +707,7 @@ class PluginImportBoundaryTests(unittest.TestCase):
                 names.append(node.module or "")
         return names
 
-    def test_plugin_modules_import_only_public_plugin_api_and_stdlib(self) -> None:
+    def test_plugin_modules_import_only_public_plugin_api(self) -> None:
         violations: list[str] = []
         for path in self._modules():
             for name in self._imported_names(path):
@@ -715,6 +720,9 @@ class PluginImportBoundaryTests(unittest.TestCase):
                 elif root not in sys.stdlib_module_names and root not in (
                     "mailquery_plugins",
                     "mailquery",
+                    "win32com",
+                    "pythoncom",
+                    "pywintypes",
                 ):
                     violations.append(f"{path.name}: {name}")
         self.assertEqual(violations, [])
