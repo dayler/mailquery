@@ -205,3 +205,10 @@ La medición ad-hoc de M05 (87.4 % con `--source=src/mailquery_plugins`, registr
 
 - **Colisión de ID `UT-CFG-12` con M17:** tras este cierre `UT-CFG-12` (.01–.15) queda activo en `tests/test_config_cli_unit.py`, pero `TRAZABILIDAD.md` (AC-192, columna Tests) y `M17-telemetry-config-core.md` (L75/L79/L89) lo pre-registran para `tests/test_telemetry.py`. Al planificar M17 (lote 5) se asignará el siguiente ID libre (`UT-CFG-13`, a confirmar con `docs/tests/retired.md`) y se actualizarán esas tres líneas del brief M17 y la fila AC-192 de TRAZABILIDAD. No bloquea el lote 4.
 - **Tope de líneas de `docs/tests/cli-config.md`:** pasa de 464 a 489 líneas (ya superaba el tope de 300 del formato de área antes del cierre). La partición del área se difiere a un cierre posterior (M16/lote 5); no bloquea el lote 4.
+
+### M13 — CLI/doctor/--version unificados (lote 4, orquestador)
+
+- **Integración:** merge `--no-ff` de `feature/plugins-agnosticos-y-telemetria-m13` (punta `fd79f4d`) en `batch-4` → `de1ba2d`; árbol limpio; `git diff --check a24992c...HEAD` exit 0. Puerta `run-test.py one tests/test_cli_unified.py tests/test_doctor.py` → `Ran 50 tests`, `OK`; `verify-milestone.py` `status: PASS`, `functional_status: PASS`, `clean`, 8 ficheros; cov acotada `cli_doctor.py` 85.6%. `cli.py` 3269→1947 (NO-CRECEN), `cli_doctor.py` 780 (≤800), `test_cli_unified.py` 453, `test_doctor.py` 1036 (tope).
+- **Review:** reviewer-a APROBADO (`work/M13-review-a.md`, `fd79f4d`): 0 bloqueantes/mayores/menores, 2 nits documentales sin acción; ronda 2 omitida (sin hallazgos que revisar).
+- **Telemetría:** implementer-m13 (sesión `81bd8855-846`) 124 llamadas / 308k de pico ⇒ ALERTA DOBLE (calls>100 y pico>150k) ACEPTADA sin relanzamiento: trabajo completo y verificado en verde, 0 relanzamientos, precedente M11 (197/311k) y M13 es el milestone más grande del lote; no queda trabajo que dividir. reviewer-m13-a (sesión `1288e32b-373`) 22 llamadas / 95k de pico ⇒ ok. Relanzamientos del lote 4 hasta ahora: 0.
+- **Worktrees:** `.worktrees/m13` retirado tras verificar ancestro; rama `-m13` conservada hasta el cierre del lote. Siguiente: M14a (`mcp_server.py`).
