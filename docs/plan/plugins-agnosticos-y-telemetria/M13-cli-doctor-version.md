@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/arquitectura-plugins-agnostica.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 9 / 4. **Rama de lote:** `feature/plugins-agnosticos-y-telemetria-batch-4`. **Rama de milestone:** `feature/plugins-agnosticos-y-telemetria-m13`, creada desde la punta de la rama de lote.
-- **Commit base:** (entregado por el orquestador al lanzar). **Línea base de suite:** (entregada por el orquestador al lanzar).
+- **Commit base:** `a24992c` (punta batch-4 con el brief M13 actualizado). **Línea base de suite:** no ejecutada en el arranque; R-01 (import de `mailquery.cli` roto en la base) quedó resuelto en este milestone y el gate es el acotado de sus dos módulos de test.
 - **Depende de:** M10 (`config_cli`, `init_wizard`, `mailboxes_text`), M12 (`attachments/engine.py`, `search.py`, `search_plugins.py`). **Usado por:** M14a, M14b, M15a–M15e, M18.
 - **ACs:** AC-179 (`event=start` sin `backend=` en `cli.py`), AC-181 (paridad de plugin externo en `doctor`), AC-183 (fallos agregados en `cli.py`), AC-184 (`doctor` unificado), AC-185 (`mailboxes --account` exigiendo `<driver>:`), AC-186 (sobre plano de errores en CLI), AC-188 (`--version` sin `backend` ni filtro SO), AC-189 (carga diferida estricta en todos los comandos).
 
@@ -84,9 +84,9 @@ En la punta del lote 4 (reubicados por explorer-b4; buscar por nombre si derivan
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Crear `cli_doctor.py` con `doctor` unificado y `W_PLUGIN_UNAVAILABLE` | ⚪ |
-| 2 | Actualizar `cli.py`, `cli_help.py`, retirar shims de D-06 y actualizar `tests/mocks/__init__.py` y `tests/help_expectations.py` | ⚪ |
-| 3 | Crear `tests/test_cli_unified.py` (`UT-CLI-28`) y actualizar `tests/test_doctor.py` (`UT-DR-11`), evidencia y cierre | ⚪ |
+| 1 | Crear `cli_doctor.py` con `doctor` unificado y `W_PLUGIN_UNAVAILABLE` | ✅ |
+| 2 | Actualizar `cli.py`, `cli_help.py`, retirar shims de D-06 y actualizar `tests/mocks/__init__.py` y `tests/help_expectations.py` | ✅ |
+| 3 | Crear `tests/test_cli_unified.py` (`UT-CLI-28`) y actualizar `tests/test_doctor.py` (`UT-DR-11`), evidencia y cierre | ✅ |
 
 ## Pruebas
 
@@ -123,3 +123,4 @@ La indicada en `REGLAS.md`, más confirmación de que `cli.py` no creció y `cli
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 1–3 | `src/mailquery/cli_doctor.py` (nuevo, 780 líneas): `doctor` unificado solo con los 6 chequeos comunes en `checks[]` y todos los plugins declarados en `plugins[]` (sección `{driver, checks}` con `doctor_checks()`, `config` propio, `plugin` fallido y `W_PLUGIN_UNAVAILABLE`; sin `[scope]`, `plugins: []` sin abrir nada). `src/mailquery/cli.py` (1947 líneas, sin crecer desde 3269): CLI sobre `BackendRegistry`/`search_plugins`, `--version` agnóstico alfabético desde metadata sin importar ni filtrar por SO, `event=start command= drivers=` sin `backend=`, `--account` con `<driver>:` vía `mailboxes_text`, sobre plano de error para 1/N fallos, `show`/`attachment` con fallos agregados de drivers, `_report_error` con línea de plugin para `plugin_code`, carga diferida estricta. `cli_help.py` (234 líneas) con epílogo de `doctor` y ejemplos `<driver>:<native_id>`; retirados `ExcludedStoreError`, `src/mailquery/backends/__init__.py` y parche legado de `tests/mocks/__init__.py`; `tests/help_expectations.py` alineado byte a byte. `tests/test_cli_unified.py` (453 líneas, `UT-CLI-28.01–.15`) y `tests/test_doctor.py` reescrito (1036 líneas, `UT-DR-01–09`, `UT-DR-11.01–.06`, `DOC-12`). Puertas: gate 1 `Ran 50 tests in 1.199s` — `OK`; cobertura acotada de `cli_doctor.py` 85.6%; `verify-milestone.py` PASS (clean, 8 archivos Python comprobados); `attachment --help` coincide byte a byte con `help_expectations`. Propuestas en `work/M13-proposals.md`; evidencia en `evidencia/M13.md`. |
