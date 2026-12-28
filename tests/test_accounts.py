@@ -1,4 +1,4 @@
-"""Tests for :mod:`mailquery.accounts` against the synthetic Accounts4.sqlite."""
+"""Tests for :mod:`mailquery_plugins.apple_mail.accounts` against the synthetic Accounts4.sqlite."""
 
 from __future__ import annotations
 
@@ -11,8 +11,12 @@ from pathlib import Path
 from unittest import mock
 
 from tests.fixtures import make_fixtures as fixtures
-from mailquery import accounts as accounts_module
-from mailquery.accounts import AccountLabel, AccountLabels, default_accounts_db_path
+from mailquery_plugins.apple_mail import accounts as accounts_module
+from mailquery_plugins.apple_mail.accounts import (
+    AccountLabel,
+    AccountLabels,
+    default_accounts_db_path,
+)
 
 
 def _snapshot(root: Path) -> dict[str, tuple[int, int, str]]:
@@ -78,6 +82,7 @@ class FixtureLabelTests(AccountsTestCase):
         labels = self.labels()
         self.assertTrue(labels.available)
         self.assertIsNone(labels.warning)
+        self.assertIsNone(labels.unavailable_warning())
 
     def test_all_exposes_only_mail_accounts(self) -> None:
         labels = self.labels()
@@ -198,6 +203,14 @@ class FixtureLabelTests(AccountsTestCase):
 
 
 class UnavailableLabelsTests(AccountsTestCase):
+    def test_unavailable_warning_reports_code_and_reason(self) -> None:
+        self.assertEqual(accounts_module.W_ACCOUNT_LABELS_UNAVAILABLE, "W_ACCOUNT_LABELS_UNAVAILABLE")
+        labels = self.labels(self.fx.root / "no-such" / "Accounts4.sqlite")
+        warning = labels.unavailable_warning()
+        self.assertIsNotNone(warning)
+        self.assertTrue(warning.startswith("W_ACCOUNT_LABELS_UNAVAILABLE: "))
+        self.assertIn("not found", warning)
+
     def test_missing_database(self) -> None:
         labels = self.labels(self.fx.root / "no-such" / "Accounts4.sqlite")
         self.assertFalse(labels.available)

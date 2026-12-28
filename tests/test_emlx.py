@@ -1,10 +1,10 @@
-"""Tests for :mod:`mailquery.emlx` (PRD 9.5 and 17).
+"""Tests for :mod:`mailquery_plugins.apple_mail.emlx` (PRD 9.5 and 17).
 
 Everything runs against the synthetic fixture built by
 ``tests/fixtures/make_fixtures.py``; the real ``~/Library/Mail`` store is never
 touched. ``resolve_path`` is exercised through a minimal fake store, so this
-module does not depend on ``mailquery.store``; one canary test uses the real
-store.
+module does not depend on ``mailquery_plugins.apple_mail.store``; one canary
+test uses the real store.
 """
 
 from __future__ import annotations
@@ -17,11 +17,14 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from types import SimpleNamespace
 
-from mailquery.emlx import (
+from mailquery_plugins.apple_mail.emlx import (
     HEADER_NAMES,
+    AttachmentReadError,
     EmlxMessage,
-    html_to_text,
+    attachment_stream,
+    parse_attachments,
     parse_emlx,
+    parse_emlx_headers,
     resolve_path,
 )
 from tests.fixtures.make_fixtures import (
@@ -239,6 +242,7 @@ class ParseEmlxTests(EmlxTestCase):
         sent = parsedate_to_datetime(result.headers["Date"])
         self.assertIsNotNone(sent.tzinfo)
         self.assertIn("Your annual report for 2025 is ready to download.", result.body_text)
+        self.assertIsNone(result.body_html)
         self.assertEqual(result.attachments, ())
 
     def test_parse_multipart_with_attachment_2714(self) -> None:
@@ -249,8 +253,10 @@ class ParseEmlxTests(EmlxTestCase):
         self.assertFalse(result.partial)
         self.assertEqual(result.headers["Subject"], "Invoice 2026-10")
         self.assertIn("finance@fixture.example", result.headers["Cc"])
-        # The body comes from the HTML part; this fixture carries the same text in both.
-        self.assertEqual(result.body_text, "Please find the invoice attached.")
+        # The body comes from the HTML part: raw HTML is returned for the core to convert.
+        self.assertEqual(result.body_text, "")
+        self.assertIsNotNone(result.body_html)
+        self.assertIn("Please find the invoice <b>attached</b>.", result.body_html)
         self.assertEqual(result.attachments, ("invoice-2026-10.pdf",))
         self.assertEqual(result.warnings, ())
 
@@ -264,6 +270,7 @@ class ParseEmlxTests(EmlxTestCase):
         self.assertTrue(result.readable)
         self.assertEqual(result.headers["Subject"], "Factura septiembre")
         self.assertEqual(result.body_text, "Adjuntamos la factura de septiembre.")
+        self.assertIsNone(result.body_html)
         self.assertEqual(result.attachments, ("factura-79658.pdf",))
         self.assertEqual(result.warnings, ())
 
@@ -274,7 +281,10 @@ class ParseEmlxTests(EmlxTestCase):
         self.assertTrue(result.available)
         self.assertTrue(result.readable)
         self.assertEqual(result.headers["Subject"], "HTML only")
-        self.assertEqual(result.body_text, "HTML only There is no plain text part.")
+        self.assertEqual(result.body_text, "")
+        self.assertIsNotNone(result.body_html)
+        self.assertIn("<h1>HTML only</h1>", result.body_html)
+        self.assertIn("There is no plain text part.", result.body_html)
         self.assertEqual(result.warnings, ())
 
     def test_parse_html_only_message_83150(self) -> None:
@@ -282,7 +292,9 @@ class ParseEmlxTests(EmlxTestCase):
 
         self.assertTrue(result.readable)
         self.assertEqual(result.headers["Subject"], "Flagged reminder")
-        self.assertEqual(result.body_text, "Remember this.")
+        self.assertEqual(result.body_text, "")
+        self.assertIsNotNone(result.body_html)
+        self.assertIn("<p>Remember <b>this</b>.</p>", result.body_html)
 
     def test_parse_corrupt_message_83180(self) -> None:
         result = parse_emlx(self.resolved(83180))
@@ -290,6 +302,7 @@ class ParseEmlxTests(EmlxTestCase):
         self.assertTrue(result.available)
         self.assertFalse(result.readable)
         self.assertEqual(result.body_text, "")
+        self.assertIsNone(result.body_html)
         self.assertEqual(result.headers, {name: "" for name in HEADER_NAMES})
         self.assertEqual(result.attachments, ())
         self.assertEqual(len(result.warnings), 1)
@@ -304,6 +317,7 @@ class ParseEmlxTests(EmlxTestCase):
         self.assertIn(
             "No Message-ID header is available for this message.", result.body_text
         )
+        self.assertIsNone(result.body_html)
 
     def test_parse_missing_file_does_not_raise(self) -> None:
         result = parse_emlx(self.tmp / "missing.emlx")
@@ -312,6 +326,7 @@ class ParseEmlxTests(EmlxTestCase):
         self.assertFalse(result.readable)
         self.assertFalse(result.partial)
         self.assertEqual(result.body_text, "")
+        self.assertIsNone(result.body_html)
         self.assertEqual(result.headers, {name: "" for name in HEADER_NAMES})
         self.assertEqual(len(result.warnings), 1)
         self.assertTrue(result.warnings[0].startswith("W_BODY_UNREADABLE:"))
@@ -332,6 +347,7 @@ class ParseEmlxTests(EmlxTestCase):
         self.assertTrue(result.available)
         self.assertFalse(result.readable)
         self.assertEqual(result.body_text, "")
+        self.assertIsNone(result.body_html)
         self.assertTrue(result.warnings)
         self.assertTrue(result.warnings[0].startswith("W_EMLX_CORRUPT:"))
 
@@ -352,6 +368,7 @@ class ParseEmlxTests(EmlxTestCase):
         self.assertTrue(result.readable)
         self.assertEqual(result.headers["Subject"], "Recovered message")
         self.assertEqual(result.body_text, "Recovered body.")
+        self.assertIsNone(result.body_html)
         self.assertTrue(result.warnings)
         self.assertTrue(
             all(warning.startswith("W_EMLX_CORRUPT:") for warning in result.warnings)
@@ -373,6 +390,7 @@ class ParseEmlxTests(EmlxTestCase):
         self.assertTrue(result.readable)
         self.assertEqual(result.headers["Subject"], "Truncated container")
         self.assertEqual(result.body_text, "Short body.")
+        self.assertIsNone(result.body_html)
         self.assertTrue(result.warnings)
         self.assertTrue(result.warnings[0].startswith("W_EMLX_CORRUPT:"))
 
@@ -391,6 +409,7 @@ class ParseEmlxTests(EmlxTestCase):
         self.assertTrue(result.readable)
         self.assertEqual(result.headers["Subject"], "Foreign trailer")
         self.assertEqual(result.body_text, "Body with a foreign trailer.")
+        self.assertIsNone(result.body_html)
         self.assertEqual(result.warnings, ())
 
     def test_parse_smime_encrypted_is_unreadable(self) -> None:
@@ -417,6 +436,7 @@ class ParseEmlxTests(EmlxTestCase):
         self.assertTrue(result.available)
         self.assertFalse(result.readable)
         self.assertEqual(result.body_text, "")
+        self.assertIsNone(result.body_html)
         self.assertTrue(result.warnings)
         self.assertTrue(
             all(warning.startswith("W_BODY_UNREADABLE:") for warning in result.warnings)
@@ -446,8 +466,54 @@ class ParseEmlxTests(EmlxTestCase):
 
         self.assertFalse(result.readable)
         self.assertEqual(result.body_text, "")
+        self.assertIsNone(result.body_html)
         self.assertTrue(result.warnings)
         self.assertTrue(result.warnings[0].startswith("W_BODY_UNREADABLE:"))
+
+    def test_parse_joins_multiple_html_parts(self) -> None:
+        payload = (
+            b"From: Sender <sender@fixture.example>\r\n"
+            b"Subject: Two HTML parts\r\n"
+            b"MIME-Version: 1.0\r\n"
+            b'Content-Type: multipart/mixed; boundary="b"\r\n'
+            b"\r\n"
+            b"--b\r\n"
+            b"Content-Type: text/html; charset=utf-8\r\n"
+            b"\r\n"
+            b"<p>First part</p>\r\n"
+            b"--b\r\n"
+            b"Content-Type: text/html; charset=utf-8\r\n"
+            b"\r\n"
+            b"<p>Second part</p>\r\n"
+            b"--b--\r\n"
+        )
+        path = self.tmp / "two-html.emlx"
+        path.write_bytes(_container(payload))
+
+        result = parse_emlx(path)
+
+        self.assertTrue(result.readable)
+        self.assertEqual(result.body_text, "")
+        self.assertEqual(result.body_html, "<p>First part</p>\n<p>Second part</p>")
+
+    def test_parse_detects_reply_evidence_and_sender_headers(self) -> None:
+        payload = (
+            b"From: Reply Sender <reply@fixture.example>\r\n"
+            b"Subject: Re: Earlier message\r\n"
+            b"Authentication-Results: spf=pass\r\n"
+            b"Reply-To: replies@fixture.example\r\n"
+            b"In-Reply-To: <earlier@fixture.example>\r\n"
+            b"\r\n"
+            b"Reply body.\r\n"
+        )
+        path = self.tmp / "reply.emlx"
+        path.write_bytes(_container(payload))
+
+        result = parse_emlx(path)
+
+        self.assertTrue(result.reply_evidence)
+        self.assertEqual(result.authentication_results, "spf=pass")
+        self.assertEqual(result.reply_to, "replies@fixture.example")
 
     def test_parse_does_not_write_the_file(self) -> None:
         path = self.resolved(830)
@@ -457,38 +523,133 @@ class ParseEmlxTests(EmlxTestCase):
         self.assertEqual(before, after)
 
 
-class HtmlToTextTests(unittest.TestCase):
-    """``html.parser`` based HTML to text conversion."""
+class ParseHeadersTests(EmlxTestCase):
+    """Header-only reads and sender-header fields."""
 
-    def test_strips_script_style_and_decodes_entities(self) -> None:
-        html = (
-            "<html><head><title>ignored</title><style>p{color:red}</style></head>"
-            "<body><p>a &amp; b &#8212; c</p>"
-            "<script>alert('ignored')</script></body></html>"
+    def test_parse_headers_reads_block_without_body(self) -> None:
+        parsed = parse_emlx_headers(self.resolved(830))
+        self.assertTrue(parsed.read)
+        self.assertEqual(parsed.headers["Subject"], "Annual report 2025")
+        self.assertIsNone(parsed.authentication_results)
+        self.assertIsNone(parsed.reply_to)
+
+    def test_parse_headers_missing_file_is_unread(self) -> None:
+        parsed = parse_emlx_headers(self.tmp / "missing.emlx")
+        self.assertFalse(parsed.read)
+        self.assertEqual(parsed.headers, {name: "" for name in HEADER_NAMES})
+        self.assertIsNone(parsed.authentication_results)
+        self.assertIsNone(parsed.reply_to)
+
+    def test_parse_headers_rejects_invalid_length_line(self) -> None:
+        path = self.tmp / "invalid-headers.emlx"
+        path.write_bytes(b"not-a-length\nFrom: a@b\r\n\r\nBody.\r\n")
+        self.assertFalse(parse_emlx_headers(path).read)
+
+
+class AttachmentParsingTests(EmlxTestCase):
+    """Attachment metadata and streams from inline and externalized parts."""
+
+    def test_parse_attachments_inline_part(self) -> None:
+        parsed = parse_attachments(self.resolved(2714), native_uid=2714)
+        self.assertTrue(parsed.available)
+        self.assertTrue(parsed.readable)
+        self.assertIsNone(parsed.smime)
+        self.assertEqual(len(parsed.items), 1)
+        item = parsed.items[0]
+        self.assertEqual(item.index, 1)
+        self.assertEqual(item.name, "invoice-2026-10.pdf")
+        self.assertEqual(item.native_order_key, "1")
+        self.assertIsNone(item.unavailable_reason)
+        self.assertIsNotNone(item.size_bytes)
+
+    def test_attachment_stream_inline_part(self) -> None:
+        path = self.resolved(2714)
+        item = parse_attachments(path, native_uid=2714).items[0]
+        data = b"".join(attachment_stream(path, 1, native_uid=2714))
+        self.assertEqual(len(data), item.size_bytes)
+
+    def test_parse_attachments_externalized_part(self) -> None:
+        parsed = parse_attachments(self.resolved(79658), native_uid=79658)
+        self.assertTrue(parsed.readable)
+        item = parsed.items[0]
+        self.assertEqual(item.name, "factura-79658.pdf")
+        self.assertIsNone(item.unavailable_reason)
+        self.assertIsNotNone(item.external_path)
+        self.assertIsNotNone(item.size_bytes)
+
+    def test_attachment_stream_externalized_part(self) -> None:
+        path = self.resolved(79658)
+        data = b"".join(attachment_stream(path, 1, native_uid=79658))
+        self.assertEqual(data, b"synthetic externalized attachment\n")
+
+    def test_externalized_part_without_file_is_unsupported(self) -> None:
+        path = self.resolved(79658)
+        item = parse_attachments(path, native_uid=999999).items[0]
+        self.assertEqual(item.unavailable_reason, "unsupported")
+        with self.assertRaises(AttachmentReadError) as ctx:
+            list(attachment_stream(path, 1, native_uid=999999))
+        self.assertEqual(ctx.exception.reason, "unsupported")
+
+    def test_attachment_stream_rejects_missing_index(self) -> None:
+        with self.assertRaises(AttachmentReadError) as ctx:
+            list(attachment_stream(self.resolved(2714), 9, native_uid=2714))
+        self.assertEqual(ctx.exception.reason, "not_local")
+
+    def test_corrupt_base64_attachment_is_corrupt(self) -> None:
+        payload = (
+            b"From: Attachments <attachments@fixture.example>\r\n"
+            b"Subject: Corrupt attachment\r\n"
+            b"MIME-Version: 1.0\r\n"
+            b'Content-Type: multipart/mixed; boundary="b"\r\n'
+            b"\r\n"
+            b"--b\r\n"
+            b"Content-Type: text/plain\r\n"
+            b"\r\n"
+            b"Body.\r\n"
+            b"--b\r\n"
+            b"Content-Type: application/octet-stream; name=broken.pdf\r\n"
+            b"Content-Disposition: attachment; filename=broken.pdf\r\n"
+            b"Content-Transfer-Encoding: base64\r\n"
+            b"\r\n"
+            b"!!! not valid base64 !!!\r\n"
+            b"--b--\r\n"
         )
-        self.assertEqual(html_to_text(html), "a & b — c")
+        path = self.tmp / "corrupt-attachment.emlx"
+        path.write_bytes(_container(payload))
+        item = parse_attachments(path, native_uid=1).items[0]
+        self.assertEqual(item.unavailable_reason, "corrupt")
+        with self.assertRaises(AttachmentReadError) as ctx:
+            list(attachment_stream(path, 1, native_uid=1))
+        self.assertEqual(ctx.exception.reason, "corrupt")
 
-    def test_block_elements_separate_words(self) -> None:
-        self.assertEqual(
-            html_to_text("<h1>Title</h1><p>First</p><p>Second</p>"),
-            "Title First Second",
+    def test_parse_attachments_missing_file_is_unreadable(self) -> None:
+        parsed = parse_attachments(self.tmp / "missing.emlx")
+        self.assertFalse(parsed.available)
+        self.assertFalse(parsed.readable)
+        self.assertEqual(parsed.items, ())
+
+    def test_parse_attachments_smime_is_unreadable(self) -> None:
+        payload = (
+            b"From: Secure Sender <secure@fixture.example>\r\n"
+            b"Subject: Encrypted message\r\n"
+            b"MIME-Version: 1.0\r\n"
+            b'Content-Type: multipart/encrypted; protocol="application/pkcs7-mime"; '
+            b'boundary="enc-boundary"\r\n'
+            b"\r\n"
+            b"--enc-boundary\r\n"
+            b"Content-Type: application/pkcs7-mime; smime-type=enveloped-data\r\n"
+            b"\r\n"
+            b"Y2lwaGVydGV4dA==\r\n"
+            b"--enc-boundary--\r\n"
         )
-        self.assertEqual(html_to_text("line one<br>line two"), "line one line two")
-
-    def test_collapses_whitespace(self) -> None:
-        self.assertEqual(html_to_text("  <p>Hello \n\t  world</p>  "), "Hello world")
-
-    def test_empty_and_non_string_inputs(self) -> None:
-        self.assertEqual(html_to_text(""), "")
-        self.assertEqual(html_to_text("<html><body></body></html>"), "")
-        self.assertEqual(html_to_text(None), "")  # type: ignore[arg-type]
-
-    def test_plain_text_passes_through(self) -> None:
-        self.assertEqual(html_to_text("just plain text"), "just plain text")
-
-    def test_malformed_html_does_not_raise(self) -> None:
-        self.assertEqual(html_to_text("<p>unclosed <b>bold"), "unclosed bold")
-        self.assertEqual(html_to_text("<<<>>> &;&"), "<<<>>> &;&")
+        path = self.tmp / "encrypted-attachments.emlx"
+        path.write_bytes(_container(payload))
+        parsed = parse_attachments(path, native_uid=1)
+        self.assertEqual(parsed.smime, "encrypted")
+        self.assertFalse(parsed.readable)
+        with self.assertRaises(AttachmentReadError) as ctx:
+            list(attachment_stream(path, 1, native_uid=1))
+        self.assertEqual(ctx.exception.reason, "unreadable")
 
 
 class RealStoreIntegrationTests(unittest.TestCase):
@@ -499,7 +660,7 @@ class RealStoreIntegrationTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        from mailquery import store as store_module
+        from mailquery_plugins.apple_mail import store as store_module
 
         cls.fx = build_store()
         cls._tmpdir = tempfile.TemporaryDirectory(prefix="mailquery-test-emlx-store-")
