@@ -61,9 +61,9 @@ Ninguno (`backend.py` delega en los 6 módulos de M07).
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Crear `outlook/{__init__,backend}.py` y eliminar `outlook.py`/`outlook_com.py` legados | ⚪ |
-| 2 | Crear `tests/test_outlook_plugin.py` | ⚪ |
-| 3 | Tests, cobertura, verificación de límites y evidencia | ⚪ |
+| 1 | Crear `outlook/{__init__,backend}.py` y eliminar `outlook.py`/`outlook_com.py` legados | ✅ |
+| 2 | Crear `tests/test_outlook_plugin.py` | ✅ |
+| 3 | Tests, cobertura, verificación de límites y evidencia | ✅ (cobertura diferida a M09) |
 
 ## Pruebas
 
@@ -102,3 +102,4 @@ La indicada en `REGLAS.md`, más confirmación de que los legados fueron elimina
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 1–3 | `OutlookBackend` y `__init__.py` creados; legados eliminados; `tests/test_outlook_plugin.py` 7/7 OK; `verify-milestone.py` PASS; sin cobertura (diferida a M09); ver `evidencia/M08.md` |
