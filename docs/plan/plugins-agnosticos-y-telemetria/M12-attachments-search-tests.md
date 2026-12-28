@@ -57,9 +57,9 @@ Ninguno (mantener `attachments/engine.py` ≤ 975 líneas).
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Alinear `src/mailquery/attachments/engine.py` sin crecer (docstring y `AttachmentDriver` agnósticos, `_native_uid`/`native_uid`, confirmar `parse_uid` y `_driver_error`) | ⚪ |
-| 2 | Crear `tests/test_attachment_plugins.py` (`UT-RMT-06`): paridad de plugin externo con `PluginContext` y `Capabilities.execution`, fallo directo con `plugin_code` en `errors[]`, `uid` sin prefijo ⇒ `E_USAGE` | ⚪ |
-| 3 | Tests, verificación de límites, evidencia, propuestas y cierre | ⚪ |
+| 1 | Alinear `src/mailquery/attachments/engine.py` sin crecer (docstring y `AttachmentDriver` agnósticos, `_native_uid`/`native_uid`, confirmar `parse_uid` y `_driver_error`) | ✅ |
+| 2 | Crear `tests/test_attachment_plugins.py` (`UT-RMT-06`): paridad de plugin externo con `PluginContext` y `Capabilities.execution`, fallo directo con `plugin_code` en `errors[]`, `uid` sin prefijo ⇒ `E_USAGE` | ✅ |
+| 3 | Tests, verificación de límites, evidencia, propuestas y cierre | ✅ |
 
 ## Pruebas
 
@@ -95,3 +95,4 @@ La indicada en `REGLAS.md`, más confirmación de que `attachments/engine.py` no
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 1–3 | `attachments/engine.py` (975 líneas, no creció): docstring del módulo y `AttachmentDriver` sin `MailBackend`; `_legacy_uid`→`_native_uid` y `legacy_uid`→`native_uid`; `parse_uid` sigue rechazando `uid` sin prefijo con `E_USAGE` y `_driver_error` deja pasar `MailqueryError` con `plugin_code` intacto; sin imports nuevos de plugins/registry. `tests/test_attachment_plugins.py` (497 líneas, 6 tests: `UT-RMT-06.01–.06`): paridad de plugin externo en `attachment` con `PluginContext`, `Capabilities.execution` direct/worker_thread y `check_compatibility()`/`BackendRegistry`, fallo directo con `plugin_code` en `errors[]` y `uid` sin prefijo ⇒ `E_USAGE`. Puertas: gate 1 `Ran 6 tests in 0.078s` — `OK`; `verify-milestone.py` PASS (clean, 2 archivos Python comprobados). Propuestas RC-26 y alta de UT-RMT-06 en `work/M12-proposals.md`. |
