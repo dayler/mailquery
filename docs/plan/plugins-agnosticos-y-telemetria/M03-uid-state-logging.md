@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/arquitectura-plugins-agnostica.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 2 / 1. **Rama de lote:** `feature/plugins-agnosticos-y-telemetria-batch-1`. **Rama de milestone:** `feature/plugins-agnosticos-y-telemetria-m03`, creada desde la punta de la rama de lote.
-- **Commit base:** (entregado por el orquestador al lanzar). **Línea base de suite:** (entregada por el orquestador al lanzar).
+- **Commit base:** `167be65709403d1fa18aa9438664d205de67fb31`. **Línea base de suite:** "Ran 2333 tests, OK (skipped=9)".
 - **Depende de:** M01 (`_platform.py` y `errors.py`). **Usado por:** M09, M11, M13, M17.
 - **ACs:** AC-179 (cero `sys.platform` directo en `state.py` y `logging_setup.py`), AC-185 (`uid` siempre prefijado, `state.json` `schema: 3` con `cursors["<driver>"]` y retirada de migración `schema: 1`).
 
