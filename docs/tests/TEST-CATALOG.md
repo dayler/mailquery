@@ -42,7 +42,7 @@ Qué verifica cada caso con ID de la suite de `tests/`, qué requisito del [PRD]
 | UT-SR | `search`, `new`, `show` y `mailboxes` sobre Apple Mail | `tests/test_search.py`, `tests/test_search_text_any.py`, `tests/test_matches_engine.py`, `tests/test_search_matches.py`, `tests/test_warnings_search.py`, `tests/test_search_limits.py`, `tests/test_search_cursor.py` | [`search.md`](search.md) |
 | UT-STO | Copias temporales del store | `tests/test_store.py` | [`state-backends.md`](state-backends.md) |
 | UT-BE | Selección e interfaz de backend | `tests/test_backends.py` | [`state-backends.md`](state-backends.md) |
-| UT-PL | Registro de drivers, capacidades y API de plugin | `tests/test_plugins.py` | [`plugins.md`](plugins.md) |
+| UT-PL | Registro de drivers, capacidades y API de plugin, y su uso por los plugins `apple_mail` y `outlook` | `tests/test_plugins.py`, `tests/test_plugins_v1.py`, `tests/test_registry_dynamic.py`, `tests/test_apple_mail_plugin.py`, `tests/test_outlook_plugin.py` (`[pendiente]`) | [`plugins.md`](plugins.md) |
 | UT-UID | uid prefijado | `tests/test_uid.py` | [`state-backends.md`](state-backends.md) |
 | UT-MCP | Servidor MCP por stdio: protocolo, herramientas, argumentos, ejecución de llamadas, log del servidor y rotación | `tests/test_mcp_server.py`, `tests/test_mcp_text_any.py`, `tests/test_mcp_matches.py`, `tests/test_warnings_integration.py`, `tests/test_mcp_max_bytes.py` | [`mcp-server.md`](mcp-server.md) |
 | UT-NID | Librería de ids cortos y caché de ids nativos: cálculo, apertura, formato, errores, asignación y acceso de plugin | `tests/test_native_ids.py` | [`native-ids.md`](native-ids.md) |

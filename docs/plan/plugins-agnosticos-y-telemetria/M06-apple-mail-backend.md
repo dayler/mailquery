@@ -73,6 +73,8 @@ Ninguno (mantener `backend.py` ≤ 800 líneas delegando en los módulos de M05)
 ## Pruebas
 
 - Crear `tests/test_apple_mail_plugin.py`.
+- Grupo asignado: `UT-PL-09`, encabezado ``#### UT-PL-09 — `AppleMailBackend` como plugin`` en `docs/tests/plugins.md`; casos `[pendiente]` `.01` `check_compatibility()` en no-macOS, `.02` `W_ACCOUNT_LABELS_UNAVAILABLE` vía `PluginContext.emit_warning`, `.03` `BodySource.location`, `.04` `MessageRow.dedupe_key` y `.05` `PluginError` con `plugin_code` (`BUSY`, `STORE_NOT_FOUND`, `SCHEMA_UNSUPPORTED`, `PERMISSION`). Métodos `test_ut_pl_09_<caso>_<descripción>`.
+- Siguientes IDs libres del prefijo `UT-PL`: `UT-PL-11` (`UT-PL-10` es de M08 en esta oleada).
 - Comando: `python3 scripts/run-test.py one tests/test_apple_mail_plugin.py tests/test_store.py tests/test_emlx.py tests/test_accounts.py`
 
 ## Documentación

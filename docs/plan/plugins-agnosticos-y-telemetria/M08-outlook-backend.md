@@ -68,6 +68,8 @@ Ninguno (`backend.py` delega en los 6 módulos de M07).
 ## Pruebas
 
 - Crear `tests/test_outlook_plugin.py`.
+- Grupo asignado: `UT-PL-10`, encabezado ``#### UT-PL-10 — `OutlookBackend` como plugin`` en `docs/tests/plugins.md`; casos `[pendiente]` `.01` `check_compatibility()` en no-Windows, `.02` `check_compatibility()` sin `pywin32`, `.03` `Capabilities.execution == "direct"`, `.04` `W_STORE_EXCLUDED` vía `PluginContext.emit_warning`, `.05` `AccountRow.excluded_reason`, `.06` `Reason.CLIENT_NOT_RUNNING` con `plugin_code="E_OUTLOOK_COM_UNAVAILABLE"` y `.07` `PluginContext.abort_on_timeout()`. Métodos `test_ut_pl_10_<caso>_<descripción>`.
+- Siguientes IDs libres del prefijo `UT-PL`: `UT-PL-11` (`UT-PL-09` es de M06 en esta oleada).
 - Comando: `python3 scripts/run-test.py one tests/test_outlook_plugin.py`
 
 ## Documentación
