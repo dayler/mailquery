@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/arquitectura-plugins-agnostica.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 6 / 3. **Rama de lote:** `feature/plugins-agnosticos-y-telemetria-batch-3`. **Rama de milestone:** `feature/plugins-agnosticos-y-telemetria-m09`, creada desde la punta de la rama de lote.
-- **Commit base:** (entregado por el orquestador al lanzar). **Línea base de suite:** (entregada por el orquestador al lanzar).
+- **Commit base:** `75735c8` (punta de `feature/plugins-agnosticos-y-telemetria-batch-3`; brief de M09 en `3d63eec`). **Línea base de suite:** no ejecutada en M09 (grupos acotados; 4 `InitAndInstallViewTests` omitidos por D-08 hasta reanudar y regresiones transitorias R-01/D-05 en módulos que importan legados retirados, documentadas en el brief).
 - **Depende de:** M03 (`uid.py` y `state.py`), M06 (`mailquery_plugins.apple_mail`), M08 (`mailquery_plugins.outlook`). **Usado por:** M10, M11, M17.
 - **ACs:** AC-180 (entry points en `pyproject.toml` y cobertura de `src/mailquery_plugins`), AC-185 (`[scope."<driver>:<cuenta>"]` obligatorio sin inferencia por SO).
 
@@ -71,7 +71,7 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Actualizar `pyproject.toml` (entry points y `coverage.run.source`) | ⚪ |
+| 1 | Actualizar `pyproject.toml` (entry points y `coverage.run.source`) | 🔄 |
 | 2 | Exigir `<driver>:` obligatorio y soportar `excluded_reason` en `config_schema.py`, `config.py` y `config_writer.py` | ⚪ |
 | 3 | Actualizar `test_config*` y `test_packaging.py`, evidencia y cierre | ⚪ |
 
