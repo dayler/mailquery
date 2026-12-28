@@ -70,9 +70,9 @@ En `3b5b5f2` (buscar por nombre):
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Crear `search_plugins.py`: apertura multi-plugin con degradación (`W_PLUGIN_UNAVAILABLE`), fallo agregado determinista, fallo directo en `show`, `body_html`/`reply_evidence`/`load_headers()`/citas genéricos y sink de warnings | ⚪ |
-| 2 | Actualizar `search.py` y `output.py` sin crecer (`cursors` por driver, `source.location`, `dedupe_key`, sin `excluded_stores`, `mailboxes` sin `[scope]`, sink de warnings) | ⚪ |
-| 3 | Crear `tests/test_multidriver_degradation.py` (`UT-MD-14`, `UT-MD-15`), actualizar `test_output.py`, evidencia, propuestas y cierre | ⚪ |
+| 1 | Crear `search_plugins.py`: apertura multi-plugin con degradación (`W_PLUGIN_UNAVAILABLE`), fallo agregado determinista, fallo directo en `show`, `body_html`/`reply_evidence`/`load_headers()`/citas genéricos y sink de warnings | ✅ |
+| 2 | Actualizar `search.py` y `output.py` sin crecer (`cursors` por driver, `source.location`, `dedupe_key`, sin `excluded_stores`, `mailboxes` sin `[scope]`, sink de warnings) | ✅ |
+| 3 | Crear `tests/test_multidriver_degradation.py` (`UT-MD-14`, `UT-MD-15`), actualizar `test_output.py`, evidencia, propuestas y cierre | ✅ |
 
 ## Pruebas
 
@@ -111,3 +111,4 @@ La indicada en `REGLAS.md`, más confirmación de que `search.py` y `output.py` 
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 1–3 | `search_plugins.py` (537 líneas): apertura multi-plugin con degradación parcial, fallo agregado determinista y directo en `show`, sink de warnings (`emit_warning`/`log_event`), cuerpos genéricos con `body_html`/`reply_evidence`/`load_headers()`/citas y `source.location`, `cursors` por driver y `W_FIRST_RUN` parcial. `search.py` baja a 3124 líneas (dedupe por `dedupe_key`, `mailboxes` sin `excluded_stores` y sin `[scope]` sin abrir plugins); `output.py` (1915) y `test_output.py` (109) sin cambios por D-03. `test_multidriver_degradation.py` (1045 líneas, 30 tests: UT-MD-14/UT-MD-15). Puertas: gate 1 `Ran 30 tests OK`; cobertura `search_plugins.py` 93.8 %; `verify-milestone.py` PASS (clean, 3 archivos Python comprobados). Propuestas RC-14/15/16/17/19/32 y alta UT-MD-14/15 en `work/M11-proposals.md`. |
