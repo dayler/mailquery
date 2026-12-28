@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/arquitectura-plugins-agnostica.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 10 / 4. **Rama de lote:** `feature/plugins-agnosticos-y-telemetria-batch-4`. **Rama de milestone:** `feature/plugins-agnosticos-y-telemetria-m15d`, creada desde la punta de la rama de lote.
-- **Commit base:** (entregado por el orquestador al lanzar). **Línea base de suite:** (entregada por el orquestador al lanzar).
+- **Commit base:** `9935d6e` (punta de `batch-4` tras M14b + nota BITACORA). **Línea base de suite:** los 4 módulos legados están rojos en la base por imports/símbolos retirados (R-01); el implementador captura la línea base exacta (fallos/skips) ejecutando la puerta ANTES de editar y la registra en `evidencia/M15d.md`.
 - **Depende de:** M13 (`cli.py` unificado y shims eliminados). **Usado por:** M16.
 - **ACs:** AC-186, AC-188 (migración mecánica de tests legados de adjuntos y warnings).
 
@@ -35,13 +35,21 @@ Migrar de forma exclusivamente mecánica (0 cambios en `src/`) los 4 módulos le
 
 ## Especificación
 
-Rangos de `docs/changes/arquitectura-plugins-agnostica.md` en `3b5b5f2`:
+Rangos de `docs/changes/arquitectura-plugins-agnostica.md` (461 líneas, sin cambios):
 
-- `### Elementos que se eliminan` y `### Riesgos` (líneas 314–329).
+- Contrato agnóstico: `RF-112` (L65–91), `RF-114` (L92–121), `RF-116` (L122–146), `RF-117` (L147–159), `RF-118` (L160–178).
+- `### Elementos que se eliminan` (L314–324) y `### Riesgos` (L325–328).
+- AC: AC-186 (L346), AC-188 (L350); bloque AC L332–355.
 
 ## Puntos de entrada en código
 
-En `3b5b5f2`: llamadas a `mail_root=`, `accounts_db=`, `_platform_override`, `["error"]["code"]`, `emlx_path` y warnings de clientes en los 4 archivos del ámbito.
+Medidos en `9935d6e` (puntos de símbolo retirado por archivo; localizar con grep acotado y leer solo los rangos ≤200 pertinentes, NO los archivos enteros):
+
+- `test_attachments.py` (2130): imports viejos×3 (resto 0) — migración muy ligera, casi solo imports.
+- `test_remote_attachments.py` (988): `mail_root=`×1, `accounts_db=`×1, `["error"]["code"]`×2, `backend=`×1, imports×2.
+- `test_warnings_search.py` (560): `get_backend`×2, `["error"]["code"]`×1, imports×1.
+- `test_warnings_integration.py` (763): `excluded_stores`×3, imports×1.
+- `_platform_override` y `emlx_path`: 0 ocurrencias. Warnings de clientes → `W_*` extensible (`W_STORE_EXCLUDED` etc.); `source.location` donde aplique.
 
 ## Refactors previos
 
@@ -49,7 +57,10 @@ Ninguno.
 
 ## Decisiones aplicables
 
-- **D-03, D-05:** migración mecánica (0 archivos en `src/`, 4 archivos de test); sin crecer `test_attachments.py`.
+- **D-03, D-05:** migración mecánica (0 archivos en `src/`, 4 archivos de test); sin crecer `test_attachments.py` (≤2130, legacy preexistente por encima del máximo aprobado 2100: NO crecer ni añadir violaciones); los otros 3 ≤1050.
+- **NO-ENMASCARAR (lección M14b):** si un test migrado falla por un bug preexistente de `apple_mail` (afinidad SQLite, `parse_native_id` str-only `runtime.py:591` vs `base.py:277` int|str, `recipients()` uid str vs int), NO debilitar aserciones ni añadir `skipIf` sobre la ruta del bug: registrar known-failure en `evidencia/M15d.md` + proponer fix en `work/M15d-proposals.md` enrutado a M16 (D-05). Skips de plataforma/config preexistentes se conservan y registran.
+- **IDs:** M15d no propone IDs nuevos (migración mecánica). Comentarios en `tests/` pueden citar RF/AC del PRD + UT/TC del catálogo, NUNCA milestones ni IDs de plan.
+- **Eficiencia:** localizar símbolos con grep acotado (números de línea), leer solo rangos ≤200 pertinentes, editar agrupado con `apply_patch`. NO leer archivos grandes enteros (`test_attachments.py` 2130 l.). Presupuesto ~100 calls; handoff limpio con evidencia al acercarse.
 
 ## Fases
 
@@ -84,7 +95,7 @@ La indicada en `REGLAS.md`, más confirmación de cero cambios en `src/` y cero 
 
 ## Definición de Hecho
 
-- Los 4 módulos de test pasan en verde sin violar límites de `AGENTS.md`.
+- Los 4 módulos de test pasan en verde, O los fallos restantes son bugs preexistentes de `apple_mail` registrados como conocidos y enrutados a M16 (sin enmascarar), sin violar límites de `AGENTS.md`.
 - Evidencia comprometida en la rama del milestone.
 
 ## Registro de progreso
