@@ -803,12 +803,12 @@ max_file_size_mb = 1
 max_total_size_mb = 200
 max_count = 50
 
-[scope."{ICLOUD_LABEL}"]
+[scope."apple_mail:{ICLOUD_LABEL}"]
 mailbox_list = ["Facturas", "Archivo"]
 
-[scope."{GMAIL_LABEL}"]
+[scope."apple_mail:{GMAIL_LABEL}"]
 
-[scope."{LOCAL_LABEL}"]
+[scope."apple_mail:{LOCAL_LABEL}"]
 """
 
 
@@ -832,12 +832,12 @@ max_count = 50
 DEFAULT_CONFIG = f"""\
 # Synthetic fixture configuration (all three accounts declared).
 {ATTACHMENTS_CONFIG}
-[scope."{ICLOUD_LABEL}"]
+[scope."apple_mail:{ICLOUD_LABEL}"]
 mailbox_list = ["Facturas", "Archivo"]
 
-[scope."{GMAIL_LABEL}"]
+[scope."apple_mail:{GMAIL_LABEL}"]
 
-[scope."{LOCAL_LABEL}"]
+[scope."apple_mail:{LOCAL_LABEL}"]
 """
 
 #: Same accounts declared with the explicit driver prefix (RF-34).

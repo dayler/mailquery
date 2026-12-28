@@ -27,7 +27,7 @@ from unittest import mock
 
 from mailquery import cli as cli_mod
 from mailquery import output
-from mailquery.backends import get_backend, outlook_com
+from mailquery.backends.registry import BackendRegistry
 from mailquery.attachments import attachment_path, classify_name, sanitize_name
 from mailquery.attachments.paths import message_dir
 from mailquery.errors import MailqueryError
@@ -44,6 +44,7 @@ from tests.fakes.plugin import (
     FakePluginBackend,
     internal_entry_points,
 )
+from tests.fixtures.plugin_harness import apple_mail_entry, outlook_entry, outlook_seed_uid
 from tests.fixtures.content_samples import (
     HTML_HIDDEN_INLINE_AND_SHEET,
     HTML_HIDDEN_INLINE_AND_SHEET_TEXT,
@@ -118,8 +119,7 @@ def _write_scope(
 
 def _registry(plugin: object) -> object:
     """Registry with the plugin double in front of the built-in entry points."""
-    return cli_mod.BackendRegistry(
-        platform=sys.platform,
+    return BackendRegistry(
         entry_points=[
             *internal_entry_points(),
             FakeEntryPoint(DRIVER, plugin=plugin),
@@ -153,6 +153,10 @@ def _plugin_class(
                 attachments=attachments,
                 capabilities=capabilities,
             )
+            if context is not None:
+                for entry in excluded:
+                    detail = f"Store at {entry['path']} is excluded: {entry['reason']}"
+                    context.emit_warning("W_STORE_EXCLUDED", detail)
 
         def recipients(self, uids):
             self.calls.append("recipients")
@@ -184,7 +188,7 @@ def _plugin_class(
         def load_body(self, row):
             loaded = super().load_body(row)
             loaded["source"] = {
-                "emlx_path": row.get("emlx_path", emlx_path),
+                "location": row.get("location", row.get("emlx_path", emlx_path)),
                 "partial": bool(row.get("partial", False)),
             }
             return loaded
@@ -202,7 +206,6 @@ def _row(**overrides) -> dict:
     row = dict(DEFAULT_ROWS[0])
     row.update(overrides)
     return row
-
 
 
 def _with_search_since(argv: list, since: str = "2020-01-01") -> list:
@@ -232,29 +235,21 @@ def _outlook_payload(case, argv, *, seed_key: str | None = None):
     case.addCleanup(tmp.cleanup)
     home = Path(tmp.name) / "home"
     home.mkdir()
-    write_config(home, '[scope."ana@example.com"]\nmailbox_list = ["INBOX/Facturas"]\n')
+    write_config(home, '[scope."outlook:ana@example.com"]\nmailbox_list = ["INBOX/Facturas"]\n')
     fake = fk.FakeOutlook.item_matrix(
         datetime(2026, 11, 4, 12, 0, tzinfo=timezone.utc)
     )
-    backend = get_backend(
-        platform="win32",
-        outlook_app=fake,
-        registry=fake.registry,
-        security_center=fake.security_center,
-        pywin32=None,
-        tmp_root=home / "tmp",
-    )
+    registry = BackendRegistry(entry_points=[outlook_entry(home, fake)])
     if seed_key is not None:
-        part = backend._uid_part(fake.item(seed_key).entry_id)
-        backend.printed_messages([part])
-        argv = ["show", part, *(arg for arg in argv if arg.startswith("--"))]
+        uid = outlook_seed_uid(home, fake, seed_key)
+        argv = ["show", uid, *(arg for arg in argv if arg.startswith("--"))]
     stdout, stderr = io.StringIO(), io.StringIO()
     with (
-        mock.patch.object(outlook_com, "get_drive_type", fake.drive_type),
+        mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
         contextlib.redirect_stdout(stdout),
         contextlib.redirect_stderr(stderr),
     ):
-        code = cli_mod.main(_with_full_row(argv), home=home, backend=backend)
+        code = cli_mod.main(_with_full_row(argv), home=home)
     raw = stdout.getvalue()
     payload = json.loads(raw) if raw.strip() else None
     case.assertEqual(code, 0, f"outlook {argv}: {payload} {stderr.getvalue()}")
@@ -303,47 +298,32 @@ def _recent(seconds: int = 30) -> datetime:
     return datetime.now(timezone.utc).replace(microsecond=0) - timedelta(seconds=seconds)
 
 
-def _outlook_backend(case, home, build):
+def _outlook_backend(build):
     """Fake Outlook with one Exchange account filled by ``build(inbox)``."""
     fake = fk.FakeOutlook()
     account = fake.add_exchange_account("exchange", "ana@example.com")
     build(account.inbox)
-    backend = get_backend(
-        platform="win32",
-        outlook_app=fake,
-        registry=fake.registry,
-        security_center=fake.security_center,
-        pywin32=None,
-        tmp_root=home / "tmp",
-    )
-    case.addCleanup(backend.close)
-    return fake, backend
+    return fake
 
 
-def _outlook_uid(backend, fake, key: str) -> str:
-    """Register a fixture item in the native id cache and return its uid part."""
-    part = backend._uid_part(fake.item(key).entry_id)
-    backend.printed_messages([part])
-    return part
-
-
-def _outlook_cli(case, home, fake, backend, argv):
+def _outlook_cli(case, home, fake, argv):
     """Run one command over the in-memory Outlook double (read-only)."""
+    registry = BackendRegistry(entry_points=[outlook_entry(home, fake)])
     stdout, stderr = io.StringIO(), io.StringIO()
     with (
-        mock.patch.object(outlook_com, "get_drive_type", fake.drive_type),
+        mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
         contextlib.redirect_stdout(stdout),
         contextlib.redirect_stderr(stderr),
     ):
-        code = cli_mod.main(_with_full_row(argv), home=home, backend=backend)
+        code = cli_mod.main(_with_full_row(argv), home=home)
     raw = stdout.getvalue()
     payload = json.loads(raw) if raw.strip() else None
     return code, payload, stderr.getvalue()
 
 
-def _outlook_ok(case, home, fake, backend, argv) -> dict:
+def _outlook_ok(case, home, fake, argv) -> dict:
     """Run one Outlook command and assert the success contract."""
-    code, payload, stderr = _outlook_cli(case, home, fake, backend, argv)
+    code, payload, stderr = _outlook_cli(case, home, fake, argv)
     case.assertEqual(code, 0, f"{argv}: {payload} {stderr}")
     assert payload is not None
     case.assertIs(payload.get("ok"), True)
@@ -356,7 +336,7 @@ class _CliCase(unittest.TestCase):
     def setUp(self) -> None:
         tmp = tempfile.TemporaryDirectory(prefix="mailquery-cw-")
         self.addCleanup(tmp.cleanup)
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
         self.home = Path(tmp.name) / "home"
         self.home.mkdir()
 
@@ -375,7 +355,7 @@ class _CliCase(unittest.TestCase):
         self.assertEqual(actual, exit_code, f"{argv}: {payload} {stderr}")
         assert payload is not None
         self.assertIs(payload.get("ok"), False)
-        self.assertEqual(payload["error"]["code"], code)
+        self.assertEqual(payload["code"], code)
         return payload
 
     def content_plugin(self, **kwargs):
@@ -385,7 +365,7 @@ class _CliCase(unittest.TestCase):
             [
                 _row(
                     uid="row-1",
-                    global_message_id=11,
+                    dedupe_key=11,
                     subject=f"Factura{ZERO_WIDTH} de {RLO}octubre{ANSI_RED}",
                     sender_name=f"Banco {RLO}olpmejE{ANSI_RESET}",
                     sender_address=f"pagos{ZERO_WIDTH}@example.com",
@@ -416,14 +396,14 @@ class _CliCase(unittest.TestCase):
 def _apple_cli(fx, argv):
     """Run ``cli.main`` over one synthetic Apple Mail store."""
     argv = _with_search_since(argv, since="1y")
+    registry = BackendRegistry(entry_points=[apple_mail_entry(fx)])
     stdout, stderr = io.StringIO(), io.StringIO()
-    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-        code = cli_mod.main(
-            _with_full_row(argv),
-            home=fx.home,
-            mail_root=fx.mail_root,
-            accounts_db=fx.accounts_db,
-        )
+    with (
+        mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
+        contextlib.redirect_stdout(stdout),
+        contextlib.redirect_stderr(stderr),
+    ):
+        code = cli_mod.main(_with_full_row(argv), home=fx.home)
     raw = stdout.getvalue()
     payload = json.loads(raw) if raw.strip() else None
     return code, payload, stderr.getvalue()
@@ -436,6 +416,7 @@ def _plugin_cli(home, argv, plugin=None, *, backend=None):
     default one: the plugin rows carry a fixed 2023 date and the scopes here
     disable ``[commands.search].max_age``, so ``--since 2020-01-01`` keeps them.
     """
+    del backend
     argv = _with_search_since(argv)
     registry = _registry(_plugin_class() if plugin is None else plugin)
     stdout, stderr = io.StringIO(), io.StringIO()
@@ -444,7 +425,7 @@ def _plugin_cli(home, argv, plugin=None, *, backend=None):
         contextlib.redirect_stdout(stdout),
         contextlib.redirect_stderr(stderr),
     ):
-        code = cli_mod.main(_with_full_row(argv), home=home, backend=backend)
+        code = cli_mod.main(_with_full_row(argv), home=home)
     raw = stdout.getvalue()
     payload = json.loads(raw) if raw.strip() else None
     return code, payload, stderr.getvalue()
@@ -461,7 +442,7 @@ class _AppleCase(unittest.TestCase):
             attachments=self.attachments, body_samples=self.body_samples
         )
         self.addCleanup(self.fx.cleanup)
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
         write_config(self.fx.home, DEFAULT_CONFIG)
 
     def run_cli(self, argv):
@@ -479,7 +460,7 @@ class _AppleCase(unittest.TestCase):
         self.assertEqual(actual, exit_code, f"{argv}: {payload} {stderr}")
         assert payload is not None
         self.assertIs(payload.get("ok"), False)
-        self.assertEqual(payload["error"]["code"], code)
+        self.assertEqual(payload["code"], code)
         return payload
 
 
@@ -612,7 +593,7 @@ class ContentFieldsTests(_CliCase):
         cached.write_bytes(b"cached bytes")
         show = self.run_ok(["show", PLUGIN_REMOTE_UID, "--fields", "all"], plugin=plugin)
         shown = shown_message(show)
-        self.assertEqual(shown["source"]["emlx_path"], emlx_path)
+        self.assertEqual(shown["source"]["location"], emlx_path)
         self.assertEqual(shown["message_id"], row["message_id"])
         self.assertEqual(shown["mailbox"], f"{label}/{mailbox_path}")
         self.assertEqual(shown["attachments"][0]["cached_path"], str(cached))
@@ -654,10 +635,10 @@ class ContentFieldsTests(_CliCase):
                 "unread": 0,
             },
         ]
-        inbox_row = _row(uid="row-1", global_message_id=11)
+        inbox_row = _row(uid="row-1", dedupe_key=11)
         folder_row = _row(
             uid="row-2",
-            global_message_id=12,
+            dedupe_key=12,
             mailbox_id="graph-receipts",
             subject="Recibo",
         )
@@ -697,7 +678,7 @@ class WarningsAndErrorsTests(_CliCase):
     """UT-CW-02 — A2 in warnings and error texts."""
 
     def test_ut_cw_02_01_warning_identifier_is_sanitized_and_store_label_is_not(self) -> None:
-        """UT-CW-02.01: ``W_STORE_EXCLUDED`` is sanitized; ``excluded_stores[].label`` keeps its bytes."""
+        """UT-CW-02.01: ``W_STORE_EXCLUDED`` is sanitized and ``mailboxes`` drops ``excluded_stores``."""
         label = f"Graph{ZERO_WIDTH} (user@example.com)"
         store_label = f"Store{RLO}"
         store_path = f"/data{ZERO_WIDTH}"
@@ -731,8 +712,8 @@ class WarningsAndErrorsTests(_CliCase):
         self.assertNotIn(RLO, warning)
 
         mailboxes = self.run_ok(["mailboxes"], plugin=plugin)
-        self.assertEqual(mailboxes["excluded_stores"][0]["label"], store_label)
-        self.assertEqual(mailboxes["excluded_stores"][0]["path"], store_path)
+        self.assertNotIn("excluded_stores", mailboxes)
+        self.assertTrue(any(w.startswith("W_STORE_EXCLUDED:") for w in mailboxes["warnings"]))
 
     def test_ut_cw_02_02_error_message_is_sanitized_in_json_and_stderr(self) -> None:
         """UT-CW-02.02: a cited user value is sanitized in the JSON error and in ``stderr``."""
@@ -748,14 +729,14 @@ class WarningsAndErrorsTests(_CliCase):
             "E_MAILBOX_NOT_FOUND",
             plugin=plugin,
         )
-        message = payload["error"]["message"]
-        self.assertIn("Graph (user@example.com)", message)
-        self.assertNotIn(RLO, message)
+        line = payload["errors"][0]
+        self.assertIn("Graph (user@example.com)", line)
+        self.assertNotIn(RLO, line)
         code, _payload, stderr = self.run_cli(
             ["search", "--since", "2020-01-01"], plugin=plugin
         )
         self.assertEqual(code, 2)
-        self.assertIn(f"mailquery: E_MAILBOX_NOT_FOUND: {message}\n", stderr)
+        self.assertIn(f"mailquery: {line}\n", stderr)
         self.assertNotIn(RLO, stderr)
 
     def test_ut_cw_02_03_warnings_of_every_command_are_sanitized(self) -> None:
@@ -793,8 +774,7 @@ class WarningsAndErrorsTests(_CliCase):
         for warning in new["warnings"]:
             self.assertEqual(warning, sanitize_text(warning))
 
-        backend = new_plugin(None)
-        code, payload, _stderr = self.run_cli(["doctor", "--json"], backend=backend)
+        code, payload, _stderr = self.run_cli(["doctor", "--json"], plugin=new_plugin)
         self.assertEqual(code, 0)
         assert payload is not None
         self.assertEqual(payload["warnings"], [])
@@ -804,8 +784,8 @@ class WarningsAndErrorsTests(_CliCase):
         """UT-CW-02.04: an error with a null ``hint`` keeps ``hint: null`` after A2."""
         error = MailqueryError("E_USAGE", f"bad{RLO} value", None)
         payload = error.to_payload("show")
-        self.assertEqual(payload["error"]["message"], "bad value")
-        self.assertIsNone(payload["error"]["hint"])
+        self.assertEqual(payload["errors"][0], "core [E_USAGE]: bad value")
+        self.assertIsNone(payload["hint"])
         self.assertIsNone(error.hint)
 
         stdout, stderr = io.StringIO(), io.StringIO()
@@ -813,9 +793,9 @@ class WarningsAndErrorsTests(_CliCase):
             code = cli_mod._report_error(error, "show")
         self.assertEqual(code, 2)
         written = json.loads(stdout.getvalue())
-        self.assertEqual(written["error"]["message"], "bad value")
-        self.assertIsNone(written["error"]["hint"])
-        self.assertEqual(stderr.getvalue(), "mailquery: E_USAGE: bad value\n")
+        self.assertEqual(written["errors"][0], "core [E_USAGE]: bad value")
+        self.assertIsNone(written["hint"])
+        self.assertEqual(stderr.getvalue(), "mailquery: core [E_USAGE]: bad value\n")
 
 
 class SearchFiltersTests(_CliCase):
@@ -994,7 +974,7 @@ class CompatibilityTests(_AppleCase):
         self.assertEqual(
             list(new),
             ["ok", "command", "generated_at", "content_notice", "count",
-             "truncated", "hint", "messages", "scan", "cursor", "warnings"],
+             "truncated", "hint", "messages", "scan", "cursors", "warnings"],
         )
         show = self.run_ok(["show", "apple_mail:2714", "--fields", "all"])
         self.assertEqual(
@@ -1020,9 +1000,11 @@ class CompatibilityTests(_AppleCase):
         state_path = self.fx.home / "state.json"
         state_text = state_path.read_text(encoding="utf-8")
         state = json.loads(state_text)
-        self.assertEqual(state["schema"], 2)
-        self.assertEqual(state["cursor"], new["cursor"]["current"])
-        self.assertIsInstance(state["emitted_uids"], list)
+        self.assertEqual(state["schema"], 3)
+        cursor = state["cursors"]["apple_mail"]
+        self.assertIsInstance(cursor["emitted_uids"], list)
+        self.assertEqual(cursor["last_uid"], prefixed_uid(83170))
+        self.assertIn("apple_mail", new["cursors"])
         self.assertEqual(state["last_run"]["command"], "new")
         self.assertNotIn("content_notice", state_text)
 
@@ -1124,7 +1106,7 @@ class ContentModeTests(_CliCase):
             url_display="strip",
         )
         error = self.run_error(["search", "--since", "1y"], 2, "E_MAILBOX_NOT_FOUND")
-        self.assertIn("https://evil.example/pay", error["error"]["message"])
+        self.assertIn("https://evil.example/pay", error["errors"][0])
 
     def test_ut_cw_08_03_the_filters_return_the_same_messages_in_every_mode(self) -> None:
         """UT-CW-08.03: --subject and --text find the message in keep, neutralize and strip."""
@@ -1315,12 +1297,11 @@ class HiddenContentWarningsTests(_AppleCase):
         )
         self.assertEqual(apple["count"], 0)
 
-        home, fake, backend, hidden_word = self._outlook_hidden()
+        home, fake, hidden_word = self._outlook_hidden()
         outlook = _outlook_ok(
             self,
             home,
             fake,
-            backend,
             [
                 "search",
                 "--subject",
@@ -1336,8 +1317,7 @@ class HiddenContentWarningsTests(_AppleCase):
             self,
             home,
             fake,
-            backend,
-            ["show", _outlook_uid(backend, fake, "hidden")],
+            ["show", outlook_seed_uid(home, fake, "hidden")],
         )
         outlook_codes = _warning_codes(shown_outlook["warnings"])
         self.assertIn("W_HTML_NO_TEXT", outlook_codes)
@@ -1350,11 +1330,9 @@ class HiddenContentWarningsTests(_AppleCase):
         self.addCleanup(tmp.cleanup)
         home = Path(tmp.name) / "home"
         home.mkdir()
-        write_config(home, '[commands.search]\nmax_age = "none"\n\n[scope."ana@example.com"]\n')
+        write_config(home, '[commands.search]\nmax_age = "none"\n\n[scope."outlook:ana@example.com"]\n')
         hidden_word = "Todo el contenido"
-        fake, backend = _outlook_backend(
-            self,
-            home,
+        fake = _outlook_backend(
             lambda inbox: inbox.add_message(
                 "hidden",
                 subject="All hidden html",
@@ -1366,7 +1344,8 @@ class HiddenContentWarningsTests(_AppleCase):
                 received=_recent(),
             ),
         )
-        return home, fake, backend, hidden_word
+        return home, fake, hidden_word
+
 
 class LinkSignalWarningsTests(_CliCase):
     """UT-CW-10 — the link signals through the commands."""
@@ -1529,6 +1508,8 @@ class LinkSignalWarningsTests(_CliCase):
             shown["warnings"],
             [
                 "W_BODY_UNREADABLE: the body is not readable in graph:row-1",
+                "W_ATTACHMENTS_UNAVAILABLE: attachment names come from the envelope index; "
+                "the message body could not be read in graph:row-1",
                 "W_EXTERNAL_LINKS: 1 external link(s) in graph:row-1",
             ],
         )
@@ -1603,7 +1584,7 @@ class SenderSignalTests(_AppleCase):
         self.addCleanup(tmp.cleanup)
         home = Path(tmp.name) / "home"
         home.mkdir()
-        write_config(home, '[commands.search]\nmax_age = "none"\n\n[scope."ana@example.com"]\n')
+        write_config(home, '[commands.search]\nmax_age = "none"\n\n[scope."outlook:ana@example.com"]\n')
         return home
 
     def test_ut_cw_11_01_auth_failure_and_reply_to_mismatch_in_the_three_commands(self) -> None:
@@ -1647,9 +1628,7 @@ class SenderSignalTests(_AppleCase):
         )
 
         home = self._outlook_home()
-        fake, backend = _outlook_backend(
-            self,
-            home,
+        fake = _outlook_backend(
             lambda inbox: inbox.add_message(
                 "sender",
                 subject="Sender headers",
@@ -1669,7 +1648,7 @@ class SenderSignalTests(_AppleCase):
                 received=_recent(),
             ),
         )
-        outlook_uid = prefixed_uid(_outlook_uid(backend, fake, "sender"), "outlook")
+        outlook_uid = outlook_seed_uid(home, fake, "sender")
         outlook_auth = (
             f"W_SENDER_AUTH_FAILED: spf=softfail dkim=none dmarc=fail in {outlook_uid}"
         )
@@ -1679,11 +1658,11 @@ class SenderSignalTests(_AppleCase):
         )
         outlook_payloads = {
             "search": _outlook_ok(
-                self, home, fake, backend, ["search", "--since", "2020-01-01"]
+                self, home, fake, ["search", "--since", "2020-01-01"]
             ),
-            "new": _outlook_ok(self, home, fake, backend, ["new", "--peek"]),
+            "new": _outlook_ok(self, home, fake, ["new", "--peek"]),
             "show": _outlook_ok(
-                self, home, fake, backend, ["show", _outlook_uid(backend, fake, "sender")]
+                self, home, fake, ["show", outlook_seed_uid(home, fake, "sender")]
             ),
         }
         for command, payload in outlook_payloads.items():
@@ -1733,18 +1712,18 @@ class SenderSignalTests(_AppleCase):
             )
 
         home = self._outlook_home()
-        fake, backend = _outlook_backend(self, home, build)
+        fake = _outlook_backend(build)
         search = _outlook_ok(
-            self, home, fake, backend, ["search", "--since", "2020-01-01"]
+            self, home, fake, ["search", "--since", "2020-01-01"]
         )
         self.assertEqual(search["warnings"], [])
         for key in ("pass", "headerless", "later_failure"):
             with self.subTest(item=key):
                 shown = _outlook_ok(
-                    self, home, fake, backend, ["show", _outlook_uid(backend, fake, key)]
+                    self, home, fake, ["show", outlook_seed_uid(home, fake, key)]
                 )
                 self.assertEqual(shown["warnings"], [])
-        new = _outlook_ok(self, home, fake, backend, ["new", "--peek"])
+        new = _outlook_ok(self, home, fake, ["new", "--peek"])
         self.assertEqual(
             [warning for warning in new["warnings"] if "W_SENDER_AUTH" in warning], []
         )
@@ -1772,9 +1751,7 @@ class SenderSignalTests(_AppleCase):
         )
 
         home = self._outlook_home()
-        fake, backend = _outlook_backend(
-            self,
-            home,
+        fake = _outlook_backend(
             lambda inbox: inbox.add_message(
                 "internal",
                 subject="Internal",
@@ -1785,7 +1762,7 @@ class SenderSignalTests(_AppleCase):
             ),
         )
         shown = _outlook_ok(
-            self, home, fake, backend, ["show", _outlook_uid(backend, fake, "internal")]
+            self, home, fake, ["show", outlook_seed_uid(home, fake, "internal")]
         )
         self.assertEqual(shown["warnings"], [])
 

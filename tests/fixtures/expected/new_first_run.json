@@ -34,15 +34,13 @@
     "candidates": 2,
     "messages_read": 1
   },
-  "cursor": {
-    "previous": null,
-    "current": {
-      "last_date_received": "<EPOCH>",
-      "last_uid": "apple_mail:83170",
-      "lookback_seconds": 600
+  "cursors": {
+    "apple_mail": {
+      "previous": null,
+      "current": "<ISO>"
     }
   },
   "warnings": [
-    "W_FIRST_RUN: first run: emitted the messages received in the last 10min before the newest message"
+    "W_FIRST_RUN: first run for apple_mail: emitted the messages received in the last 10min before the newest message"
   ]
 }

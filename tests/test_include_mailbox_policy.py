@@ -15,6 +15,7 @@ from unittest import mock
 from mailquery import cli as cli_mod
 from mailquery import config as config_mod
 from mailquery import mcp_server
+from mailquery.backends.registry import BackendRegistry
 from mailquery.errors import MailqueryError
 from tests.fixtures.make_fixtures import (
     DEFAULT_CONFIG,
@@ -22,6 +23,11 @@ from tests.fixtures.make_fixtures import (
     ICLOUD_LABEL,
     build_store,
     write_config,
+)
+from tests.fixtures.plugin_harness import (
+    apple_mail_entry,
+    apple_mail_spy_entry,
+    run_cli as _run_cli,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,17 +55,6 @@ class _FailingBackend:
         raise AssertionError("backend.query() must not be called")
 
 
-def _run_cli(
-    home: Path, argv: list[str], *, parse_json: bool = True, **kwargs
-) -> tuple[int, dict | None, str]:
-    stdout, stderr = io.StringIO(), io.StringIO()
-    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-        code = cli_mod.main(argv, home=home, **kwargs)
-    raw = stdout.getvalue()
-    payload = json.loads(raw) if (parse_json and raw.strip()) else None
-    return code, payload, stderr.getvalue()
-
-
 class AllowIncludeMailboxConfigTests(unittest.TestCase):
     """AC-162: ``[commands.search].allow_include_mailbox`` parsing and ``mailquery config``."""
 
@@ -67,12 +62,12 @@ class AllowIncludeMailboxConfigTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
 
     def test_ut_pol_01_default_is_false_without_file_section_or_key(self) -> None:
         """UT-POL-01 (AC-162): missing file, [commands.search], or key defaults to False."""
         self.assertFalse(config_mod.load_config(self.home).search.allow_include_mailbox)
-        write_config(self.home, f'[scope."{ICLOUD_LABEL}"]\n')
+        write_config(self.home, f'[scope."apple_mail:{ICLOUD_LABEL}"]\n')
         self.assertFalse(config_mod.load_config(self.home).search.allow_include_mailbox)
         write_config(self.home, '[commands.search]\nmax_age = "1y"\n')
         self.assertFalse(config_mod.load_config(self.home).search.allow_include_mailbox)
@@ -94,7 +89,7 @@ class AllowIncludeMailboxConfigTests(unittest.TestCase):
 
     def test_ut_pol_03_mailquery_config_get_list_set_and_dry_run(self) -> None:
         """UT-POL-03 (AC-162): ``mailquery config`` inspects and sets the key."""
-        write_config(self.home, f'[scope."{ICLOUD_LABEL}"]\n')
+        write_config(self.home, f'[scope."apple_mail:{ICLOUD_LABEL}"]\n')
         code, payload, _ = _run_cli(
             self.home, ["config", "get", "commands.search.allow_include_mailbox", "--json"]
         )
@@ -145,33 +140,30 @@ class AllowIncludeMailboxEnforcementTests(unittest.TestCase):
     def setUp(self) -> None:
         self.fx = build_store()
         self.addCleanup(self.fx.cleanup)
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
         write_config(self.fx.home, DEFAULT_CONFIG)
 
-    def _run_fx(self, argv: list[str]) -> tuple[int, dict | None, str]:
-        return _run_cli(
-            self.fx.home,
-            argv,
-            mail_root=self.fx.mail_root,
-            accounts_db=self.fx.accounts_db,
-        )
+    def _run_fx(self, argv: list[str], *, registry=None) -> tuple[int, dict | None, str]:
+        registry = registry or BackendRegistry(entry_points=[apple_mail_entry(self.fx)])
+        return _run_cli(self.fx.home, argv, registry=registry)
 
     def test_ut_pol_04_blocks_include_mailbox_before_opening_backend(self) -> None:
         """UT-POL-04 (AC-163): exit 4 E_INCLUDE_MAILBOX_DISABLED before driver calls."""
         spy = _FailingBackend()
         for extra in ([], ["--count"], ["--group-by", "thread"]):
             with self.subTest(extra=extra):
+                registry = BackendRegistry(entry_points=[apple_mail_spy_entry(spy)])
                 code, payload, _ = _run_cli(
                     self.fx.home,
                     ["search", "--since", "1y", "--include-mailbox", "Archivo", *extra],
-                    backend=spy,
+                    registry=registry,
                 )
                 self.assertEqual(code, 4)
                 assert payload is not None
                 self.assertIs(payload["ok"], False)
-                self.assertEqual(payload["error"]["code"], "E_INCLUDE_MAILBOX_DISABLED")
-                self.assertIn("allow_include_mailbox", payload["error"]["message"])
-                self.assertIn("mailquery config set", payload["error"]["hint"])
+                self.assertEqual(payload["code"], "E_INCLUDE_MAILBOX_DISABLED")
+                self.assertIn("allow_include_mailbox", payload["errors"][0])
+                self.assertIn("mailquery config set", payload["hint"])
                 self.assertEqual(spy.calls, [])
 
     def test_ut_pol_05_empty_include_mailbox_remains_usage_error(self) -> None:
@@ -181,7 +173,7 @@ class AllowIncludeMailboxEnforcementTests(unittest.TestCase):
         )
         self.assertEqual(code, 2)
         assert payload is not None
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
+        self.assertEqual(payload["code"], "E_USAGE")
 
     def test_ut_pol_06_allowed_extra_folder_emits_w_scope_expanded(self) -> None:
         """UT-POL-06 (AC-164): extra folders emit ``W_SCOPE_EXPANDED``; in-scope ones do not."""
@@ -249,7 +241,7 @@ class AllowIncludeMailboxMcpAndDocsTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
         write_config(self.home, DEFAULT_CONFIG)
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
 
     def test_ut_pol_08_mcp_initialize_schema_and_tool_rejection(self) -> None:
         """UT-POL-08 (AC-163, AC-165): MCP instructions, schema, and blocking."""
@@ -263,7 +255,8 @@ class AllowIncludeMailboxMcpAndDocsTests(unittest.TestCase):
         self.assertIn("config.toml", mcp_server.SERVER_INSTRUCTIONS)
 
         def _fake_runner_argv(argv: list[str]) -> mcp_server.ToolOutcome:
-            code, payload, _ = _run_cli(self.home, list(argv[4:]))
+            registry = BackendRegistry(entry_points=[apple_mail_spy_entry(_FailingBackend())])
+            code, payload, _ = _run_cli(self.home, list(argv[4:]), registry=registry)
             return mcp_server.ToolOutcome(
                 stdout=json.dumps(payload), exit_code=code, duration_ms=1
             )
@@ -292,7 +285,7 @@ class AllowIncludeMailboxMcpAndDocsTests(unittest.TestCase):
         reply = json.loads(out.getvalue().splitlines()[0])["result"]
         self.assertTrue(reply["isError"])
         body = json.loads(reply["content"][0]["text"])
-        self.assertEqual(body["error"]["code"], "E_INCLUDE_MAILBOX_DISABLED")
+        self.assertEqual(body["code"], "E_INCLUDE_MAILBOX_DISABLED")
 
     def test_ut_pol_09_docs_and_embedded_resources_document_policy(self) -> None:
         """UT-POL-09 (AC-165): SKILL, config.example, READMEs, and help document the policy."""
