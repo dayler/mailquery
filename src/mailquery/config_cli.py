@@ -14,10 +14,9 @@ import sys
 from contextlib import contextmanager
 from copy import deepcopy
 from pathlib import Path
-from typing import Any, Iterator, Sequence
+from typing import Any, Callable, Iterator, Sequence
 
 from mailquery import config as config_mod
-from mailquery.backends import get_backend
 from mailquery.backends.registry import BackendRegistry
 from mailquery.config import CONFIG_FILENAME, listed_mailboxes, load_config
 from mailquery.config_writer import (
@@ -33,9 +32,10 @@ from mailquery.errors import MailqueryError, config_error, usage_error
 from mailquery.native_ids import PluginNativeIds
 from mailquery.output import build_success_envelope, now_iso, write_json
 from mailquery.plugins import PluginContext
-from mailquery.uid import driver_unknown, is_valid_driver, platform_native_driver
-
-_BUILTIN_DRIVERS = frozenset({"apple_mail", "outlook"})
+from mailquery.plugins.api import DETAIL_MAX_BYTES, RESERVED_DRIVER_NAMES
+from mailquery.plugins.runtime import sanitize_error_field
+from mailquery.uid import driver_unknown, is_valid_driver
+from mailquery.warnings import is_valid_warning_code
 
 _CONFIG_EPILOG = """\
 Examples:
@@ -51,7 +51,8 @@ Notes:
   runtime.logging.level. Writes create a timestamped backup, use an atomic
   replacement and keep mode 0600. Unknown or former two-segment keys and
   out-of-range values fail with E_CONFIG_INVALID (exit 2); removing an
-  undeclared account or folder fails with E_USAGE (exit 2).
+  undeclared account or folder fails with E_USAGE (exit 2). Account arguments
+  of add and remove require the <driver>: prefix.
 """
 
 _PATH_EPILOG = """\
@@ -104,29 +105,32 @@ Notes:
 
 _ADD_EPILOG = """\
 Examples:
-  mailquery config add "iCloud (you@icloud.com)"
-  mailquery config add "iCloud (you@icloud.com)" Facturas Archivo
+  mailquery config add "apple_mail:iCloud (you@icloud.com)"
+  mailquery config add "apple_mail:iCloud (you@icloud.com)" Facturas Archivo
   mailquery config add "apple_mail:you@icloud.com" --dry-run
 
 Notes:
-  Declares [scope."<account>"] for an existing account. Without folders the
-  block observes INBOX; repeating it prints No changes. With folders, each
-  one is resolved and added to mailbox_list without case-insensitive
-  duplicates. An unknown account or folder fails (exit 2) without writing.
-  Never touches <driver>.toml.
+  Declares [scope."<driver>:<account>"] for an existing account; the <driver>:
+  prefix is required and an argument without it fails with E_USAGE (exit 2).
+  Without folders the block observes INBOX; repeating it prints No changes.
+  With folders, each one is resolved and added to mailbox_list without
+  case-insensitive duplicates. An unknown account or folder fails (exit 2)
+  without writing. Never touches <driver>.toml.
 """
 
 _REMOVE_EPILOG = """\
 Examples:
-  mailquery config remove "iCloud (you@icloud.com)" Facturas
-  mailquery config remove "iCloud (you@icloud.com)"
-  mailquery config remove "iCloud (you@icloud.com)" Archivo --dry-run
+  mailquery config remove "apple_mail:iCloud (you@icloud.com)" Facturas
+  mailquery config remove "apple_mail:iCloud (you@icloud.com)"
+  mailquery config remove "apple_mail:iCloud (you@icloud.com)" Archivo --dry-run
 
 Notes:
   With folders, removes them from mailbox_list and drops the key when the
   list becomes empty, keeping the account. Without folders, removes the
-  whole [scope."<account>"] block. An undeclared account or folder fails with
-  E_USAGE (exit 2) and leaves the file unchanged. --dry-run writes nothing.
+  whole [scope."<driver>:<account>"] block; the <driver>: prefix is required
+  and an argument without it fails with E_USAGE (exit 2). An undeclared
+  account or folder fails with E_USAGE (exit 2) and leaves the file unchanged.
+  --dry-run writes nothing.
 """
 
 
@@ -224,7 +228,9 @@ def _add_dry_run(parser: Any) -> None:
 
 def _add_account_arguments(parser: Any) -> None:
     parser.add_argument(
-        "account", metavar="<account>", help="label, email or UUID of a declarable account"
+        "account",
+        metavar="<account>",
+        help="driver-prefixed account (<driver>:<label|email|uuid>)",
     )
     parser.add_argument(
         "folders", metavar="<folder>", nargs="*",
@@ -237,9 +243,6 @@ def run_config(
     args: Any,
     home_path: Path,
     *,
-    mail_root: Path | None,
-    accounts_db: Path | None,
-    backend: Any,
     registry: BackendRegistry | None,
     compact: bool,
 ) -> int:
@@ -248,9 +251,6 @@ def run_config(
         return _dispatch(
             args,
             Path(home_path),
-            mail_root=mail_root,
-            accounts_db=accounts_db,
-            backend=backend,
             registry=registry or BackendRegistry(),
             compact=compact,
         )
@@ -268,9 +268,6 @@ def _dispatch(
     args: Any,
     home_path: Path,
     *,
-    mail_root: Path | None,
-    accounts_db: Path | None,
-    backend: Any,
     registry: BackendRegistry,
     compact: bool,
 ) -> int:
@@ -287,11 +284,7 @@ def _dispatch(
     if command == "set":
         return _run_set(args, home_path, path, registry=registry)
     if command == "add":
-        return _run_add(
-            args, home_path, path,
-            mail_root=mail_root, accounts_db=accounts_db,
-            backend=backend, registry=registry,
-        )
+        return _run_add(args, home_path, path, registry=registry)
     if command == "remove":
         return _run_remove(args, home_path, path, registry=registry)
     raise usage_error(
@@ -321,7 +314,7 @@ def _run_list(
     accounts = [
         {
             "key": entry.key,
-            "driver": entry.driver or platform_native_driver(),
+            "driver": entry.driver,
             "mailbox_list": list(entry.mailbox_list),
         }
         for entry in config.scopes
@@ -416,27 +409,17 @@ def _run_add(
     home_path: Path,
     path: Path,
     *,
-    mail_root: Path | None,
-    accounts_db: Path | None,
-    backend: Any,
     registry: BackendRegistry,
 ) -> int:
     account_arg = str(args.account)
-    prefix, ref = _split_account(account_arg, registry)
-    native = _native_driver(backend, _platform_override(mail_root, accounts_db))
-    driver = prefix or native
-    with _open_driver(
-        driver, native=native, home_path=home_path,
-        mail_root=mail_root, accounts_db=accounts_db, backend=backend, registry=registry,
-    ) as instance:
+    driver, ref = _split_account(account_arg, registry)
+    opaque = driver not in RESERVED_DRIVER_NAMES
+    warnings: list[str] = []
+    with _open_driver(driver, home_path=home_path, registry=registry, warnings=warnings) as instance:
         accounts = list(instance.accounts())
-        opaque = driver not in _BUILTIN_DRIVERS
-        account = config_mod._resolve_account(
-            ref, accounts, bool(instance.labels_available), opaque=opaque
-        )
-        excluded = account.get("excluded")
-        if excluded:
-            reason = str(excluded.get("reason") or "excluded")
+        account = config_mod._resolve_account(ref, accounts, opaque=opaque)
+        reason = account.get("excluded_reason")
+        if reason is not None:
             raise config_error(
                 f"account {account_arg!r} is an excluded store ({reason})",
                 'run "mailquery mailboxes --text" to see selectable accounts',
@@ -454,8 +437,7 @@ def _run_add(
         if not isinstance(scope, dict):
             raise config_error("[scope] must be a TOML table", "fix the scope section")
         key = _find_scope_key(
-            scope, account_arg, driver, account_uuid, accounts,
-            bool(instance.labels_available), native,
+            scope, account_arg, driver, account_uuid, accounts, opaque
         )
         if key is None:
             key = account_arg
@@ -467,6 +449,7 @@ def _run_add(
             )
         if folders:
             block["mailbox_list"] = _merged_refs(block.get("mailbox_list"), folders)
+    _write_warnings(warnings)
     return _commit(home_path, path, before, doc, dry_run=bool(args.dry_run), registry=registry)
 
 
@@ -474,6 +457,7 @@ def _run_remove(
     args: Any, home_path: Path, path: Path, *, registry: BackendRegistry
 ) -> int:
     account_arg = str(args.account)
+    _split_account(account_arg, registry)
     before = load_raw_config(home_path)
     scope = before.get("scope")
     if not isinstance(scope, dict) or account_arg not in scope:
@@ -531,23 +515,22 @@ def _commit(
     return 0
 
 
-def _split_account(account: str, registry: BackendRegistry) -> tuple[str | None, str]:
+def _split_account(account: str, registry: BackendRegistry) -> tuple[str, str]:
     if ":" not in account:
-        return None, account
+        raise usage_error(
+            f"account {account!r} is missing the <driver>: prefix",
+            'write the account as <driver>:<cuenta>, e.g. "apple_mail:iCloud (you@icloud.com)"',
+            "account argument without a driver prefix",
+        )
     prefix, ref = account.split(":", 1)
     if not is_valid_driver(prefix) or not registry.is_installed(prefix):
         raise driver_unknown(prefix)
     if not ref.strip():
         raise config_error(
             "empty account identifier",
-            'declare the account after the driver prefix, e.g. "apple_mail:you@icloud.com"',
+            "declare the account after the driver prefix as <driver>:<cuenta>",
         )
     return prefix, ref
-
-
-def _native_driver(backend: Any, platform: str | None = None) -> str:
-    driver = str(getattr(backend, "driver", "") or "")
-    return driver or platform_native_driver(platform)
 
 
 def _find_scope_key(
@@ -556,20 +539,16 @@ def _find_scope_key(
     driver: str,
     account_uuid: str,
     accounts: Sequence[Any],
-    labels_available: bool,
-    native: str,
+    opaque: bool,
 ) -> str | None:
     if account in scope:
         return account
-    opaque = driver not in _BUILTIN_DRIVERS
     for key in scope:
-        key_driver, key_ref = _split_scope_key(key, native)
+        key_driver, key_ref = _split_scope_key(key)
         if key_driver != driver:
             continue
         try:
-            row = config_mod._resolve_account(
-                key_ref, accounts, labels_available, opaque=opaque
-            )
+            row = config_mod._resolve_account(key_ref, accounts, opaque=opaque)
         except MailqueryError:
             continue
         if str(row["uuid"]) == account_uuid:
@@ -577,12 +556,12 @@ def _find_scope_key(
     return None
 
 
-def _split_scope_key(key: str, native: str) -> tuple[str, str]:
+def _split_scope_key(key: str) -> tuple[str, str]:
     if ":" in key:
         prefix, ref = key.split(":", 1)
         if is_valid_driver(prefix):
             return prefix, ref
-    return native, key
+    return "", key
 
 
 def _validate_folder(instance: Any, account_uuid: str, ref: str) -> None:
@@ -646,41 +625,41 @@ def _dedupe(values: Sequence[str]) -> list[str]:
     return unique
 
 
-def _platform_override(mail_root: Path | None, accounts_db: Path | None) -> str | None:
-    return "darwin" if (mail_root is not None or accounts_db is not None) else None
+def _warning_sink(warnings: list[str]) -> Callable[[str, str], None]:
+    """Append one sanitized ``"<code>: <detail>"`` warning emitted by a plugin."""
+
+    def emit(code: str, detail: str = "") -> None:
+        if not is_valid_warning_code(code):
+            return
+        text = sanitize_error_field(detail, DETAIL_MAX_BYTES)
+        warnings.append(f"{code}: {text}" if text else f"{code}:")
+
+    return emit
+
+
+def _write_warnings(warnings: Sequence[str]) -> None:
+    """Print collected warnings one per line, before the command result."""
+    for warning in warnings:
+        sys.stdout.write(f"{warning}\n")
+    if warnings:
+        sys.stdout.flush()
 
 
 @contextmanager
 def _open_driver(
     driver: str,
     *,
-    native: str,
     home_path: Path,
-    mail_root: Path | None,
-    accounts_db: Path | None,
-    backend: Any,
     registry: BackendRegistry,
+    warnings: list[str],
 ) -> Iterator[Any]:
-    if driver == native:
-        instance = backend
-        if instance is None:
-            instance = get_backend(
-                platform=_platform_override(mail_root, accounts_db),
-                mail_root=mail_root,
-                accounts_db=accounts_db,
-                tmp_root=home_path / "tmp",
-            )
-        _bind(instance, "command", "config")
-        _bind(instance, "home", home_path)
-        try:
-            yield instance
-        finally:
-            _close(instance)
-        return
+    """Open one driver through the registry with a sanitized warning sink."""
     context = PluginContext(
         home=home_path,
         tmp_dir=home_path / "tmp",
+        driver=driver,
         native_ids=PluginNativeIds(home_path, driver),
+        emit_warning=_warning_sink(warnings),
     )
     opened: dict[str, Any] = {}
     try:
@@ -690,12 +669,6 @@ def _open_driver(
         for instance in opened.values():
             _close(instance)
         _close_native_ids(context)
-
-
-def _bind(instance: Any, kind: str, value: Any) -> None:
-    binder = getattr(instance, f"bind_{kind}", None)
-    if callable(binder):
-        binder(value)
 
 
 def _close(instance: Any) -> None:
