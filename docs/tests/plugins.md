@@ -70,23 +70,25 @@ Requisitos: AC-02, AC-18 · Archivo: `tests/test_cli.py`
 
 Requisitos: AC-01, RF-33 · Archivo: `tests/test_plugins.py`
 
+**Tabla: Casos de UT-PL-01**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | El grupo `mailquery.backends` expone `apple_mail` y `outlook`; el registro los lista con `driver`, `plugin_api` y versión **sin importar** los módulos. |
-| .02 | P | Fallback de desarrollo: con el paquete sin instalar, los backends internos se resuelven igual. |
-| .03 | P | Metadata inyectada: un plugin externo que cumple el contrato (driver válido, API 1, capacidades) se registra por la misma vía y aparece en el listado; no se exige `pip install` en CI. |
-| .04 | N | Un plugin declara un nombre reservado (`apple_mail`/`outlook`) ⇒ `E_PLUGIN_INCOMPATIBLE`. |
+| .01 | P | El grupo `mailquery.backends` descubre por entry points los drivers declarados en `pyproject.toml`; el registro los lista con `driver`, `plugin_api` y versión **sin importar** los módulos; un nombre histórico (`apple_mail`/`outlook`) se acepta como plugin normal si no hay duplicado. |
+| .03 | P | Metadata inyectada: un plugin externo que cumple el contrato (driver válido, API 1, capacidades y `check_compatibility()`) se registra por la misma vía y aparece en el listado; no se exige `pip install` en CI. |
 | .05 | N | `driver` que no cumple `[a-z0-9_]{1,64}` (`Apple_Mail`, `apple-mail`, vacío, 65 caracteres) ⇒ `E_PLUGIN_INCOMPATIBLE`. |
 | .06 | N | `plugin_api` ausente o `≠ 1` ⇒ `E_PLUGIN_INCOMPATIBLE`; el hint incluye esperado/encontrado. |
 | .07 | N | Un plugin declarado no importa (dependencia faltante) ⇒ `E_PLUGIN_INCOMPATIBLE`; los demás drivers siguen siendo listables. |
-| .08 | P | Carga perezosa: un comando con solo el driver nativo declarado no importa el resto; `--version` no importa ninguno. |
-| .09 | P | Orden alfabético en `drivers:` con dos drivers (plugin fake + nativo) y filtrado por plataforma de los internos. |
-| .10 | N | `driver` duplicado (interno + plugin o dos plugins) ⇒ `E_PLUGIN_INCOMPATIBLE`, exit 3. |
+| .08 | P | Carga perezosa: un comando con solo un driver declarado no importa el resto; `--version` no importa ninguno. |
+| .09 | P | Orden alfabético en `drivers:` con dos drivers (plugin fake + otro entry point) y sin filtro de plataforma: todos los entry points descubiertos se listan en cualquier SO. |
+| .10 | N | `driver` duplicado (dos plugins) ⇒ `E_PLUGIN_INCOMPATIBLE`, exit 3; el caso usa entry points falsos con `check_compatibility()`. |
 
 
 #### UT-PL-02 — Capacidades
 
 Requisitos: AC-02, RF-36 · Archivo: `tests/test_plugins.py`
+
+**Tabla: Casos de UT-PL-02**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
@@ -96,16 +98,19 @@ Requisitos: AC-02, RF-36 · Archivo: `tests/test_plugins.py`
 | .04 | N | `attachments: "remote"` sin `network: true` ⇒ `E_PLUGIN_INCOMPATIBLE`. |
 | .05 | N | `body_local: false` sin `network: true` ⇒ `E_PLUGIN_INCOMPATIBLE`. |
 | .06 | P | Varios drivers, cada uno con su mapa, se validan por separado. |
+| .07 | P/N | `Capabilities.execution` es opcional: `worker_thread` y `direct` son válidos; valor inválido o de tipo incorrecto ⇒ `E_PLUGIN_INCOMPATIBLE`. |
 
 
 #### UT-PL-03 — `--version`
 
 Requisitos: AC-18 · Archivo: `tests/test_plugins.py`
 
+**Tabla: Casos de UT-PL-03**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | Formato exacto: prefijo de la versión instalada (`mailquery.__version__`, sin literal) con `; drivers: <driver> <versión>,...` alfabético dentro del paréntesis. |
-| .02 | P | En macOS lista los drivers internos disponibles (`apple_mail`; no `outlook`); en Windows al revés (plataforma parcheada). Un plugin externo se lista siempre. |
+| .02 | P | Todos los entry points descubiertos se listan en cualquier SO (los nombres históricos `apple_mail`/`outlook` se listan igual en macOS y Windows), sin filtro de plataforma; un plugin externo se lista siempre. |
 | .03 | N | Sin efectos: no crea `~/.mailquery`, no lee `config.toml`, no escribe log, no toma lock, no abre el store. |
 | .04 | P | Un plugin instalado aparece listado aunque sea incompatible; `doctor` es quien reporta el problema. |
 | .05 | N | No importa módulos de plugin (metadata de distribución); un plugin instalado sin metadata de plataforma no se filtra. |
@@ -159,3 +164,42 @@ Requisitos: RF-82, RF-83, RF-36, AC-65, AC-70 · Archivo: `tests/test_plugins.py
 
 Test sin ID en `tests/test_cli.py`: un backend inyectado como driver nativo (interno) cuyo `find_message` lanza `MessageNotFound("<hint>")` hace que `show` y `attachment` respondan con su error de "no encontrado" actual (código, mensaje y exit) y ese hint; sin la excepción, los textos no cambian.
 
+#### UT-PL-07 — Superficie pública ampliada y ejecución declarativa
+
+Requisitos: RF-116, RF-118, AC-181, AC-187 · Archivo: `tests/test_plugins_v1.py`
+
+**Tabla: Casos de UT-PL-07**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `mailquery.plugins` reexporta `MailBackend`, tipos de fila, `Uid`, `MessageNotFound`, `Capabilities`, `DriverMetadata`, `PluginContext`, `PluginError`, `Reason`, `short_id` y `SHORT_ID_ALPHABET`; `mailquery.plugins.api` reexporta el protocolo de `runtime`; `RESERVED_DRIVER_NAMES` queda fuera de `__all__`. `PluginContext` entrega `driver`, `home`, `tmp_dir`, `native_ids`, `short_id`, `emit_warning`, `log_event` y `abort_on_timeout`, con valores por defecto seguros. |
+| .02 | P | Modelo común limpio: `BodySource.location`, `MessageRow.dedupe_key` sin `global_message_id` ni `message_class`, `AccountRow.excluded_reason` sin `store_index`/`labelled`/`excluded`, `BodyRow.body_html`/`reply_evidence` opcionales; `MailBackend.check_compatibility()` no-op sobrescribible, `load_headers()` por defecto `None`, sin `labels_available`/`excluded_stores`/`parse_uid`, con `ExcludedStoreError` y `MessageNotFound` operativos; `METADATA_OPERATIONS` sin operaciones de cliente retiradas. |
+| .03 | P | `Capabilities.execution`: `worker_thread` por defecto ejecuta en hilo `mailquery-driver-call`; `direct` ejecuta en el hilo llamador, mapea `PluginError` con `plugin_code`, convierte fallos no mapeados y resultados inválidos en `E_PLUGIN_FAILED`, comprueba el plazo al volver ⇒ `E_CLIENT_TIMEOUT`, y conserva el paso inline legado de `internal=True`; `call_driver`/`call_optional_operation` aceptan `execution` explícito e `internal` legado; `wrap_driver` es idempotente y deja crudos los streams de plugins; `display_native_id` valida nativos de plugins y no de drivers legados; `printed_messages` se ejecuta por el protocolo. |
+
+#### UT-PL-08 — Registro dinámico de entry points y migración a `_platform.py`
+
+Requisitos: RF-112, RF-114, RF-117, AC-179, AC-182, AC-188, AC-189 · Archivo: `tests/test_registry_dynamic.py`
+
+**Tabla: Casos de UT-PL-08**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Descubrimiento exclusivo por el grupo `mailquery.backends` (`importlib.metadata.entry_points(group=...)`), sin fallback estático de `apple_mail`/`outlook`. |
+| .02 | N | Driver no instalado ⇒ `E_DRIVER_UNKNOWN` (exit 2), hint con los drivers instalados o `none`, `plugin_code` nulo. |
+| .03 | P | Listado alfabético (`installed()`, `versions()`, `declared()`, `entries()`) solo con metadata, sin importar plugins (`load_calls == 0`), deduplicando nombres repetidos y sin filtrar por SO (nombres históricos presentes en cualquier plataforma). |
+| .04 | P | Versión de entry point desde `.version`, `.dist.version` o `package_version()`; `package_version()` con metadata o `__version__`; `installed_entry_points()` tolera errores de metadata. |
+| .05 | P | Carga perezosa: `info()`/`load()` solo importan el driver solicitado y reutilizan la carga. |
+| .06 | N | Nombre de driver inválido, entry points duplicados y `driver` declarado distinto del entry point ⇒ `E_PLUGIN_INCOMPATIBLE`. |
+| .07 | N | `plugin_api` ausente, booleano o distinto de 1 ⇒ `E_PLUGIN_INCOMPATIBLE`. |
+| .08 | N | Mapa de capacidades: no mapping, clave faltante/desconocida, valores inválidos de `network`, `body_local`, `readonly`, `attachments`, `native_order` y `execution`; `attachments="remote"` o `body_local=false` sin `network=true` ⇒ `E_PLUGIN_INCOMPATIBLE`. |
+| .09 | P | `Capabilities.execution` válido (`worker_thread`/`direct`) se valida y se devuelve en la metadata; ausente se omite. |
+| .10 | P | `check_compatibility()` se invoca antes de `cls(context)` (orden `check` → `init`) y el constructor no se invoca si falla. |
+| .11 | N | `PluginError(Reason.OS_INCOMPATIBLE, plugin_code=...)` ⇒ `E_PLUGIN_INCOMPATIBLE` (exit 3) con `message`, `hint` del plugin o por defecto y `plugin_code` propagado; otras razones conservan su código y `plugin_code`. |
+| .12 | N | Fallo inesperado de `check_compatibility()` o hook ausente ⇒ `E_PLUGIN_INCOMPATIBLE`; un `MailqueryError` del hook se propaga. |
+| .13 | P | `PluginContext` se pasa al constructor; instancia existente se reutiliza; fábrica con hook funciona; `open_drivers()` conserva orden y contexto; `apple_mail`/`outlook` son plugins normales (sin reservados ni clave `internal`). |
+| .14 | N | `PluginError` del constructor se mapea con `plugin_code`; fallo genérico del constructor ⇒ `E_PLUGIN_INCOMPATIBLE`; `MailqueryError` del constructor se propaga; la carga del entry point se cachea. |
+| .15 | N | Fallos de importación: `ImportError` y excepción genérica ⇒ `E_PLUGIN_INCOMPATIBLE`; `PluginError` ⇒ código mapeado con `plugin_code`; `MailqueryError` se propaga. |
+| .16 | N | `registry.py` sin `INTERNAL_TARGETS`, `INTERNAL_CAPABILITIES`, `_internal_available`, `RESERVED_DRIVER_NAMES`, `sys.platform`, `platform.system` ni imports de `mailquery.backends`; `paths.py` y `cli_style.py` sin `sys.platform`/`platform.system`. |
+| .17 | N | Shim `backends/__init__.py` solo importa `__future__` y `typing` a nivel de módulo (AST); sus stubs `get_backend`/`backend_class` lanzan `RuntimeError`. |
+| .18 | P/N | `paths.py`: `path_limits()` delega en `_platform`; layout `cache_root`/`message_dir`/`attachment_path`; fallback a `stable_identifier` por componente y por ruta; validación de `sanitized_name`; rechazo de uid vacío/sin driver/sin nativo/no prefijado (`E_USAGE`). |
+| .19 | P | `cli_style.py`: `supports_color` delega en `_platform`; variantes de `TerminalStyle` (colores, glifos ASCII/Unicode, reglas, pasos, `for_stream`). |

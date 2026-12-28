@@ -59,6 +59,22 @@ Requisitos: AC-17, RNF-21 · Archivo: `tests/test_multidriver.py`, `tests/test_p
 | .04 | N | Una operación de metadatos del backend nativo también está envuelta: con plazo inyectado superado ⇒ `E_CLIENT_TIMEOUT` (3), sin tocar el watchdog COM de Outlook. |
 | .05 | N | El timeout de una operación durante el merge cierra los drivers abiertos y no emite `messages[]` parcial. |
 
+#### UT-ERR-05 — Catálogo extensible de razones y códigos de plugin
+
+Requisitos: RF-116, AC-186 · Archivo: `tests/test_plugins_v1.py`
+
+**Tabla: Casos de UT-ERR-05**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | `Reason` tiene 19 miembros; `OS_INCOMPATIBLE` ⇒ `E_PLUGIN_INCOMPATIBLE` (3), `CLIENT_NOT_RUNNING` ⇒ `E_CLIENT_NOT_RUNNING` (6), `CLIENT_UNSUPPORTED` ⇒ `E_CLIENT_UNSUPPORTED` (3), `DEPENDENCY_MISSING` ⇒ `E_DEPENDENCY_MISSING` (3), `STORE_NOT_FOUND` ⇒ `E_STORE_NOT_FOUND` (3), `SCHEMA_UNSUPPORTED` ⇒ `E_SCHEMA_UNSUPPORTED` (3), en contexto genérico y de adjuntos. |
+| .02 | P | `BUSY` ⇒ `E_CLIENT_BUSY` (exit 5); `CLIENT_NOT_RUNNING` ⇒ `E_CLIENT_NOT_RUNNING` (exit 6) con `plugin_code` válido propagado; la línea plana es `driver [E_CLIENT_NOT_RUNNING\|<PLUGIN_CODE>]: ...`. |
+| .03 | P/N | `PluginError.plugin_code` válido (1–64, `[A-Z0-9_]`) se conserva y propaga al error mapeado; valores inválidos (vacío, minúsculas, guion, espacio, símbolo, 65 caracteres, no string) se descartan y la línea omite `\|`; motivo desconocido con `plugin_code` válido ⇒ `E_PLUGIN_FAILED` con el código de plugin. |
+| .04 | P | Hints por defecto de las 6 razones nuevas; saneado y truncado de `hint`/`detail`/`log_message`; `sanitize_error_field` con no strings, controles C0/C1/bidi, UTF-8 multibyte y sustitutos sueltos. |
+| .05 | P | `map_plugin_error` directo conserva el contexto de adjuntos y hint del motivo; motivo desconocido ⇒ `E_PLUGIN_FAILED`. |
+| .06 | P/N | Fallo no mapeado ⇒ `E_PLUGIN_FAILED` (3) sin texto del plugin; 25 retornos inválidos ⇒ `E_PLUGIN_FAILED`; 19 retornos válidos pasan los validadores. |
+| .07 | N | `METADATA_TIMEOUT_SECONDS` se lee de `mailquery.plugins.api` en cada llamada; plazo inyectado superado ⇒ `E_CLIENT_TIMEOUT` (3) con hint. |
+| .08 | P/N | `AttachmentStreamGuard`: stream sin política, presupuesto agotado (`TimeoutError`), `PluginError` preservado, fallo inesperado ⇒ `E_PLUGIN_FAILED`, bloque lento cortado y cierre limpio. |
 
 #### UT-MD-01 — Carga y fail-fast
 

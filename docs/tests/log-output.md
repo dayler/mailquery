@@ -153,12 +153,12 @@ Requisitos: RF-99, RF-100, AC-140, AC-142, AC-143 · Archivo: `tests/test_warnin
 | .01 | P | `N == 1` conserva cada warning con su formato individual exacto. |
 | .02 | P | `W_SENDER_AUTH_FAILED` con `N >= 2` ⇒ `W_SENDER_AUTH_FAILED (<N>): <uid1> (<r1>), <uid2> (<r2>)`. |
 | .03 | P | `W_EXTERNAL_LINKS`, `W_SCRIPT_LINK`, `W_LONG_URL`, `W_NON_ASCII_DOMAIN` y `W_HIDDEN_CONTENT` con `N >= 2` ⇒ `W_CODE (<N>): <uid1> (<n1>), <uid2> (<n2>)`. |
-| .04 | P | `W_REPLY_TO_MISMATCH`, `W_HTML_NO_TEXT`, `W_ATTACHMENTS_UNAVAILABLE`, `W_BODY_NOT_LOCAL` y `W_EMLX_MISSING` con `N >= 2` ⇒ `W_CODE (<N>): <uid1>, <uid2>`. |
-| .05 | P | `W_BODY_UNREADABLE` y `W_EMLX_CORRUPT` con `N >= 2` en formas `... in <uid>` y `... for uid <uid> ...`, incluido S/MIME ⇒ `W_CODE (<N>): <uid1> (<motivo1>), <uid2> (<motivo2>)`. |
+| .04 | P | `W_REPLY_TO_MISMATCH`, `W_HTML_NO_TEXT` y `W_ATTACHMENTS_UNAVAILABLE` con `N >= 2` ⇒ `W_CODE (<N>): <uid1>, <uid2>`. |
+| .05 | P | `W_BODY_UNREADABLE` con `N >= 2` en formas `... in <uid>` y `... for uid <uid> ...`, incluido S/MIME ⇒ `W_CODE (<N>): <uid1> (<motivo1>), <uid2> (<motivo2>)`. |
 | .06 | P | Orden por primera aparición intercalando códigos agrupados y únicos; sin tope artificial de ítems (25 ítems listados completos). |
-| .07 | P | Código desconocido repetido ⇒ `W_UNKNOWN (<N>): <detalle1>, <detalle2>`; respaldos `<detalle>`; `warning_code()` reconoce formas individuales y agrupadas. |
+| .07 | P | Código desconocido repetido ⇒ `W_UNKNOWN (<N>): <detalle1>, <detalle2>`; respaldos `<detalle>`; `W_PLUGIN_UNAVAILABLE` como código genérico con respaldo al detalle; `warning_code()` reconoce formas individuales y agrupadas y se valida `W_[A-Z0-9_]{1,62}`. |
 | .08 | P | `W_ATTACHMENT_ACTIVE_CONTENT` con `N >= 2` y `attachments` ⇒ `W_ATTACHMENT_ACTIVE_CONTENT (<N>): <sanitized_name_1> (<motivo_1>), ...`; una sola ocurrencia conserva el formato individual; respaldo `attachment <index>` si falta el índice. |
-| .09 | P | `W_STORE_EXCLUDED` con `N >= 2` (con y sin ruta) ⇒ `W_STORE_EXCLUDED (<N>): <store_1> (<reason_1>), ...`; `costly_scan_warning()` en bordes 149/150 y 2999/3000 y redondeo a 1 decimal; `assemble_search_warnings()` respeta el orden alcance → truncado → costoso → mensajes. |
+| .09 | P | Códigos de plugin repetidos de cualquier `W_*` se agrupan genéricamente por su detalle completo; `costly_scan_warning()` en bordes 149/150 y 2999/3000 y redondeo a 1 decimal; `assemble_search_warnings()` respeta el orden alcance → truncado → costoso → mensajes. |
 
 #### UT-OUT-06 — Agrupación de warnings de punta a punta (CLI)
 
@@ -178,3 +178,26 @@ Requisitos: RF-99, RF-100, AC-142, AC-143, AC-144, AC-145 · Archivo: `tests/tes
 | .08 | P | `show --max-bytes N`: solo los mensajes de `messages[]` entran en el grupo; tamaño UTF-8 real ≤ `N`. |
 | .09 | P | `mailquery --compact` parsea la misma lista `warnings[]` que la CLI estándar con `W_COSTLY_SCAN` y warnings agrupados. |
 | .10 | P | `search --text --group-by from --max-bytes N`: los grupos omitidos no suman a `<N>` ni aportan ítems; tamaño UTF-8 real ≤ `N`; `W_COSTLY_SCAN` se conserva. |
+
+#### UT-OUT-07 — Primitivas de plataforma, errores planos y warnings extensibles
+
+Requisitos: RF-112, RF-116, AC-179, AC-186, AC-187 · Archivo: `tests/test_platform_errors.py`
+
+**Tabla: Casos de UT-OUT-07**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Sobre plano de 1 fallo con claves raíz `ok`, `command`, `code`, `errors` y `hint` (sin `error` ni `failures`); `hint` ausente, `None` o vacío ⇒ `null`; `message` y `hint` saneados y en una sola línea. |
+| .02 | P | Gramática `core`/`driver`/`driver\|plugin_code`, descarte de `plugin_code` inválido y saneado en una sola línea. |
+| .03 | P | `build_error_payload` de 1 y N fallos, deduplicación, lista vacía rechazada y `code` desconocido ⇒ `E_INTERNAL`. |
+| .04 | P/N | `E_CLIENT_NOT_RUNNING` (exit 6), `E_CLIENT_BUSY` (exit 5), ausencia de `E_OUTLOOK_NOT_RUNNING`/`E_DB_BUSY`/`E_ACCOUNT_LABELS_UNAVAILABLE` y validación de `plugin_code` `[A-Z0-9_]{1,64}`. |
+| .05 | P | `W_PLUGIN_UNAVAILABLE` con y sin `plugin_code` y saneado. |
+| .06 | P | Agrupación genérica de códigos de plugin (`W_EMLX_*`, `W_ACCOUNT_LABELS_UNAVAILABLE`, `W_BODY_NOT_LOCAL`, `W_STORE_EXCLUDED`, `W_PLUGIN_UNAVAILABLE`) por detalle. |
+| .07 | P/N | Validación `W_[A-Z0-9_]{1,62}`: `warning_code` e `is_valid_warning_code` aceptan el patrón y rechazan guion, minúsculas, longitud 63 o prefijo distinto. |
+| .08 | P | `is_windows`, `supports_posix_permissions`, `path_limits` y respaldo `pathconf`. |
+| .09 | P | Permisos privados `0600`/`0700` y `fchmod`. |
+| .10 | P | Bloqueo `fcntl`/`msvcrt`. |
+| .11 | P | Límite de `argv` Windows/POSIX y respaldo `ARG_MAX`. |
+| .12 | P | Soporte ANSI en consola (no-Windows, Windows con entorno, VT simulado y respaldo). |
+| .13 | P | Flags `subprocess` sin ventana y `stream_isatty`. |
+| .14 | N | Ausencia de referencias a clientes en `_platform.py`, `errors.py` y `warnings.py` (`apple_mail`, `outlook`, `mailquery_plugins`, `W_EMLX`, `W_BODY_NOT_LOCAL`, `W_STORE_EXCLUDED`, `E_DB_BUSY`, `E_ACCOUNT_LABELS_UNAVAILABLE`). |

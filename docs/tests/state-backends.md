@@ -1,13 +1,6 @@
 # Estado, store, backends y uid
 
-#### UT-BE-01 — Selección del backend
-
-Requisitos: RF-24 · Archivo: `tests/test_backends.py`
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | `win32` ⇒ Outlook. |
-| .02 | P | Cualquier otra plataforma ⇒ Apple Mail. |
+UT-BE-01 (selección del backend por SO) está retirado: lo sustituyen `UT-PL-08` en [plugins.md](plugins.md) y `UT-PL-03`/`UT-CLI-28`; consta en [retired.md](retired.md).
 
 #### UT-BE-02 — Imports
 
@@ -58,7 +51,9 @@ Requisitos: RF-68, AC-82, AC-84 · Archivo: `tests/test_backends.py`
 
 Requisitos: RF-20 · Archivo: `tests/test_state.py`
 
-Los 7 tests de `RunLockTest`, en los 3 SO.
+Los 7 tests de `RunLockTest`, en los 3 SO; `_lock_fd`/`_unlock_fd` delegan en `_platform.lock_fd`/`unlock_fd` y el modo `0600`/`0700` se aplica vía `_platform`.
+
+**Tabla: Casos de UT-ST-01**
 
 | Caso | Tipo | Verifica |
 |---|---|---|
@@ -74,19 +69,25 @@ Los 7 tests de `RunLockTest`, en los 3 SO.
 
 Requisitos: AC-06 · Archivo: `tests/test_state.py`
 
+Casos con `schema: 3`; el hint de `E_STATE_CORRUPT` indica renombrar o eliminar `~/.mailquery/state.json`.
+
+**Tabla: Casos de UT-ST-02**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | N | `cursor: {}` ⇒ `E_STATE_CORRUPT`. |
-| .02 | N | `last_date_received` negativo ⇒ ídem. |
-| .06 | P | `cursor: null` ⇒ sin cursor. |
+| .01 | N | Un cursor de driver con forma inválida (no objeto) ⇒ `E_STATE_CORRUPT`. |
+| .02 | N | `last_date_received` negativo en un cursor ⇒ `E_STATE_CORRUPT`. |
+| .06 | P | Cursor ausente o `null` ⇒ valores por defecto. |
 
 #### UT-ST-04 — `E_STATE_CORRUPT`
 
 Requisitos: AC-06 · Archivo: `tests/test_state.py`
 
+**Tabla: Casos de UT-ST-04**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Hint: renombrar el archivo; la siguiente corrida es una primera corrida que emite la ventana. |
+| .01 | P | Hint: renombrar o eliminar `~/.mailquery/state.json`; la siguiente corrida es una primera corrida que emite la ventana. |
 
 #### UT-ST-05 — Escritura del estado
 
@@ -97,33 +98,19 @@ Requisitos: RF-21 · Archivo: `tests/test_state.py`
 | .01 | N | `ENOSPC` ⇒ `E_INTERNAL`, exit 1, cursor previo intacto. |
 | .02 | N | `EACCES` ⇒ `E_PERMISSION`, cursor previo intacto. |
 
-#### UT-ST-06 — Migración schema 1 → 2
-
-Requisitos: AC-06 · Archivo: `tests/test_cli.py`, `tests/test_state.py`
-
-**Tabla: Casos de UT-ST-06**
-
-| Caso | Tipo | Verifica |
-|---|---|---|
-| .01 | P | Función pura de migración: enteros ≥ 1 en `cursor.last_uid` y `emitted_uids` ⇒ `apple_mail:<n>`, sin depender del SO. |
-| .02 | P | Strings hexadecimales en mayúsculas ⇒ `outlook:<HEX>`; mayúsculas/minúsculas no se reinterpretan (un valor inválido cae en.03). Estos dos casos prueban la función pura o inyectan un registro con ambos drivers para que la validación posterior no dependa de la plataforma. |
-| .03 | N | Valor no entero, no hex en mayúsculas, `0`, negativo, `None`, lista ⇒ `E_STATE_CORRUPT` con hint de renombrar; un entero migrado cuyo driver no está instalado ⇒ `E_STATE_CORRUPT` en la validación de schema 2 (caso separado). |
-| .04 | P | `new --peek` migra en memoria, no escribe y responde con el cursor migrado. |
-| .05 | P | La siguiente corrida de `new` sin `--peek` que emite al menos un mensaje persiste schema 2 con la escritura atómica; una corrida sin mensajes no escribe estado; el original solo se reemplaza al final. |
-| .06 | P | `doctor` informa `schema: 1 (migration pending)` hasta la persistencia y schema 2 después. |
-| .07 | P | Ciclo de vida DP-03 (estado): desinstalar un plugin deja su `cursor.last_uid` en `E_STATE_CORRUPT`, poda sus uids del anillo y `doctor state` informa la poda sin romper `new` por los elementos podados. |
-
-#### UT-ST-07 — Validación schema 2 y poda
+#### UT-ST-07 — Validación schema 3 y conservación de drivers
 
 Requisitos: AC-06 · Archivo: `tests/test_state.py`
 
+**Tabla: Casos de UT-ST-07**
+
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | N | `cursor.last_uid` que no es string prefijado, o con formato inválido, o > 1024 ⇒ `E_STATE_CORRUPT`. |
-| .02 | N | `cursor.last_uid` de un driver no instalado ⇒ `E_STATE_CORRUPT` con hint (reinstalar el plugin o renombrar el estado). |
-| .03 | P | `emitted_uids` con drivers no instalados se podan en silencio; `new` no falla y `doctor` lo reporta en el detalle de `state`. |
-| .04 | N | Un uid migrado de 1025 caracteres ⇒ `E_STATE_CORRUPT` (después de migrar en memoria). |
-| .05 | P | `schema` ausente, booleano o distinto de 1/2 ⇒ `E_STATE_CORRUPT`. |
+| .01 | N | `cursor.last_uid` que no es un uid prefijado del mismo driver que la clave del cursor, o con formato inválido, o > 1024 ⇒ `E_STATE_CORRUPT`. |
+| .02 | N | Un elemento de `emitted_uids` que no es un uid prefijado del mismo driver, o con formato inválido, o > 1024 ⇒ `E_STATE_CORRUPT`. |
+| .03 | P | `cursor.last_uid` de un driver no instalado ya no es corrupto; los elementos de `emitted_uids` de drivers no instalados se conservan intactos (no se podan). |
+| .04 | N | `schema` ausente, booleano o distinto de 3 ⇒ `E_STATE_CORRUPT`. |
+| .05 | P | Un anillo de más de 1.000 uids se recorta a los últimos 1.000. |
 
 #### UT-ST-08 — Reintento del lock
 
@@ -144,6 +131,29 @@ El lock ocupado se consigue con otro `RunLock` sobre el mismo directorio; las pa
 | .07 | N | El archivo del lock no se puede abrir: `E_PERMISSION` y `sleep` no se llama. |
 | .08 | N | `sleep` lanza `KeyboardInterrupt`: se propaga, el lock no queda tomado y, al liberarlo su dueño, otro `RunLock` lo toma. |
 | .09 | B | Pausas truncadas: `initial_delay_ms = 10` y `backoff_factor = 1.25` dan 10, 12 y 15 ms. |
+
+#### UT-ST-09 — `state.json` schema 3 con cursores por driver
+
+Requisitos: RF-115, AC-179, AC-185 · Archivo: `tests/test_state_v3.py`
+
+**Tabla: Casos de UT-ST-09**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Sin `state.json`: `AppState()` con `schema: 3`, `cursors == {}`, `load_info` vacío y sin crear el home. |
+| .02 | P | Escritura/lectura `schema: 3` con dos cursores por driver y forma exacta en disco (`cursors[<driver>]` con `last_date_received` entero, `last_uid`, `emitted_uids`, `lookback_seconds`, `updated_at`), `updated_at`/`last_run` raíz y modos `0600`/`0700`. |
+| .03 | P | Una entrada de driver no declarado o no instalado se conserva intacta al cargar y guardar, sin error ni poda. |
+| .04 | P | `record_new(..., drivers=[...])` avanza solo los drivers sanos (marca, `last_uid`, anillo, `lookback_seconds`, `updated_at`) y conserva intactos los demás; el estado previo no se muta. |
+| .05 | P | Driver sano sin emisiones conserva marca y anillo; una primera corrida sin emisiones no crea cursor. |
+| .06 | P | Agrupación por driver, orden `(date_received, driver, native_order_key)`, `last_uid` más reciente y `last_run.command`. |
+| .07 | P | La marca solo avanza (fecha anterior no mueve; misma fecha con uid distinto avanza; mismo uid se deduplica). |
+| .08 | P | Anillo de 1.000 por driver al registrar y recorte a los últimos 1.000 al cargar, independiente por driver. |
+| .09 | N | `schema` 1, 2, 4, booleano, cadena o ausente ⇒ `E_STATE_CORRUPT` (exit 3) con hint `rename or delete ~/.mailquery/state.json`; sin migración `schema: 1`. |
+| .10 | P | Claves opcionales/desconocidas y nulos toman valores por defecto. |
+| .11 | N | Formas corruptas (JSON inválido, raíz no objeto, `last_run`/`cursors`/cursor mal tipados, fecha negativa/no entera, `lookback` no positivo, uid no prefijado/inválido/de otro driver, anillo no lista o con elemento inválido, clave de driver inválida, UTF-8 inválido) ⇒ `E_STATE_CORRUPT`; `PermissionError` ⇒ `E_PERMISSION` (exit 3) y otro `OSError` de lectura ⇒ `E_STATE_CORRUPT`. |
+| .12 | N | Fallos de escritura (`ENOSPC` ⇒ `E_INTERNAL` exit 1, `EACCES`/`EPERM` ⇒ `E_PERMISSION` exit 3, otros errno se propagan, `mkstemp`/`os.replace`/`os.fsync`/`mkdir`), estado previo intacto, sin temporales, permisos delegados en `_platform`. |
+| .13 | P | Lock (`StateLockTests`, 8 métodos): adquisición/liberación, modos `0600`/`0700`, `E_LOCKED` (exit 5), liberación en contexto y en excepción, pausas y hint de reintentos, éxito tras liberar el titular, `KeyboardInterrupt` que cierra el descriptor, `E_PERMISSION` y delegación en `_platform.lock_fd`/`unlock_fd`. |
+| .14 | P | `logging_setup` (`LoggingPlatformTests`, 10 métodos): permisos vía `_platform.chmod_private_dir`/`chmod_private_file`, `close_logging`/`_close_handlers` restablecen `_current_run_id = "-"` y reabren con run id nuevo, errores al cerrar ignorados, formatos texto/JSON y cero `sys.platform`/`platform.system` en `uid.py`, `state.py` y `logging_setup.py`. |
 
 #### UT-STO-01 — Copias temporales
 
@@ -168,7 +178,6 @@ Requisitos: AC-05, RF-38 · Archivo: `tests/test_uid.py`
 | .02 | P | `native_id` acepta `[A-Za-z0-9._=-]`; el punto se acepta en posiciones interiores (`a.b`) pero se rechaza como primer carácter (`.a`) y la secuencia `..`; split en el primer `:` (`a:b:c` ⇒ nativo `b:c`, inválido por `:`). |
 | .03 | N | Driver vacío, con mayúsculas, guion o > 64 ⇒ `E_USAGE` (el formato del uid es inválido); un driver válido pero no instalado ⇒ `E_DRIVER_UNKNOWN` (caso separado). |
 | .04 | N | `native_id` con `/`, espacio, `:` o > 1024; punto inicial; `..`; cadena vacía ⇒ `E_USAGE`. |
-| .05 | P | Entrada legada: entero sin prefijo en macOS ⇒ driver nativo `apple_mail` con ese nativo; id corto sin prefijo en Windows ⇒ `outlook`. |
 | .06 | N | La validación de un uid inválido ocurre antes de crear el home, leer la config y abrir el store; no escribe estado ni caché. |
 | .07 | P | Identificador estable de ruta: 32 hex en minúsculas = primeros 32 caracteres de `SHA-256(uid UTF-8)`; determinista entre plataformas. |
 
@@ -182,10 +191,8 @@ Requisitos: AC-05 · Archivo: `tests/test_uid.py`
 |---|---|---|
 | .01 | P | `search`, `new` y `show` emiten `uid` string con el prefijo del driver nativo; `new` emite `cursor.previous/current.last_uid` igual. |
 | .02 | P | Orden de `search`/`show` por `(date_received DESC, driver ASC, native_order_key DESC)` y de `new` ASC; con Apple Mail el orden numérico no cambia respecto de 2.0.1. `native_order_key` se toma de la fila del backend, nunca del texto del uid. |
-| .03 | P | Entrada legada: `show 83143` en macOS y `show <id corto>` en Windows se resuelven con el driver nativo y devuelven el uid prefijado. |
-| .04 | N | `show` malformado ⇒ `E_USAGE`; driver desconocido ⇒ `E_DRIVER_UNKNOWN`; ambos antes de crear el home, leer config o abrir el store, sin escribir estado ni caché. |
+| .04 | N | `show` sin prefijo o malformado ⇒ `E_USAGE`; driver desconocido ⇒ `E_DRIVER_UNKNOWN`; ambos antes de crear el home, leer config o abrir el store, sin escribir estado ni caché. |
 | .05 | N | `show` con prefijo de un driver instalado pero no declarado ⇒ `E_ACCOUNT_NOT_IN_SCOPE` sin cargar el driver. |
-| .06 | N | Un `state.json` con uid legado válido no se reescribe en comandos de solo lectura (`search`, `show`, `mailboxes`, `doctor`). |
 
 #### UT-UID-03 — Apple Mail sin caché de ids nativos
 
@@ -196,3 +203,18 @@ Requisitos: RF-81, AC-63 · Archivo: `tests/test_uid.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | Con solo `apple_mail`, el uid sigue siendo `apple_mail:<n>` y, tras `search`, `new`, `show` y `attachment`, no existen `~/.mailquery/db/` ni `cache.db`. |
+
+#### UT-UID-04 — Prefijo `<driver>:` obligatorio en uid
+
+Requisitos: RF-112, RF-115, AC-179, AC-185 · Archivo: `tests/test_state_v3.py`
+
+**Tabla: Casos de UT-UID-04**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | N | `parse_uid`/`split_uid` sin prefijo (`83143`, `ABC123`, texto plano, vacío) ⇒ `E_USAGE` (exit 2) con hint `<driver>:<native_id>`; `split_uid` corta en el primer `:`. |
+| .02 | N | `parse_uid`/`split_uid` con valores no string (`None`, entero, lista) ⇒ `E_USAGE`. |
+| .03 | P | Cualquier `<driver>:<native_id>` válido se acepta (`driver` `[a-z0-9_]{1,64}`, nativo `[A-Za-z0-9._=-]{1,1024}` sin punto inicial ni `..`); `format_uid` reconstruye el uid canónico. |
+| .04 | N | Un driver válido pero no instalado ⇒ `E_DRIVER_UNKNOWN` (exit 2). |
+| .05 | N | Driver inválido o nativo inválido (`/`, espacio, `:`, `..`, > 1024, > 64) ⇒ `E_USAGE`. |
+| .06 | P/N | `platform_native_driver` retirado de `uid.py` y de `__all__`; `is_valid_driver`, `is_valid_native_id`, `driver_unknown` y `stable_identifier`; ausencia de `apple_mail`, `outlook`, `native_driver` y `sys.platform` en `uid.py`. |

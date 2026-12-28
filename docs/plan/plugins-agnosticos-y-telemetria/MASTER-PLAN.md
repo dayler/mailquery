@@ -18,7 +18,7 @@ Ninguna.
 
 ## Leyenda
 
-⚪ pendiente · 🟡 en progreso · 🟢 hecho · 🔴 bloqueado
+⚪ pendiente · 🟡 en progreso · 🟢 hecho · 🔴 bloqueado · ✅ hecho e integrado en el lote
 
 ## Milestones
 
@@ -26,10 +26,10 @@ Ninguna.
 
 | Milestone | UC que completa | Estado | Depende de | ACs | Oleada | Lote |
 |---|---|---|---|---|---|---|
-| [M01 — Primitivas de plataforma, errores planos y warnings extensibles](M01-plataforma-errores-warnings.md) | — (UC 1) | ⚪ | — | AC-179, AC-186, AC-187 | 1 | 1 |
-| [M02 — Superficie ampliada `mailquery.plugins` y protocolo `backends/base.py`](M02-plugins-api-base.md) | — (UC 1) | ⚪ | M01 | AC-181, AC-186, AC-187 | 2 | 1 |
-| [M03 — `uid` prefijado, `state.json` `schema: 3` y `logging_setup` con `_platform.py`](M03-uid-state-logging.md) | — (UC 1) | ⚪ | M01 | AC-179, AC-185 | 2 | 1 |
-| [M04 — Registro dinámico de entry points y migración a `_platform.py`](M04-registry-platform.md) | — (UC 1) | ⚪ | M02 | AC-182, AC-188, AC-189 | 3 | 1 |
+| [M01 — Primitivas de plataforma, errores planos y warnings extensibles](M01-plataforma-errores-warnings.md) | — (UC 1) | ✅ | — | AC-179, AC-186, AC-187 | 1 | 1 |
+| [M02 — Superficie ampliada `mailquery.plugins` y protocolo `backends/base.py`](M02-plugins-api-base.md) | — (UC 1) | ✅ | M01 | AC-181, AC-186, AC-187 | 2 | 1 |
+| [M03 — `uid` prefijado, `state.json` `schema: 3` y `logging_setup` con `_platform.py`](M03-uid-state-logging.md) | — (UC 1) | ✅ | M01 | AC-179, AC-185 | 2 | 1 |
+| [M04 — Registro dinámico de entry points y migración a `_platform.py`](M04-registry-platform.md) | — (UC 1) | ✅ | M02 | AC-182, AC-188, AC-189 | 3 | 1 |
 | [M05 — Módulos base del plugin `apple_mail` (`store`, `emlx`, `accounts`)](M05-apple-mail-modulos.md) | — (UC 1) | ⚪ | M04 | AC-180, AC-187 | 4 | 2 |
 | [M06 — `AppleMailBackend`, retirada de legados y tests de `apple_mail`](M06-apple-mail-backend.md) | — (UC 1) | ⚪ | M05 | AC-180, AC-187 | 5 | 2 |
 | [M07 — Módulos base del plugin `outlook` (COM y auxiliares)](M07-outlook-modulos.md) | — (UC 1) | ⚪ | M04 | AC-180, AC-187 | 4 | 2 |
@@ -49,6 +49,8 @@ Ninguna.
 | [M16 — Test AST arquitectónico, `3.0.0a9`, documentos consumidores y scripts (UC 1)](M16-ast-version-docs-uc1.md) | `arquitectura-plugins-agnostica` | ⚪ | M14a, M14b, M15a–M15e | AC-179, AC-180, AC-190 | 11 | 4 |
 | [M17 — Configuración `[runtime.telemetry]` y módulo `src/mailquery/telemetry.py`](M17-telemetry-config-core.md) | — (UC 2) | ⚪ | M16 | AC-192, AC-193, AC-194 | 12 | 5 |
 | [M18 — Cableado perezoso en CLI/MCP, AST y documentos de telemetría (UC 2)](M18-telemetry-wiring-docs-uc2.md) | `telemetria-desarrollo` | ⚪ | M17 | AC-191, AC-192, AC-193, AC-194, AC-195, AC-196 | 13 | 5 |
+
+M01–M04 están implementados y fusionados en `feature/plugins-agnosticos-y-telemetria-batch-1` (punta `0f46df2`); la puerta de cierre del lote 1 está en verde (detalle en `BITACORA.md`).
 
 ## Dependencias y oleadas
 
