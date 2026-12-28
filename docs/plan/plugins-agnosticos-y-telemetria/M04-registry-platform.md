@@ -68,9 +68,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Limpiar `registry.py` (solo entry points, `check_compatibility()`, sin filtro SO) | ⚪ |
-| 2 | Reducir `backends/__init__.py` a shim temporal mínimo (D-06) y migrar `attachments/paths.py` y `cli_style.py` a `_platform.py` | ⚪ |
-| 3 | Tests (`UT-PL-08` en `test_registry_dynamic.py` y actualización de `test_cli_style.py`), evidencia y cierre | ⚪ |
+| 1 | Limpiar `registry.py` (solo entry points, `check_compatibility()`, sin filtro SO) | ✅ |
+| 2 | Reducir `backends/__init__.py` a shim temporal mínimo (D-06) y migrar `attachments/paths.py` y `cli_style.py` a `_platform.py` | ✅ |
+| 3 | Tests (`UT-PL-08` en `test_registry_dynamic.py` y actualización de `test_cli_style.py`), evidencia y cierre | ✅ |
 
 ## Pruebas
 
@@ -108,3 +108,4 @@ La indicada en `REGLAS.md`, más confirmación de cero `sys.platform` en los mó
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 1–3 | `registry.py` opera solo por entry points, invoca `check_compatibility()` antes de `cls(context)` y propaga errores estructurados; shim mínimo en `backends/__init__.py`; `paths.py` y `cli_style.py` usan `_platform.py`; `tests/test_registry_dynamic.py` (50 tests, UT-PL-08) y `test_cli_style.py` actualizado (8 tests, 4 omitidos temporalmente mientras `config.py` siga roto por M03); evidencia y propuestas en commit posterior. Puertas en verde en `067afcc` (`one` 58 tests, 4 omitidos; `cov` 100.0 %; `verify-milestone.py` PASS). |
