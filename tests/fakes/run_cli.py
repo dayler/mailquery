@@ -9,9 +9,9 @@ the call watchdog ends the process with ``os._exit``. Usage::
     python tests/fakes/run_cli.py --list-scenarios
 
 The caller sets ``HOME`` and ``USERPROFILE`` to a temporary directory.
-``--timeout`` patches ``outlook_com.CALL_TIMEOUT_SECONDS`` and the fake's
-``drive_type`` replaces ``outlook_com.get_drive_type``; ``--hang`` blocks the first
-OOM access (``first``) or the first access to ``Kind.Member``
+``--timeout`` patches ``com_proxy.CALL_TIMEOUT_SECONDS`` and the fake's
+``drive_type`` replaces the drive-type lookup of the Outlook plugin; ``--hang``
+blocks the first OOM access (``first``) or the first access to ``Kind.Member``
 (e.g. ``NameSpace.Stores``).
 """
 
@@ -77,20 +77,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     fake = build_fake(options.scenario, hang=options.hang, hang_timeout=options.hang_timeout)
 
     from mailquery import cli
-    from mailquery.backends import get_backend
-    from mailquery.backends import outlook_com
+    from mailquery.plugins import PluginContext
+    from mailquery_plugins.outlook import OutlookBackend
+    from mailquery_plugins.outlook import com_proxy, mailboxes
 
-    outlook_com.get_drive_type = fake.drive_type
+    mailboxes.get_drive_type = fake.drive_type
     if options.timeout is not None:
-        outlook_com.CALL_TIMEOUT_SECONDS = options.timeout
+        com_proxy.CALL_TIMEOUT_SECONDS = options.timeout
     home = Path(options.home) if options.home else None
-    backend = get_backend(
-        platform="win32",
+    home_path = home if home is not None else Path.home() / ".mailquery"
+    tmp_dir = home_path / "tmp"
+    context = PluginContext(home=home_path, tmp_dir=tmp_dir, driver="outlook")
+    backend = OutlookBackend(
+        context,
         outlook_app=fake,
         registry=fake.registry,
         security_center=fake.security_center,
         pywin32=True,
-        tmp_root=(home / "tmp") if home is not None else None,
+        tmp_root=tmp_dir,
     )
     return cli.main(cli_argv, home=home, backend=backend)
 
