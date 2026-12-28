@@ -233,3 +233,16 @@ Requisitos: RF-113, RF-116, RF-118, AC-187 · Archivo: `tests/test_outlook_plugi
 | .05 | P | `AccountRow.excluded_reason` de una cuenta declarada excluida lleva el motivo de la exclusión. |
 | .06 | N | Outlook no en ejecución lanza `PluginError(Reason.CLIENT_NOT_RUNNING, plugin_code="E_OUTLOOK_COM_UNAVAILABLE")`. |
 | .07 | P | El watchdog COM llama a `PluginContext.abort_on_timeout()` del contexto inyectado cuando vence el plazo. |
+
+#### UT-PL-11 — Prefijo obligatorio y `AccountRow.excluded_reason`
+
+Requisitos: RF-115, RF-118, AC-185, AC-187 · Archivo: `tests/test_config_reorg.py`
+
+**Tabla: Casos de UT-PL-11**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | N | Bloque sin prefijo ⇒ `E_CONFIG_INVALID` (exit 2) con hint `<driver>:<cuenta>`. |
+| .02 | P | Bloque prefijado conserva `driver`/`account`. |
+| .03 | P | `excluded_reason` omite la cuenta declarada sin `E_CONFIG_ACCOUNT_UNKNOWN` ni entrada en `excluded` (sin doble `W_STORE_EXCLUDED`). |
+| .04 | N | Etiqueta no legible ⇒ `E_CONFIG_ACCOUNT_UNKNOWN` y el UUID resuelve. |

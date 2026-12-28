@@ -35,7 +35,7 @@ Qué verifica cada caso con ID de la suite de `tests/`, qué requisito del [PRD]
 | UT-DR | `doctor --failures`, sección de plugins y diagnóstico sin *preflight* | `tests/test_doctor.py`, `tests/test_outlook.py` | [`doctor.md`](doctor.md) |
 | UT-CLI | Opciones, códigos de salida y `doctor` | `tests/test_cli.py`, `tests/test_mcp_max_bytes.py` | [`cli-config.md`](cli-config.md) |
 | UT-SNI | `--show-native-id` en `show` | `tests/test_show_native_id.py` | [`log-output.md`](log-output.md) |
-| UT-CFG | Configuración | `tests/test_config.py`, `tests/test_cli.py`, `tests/test_config_reorg.py` | [`cli-config.md`](cli-config.md) |
+| UT-CFG | Configuración | `tests/test_config.py`, `tests/test_cli.py`, `tests/test_config_reorg.py`, `tests/test_config_cli_unit.py`, `tests/test_config_writer.py` | [`cli-config.md`](cli-config.md) |
 | UT-LOG | Log | `tests/test_logging.py`, `tests/test_cli.py`, `tests/test_outlook.py` | [`log-output.md`](log-output.md) |
 | UT-INS | Instalador de Windows | `tests/test_install_scripts.py` | [`cli-config.md`](cli-config.md) |
 | UT-ST | `state.json`, lock y migración | `tests/test_state.py`, `tests/test_cli.py` | [`state-backends.md`](state-backends.md) |
@@ -44,17 +44,17 @@ Qué verifica cada caso con ID de la suite de `tests/`, qué requisito del [PRD]
 | UT-EML | Parseo `.emlx` del plugin `apple_mail`: cuerpo HTML, cabeceras, adjuntos y S/MIME | `tests/test_emlx.py` | [`state-backends.md`](state-backends.md) |
 | UT-ACC | Etiquetas de cuenta del plugin `apple_mail` | `tests/test_accounts.py` | [`state-backends.md`](state-backends.md) |
 | UT-BE | Selección e interfaz de backend | `tests/test_backends.py` | [`state-backends.md`](state-backends.md) |
-| UT-PL | Registro de drivers, capacidades y API de plugin, y su uso por los plugins `apple_mail` y `outlook` | `tests/test_plugins.py`, `tests/test_plugins_v1.py`, `tests/test_registry_dynamic.py`, `tests/test_apple_mail_plugin.py`, `tests/test_outlook_plugin.py` | [`plugins.md`](plugins.md) |
+| UT-PL | Registro de drivers, capacidades y API de plugin, y su uso por los plugins `apple_mail` y `outlook` | `tests/test_plugins.py`, `tests/test_plugins_v1.py`, `tests/test_registry_dynamic.py`, `tests/test_apple_mail_plugin.py`, `tests/test_outlook_plugin.py`, `tests/test_config_reorg.py` | [`plugins.md`](plugins.md) |
 | UT-UID | uid prefijado | `tests/test_uid.py` | [`state-backends.md`](state-backends.md) |
 | UT-MCP | Servidor MCP por stdio: protocolo, herramientas, argumentos, ejecución de llamadas, log del servidor y rotación | `tests/test_mcp_server.py`, `tests/test_mcp_text_any.py`, `tests/test_mcp_matches.py`, `tests/test_warnings_integration.py`, `tests/test_mcp_max_bytes.py` | [`mcp-server.md`](mcp-server.md) |
 | UT-NID | Librería de ids cortos y caché de ids nativos: cálculo, apertura, formato, errores, asignación y acceso de plugin | `tests/test_native_ids.py` | [`native-ids.md`](native-ids.md) |
 | UT-DRV | `[scope]`, `[commands.attachments]` y chequeo `driver` | `tests/test_config.py`, `tests/test_cli.py` | [`plugins.md`](plugins.md) |
-| UT-MD | Ejecución multi-driver | `tests/test_multidriver.py` | [`plugin-runtime.md`](plugin-runtime.md) |
+| UT-MD | Ejecución multi-driver | `tests/test_multidriver.py`, `tests/test_multidriver_degradation.py` | [`plugin-runtime.md`](plugin-runtime.md) |
 | UT-ERR | Errores y timeouts de plugin | `tests/test_plugins.py`, `tests/test_multidriver.py` | [`plugin-runtime.md`](plugin-runtime.md) |
 | UT-ATT | Motor de adjuntos: bloqueo, sanitización, caché y límites | `tests/test_attachments.py` | [`attachments-engine.md`](attachments-engine.md) |
 | UT-ACT | Contenido activo en adjuntos: PDF, OLE y ZIP | `tests/test_active_content.py` | [`attachments-engine.md`](attachments-engine.md) |
 | UT-ATC | Comando `attachment` y `show.attachments` | `tests/test_cli.py` | [`attachments-command.md`](attachments-command.md) |
-| UT-RMT | Adjuntos de drivers `"remote"`, fallos de origen y tope duro de extracción | `tests/test_remote_attachments.py` | [`attachments-command.md`](attachments-command.md) |
+| UT-RMT | Adjuntos de drivers `"remote"`, fallos de origen y tope duro de extracción | `tests/test_remote_attachments.py`, `tests/test_attachment_plugins.py` | [`attachments-command.md`](attachments-command.md) |
 | UT-AM | Adjuntos de Apple Mail | `tests/test_backends.py`, `tests/test_integration.py` | [`attachments-command.md`](attachments-command.md) |
 | UT-OL-ATT | Adjuntos de Outlook | `tests/test_outlook.py` | [`outlook-attachments.md`](outlook-attachments.md) |
 | OL | Backend de Outlook sobre el doble | `tests/test_outlook.py` | [`outlook-runtime.md`](outlook-runtime.md), [`outlook-data.md`](outlook-data.md) |

@@ -367,6 +367,7 @@ Requisitos: RF-105, RF-111, AC-155, AC-177 · Archivo: `tests/test_config_writer
 | .12 | P | `CONFIG_KEYS` contiene exactamente las 19 claves escalares de las 3 raíces; `commands.url_display` tiene 2 segmentos y `commands.mcp.max_bytes` 3, con default `40000`. |
 | .13 | N | `lookup_config_key` y `get_effective_value` rechazan las claves heredadas de 2 segmentos (`search.max_age`, `content.url_display`, `logging.level`, `lock.retries`, `new.lookback`, `attachments.enabled`) con `E_CONFIG_INVALID` y un `hint` que nombra la ruta nueva. |
 | .14 | P | `commands.mcp.max_bytes` se escribe en `[commands.mcp]`, se relee con `get_effective_value` y sobrevive a una escritura válida de `config.toml`. |
+| .15 | N | `apply_config_change` rechaza `[scope."<cuenta>"]` sin prefijo con `E_CONFIG_INVALID` (exit 2) y hint `<driver>:<cuenta>`, sin tocar disco. |
 
 
 #### UT-CFG-10 — Comando `mailquery config`
@@ -412,6 +413,30 @@ Requisitos: RF-110, RF-111, AC-175, AC-176 · Archivo: `tests/test_config_reorg.
 | .13 | N | Sección heredada `[logging]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[runtime.logging]`). |
 | .14 | N | Sección heredada `[lock]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[runtime.lock]`). |
 | .15 | N | `load_logging_config` y `load_mcp_config` ante un archivo con secciones heredadas siguen sin lanzar en `mcp serve` y devuelven defaults seguros (el proceso hijo devuelve `E_CONFIG_INVALID`). |
+
+#### UT-CFG-12 — Superficies unitarias de `config`, `init` y `mailboxes`
+
+Requisitos: RF-105, RF-106, RF-112, RF-115, RF-117; AC-185, AC-187, AC-188 · Archivo: `tests/test_config_cli_unit.py`
+
+**Tabla: Casos de UT-CFG-12**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | N | `config add` sin `<driver>:` ⇒ `E_USAGE` (exit 2) con hint `<driver>:<cuenta>`, sin escribir `config.toml`. |
+| .02 | N | `config remove` sin `<driver>:` ⇒ `E_USAGE` (exit 2) con hint `<driver>:<cuenta>`. |
+| .03 | N | `init --yes --account` sin `<driver>:` ⇒ `E_USAGE` (exit 2) con hint `<driver>:<cuenta>`, sin escribir. |
+| .04 | P | `config add "<driver>:<cuenta>"` escribe `[scope."<driver>:<cuenta>"]` con `mailbox_list`; `W_STORE_EXCLUDED` y `W_ACCOUNT_LABELS_UNAVAILABLE` del plugin entran por el sink una sola vez. |
+| .05 | P | `config list --json` informa `driver` siempre cadena; `config remove` prefijado elimina el bloque. |
+| .06 | N | Cuenta con `AccountRow.excluded_reason` no se declara con `config add` ⇒ `E_CONFIG_INVALID`. |
+| .07 | P | El sink sanea el detalle (sin ANSI/controles, una línea) e ignora códigos que no cumplen `W_*`. |
+| .08 | P | `init --yes --account "<driver>:<cuenta>"` descubre el plugin, escribe la clave prefijada, verifica y una re-ejecución da `No changes.`. |
+| .09 | P | `init` omite la cuenta con `excluded_reason`, emite `W_STORE_EXCLUDED` una sola vez por el sink y no imprime el bloque «Excluded stores». |
+| .10 | N | `doctor_checks()` fallido en `init` ⇒ `E_PERMISSION` sin escribir. |
+| .11 | N | Plugin incompatible en `init` se reporta y se omite; sin plugins sanos aborta sin escribir. |
+| .12 | P | `render_mailboxes_text` muestra cuentas/carpetas y nunca `excluded_stores`; solo excluidos ⇒ salida vacía. |
+| .13 | P/N | `filter_mailboxes_payload` exige `<driver>:` (`E_USAGE` exit 2), rechaza prefijo inválido y resuelve plugins por etiqueta/UUID exacto (no prefijo de UUID). |
+| .14 | N | Filtrado de un driver no abierto ⇒ `E_DRIVER_UNKNOWN`. |
+| .15 | P | Firmas de `run_config`/`run_init` sin `mail_root`/`accounts_db`/`backend`; helpers nativos retirados; `config_cli` sin `sys.platform`/`platform_native_driver`/`get_backend`; `sys.platform` solo en `_run_environment_checks`. |
 
 #### UT-CLI-24 — Ayuda de `mailquery config`
 

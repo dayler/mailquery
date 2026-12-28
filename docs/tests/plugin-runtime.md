@@ -253,3 +253,31 @@ Requisitos: RF-95, AC-117 · Archivo: `tests/test_multidriver.py`
 |---|---|---|
 | .01 | P | `search --not-from` y `--not-subject` descartan filas entregadas por un plugin `plugin_api = 1` sin capacidad nueva. |
 | .02 | P | En consulta multi-driver (driver nativo y plugin), las exclusiones filtran las filas de ambos drivers antes de merge, `count`, `--group-by` y `--limit`. |
+
+#### UT-MD-14 — Paridad de un plugin externo
+
+Requisitos: RF-118, AC-181, AC-187, AC-188 · Archivo: `tests/test_multidriver_degradation.py`
+
+**Tabla: Casos de UT-MD-14**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Plugin externo: `PluginContext` (driver, home, tmp_dir, short_id, native_ids, emit_warning, log_event, abort_on_timeout) y `Capabilities.execution="direct"` corre en el hilo llamador; `worker_thread` por defecto no. |
+| .02 | P | `load_headers()` alimenta `show --fields headers` (`From`, `To`, `Cc`, `Subject`, `Date`, `Message-ID`) y los avisos `W_SENDER_AUTH_FAILED`/`W_REPLY_TO_MISMATCH`; sin hook o con retorno `None` no hay avisos ni lectura de cuerpo. |
+| .03 | P | `body_html` legible → texto visible, `hidden_chars` y `W_HIDDEN_CONTENT`; HTML sin texto visible → `W_HTML_NO_TEXT` y snippet vacío; citas HTML (`gmail_quote`) se cortan como en nativos. |
+| .04 | P | `reply_evidence=True` corta citas de texto plano de cualquier plugin (`quoted_chars`), `--keep-quoted` las conserva y las ventanas de coincidencia respetan las citas; `scan.messages_read` cuenta lecturas. |
+| .05 | P | `AccountRow.excluded_reason` omite la cuenta con el warning del plugin (`W_STORE_EXCLUDED`) sin fallar; `mailboxes` conserva la cuenta y no emite `excluded_stores`; `dedupe_key` colapsa copias con `duplicate_count` y las claves nulas quedan únicas. |
+| .06 | P | `bind_command` recibe cada comando; sesión de warnings `emit_warning` saneada (sin ANSI, códigos inválidos descartados) y agrupación genérica de códigos de plugin en el sobre. |
+
+#### UT-MD-15 — Degradación parcial, fallo total y `cursors` por driver
+
+Requisitos: RF-114, RF-115, RF-116, AC-182, AC-183, AC-185, AC-187, AC-188 · Archivo: `tests/test_multidriver_degradation.py`
+
+**Tabla: Casos de UT-MD-15**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Degradación parcial en `search`, `new` y `mailboxes`: plugin incompatible por SO (`E_PLUGIN_INCOMPATIBLE\|E_TEST_OS`) y fallo de importación (`E_PLUGIN_INCOMPATIBLE` sin `plugin_code`) se omiten con `W_PLUGIN_UNAVAILABLE`, resultados del sano y log `event=plugin_unavailable` sin PII. |
+| .02 | P/N | Fallo total: `PluginUnavailableError` con `code` del primer fallo en orden de declaración, todas las líneas en `errors[]`, sobre plano; fallo directo en `show`; `open_for_uids` con varios fallidos lista todos; driver no declarado ⇒ `E_ACCOUNT_NOT_IN_SCOPE` sin cargar; no instalado o ausente del registro ⇒ `E_DRIVER_UNKNOWN`. |
+| .03 | P | `new` con `cursors` por driver: avance solo de sanos, cursor fallido preservado y `W_FIRST_RUN` parcial; primera corrida con todos los drivers, `--peek` sin guardar, segunda corrida sin `W_FIRST_RUN`, primera corrida sin mensajes, y ámbito solo con cuentas excluidas ⇒ `W_NO_ACCOUNTS` y sin cursores. |
+| .04 | P | `mailboxes` sin `[scope]` devuelve `accounts: []` + `W_NO_ACCOUNTS` sin abrir ni cargar plugins; `search` en el mismo ámbito tampoco los abre. |
