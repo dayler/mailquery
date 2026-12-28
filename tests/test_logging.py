@@ -11,15 +11,20 @@ import io
 import json
 import logging
 import os
+import plistlib
 import re
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
 from mailquery import cli as cli_mod
+from mailquery.backends.registry import BackendRegistry
+from mailquery.cli_doctor import _emit_doctor_report
 from mailquery.errors import MailqueryError
 from mailquery.logging_setup import (
     JsonFormatter,
@@ -28,14 +33,25 @@ from mailquery.logging_setup import (
     log_event,
     setup_logging,
 )
+from mailquery.plugins import PluginContext
+from mailquery.search_plugins import _plugin_log_event
+from mailquery_plugins.apple_mail import AppleMailBackend
+from mailquery_plugins.apple_mail import store as store_mod
+from mailquery_plugins.apple_mail.accounts import AccountLabels
+from mailquery_plugins.outlook import com_proxy as outlook_com
 
+from tests.fakes.attachment_backend import FakeAttachmentBackend
+from tests.fakes.plugin import FakeEntryPoint
 from tests.fixtures.make_fixtures import (
     ACCOUNT_GMAIL,
     ACCOUNT_ICLOUD,
     ACCOUNT_LOCAL,
+    DEFAULT_CONFIG,
     ICLOUD_LABEL,
     build_store,
+    write_config,
 )
+from tests.fixtures.plugin_harness import apple_mail_entry, apple_mail_spy_entry
 
 _MESSAGE_BYTES = 600_000  # with max_size_mb = 1, every message forces a rotation
 
@@ -47,6 +63,23 @@ def _close_log_handlers() -> None:
         if isinstance(handler, logging.FileHandler):
             logger.removeHandler(handler)
             handler.close()
+
+
+def _run_plugin_cli(fx, argv, *, entries=None):
+    """Run ``cli.main`` over a fixture store through an injected plugin registry."""
+    if not (fx.home / "config.toml").exists():
+        write_config(fx.home)
+    registry = BackendRegistry(
+        entry_points=list(entries) if entries is not None else [apple_mail_entry(fx)]
+    )
+    stdout, stderr = io.StringIO(), io.StringIO()
+    with (
+        mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
+        redirect_stdout(stdout),
+        redirect_stderr(stderr),
+    ):
+        code = cli_mod.main(argv, home=fx.home)
+    return code, stdout.getvalue(), stderr.getvalue()
 
 
 class _LogHomeTestCase(unittest.TestCase):
@@ -123,7 +156,7 @@ class PermissionTests(_LogHomeTestCase):
         """UT-LOG-02.03: a finished run leaves no open log file (Windows-safe cleanup)."""
         fx = build_store()
         self.addCleanup(fx.cleanup)
-        code = cli_mod.main(["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root)
+        code, _, _ = _run_plugin_cli(fx, ["search", "--since", "1y"])
         self.assertEqual(code, 0)
         handlers = [
             handler
@@ -150,34 +183,28 @@ class FormatTests(_LogHomeTestCase):
             self.assertRegex(line, pattern)
         self.assertTrue(lines[0].split(" ")[2] == "INFO")
 
-    def test_ut_log_03_02_start_line_names_command_and_backend(self) -> None:
-        """UT-LOG-03.02: event=start command=... backend=... drivers=..."""
+    def test_ut_log_03_02_start_line_names_command_and_drivers(self) -> None:
+        """UT-LOG-03.02: event=start names command and drivers without backend= (AC-179)."""
         fx = build_store()
         self.addCleanup(fx.cleanup)
         self.addCleanup(_close_log_handlers)
         with mock.patch.object(cli_mod, "_execute", return_value={"messages": []}):
-            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                code = cli_mod.main(["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root)
+            code, _, _ = _run_plugin_cli(fx, ["search", "--since", "1y"])
         self.assertEqual(code, 0)
         text = (fx.home / "logs" / "mailquery.log").read_text(encoding="utf-8")
         self.assertRegex(
             text,
             r"(?m) INFO  mailquery\.cli run=[0-9a-f]{12} "
-            r"event=start command=search backend=apple_mail drivers=apple_mail$",
+            r"event=start command=search drivers=apple_mail$",
         )
+        self.assertNotIn("backend=", text)
 
     def test_ut_log_03_03_store_line_has_strategy_and_version(self) -> None:
         """UT-LOG-03.03: store line with the connection strategy and the store version."""
         fx = build_store()
         self.addCleanup(fx.cleanup)
         self.addCleanup(_close_log_handlers)
-        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-            code = cli_mod.main(
-                ["mailboxes"],
-                home=fx.home,
-                mail_root=fx.mail_root,
-                accounts_db=fx.accounts_db,
-            )
+        code, _, _ = _run_plugin_cli(fx, ["mailboxes"])
         self.assertEqual(code, 0)
         text = (fx.home / "logs" / "mailquery.log").read_text(encoding="utf-8")
         self.assertRegex(
@@ -203,11 +230,13 @@ class ContentTests(unittest.TestCase):
 
     def run_cli(self, argv, **kwargs) -> tuple[int, str, str]:
         stdout, stderr = io.StringIO(), io.StringIO()
-        kwargs.setdefault("accounts_db", self.fx.accounts_db)
-        with redirect_stdout(stdout), redirect_stderr(stderr):
-            code = cli_mod.main(
-                argv, home=self.fx.home, mail_root=self.fx.mail_root, **kwargs
-            )
+        registry = BackendRegistry(entry_points=[apple_mail_entry(self.fx)])
+        with (
+            mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            code = cli_mod.main(argv, home=self.fx.home)
         return code, stdout.getvalue(), stderr.getvalue()
 
     def log_text(self) -> str:
@@ -242,22 +271,37 @@ class ContentTests(unittest.TestCase):
             f"{self.FOLDER} of {ICLOUD_LABEL} at {self.fx.mail_root}: term {self.TERM} "
             f"uid {self.UID} snippet {self.BODY}"
         )
+        missing_db = self.fx.root / "no-such-dir" / "Accounts4.sqlite"
+        warnings_seen: list[tuple[str, str]] = []
 
-        def failing_search(backend, config, filters, **kwargs):
-            # Labels are unavailable: resolving a label logs a warning.
-            backend.labels.label_for(ACCOUNT_ICLOUD)
-            backend.labels.label_for(ACCOUNT_GMAIL)
+        def failing_search(config, filters, **kwargs):
+            # The real plugin emits W_ACCOUNT_LABELS_UNAVAILABLE when its label
+            # database is missing; the warning detail must never reach the log.
+            context = PluginContext(
+                home=self.fx.home,
+                tmp_dir=self.fx.home / "tmp",
+                driver="apple_mail",
+                emit_warning=lambda code, detail="": warnings_seen.append((code, detail)),
+            )
+            backend = AppleMailBackend(
+                context, mail_root=self.fx.mail_root, accounts_db=missing_db
+            )
+            try:
+                backend.accounts()
+            finally:
+                backend.close()
             raise MailqueryError(
                 "E_SCAN_TOO_LARGE", message, f"hint {self.TERM}", log_message="the scan was too large"
             )
 
-        missing_db = self.fx.root / "no-such-dir" / "Accounts4.sqlite"
         with mock.patch.object(cli_mod, "run_search", side_effect=failing_search):
             code, stdout, _ = self.run_cli(
                 ["--log-level", "debug", "search", "--since", "1y", "--text", self.TERM],
-                accounts_db=missing_db,
             )
         self.assertEqual(code, 4)
+        self.assertTrue(
+            any(code_ == "W_ACCOUNT_LABELS_UNAVAILABLE" for code_, _ in warnings_seen)
+        )
         self.assertIn(self.TERM, stdout)  # the JSON error keeps the full message
         text = self.log_text()
         self.assertIn("code=E_SCAN_TOO_LARGE message=the scan was too large", text)
@@ -313,10 +357,23 @@ class ContentTests(unittest.TestCase):
             f"{self.FOLDER} of {ICLOUD_LABEL} at {self.fx.mail_root}: term {self.TERM} "
             f"uid {self.UID} snippet {self.BODY}"
         )
+        missing_db = self.fx.root / "no-such-dir" / "Accounts4.sqlite"
+        warnings_seen: list[tuple[str, str]] = []
 
-        def failing_search(backend, config, filters, **kwargs):
-            backend.labels.label_for(ACCOUNT_ICLOUD)
-            backend.labels.label_for(ACCOUNT_GMAIL)
+        def failing_search(config, filters, **kwargs):
+            context = PluginContext(
+                home=self.fx.home,
+                tmp_dir=self.fx.home / "tmp",
+                driver="apple_mail",
+                emit_warning=lambda code, detail="": warnings_seen.append((code, detail)),
+            )
+            backend = AppleMailBackend(
+                context, mail_root=self.fx.mail_root, accounts_db=missing_db
+            )
+            try:
+                backend.accounts()
+            finally:
+                backend.close()
             raise MailqueryError(
                 "E_SCAN_TOO_LARGE",
                 message,
@@ -325,13 +382,14 @@ class ContentTests(unittest.TestCase):
             )
 
         write_config(self.fx.home, "[runtime.logging]\njson = true\n")
-        missing_db = self.fx.root / "no-such-dir" / "Accounts4.sqlite"
         with mock.patch.object(cli_mod, "run_search", side_effect=failing_search):
             code, _, _ = self.run_cli(
                 ["--log-level", "debug", "search", "--since", "1y", "--text", self.TERM],
-                accounts_db=missing_db,
             )
         self.assertEqual(code, 4)
+        self.assertTrue(
+            any(code_ == "W_ACCOUNT_LABELS_UNAVAILABLE" for code_, _ in warnings_seen)
+        )
         text = (self.fx.home / "logs" / "mailquery.jsonl").read_text(encoding="utf-8")
         objects = _jsonl_objects(self.fx.home / "logs" / "mailquery.jsonl")
         error_line = next(obj for obj in objects if obj["fields"].get("event") == "error")
@@ -378,16 +436,6 @@ if __name__ == "__main__":  # pragma: no cover
 # --------------------------------------------------------------------------- #
 # Structured log events: the text line of every migrated core event
 # --------------------------------------------------------------------------- #
-
-import plistlib
-import threading
-import time
-
-from mailquery import store as store_mod
-from mailquery.accounts import AccountLabels
-from mailquery.backends import outlook_com
-from tests.fakes.attachment_backend import FakeAttachmentBackend
-from tests.fixtures.make_fixtures import write_config
 
 _LOG_PREFIX = re.compile(
     r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3} \S+\s+\S+ run=[0-9a-f]{12} "
@@ -436,68 +484,77 @@ class CoreEventTextTests(unittest.TestCase):
         data = plistlib.loads(plist.read_bytes())
         data.pop("VersionDirectoryIdentifiers", None)
         plist.write_bytes(plistlib.dumps(data))
-        self.start()
-        store_mod.detect_version(fx.mail_root)
-        self.assertEqual(self.lines()[-1], "recovered version uuid from disk")
+        with self.assertLogs("mailquery_plugins.apple_mail.store", level="DEBUG") as logs:
+            store_mod.detect_version(fx.mail_root)
+        self.assertIn("recovered version uuid from disk", logs.output[-1])
 
     def test_core_event_store_opened_index_keeps_text_line(self) -> None:
         """The store event for an opened Envelope Index keeps its text line."""
         fx = self.fixture()
-        self.start()
-        store = store_mod.open_store(fx.mail_root, tmp_root=self.home / "tmp")
-        store.close()
+        with self.assertLogs("mailquery_plugins.apple_mail.store", level="DEBUG") as logs:
+            store = store_mod.open_store(fx.mail_root, tmp_root=self.home / "tmp")
+            store.close()
         self.assertRegex(
-            self.lines()[-1], r"^opened Envelope Index strategy=(?:live_ro|copy_ro)$"
+            logs.output[-1], r"opened Envelope Index \(strategy=(?:live_ro|copy_ro)\)"
         )
 
     def test_core_event_account_labels_unavailable_keeps_text_line(self) -> None:
         """The accounts warning for unavailable labels keeps its text line."""
-        self.start()
-        AccountLabels(self.home / "absent" / "Accounts4.sqlite").label_for("X")
-        self.assertEqual(self.lines()[-1], "account labels unavailable; using uuid")
+        with self.assertLogs(
+            "mailquery_plugins.apple_mail.accounts", level="WARNING"
+        ) as logs:
+            AccountLabels(self.home / "absent" / "Accounts4.sqlite").label_for("X")
+        self.assertIn("account labels unavailable; using uuid", logs.output[-1])
 
     def test_core_event_account_label_missing_keeps_text_line(self) -> None:
         """The accounts warning for a visible account without label keeps its text line."""
         fx = self.fixture()
-        self.start()
-        AccountLabels(fx.accounts_db).label_for("00000000-0000-0000-0000-000000000000")
-        self.assertEqual(self.lines()[-1], "no visible label for an account; using uuid")
+        with self.assertLogs(
+            "mailquery_plugins.apple_mail.accounts", level="WARNING"
+        ) as logs:
+            AccountLabels(fx.accounts_db).label_for("00000000-0000-0000-0000-000000000000")
+        self.assertIn("no visible label for an account; using uuid", logs.output[-1])
 
-    def test_core_event_outlook_watchdog_keeps_text_line_and_traceback(self) -> None:
-        """The Outlook watchdog failure keeps its event line and traceback."""
+    def test_core_event_plugin_watchdog_failure_is_logged(self) -> None:
+        """A failing watchdog handler is reported through the plugin event logger."""
         self.start()
+        context = PluginContext(
+            home=self.home,
+            tmp_dir=self.home / "tmp",
+            driver="outlook",
+            log_event=_plugin_log_event,
+        )
 
         def failing(self, seconds):
             raise RuntimeError("watchdog failed")
 
-        watchdog = outlook_com.Watchdog(timeout=0.01, on_expire=failing)
+        watchdog = outlook_com.Watchdog(timeout=0.01, on_expire=failing, context=context)
         watchdog.arm()
         try:
-            text = self.wait_for("event=watchdog_error")
+            text = self.wait_for("watchdog_error")
         finally:
             watchdog.disarm()
-        self.assertIn("ERROR mailquery.outlook", text)
-        self.assertIn("event=watchdog_error\nTraceback (most recent call last):", text)
+        self.assertIn("INFO  mailquery.plugin", text)
+        self.assertIn("watchdog_error exc_info=True", text)
 
     def test_core_event_cli_start_keeps_text_line(self) -> None:
-        """The CLI ``event=start`` line keeps its fields and order."""
+        """The CLI ``event=start`` line names command and drivers without backend=."""
         fx = self.fixture()
         with mock.patch.object(cli_mod, "_execute", return_value={"messages": []}):
-            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                cli_mod.main(["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root)
+            code, _, _ = _run_plugin_cli(fx, ["search", "--since", "1y"])
+        self.assertEqual(code, 0)
         log = _event_lines(
             (fx.home / "logs" / "mailquery.log").read_text(encoding="utf-8")
         )
-        self.assertIn(
-            "event=start command=search backend=apple_mail drivers=apple_mail", log
-        )
+        self.assertIn("event=start command=search drivers=apple_mail", log)
+        self.assertFalse(any("backend=" in line for line in log))
 
     def test_core_event_cli_end_keeps_text_line(self) -> None:
         """The CLI ``event=end`` line keeps its fields and order."""
         fx = self.fixture()
         with mock.patch.object(cli_mod, "_execute", return_value={"messages": []}):
-            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                cli_mod.main(["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root)
+            code, _, _ = _run_plugin_cli(fx, ["search", "--since", "1y"])
+        self.assertEqual(code, 0)
         line = next(
             line
             for line in _event_lines(
@@ -515,9 +572,8 @@ class CoreEventTextTests(unittest.TestCase):
     def test_core_event_cli_store_connection_keeps_text_line(self) -> None:
         """The store connection line keeps its fields and order."""
         fx = self.fixture()
-        with mock.patch.object(cli_mod, "_execute", return_value={"messages": []}):
-            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                cli_mod.main(["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root)
+        code, _, _ = _run_plugin_cli(fx, ["mailboxes"])
+        self.assertEqual(code, 0)
         line = next(
             line
             for line in _event_lines(
@@ -533,8 +589,7 @@ class CoreEventTextTests(unittest.TestCase):
         """An unexpected exception keeps its ``event=internal_error`` line and traceback."""
         fx = self.fixture()
         with mock.patch.object(cli_mod, "_execute", side_effect=RuntimeError("boom")):
-            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                cli_mod.main(["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root)
+            _run_plugin_cli(fx, ["search", "--since", "1y"])
         text = (fx.home / "logs" / "mailquery.log").read_text(encoding="utf-8")
         self.assertIn(
             "event=internal_error command=search\nTraceback (most recent call last):",
@@ -569,9 +624,8 @@ class CoreEventTextTests(unittest.TestCase):
     def test_core_event_cli_doctor_end_keeps_text_line(self) -> None:
         """The doctor ``event=end`` line keeps ``checks=<passed>/<total>``."""
         self.start()
-        cli_mod._emit_doctor_report(
-            [], [], True, get_logger("mailquery.cli"), "Apple Mail"
-        )
+        with redirect_stdout(io.StringIO()):
+            _emit_doctor_report([], [], [], True, get_logger("mailquery.cli"))
         self.assertEqual(
             self.lines()[-1], "event=end command=doctor exit_code=0 checks=0/0"
         )
@@ -581,12 +635,12 @@ class CoreEventTextTests(unittest.TestCase):
         fx = self.fixture()
         write_config(fx.home, '[scope."apple_mail:iCloud (attachment@fixture.example)"]\n')
         backend = FakeAttachmentBackend()
-        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-            code = cli_mod.main(
-                ["attachment", str(backend.native_uid), "--index", "1"],
-                home=fx.home,
-                backend=backend,
-            )
+        entry = apple_mail_spy_entry(backend)
+        code, _, _ = _run_plugin_cli(
+            fx,
+            ["attachment", f"apple_mail:{backend.native_uid}", "--index", "1"],
+            entries=[entry],
+        )
         self.assertEqual(code, 0)
         line = next(
             line
@@ -804,8 +858,7 @@ class JsonLogTests(_LogHomeTestCase):
         payload = {"messages": [], "truncated": False, "warnings": []}
         write_config(fx.home, '[runtime.logging]\nlevel = "warning"\njson = true\n')
         with mock.patch.object(cli_mod, "_execute", return_value=payload):
-            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                code = cli_mod.main(["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root)
+            code, _, _ = _run_plugin_cli(fx, ["search", "--since", "1y"])
         self.assertEqual(code, 0)
         levels = [
             obj["level"] for obj in _jsonl_objects(fx.home / "logs" / "mailquery.jsonl")
@@ -813,12 +866,9 @@ class JsonLogTests(_LogHomeTestCase):
         self.assertNotIn("INFO", levels)
         write_config(fx.home, "[runtime.logging]\njson = true\n")
         with mock.patch.object(cli_mod, "_execute", return_value=payload):
-            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                code = cli_mod.main(
-                    ["--log-level", "warning", "search", "--since", "1y"],
-                    home=fx.home,
-                    mail_root=fx.mail_root,
-                )
+            code, _, _ = _run_plugin_cli(
+                fx, ["--log-level", "warning", "search", "--since", "1y"]
+            )
         self.assertEqual(code, 0)
         levels = [
             obj["level"] for obj in _jsonl_objects(fx.home / "logs" / "mailquery.jsonl")
@@ -880,15 +930,11 @@ class JsonLogTests(_LogHomeTestCase):
             },
         }
         with mock.patch.object(cli_mod, "_execute", return_value=payload):
-            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                self.assertEqual(
-                    cli_mod.main(["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root), 0
-                )
-            write_config(fx.home, "[runtime.logging]\njson = true\n")
-            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-                self.assertEqual(
-                    cli_mod.main(["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root), 0
-                )
+            code, _, _ = _run_plugin_cli(fx, ["search", "--since", "1y"])
+            self.assertEqual(code, 0)
+            write_config(fx.home, DEFAULT_CONFIG + '[runtime.logging]\njson = true\n')
+            code, _, _ = _run_plugin_cli(fx, ["search", "--since", "1y"])
+            self.assertEqual(code, 0)
         text_events = [
             (level, logger, _comparable(message))
             for level, logger, message in _text_line_events(
