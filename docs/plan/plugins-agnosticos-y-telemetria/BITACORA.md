@@ -147,3 +147,10 @@ La medición ad-hoc de M05 (87.4 % con `--source=src/mailquery_plugins`, registr
 - **Implementación:** engine sin imports nuevos ni cambio de comportamiento: docstrings/`AttachmentDriver` agnósticos, `_legacy_uid`→`_native_uid`, `legacy_uid`→`native_uid`; `parse_uid` (E_USAGE sin prefijo) y `_driver_error` (preserva `MailqueryError`+`plugin_code`) confirmados. Test UT-RMT-06.01–.06 con dobles locales: paridad AC-181, fallo directo AC-183 (`open_for_uids(command="attachment")`+`PluginUnavailableError.to_payload`), uid sin prefijo E_USAGE. Sin cov global engine (diferida M16).
 - **Telemetría:** implementer-m12 50 calls / pico 191k ⇒ ALERT solo por pico (calls≪100), dentro de precedentes (M10 227k), gate verde ⇒ ACEPTADO sin consulta HITL. Relanzamientos M12 = 0.
 - **Nota M13 (no bloqueante):** `MailqueryError` no acepta `plugin_code` en constructor (runtime lo adjunta como atributo); M13 debe componer línea `<driver> [<CODE>|<PLUGIN_CODE>]` para errores de extracción (AC-183). AC-188 queda en M11/M13. Propuestas RC-26 + alta UT-RMT-06 → scribe cierre B3.
+
+### W8 — cierre merge M12 (lote 3)
+
+- **Merge `--no-ff`:** M12 `66f4cf6` → batch-3 `bdb8811` (luz M12 `25b54cc` previa). ancestry `04e33dc`→`66f4cf6`→HEAD OK; árbol limpio; `git diff --check` exit 0. Brief/handoff/evidencia/propuestas M12 entran con el merge.
+- **Puertas heredadas verdes:** M10 `test_config_cli_unit` 15 OK / cov mailboxes_text 90.5 %; M11 `test_multidriver_degradation`+`test_output` 30 OK / cov search_plugins 93.8 %; M12 `test_attachment_plugins` 6 OK; verify PASS en los tres. Interacción M10×M11×M12 pendiente de validar en task-20 (cierre B3).
+- **Limpieza:** worktree `.worktrees/m12` retirado y rama `-m12` borrada (ancestry verificado). task-19 completada.
+- **Siguiente:** cierre B3 (task-20 runner suite+verify+refresco editable+test_packaging completo ∥ task-21 scribe) → lote 4 (M13→M14a/b→M15a–e→M16).
