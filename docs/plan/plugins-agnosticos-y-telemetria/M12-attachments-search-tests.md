@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/arquitectura-plugins-agnostica.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 8 / 3. **Rama de lote:** `feature/plugins-agnosticos-y-telemetria-batch-3`. **Rama de milestone:** `feature/plugins-agnosticos-y-telemetria-m12`, creada desde la punta de la rama de lote.
-- **Commit base:** (entregado por el orquestador al lanzar). **Línea base de suite:** (entregada por el orquestador al lanzar).
+- **Commit base:** `660d105` (punta batch-3 con el brief M12; contenido de código `04e33dc`). **Línea base de suite:** no ejecutada en el arranque; R-01 (import de `mailquery.cli`) documentado en el brief.
 - **Depende de:** M11 (`search_plugins.py`, `search.py`, `output.py`). **Usado por:** M13.
 - **ACs:** AC-181 (paridad de adjuntos en plugins), AC-183 (fallo directo en `attachment` con `errors[]`), AC-188 (`source.location` y contrato actualizado en tests de búsqueda/adjuntos).
 
@@ -57,9 +57,9 @@ Ninguno (mantener `attachments/engine.py` ≤ 975 líneas).
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Alinear `src/mailquery/attachments/engine.py` con el protocolo agnóstico | ⚪ |
-| 2 | Crear `tests/test_attachment_plugins.py` (`UT-RMT-06`) | ⚪ |
-| 3 | Tests, cobertura, verificación de límites y evidencia | ⚪ |
+| 1 | Alinear `src/mailquery/attachments/engine.py` sin crecer (docstring y `AttachmentDriver` agnósticos, `_native_uid`/`native_uid`, confirmar `parse_uid` y `_driver_error`) | ⚪ |
+| 2 | Crear `tests/test_attachment_plugins.py` (`UT-RMT-06`): paridad de plugin externo con `PluginContext` y `Capabilities.execution`, fallo directo con `plugin_code` en `errors[]`, `uid` sin prefijo ⇒ `E_USAGE` | ⚪ |
+| 3 | Tests, verificación de límites, evidencia, propuestas y cierre | ⚪ |
 
 ## Pruebas
 
