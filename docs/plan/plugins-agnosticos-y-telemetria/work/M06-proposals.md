@@ -1,6 +1,6 @@
 # Propuestas M06 — `AppleMailBackend` como plugin
 
-Documentos compartidos (solo los actualiza el orquestador). Base: `a3179ea`; commits de M06: `1db2684`, `5b9d49c` y el commit de documentación.
+Documentos compartidos (solo los actualiza el orquestador). Base: `a3179ea`; commits de M06: `1db2684`, `5b9d49c`, `640dccd`, `aec5de4` y el commit posterior de documentación.
 
 ## Avance de RC-11 — Arquitectura, diagrama y responsabilidades de módulos
 
@@ -25,7 +25,9 @@ Documentos compartidos (solo los actualiza el orquestador). Base: `a3179ea`; com
 - Retirar `[pendiente]` en `UT-PL-09` casos `.01`–`.05` y anotar que los cubre `tests/test_apple_mail_plugin.py` (27 tests: los casos de catálogo más frontera, retirada de legados, cuerpo/cabeceras, adjuntos, modelo común, `describe`/`doctor`, `PluginContext.tmp_dir`, `parse_native_id` y `tests/mocks`).
 - El siguiente ID libre del prefijo `UT-PL` sigue siendo `UT-PL-11` (`UT-PL-10` es de M08); M06 no crea IDs nuevos.
 
-## Corrección cruzada propuesta — `tests/test_store.py` (fuera del ámbito de M06)
+## Corrección cruzada — `tests/test_store.py::PluginImportBoundaryTests` (APLICADA con ampliación autorizada)
 
-- **Problema:** `PluginImportBoundaryTests.test_plugin_modules_import_only_public_plugin_api_and_stdlib` falla ya en `a3179ea` porque el AST recorre `src/mailquery_plugins/outlook/com_client.py` y marca sus imports perezosos de pywin32 (`win32com`, `pythoncom`, `pywintypes`, `win32com.client`). Son dependencias opcionales de terceros importadas dentro de funciones/try, no imports internos de `mailquery`.
-- **Cambio mínimo sugerido (M05 o M08/orquestador):** en `tests/test_store.py::PluginImportBoundaryTests`, admitir dependencias opcionales de Windows (`win32com*`, `pythoncom`, `pywintypes`) o limitar la comprobación a imports de nivel de módulo (o excluir `com_client.py` de la regla de terceros manteniendo la de `mailquery`). Es el único fallo de la puerta de M06: con él, `run-test.py one tests/test_apple_mail_plugin.py tests/test_store.py tests/test_emlx.py tests/test_accounts.py` queda 148/148 en verde.
+- **Estado:** aplicada en `aec5de4` tras autorización del orquestador (ámbito ampliado solo a la clase `PluginImportBoundaryTests`).
+- **Causa raíz:** el test era más estricto que AC-180 (L334) y RF-113 (L87): la frontera prohíbe imports de `mailquery` fuera de `mailquery.plugins`, no dependencias opcionales de terceros. El AST marcaba los imports perezosos de pywin32 en `src/mailquery_plugins/outlook/com_client.py` (`win32com`, `pythoncom`, `pywintypes`, `win32com.client`), que son legítimos.
+- **Cambio:** se mantiene intacta la comprobación de `mailquery`; se admiten como raíces opcionales `win32com`, `pythoncom` y `pywintypes`; docstring de clase y método renombrado a `test_plugin_modules_import_only_public_plugin_api` para describir AC-180/RF-113. `tests/test_store.py`: 835 → 843 líneas (≤1.050), sin violaciones de línea ni anidamiento.
+- **Resultado:** `test_store.py` 52/52 OK; puerta combinada de M06 148/148 OK; `verify-milestone.py` PASS. No se propone nada más para `outlook/` ni `src/mailquery_plugins/outlook/`.
