@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/arquitectura-plugins-agnostica.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 5 / 2. **Rama de lote:** `feature/plugins-agnosticos-y-telemetria-batch-2`. **Rama de milestone:** `feature/plugins-agnosticos-y-telemetria-m06`, creada desde la punta de la rama de lote.
-- **Commit base:** (entregado por el orquestador al lanzar). **Línea base de suite:** (entregada por el orquestador al lanzar).
+- **Commit base:** `a3179ea` (punta de `feature/plugins-agnosticos-y-telemetria-batch-2`). **Línea base de suite:** solo grupos acotados: `tests/test_store.py`, `tests/test_emlx.py` y `tests/test_accounts.py` migrados y en verde por M05 (121 tests OK); `tests/test_apple_mail_plugin.py` es nuevo. La suite completa no se ejecuta: sus fallos transitorios R-01/D-05 (`mailquery.config` ImportError, CLI legado roto, built-ins no descubribles hasta entry points de M09) son por diseño y quedan fuera de M06.
 - **Depende de:** M05 (módulos `store`, `emlx`, `accounts` de `mailquery_plugins.apple_mail`). **Usado por:** M09.
 - **ACs:** AC-180 (`AppleMailBackend` independiente en `src/mailquery_plugins/apple_mail/`, frontera de imports estricta), AC-187 (`W_ACCOUNT_LABELS_UNAVAILABLE` vía `PluginContext.emit_warning` y `W_EMLX_*` por `BodyRow.warnings`).
 
