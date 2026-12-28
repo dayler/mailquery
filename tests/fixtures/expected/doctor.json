@@ -19,34 +19,9 @@
       "detail": "apple_mail (api=1; pkg <VERSION>; network=false; readonly=structural; body_local=true; attachments=local; native_order=numeric)"
     },
     {
-      "name": "store",
-      "ok": true,
-      "detail": "V10 at <ROOT>/Mail"
-    },
-    {
-      "name": "envelope_index",
-      "ok": true,
-      "detail": "<ROOT>/Mail/V10/MailData/Envelope Index"
-    },
-    {
-      "name": "schema",
-      "ok": true,
-      "detail": "all required tables present"
-    },
-    {
-      "name": "readonly_strategy",
-      "ok": true,
-      "detail": "copy_ro: Envelope Index opened read-only (mode=ro, query_only=ON)"
-    },
-    {
-      "name": "accounts_db",
-      "ok": true,
-      "detail": "3 account label(s) available"
-    },
-    {
       "name": "config",
       "ok": true,
-      "detail": "iCloud (fixture@icloud.com) → iCloud (fixture@icloud.com) (AAAAAAAA-0000-4000-8000-000000000001): INBOX, Facturas, Archivo; Gmail (fixture@gmail.com) → Gmail (fixture@gmail.com) (BBBBBBBB-0000-4000-8000-000000000002): INBOX; On My Device → On My Device (CCCCCCCC-0000-4000-8000-000000000003): INBOX"
+      "detail": "3 account block(s) declared for driver(s): apple_mail"
     },
     {
       "name": "state",
@@ -59,6 +34,42 @@
       "detail": "available: <ROOT>/home/locks/mailquery.lock"
     }
   ],
-  "plugins": [],
+  "plugins": [
+    {
+      "driver": "apple_mail",
+      "checks": [
+        {
+          "name": "store",
+          "ok": true,
+          "detail": "V10 at <ROOT>/Mail"
+        },
+        {
+          "name": "envelope_index",
+          "ok": true,
+          "detail": "<ROOT>/Mail/V10/MailData/Envelope Index"
+        },
+        {
+          "name": "schema",
+          "ok": true,
+          "detail": "all required tables present"
+        },
+        {
+          "name": "readonly_strategy",
+          "ok": true,
+          "detail": "copy_ro: Envelope Index opened read-only (mode=ro, query_only=ON)"
+        },
+        {
+          "name": "accounts_db",
+          "ok": true,
+          "detail": "3 account label(s) available"
+        },
+        {
+          "name": "config",
+          "ok": true,
+          "detail": "apple_mail:iCloud (fixture@icloud.com) → iCloud (fixture@icloud.com) (AAAAAAAA-0000-4000-8000-000000000001): INBOX, Facturas, Archivo; apple_mail:Gmail (fixture@gmail.com) → Gmail (fixture@gmail.com) (BBBBBBBB-0000-4000-8000-000000000002): INBOX; apple_mail:On My Device → On My Device (CCCCCCCC-0000-4000-8000-000000000003): INBOX"
+        }
+      ]
+    }
+  ],
   "warnings": []
 }
