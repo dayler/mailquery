@@ -209,7 +209,7 @@ class AttachmentPluginCase(unittest.TestCase):
     """Temporary home, config and plugin registry shared by the tests."""
 
     def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory(prefix="mailquery-m12-")
+        self._tmp = tempfile.TemporaryDirectory(prefix="mailquery-attachment-plugin-")
         self.addCleanup(self._tmp.cleanup)
         self.home = Path(self._tmp.name)
         self.entries: list[EntryPoint] = []
