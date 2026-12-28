@@ -83,9 +83,9 @@ En `de1ba2d` (hallazgos de `work/explorer-b4-findings.md`, sección M14a):
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Delegar `sys.platform` de `mcp_server.py` en `_platform`; confirmar sobre plano y ausencia de `backend` | ⚪ |
-| 2 | Sincronizar `test_mcp_server.py` (sin crecer) y `test_mcp_{matches,max_bytes,text_any}.py` (sobre plano, `<driver>:`, `cursors`, `source.location`, sin `excluded_stores`) | ⚪ |
-| 3 | Tests, cobertura, verificación de límites y evidencia | ⚪ |
+| 1 | Delegar `sys.platform` de `mcp_server.py` en `_platform`; confirmar sobre plano y ausencia de `backend` | ✅ |
+| 2 | Sincronizar `test_mcp_server.py` (sin crecer) y `test_mcp_{matches,max_bytes,text_any}.py` (sobre plano, `<driver>:`, `cursors`, `source.location`, sin `excluded_stores`) | ✅ |
+| 3 | Tests, cobertura, verificación de límites y evidencia | ✅ |
 
 ## Pruebas
 
@@ -121,3 +121,5 @@ La indicada en `REGLAS.md`, más confirmación de cero `sys.platform` directo en
 | Fecha | Fase | Nota |
 |---|---|---|
 | 2026-06-06 | — | Brief refrescado por el orquestador con hallazgos de explorer-b4: base `de1ba2d`; `_error_result` ya emite sobre plano (confirmar), `E_OUTLOOK_NOT_RUNNING` ausente en `mcp_server.py` (sustitución → M14b/M16); trabajo real = delegación `_platform` (L114/L393) + sincronizar 41 aserciones anidadas en 4 módulos; `build_parser` sigue en `cli.py:273`. |
+| 2026-12-28 | 1–2 | `_platform` delegado (cero `sys.platform` en `mcp_server.py`); 4 módulos MCP sincronizados con config prefijada, registro inyectado y sobre plano; 119 tests en verde (`aecbb0a`). Hallazgo fuera de ámbito: hilo SQLite de `AppleMailBackend` con `worker_thread` en el CLI real y `parse_native_id` (`int` vs validador `str`). |
+| 2026-12-28 | 3 | Gate 1 `Ran 119 OK`; cobertura `mcp_server.py` 93.5%; `verify-milestone` PASS (`clean: True`); evidencia, handoff y propuestas redactados. |
