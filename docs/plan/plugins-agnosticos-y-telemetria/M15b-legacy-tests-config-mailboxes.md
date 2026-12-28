@@ -72,9 +72,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Migrar `test_config.py`, `test_config_cli.py` y `test_init_wizard.py` | ⚪ |
-| 2 | Migrar `test_mailboxes_cli.py`, `test_mailboxes.py` y `test_fields.py` | ⚪ |
-| 3 | Ejecutar los 6 módulos con `tests.one`, verificar límites y escribir evidencia | ⚪ |
+| 1 | Migrar `test_config.py`, `test_config_cli.py` y `test_init_wizard.py` | ✅ |
+| 2 | Migrar `test_mailboxes_cli.py`, `test_mailboxes.py` y `test_fields.py` | ✅ |
+| 3 | Ejecutar los 6 módulos con `tests.one`, verificar límites y escribir evidencia | ✅ |
 
 ## Pruebas
 
@@ -108,3 +108,4 @@ La indicada en `REGLAS.md`, más confirmación de cero cambios en `src/` y cero 
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 1–3 | 6 módulos en verde (226 tests, `4fdba01`); `verify-milestone` PASS; evidencia y handoff comprometidos. Parada del owner; pendiente reconciliar catálogo (`work/M15b-proposals.md`). |
