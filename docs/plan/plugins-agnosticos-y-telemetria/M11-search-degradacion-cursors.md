@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/arquitectura-plugins-agnostica.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 7 / 3. **Rama de lote:** `feature/plugins-agnosticos-y-telemetria-batch-3`. **Rama de milestone:** `feature/plugins-agnosticos-y-telemetria-m11`, creada desde la punta de la rama de lote.
-- **Commit base:** (entregado por el orquestador al lanzar). **Línea base de suite:** (entregada por el orquestador al lanzar).
+- **Commit base:** `7585d5e` (punta batch-3 con brief M10/M11; contenido de código `3394fbf`). **Línea base de suite:** no ejecutada en el arranque; R-01 (import de `mailquery.cli`) documentado en el brief.
 - **Depende de:** M03 (`uid.py` y `state.py` `schema: 3`), M09 (`config.py`, `registry.py`, `mailquery.plugins`). **Usado por:** M12, M13.
 - **ACs:** AC-181 (paridad de plugin externo en `search`/`new`/`show`), AC-182 (degradación parcial con `W_PLUGIN_UNAVAILABLE`), AC-183 (fallo total y fallo directo en `show`), AC-185 (`cursors` por driver en `new`), AC-187 (consumo de warnings de sesión `PluginContext.emit_warning`), AC-188 (`source.location`, `mailboxes` sin `excluded_stores`).
 
@@ -70,9 +70,9 @@ En `3b5b5f2` (buscar por nombre):
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Crear `search_plugins.py` (degradación parcial, fallos agregados, `body_html`/citas/headers genéricos) | ⚪ |
-| 2 | Actualizar `search.py` y `output.py` (`cursors`, `source.location`, `dedupe_key`, sin `excluded_stores`) | ⚪ |
-| 3 | Crear `tests/test_multidriver_degradation.py` (`UT-MD-14`, `UT-MD-15`) y actualizar `test_output.py`, evidencia y cierre | ⚪ |
+| 1 | Crear `search_plugins.py`: apertura multi-plugin con degradación (`W_PLUGIN_UNAVAILABLE`), fallo agregado determinista, fallo directo en `show`, `body_html`/`reply_evidence`/`load_headers()`/citas genéricos y sink de warnings | ⚪ |
+| 2 | Actualizar `search.py` y `output.py` sin crecer (`cursors` por driver, `source.location`, `dedupe_key`, sin `excluded_stores`, `mailboxes` sin `[scope]`, sink de warnings) | ⚪ |
+| 3 | Crear `tests/test_multidriver_degradation.py` (`UT-MD-14`, `UT-MD-15`), actualizar `test_output.py`, evidencia, propuestas y cierre | ⚪ |
 
 ## Pruebas
 
