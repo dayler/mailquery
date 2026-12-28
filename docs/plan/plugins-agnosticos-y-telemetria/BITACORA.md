@@ -133,3 +133,10 @@ La medición ad-hoc de M05 (87.4 % con `--source=src/mailquery_plugins`, registr
 - **Implementación:** `search_plugins.py` abre solo plugins declarados con degradación parcial (`W_PLUGIN_UNAVAILABLE`, log event, `errors[]` determinista, fallo `show` directo); cablea sink warnings/logger/`native_ids`/`bind_command` de `PluginContext`; normaliza `body_html`/`reply_evidence`/`load_headers()`/quotes genérico, `source.location`, `dedupe_key`, `cursors` por driver + `W_FIRST_RUN` parcial; `mailboxes` sin `excluded_stores` y no abre plugins sin `[scope]`. Out-of-scope documentado → M13/M15. Tests UT-MD-14/15.
 - **Telemetría (ALERTA NUEVA):** implementer-m11 197 calls / pico 311k ⇒ ALERT DOBLE (calls>100 y pico>282k máximo precedentado); auto-reporte ≈108 subestimó. Owner consultado ⇒ ACEPTADO como desviación: trabajo completo y verde, sin resto que dividir. Causa: milestone grande (refactor search + degradación + cursors + body genérico + test 1045). Calibrar briefs M12+ (acotar rangos/lecturas, handoff al presupuesto). Relanzamientos M11 = 0.
 - **Integración:** merge conjunto M10+M11 a batch-3 en cierre W7 (ámbitos disjuntos; interacción M10×M11 se valida en task-20). task-18 completada. Propuestas RC-14/15/16/17/19/32 + alta UT-MD-14/15 → scribe cierre B3.
+
+### W7 — cierre merge conjunto M10+M11 (lote 3)
+
+- **Merges `--no-ff` a batch-3:** M10 `e48dca1`, M11 `048db03` (punta). Ámbitos disjuntos, sin conflictos; handoffs/evidencia M10/M11 entran con el merge. La base src de batch-3 no se movió durante las puertas de M11 (retención W7).
+- **Puertas heredadas verdes:** M10 `test_config_cli_unit` 15 OK / cov mailboxes_text 90.5 %; M11 `test_multidriver_degradation`+`test_output` 30 OK / cov search_plugins 93.8 %; verify PASS en ambos. Interacción M10×M11 pendiente de validar en task-20 (cierre B3).
+- **Limpieza:** worktrees `.worktrees/m10`/`.worktrees/m11` retirados y ramas `-m10`/`-m11` borradas (ancestry verificado). task-17/task-18 completadas.
+- **Siguiente:** W8=M12 (task-19, depende M11) → cierre B3 (task-20 runner + task-21 scribe).
