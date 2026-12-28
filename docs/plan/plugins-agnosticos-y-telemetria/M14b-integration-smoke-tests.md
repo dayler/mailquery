@@ -98,6 +98,7 @@ Registrar en `work/M14b-proposals.md` con AMBAS opciones y consecuencia contract
   - Opción B: declarar `execution="direct"` (`apple_mail/backend.py` L59) por afinidad de hilo (RF-118 L175, como COM STA). Consecuencia: rompe `UT-PL-09.01` (`test_apple_mail_plugin.py:121–136` asserts `worker_thread`) ⇒ actualizar ese test + propuesta de cambio de capacidad (D-09).
 - **Bug validador `parse_native_id`:** `runtime.py:591 _valid_str` → validador `int|str` según `base.py:277` (bug-fix, no cambio de contrato). Alternativa: el plugin devuelve `str` (cambia contrato del plugin).
 - Scope del fix: `src/mailquery_plugins/apple_mail/**` + `src/mailquery/plugins/runtime.py` + `tests/test_apple_mail_plugin.py`. Enrutado a M16.
+- **Hallazgo adicional de M14b (`recipients()` en `show`):** `_fetch_recipients` devuelve claves `int` (`apple_mail/backend.py:590–596`) y `show` las busca con el uid nativo `str` (`search.py:1045`, `1062–1072`, `1128–1129`); `to`/`cc` salen vacíos (`TC-01.07`, `TC-01.10`, `TC-05.01`). Ambas opciones y su consecuencia contractual están en `work/M14b-proposals.md`; enrutado a M16.
 
 ## Fases
 
@@ -105,9 +106,9 @@ Registrar en `work/M14b-proposals.md` con AMBAS opciones y consecuencia contract
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Sincronizar `test_integration.py`, `test_content_wiring.py` y `tests/fixtures/*` (imports/harness retirados, aserciones, patrón M14a) | ⚪ |
-| 2 | Sincronizar `test_include_mailbox_policy.py`, `test_harness_install.py`, `test_smoke.py` (`version_line_regex`, sobre plano, `source.location`, `excluded_stores`); verificar ruta real y registrar bugs sin enmascarar | ⚪ |
-| 3 | Ejecutar los 5 módulos con `tests.one`, verificar límites, escribir evidencia + propuestas | ⚪ |
+| 1 | Sincronizar `test_integration.py`, `test_content_wiring.py` y `tests/fixtures/*` (imports/harness retirados, aserciones, patrón M14a) | ✅ |
+| 2 | Sincronizar `test_include_mailbox_policy.py`, `test_harness_install.py`, `test_smoke.py` (`version_line_regex`, sobre plano, `source.location`, `excluded_stores`); verificar ruta real y registrar bugs sin enmascarar | ✅ |
+| 3 | Ejecutar los 5 módulos con `tests.one`, verificar límites, escribir evidencia + propuestas | ✅ |
 
 ## Pruebas
 
@@ -143,3 +144,6 @@ La indicada en `REGLAS.md`, más: conteo baseline de fallos/skips por módulo an
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 1 | `test_integration.py` (2922) y `test_content_wiring.py` (2150) sincronizados; fixtures `make_fixtures.py` con scopes prefijados y nuevo `tests/fixtures/plugin_harness.py`; goldens de contrato actualizados (`ea0b683`). |
+| 2026-12-28 | 2 | `test_include_mailbox_policy.py` (330), `test_harness_install.py` (265) y `test_smoke.py` (1316) sincronizados; `version_line_regex` validada contra `_version_line()` real para ambos drivers; smoke real saltado en este host (4 clases, 0 tests). |
+| 2026-12-28 | 3 | Gate: `Ran 181 tests in 25.309s` — `FAILED (failures=23, skipped=4)`; los 23 fallos son bugs preexistentes de `apple_mail` (20 `parse_native_id` + 3 `recipients`), documentados y enrutados a M16; `verify-milestone` PASS en `ea0b683`; evidencia, handoff y propuestas redactados. |
