@@ -34,6 +34,10 @@ Ninguna. Todas las preguntas de diseño quedaron resueltas en ambas UCs aprobada
 - **D-08. Guard de importación y `@unittest.skipIf` en `tests/test_cli_style.py`.** M04 hizo crecer el archivo 5 líneas (121 → 126): un guard de importación y `@unittest.skipIf` para los 4 `InitAndInstallViewTests`, que importan `harness_install`/`init_view` y dependen transitoriamente de `config.py` (roto por M03). No es un archivo legado por encima del límite de 1.050 líneas y no añade lógica de test (los 50 tests nuevos están en `tests/test_registry_dynamic.py`, D-03); los 4 tests se omiten hasta M09 y se reanudan solos. Aceptado bajo R-01/D-05.
 - **D-09. `DriverMetadata.capabilities.execution` solo cuando se declara.** M04 expone `execution` en `DriverMetadata.capabilities` únicamente si el plugin lo declara; cuando falta, el runtime aplica `worker_thread` por defecto. Se acepta tal cual, sin exponer siempre el modo efectivo.
 
+## Desviaciones aceptadas en el lote 2
+
+- **D-10. Test de frontera de imports más estricto que AC-180/RF-113 (corregido en M06).** El test AST `PluginImportBoundaryTests` de M05 (`tests/test_store.py`) prohibía toda raíz de import distinta de `mailquery_plugins`/`mailquery`, marcando los imports perezosos de pywin32 (`win32com`, `pythoncom`, `pywintypes`) de `src/mailquery_plugins/outlook/com_client.py`, que son dependencias opcionales legítimas de terceros. AC-180 y RF-113 solo prohíben imports de `mailquery` fuera de `mailquery.plugins`. M06 corrigió el test en `aec5de4` (ámbito ampliado solo a esa clase): conserva la frontera de `mailquery`, admite las raíces opcionales `win32com`/`pythoncom`/`pywintypes`, renombra el método a `test_plugin_modules_import_only_public_plugin_api` y corrige el docstring. `tests/test_store.py` 835 → 843 líneas (≤1.050), 52/52 OK; puerta M06 148/148 OK; `verify-milestone.py` PASS. Aceptado bajo R-01/D-05.
+
 ## Riesgos
 
 - **R-01. Regresiones temporales entre M01 y M15e.** Mitigación: D-05 y D-06 (shims temporales hasta M13, gates unitarios no-CLI en M01–M12, migración dedicada en paralelo de tests CLI legados en M15a–M15e, primer push al PR solo al cerrar M16 con suite 100 % verde).

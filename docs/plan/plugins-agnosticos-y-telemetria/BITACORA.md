@@ -11,6 +11,7 @@ Se completa al cerrar cada milestone y cada lote, y en cada relanzamiento.
 | 2026-12-28 | Validación final del plan (`--check`) | `blocked` → `ready` | Línea base `3b5b5f2`: `Ran 2333 tests, OK (skipped=9)` | 1 revisión (1 inicial + 0 revalidaciones) | Oleada 10 dividida en 7 slices paralelos (`M14a`, `M14b`, `M15a`–`M15e`) y `M13` acotado; 100 % de ACs cubiertos; 0 bloqueantes, 0 preguntas; 2 no bloqueantes (`V-01` en `M01`/`M14a`, `V-02` en `M02`) corregidos. Plan listo para `/mplan --approve`. |
 | 2026-12-28 | Aprobación del plan (`--approve`) | no aprobado → aprobado | no corrida (solo aprobación) | — | Aprobado por Ariel Dayler Salazar Hinojosa mediante `/mplan --approve`; veredicto `ready` y 0 preguntas sin resolver. Sin cambios de código, ramas ni commits. |
 | 2026-12-28 | Cierre del lote 1 (BATCH-1 CLOSE: M01–M04) | lote 1 abierto → lote 1 cerrado (puerta GREEN) | 6 grupos B1 de `tests.one`: `Ran 178 tests`, `OK (skipped=4)`, exit 0; cobertura combinada `TOTAL 98.0%` (ningún módulo <85%; menor `errors.py` 88.0%); `verify-milestone.py --base ea957b9`: `status: PASS`, `functional_status: PASS`, `clean: True`, 20 archivos Python, 16 commits, 35 archivos, +6263/−1468 | `evidencia/M01.md`–`evidencia/M04.md`; `work/M01-proposals.md`–`work/M04-proposals.md`; `work/M04-handoff.md` | Merges `--no-ff` limpios: M01→`167be65`, M02→`e532511`, M03→`5c3617c`, M04→`0f46df2`; punta del lote `0f46df2a55938bf8140892a3aba064861f8bd902`, base `ea957b9`. Relanzamientos: 0 en los 4. Sin suite completa (D-05; reservada a M16/M18). Desviaciones aceptadas: D-07, D-08, D-09. |
+| 2026-12-28 | Cierre del lote 2 (BATCH-2 CLOSE: M05–M08) | lote 2 abierto → lote 2 cerrado (puerta GREEN) | `tests.one` de 5 módulos: `Ran 155 tests`, `OK`, exit 0, 0 skips (`test_store` 52 + `test_emlx` 41 + `test_accounts` 28 + `test_apple_mail_plugin` 27 + `test_outlook_plugin` 7); `verify-milestone.py --base b3f9ee9`: `status: PASS`, `functional_status: PASS`, `clean: True`, 22 archivos Python, 22 commits, 43 archivos, +6942/−4587; `git diff --check` exit 0 | `evidencia/M05.md`–`evidencia/M08.md`; `work/M05-proposals.md`–`work/M08-proposals.md`; `work/scribe-b2-close.md` | Merges `--no-ff` limpios: M05→`a3179ea`, M07→`fed9d87`, M08→`4842f2f`, M06→`0b20431`; punta del lote `0b20431`, base `b3f9ee9`, 22 commits sobre la base. Relanzamientos: M06=1 (reactivación por `send_message`, fix `aec5de4`); M05/M07/M08=0. Sin cobertura (diferida a M09) ni suite completa (D-05; reservada a M16/M18). Desviaciones aceptadas: D-10. Legados retirados: `backends/apple_mail.py`, `store.py`, `emlx.py`, `accounts.py` (M06); `backends/outlook.py`, `outlook_com.py` (M08). |
 
 ## Detalle del cierre del lote 1 (BATCH-1 CLOSE)
 
@@ -53,3 +54,43 @@ Se completa al cerrar cada milestone y cada lote, y en cada relanzamiento.
 
 - Catálogos y matriz sincronizados en el cierre del lote: altas de `UT-OUT-07`, `UT-ERR-05`, `UT-PL-07`, `UT-PL-08`, `UT-UID-04` y `UT-ST-09`; retiradas de `UT-ST-06` y `UT-BE-01`; ajustes de `UT-OUT-05`, `UT-PL-01/02/03`, `UT-UID-01/02`, `UT-ST-01/02/04/07` y filas de AC-01/02/05/06/179/181/182/185/186/187/188/189.
 - Las notas de avance parcial de RC en `docs/changes/arquitectura-plugins-agnostica.md` no se aplicaron: la UC sigue en estado `aprobado` y `docs/changes/PROTOCOLO.md` no admite notas de progreso dentro de la unidad (el avance de RC se registra en `TRAZABILIDAD.md` y esta bitácora).
+
+## Detalle del cierre del lote 2 (BATCH-2 CLOSE)
+
+### Merges y puertas por milestone
+
+**Tabla: Merges y puertas de M05–M08 en el lote 2**
+
+| Milestone | Merge en batch-2 | Puerta de tests | Cobertura | Relanzamientos | Telemetría (llamadas / pico) |
+|---|---|---|---|---|---|
+| M05 | `a3179ea` | `test_store` 52 + `test_emlx` 41 + `test_accounts` 28 = 121 tests OK (`Ran 121 tests`), árbol limpio | Diferida a M09 | 0 | 90 / 282k (ALERT por pico) |
+| M06 | `0b20431` | 148 tests OK (`test_apple_mail_plugin` 27 + `test_store` 52 + `test_emlx` 41 + `test_accounts` 28, `Ran 148 tests`), árbol limpio | Diferida a M09 | 1 | 83 / 280k (ALERT por pico) |
+| M07 | `fed9d87` | `py_compile` de los 6 módulos OK y `verify-milestone.py` PASS; sin tests nuevos ni suite en el milestone | Diferida a M09 | 0 | 80 / 264k (ALERT por pico) |
+| M08 | `4842f2f` | `test_outlook_plugin.py` 7 tests OK (`Ran 7 tests`), árbol limpio | Diferida a M09 | 0 | 72 / 192k (ALERT por pico) |
+
+La medición ad-hoc de M05 (87.4 % con `--source=src/mailquery_plugins`, registrada solo como evidencia del milestone y fuera de la puerta) no cuenta como cobertura de cierre; la cobertura oficial queda diferida a M09.
+
+### Puerta de cierre del lote 2 — GREEN
+
+- **Tests:** `tests.one` de 5 módulos (`test_store` 52 + `test_emlx` 41 + `test_accounts` 28 + `test_apple_mail_plugin` 27 + `test_outlook_plugin` 7) → exit 0, `Ran 155 tests`, `OK`, 0 skips. `PluginImportBoundaryTests` pasa con ambos plugins.
+- **Cobertura:** no ejecutada; diferida a M09 (REGLAS L30), que añade `src/mailquery_plugins` a `[tool.coverage.run].source`.
+- **verify-milestone:** `--base b3f9ee9` → `status: PASS`, `functional_status: PASS`, `clean: True`; 22 archivos Python, 22 commits, 43 archivos, +6942/−4587; exit 0.
+- **Diff y árbol:** `git diff --check` exit 0; `git diff --stat`: 43 archivos, +6942/−4587; árbol limpio; 6 legados ausentes en HEAD (`backends/apple_mail.py`, `store.py`, `emlx.py`, `accounts.py`, `backends/outlook.py`, `outlook_com.py`).
+- **Suite completa:** no ejecutada (D-05; reservada a M16/M18).
+- **Evidencia:** `evidencia/M05.md`–`evidencia/M08.md`; propuestas en `work/M05-proposals.md`–`work/M08-proposals.md`; `work/scribe-b2-close.md`.
+
+### Telemetría
+
+- Límites: `calls > 100` / `peak > 150000`.
+- Implementadores: M05 90 llamadas / 282k de pico; M06 83 / 280k; M07 80 / 264k; M08 72 / 192k. Todas las llamadas < 100 y todos los picos > 150k ⇒ ALERT solo por pico; puertas en verde y sin trabajo restante que dividir ⇒ ACEPTADOS (política del orquestador).
+- `test-runner-b2`: 7 llamadas / 33k de pico ⇒ ok.
+- `scribe-b2`: 16 llamadas / 134k de pico ⇒ ok (medido antes del commit; el orquestador reverifica).
+
+### Desviaciones aceptadas
+
+- **D-10:** `tests/test_store.py::PluginImportBoundaryTests` permitía solo raíces `mailquery_plugins`/`mailquery` y marcaba los imports perezosos de pywin32 (`win32com`, `pythoncom`, `pywintypes`) en `outlook/com_client.py`; M06 corrigió el test en `aec5de4` (`test_plugin_modules_import_only_public_plugin_api`), conservando la frontera de `mailquery` y admitiendo esas raíces opcionales. `tests/test_store.py` 835 → 843 líneas, 52/52 OK; puerta M06 148/148 OK; `verify-milestone.py` PASS. Aceptada bajo R-01/D-05. Se mantienen vigentes D-07, D-08 y D-09 del lote 1.
+
+### Documentos compartidos
+
+- **Aplicado ahora:** altas de catálogo de `UT-STO-02`, `UT-EML-01` y `UT-ACC-01`; desmarque de `[pendiente]` en `UT-PL-09` y `UT-PL-10` (y en la fila `UT-PL` de `TEST-CATALOG.md`); parciales de `TRAZABILIDAD.md` (AC-180, AC-186, AC-187); luces de `MASTER-PLAN.md` (M05–M08); D-10 en `DECISIONES.md`; fila y detalle de cierre en `BITACORA.md`.
+- **Diferido:** RC-11/RC-12/RC-25/RC-30 → reconciliación del lote 5 (propuestas M05 §4, M06/M07/M08); `docs/changes/` y `docs/prd/` no se tocan. M09: `coverage.source` += `src/mailquery_plugins`, cableado del sumidero `emit_warning` en el núcleo, doble `W_STORE_EXCLUDED` (omitir la cuenta declarada con `excluded_reason` subeditando el aviso del plugin, no fabricar un segundo), `E_ACCOUNT_LABELS_UNAVAILABLE`, reanudar D-08 (4 `InitAndInstallViewTests`). M10: `config_cli.py`+`init_wizard`. M11: `search.py` cursores/`W_PLUGIN_UNAVAILABLE`/HTML→texto/`W_HTML_NO_TEXT`/`W_HIDDEN_CONTENT`/corte de citas. M13/M15: `cli.py` `_open_drivers`/`parse_uid`/`versions(platform=)`/RESERVED; migración de `test_outlook.py` y legados de adjuntos/cuerpos (M15a). M16: AST definitivo `UT-BE-06`, docs, cierre de ACs. Detalle en `work/M0X-proposals.md` y `-handoff.md`.
