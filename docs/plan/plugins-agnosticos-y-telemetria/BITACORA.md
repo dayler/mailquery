@@ -94,3 +94,63 @@ La medición ad-hoc de M05 (87.4 % con `--source=src/mailquery_plugins`, registr
 
 - **Aplicado ahora:** altas de catálogo de `UT-STO-02`, `UT-EML-01` y `UT-ACC-01`; desmarque de `[pendiente]` en `UT-PL-09` y `UT-PL-10` (y en la fila `UT-PL` de `TEST-CATALOG.md`); parciales de `TRAZABILIDAD.md` (AC-180, AC-186, AC-187); luces de `MASTER-PLAN.md` (M05–M08); D-10 en `DECISIONES.md`; fila y detalle de cierre en `BITACORA.md`.
 - **Diferido:** RC-11/RC-12/RC-25/RC-30 → reconciliación del lote 5 (propuestas M05 §4, M06/M07/M08); `docs/changes/` y `docs/prd/` no se tocan. M09: `coverage.source` += `src/mailquery_plugins`, cableado del sumidero `emit_warning` en el núcleo, doble `W_STORE_EXCLUDED` (omitir la cuenta declarada con `excluded_reason` subeditando el aviso del plugin, no fabricar un segundo), `E_ACCOUNT_LABELS_UNAVAILABLE`, reanudar D-08 (4 `InitAndInstallViewTests`). M10: `config_cli.py`+`init_wizard`. M11: `search.py` cursores/`W_PLUGIN_UNAVAILABLE`/HTML→texto/`W_HTML_NO_TEXT`/`W_HIDDEN_CONTENT`/corte de citas. M13/M15: `cli.py` `_open_drivers`/`parse_uid`/`versions(platform=)`/RESERVED; migración de `test_outlook.py` y legados de adjuntos/cuerpos (M15a). M16: AST definitivo `UT-BE-06`, docs, cierre de ACs. Detalle en `work/M0X-proposals.md` y `-handoff.md`.
+
+### Integración del lote 2 en la rama de unidad (orquestador)
+
+- Merge `--no-ff` de `feature/plugins-agnosticos-y-telemetria-batch-2` (punta `ec74138`, incluye el brief del scribe commiteado por el orquestador) en `feature/plugins-agnosticos-y-telemetria` → `dc962dc`; `merge-base --is-ancestor` OK; 50 archivos, +7171/−4597.
+- Worktree `.worktrees/batch-2` y rama de lote eliminados tras verificar ancestro. Sin push (lote 2, integración local).
+- Lote 3 abierto: worktree `.worktrees/batch-3`, rama `feature/plugins-agnosticos-y-telemetria-batch-3` desde `dc962dc`.
+- `scribe-b2` reverificado por el orquestador: 21 llamadas / 148k de pico ⇒ ok (la cifra 16/134k de la evidencia era previa al commit final).
+
+### M09 — empaquetado y configuración con prefijo (lote 3, GREEN)
+
+- **Puertas:** gate 1 `test_config_writer`+`test_config_reorg`+`test_packaging` → `Ran 72 tests`, `OK (skipped=3)`; cov acotada `config_writer.py` 96.6 %; `verify-milestone.py` `status: PASS`/`clean: True`; `git diff --check` exit 0. D-08 reanudado (`test_cli_style.py` 8 tests, 0 skips, 121 líneas). 0 refs `apple_mail`/`outlook`/`sys.platform` en los 3 módulos de config.
+- **Resolución (c) del bloqueo gate 1:** `test_packaging.py` importaba `mailquery.cli` en el top → `config_cli.py` (M10) aún importa `uid.platform_native_driver` (borrado) = R-01 transitoria (baseline `75735c8` también rojo). Guard tolerante `try/except ImportError` + `skipIf(cli is None)` en DOC-17.03/DOC-28.01 (motivo neutral, sin IDs de milestone); PKG/entry-points corren sin `cli`. Delta 10 del brief (`af9d703`). Retirar guard en M13/M15; los 2 DOC se reanudan solos cuando M10 arregle el import de `config_cli`.
+- **Desviación de writeScopes:** `tests/test_cli_style.py` añadido por D-08 → 14 archivos (+509/−183) en vez de 13; dentro del ámbito acordado.
+- **explorer-b3 omitido/absorbido:** task-15 cerrada sin explorer; el orquestador hizo las comprobaciones pre-ola acotadas (grep/read de `src/`/`tests/`).
+- **Telemetría:** implementer-m09 70 llamadas / 271k de pico ⇒ ALERT solo por pico; puertas verdes y calls<100 ⇒ ACEPTADO (igual que M05–M08). Relanzamientos M09 = 0.
+- **Integración:** merge `--no-ff` m09 (`707b6f7`) → batch-3 `d27166d`; ancestro OK; worktree/rama m09 retirados. Sin push.
+- **Diferido al cierre B3 (task-20):** refresco editable en checkout principal + `tests/test_packaging.py` completo (PKG-01.02 sin skip de worktree, DOC reanudados tras M10). El checkout principal (rama unidad) aún no tiene el pyproject de M09.
+
+### W7 — lanzamiento M10 ∥ M11 (lote 3, en curso)
+
+- **Base:** briefs M10/M11 commiteados en batch-3 `7585d5e` (sobre `3394fbf`); worktrees `.worktrees/m10`/`.worktrees/m11` creados desde esa punta, ramas `feature/plugins-agnosticos-y-telemetria-m10`/`-m11`.
+- **Lanzamiento paralelo:** `implementer-m10` (task-17) ∥ `implementer-m11` (task-18), deepseek-flash; ambos `in_progress` con owner propio (rev 4). Ámbitos disjuntos (M10: config_cli/init_wizard/mailboxes_text; M11: search_plugins/search/output); M11 no depende de los cambios de M10 (usa el contrato config.py de M09).
+- **Independencia de gates verificada:** `test_output.py` importa `mailquery.output` directo; `search.py`/`output.py` no importan cli/config_cli/init_wizard ⇒ el gate de M11 no hereda la rojez R-01 que repara M10. `search.py` L341 llama `platform_native_driver` solo en runtime (M11 retira `_native_driver`).
+- **IDs libres asignados:** M10 UT-CFG-12 (UT-CLI-28 reservado a M13/M15); M11 UT-MD-14/15. Pendiente: telemetría tras handoffs, W8=M12 (depende M11), cierre B3 (task-20 runner + task-21 scribe).
+
+### M10 — config CLI/init/mailboxes (lote 3, GREEN)
+
+- **Puertas:** gate 1 `test_config_cli_unit` `Ran 15 tests OK` exit 0; cov `mailboxes_text.py` 90.5 %; `verify-milestone.py` `PASS`/`clean: True`; `git diff --check` exit 0. Líneas config_cli 690 / init_wizard 774 / mailboxes_text 129 (≤800); test nuevo 519 (≤1050). 8 files +992/−299, commits `3f13102..05d9c86`.
+- **R-01 reparada:** `test_packaging.py` `38 tests OK (skipped=1)` con los 2 DOC reanudados (guard M09 retirado por import sano de config_cli); queda 1 skip worktree PKG-01.02 (diferido a cierre B3). Legados test_config_cli/test_init_wizard/test_mailboxes_cli rojos hasta M15b BY DESIGN.
+- **Telemetría:** implementer-m10 74 calls / pico 227k ⇒ ALERT solo por pico, dentro de precedentes (M08 192k…M05 282k), puertas verdes ⇒ ACEPTADO. Relanzamientos M10 = 0.
+- **Interpretación consignada:** `metadata.get("internal")` ya no existe en registry ⇒ `init` no salta `RESERVED_DRIVER_NAMES` (plugins declarables); el alias solo elige reglas de matching de cuentas (`opaque=False` reserved).
+- **Integración:** merge de código M10 retenido hasta el handoff de M11 (M10+M11 juntos en cierre W7 para no mover la base src de batch-3 durante las puertas de M11). task-17 completada. Propuestas RC-07/19/22 + alta UT-CFG-12 → scribe cierre B3.
+
+### M11 — motor consultas degradación/cursors (lote 3, GREEN)
+
+- **Puertas:** `test_multidriver_degradation.py`+`test_output.py` `Ran 30 tests OK` exit 0; cov `search_plugins.py` 93.8 % (216 stmts); `verify-milestone.py` `PASS`/`clean: True`; `git diff --check` exit 0. Líneas search_plugins 537 (≤800); search.py 3365→3124 (BAJA, no crece); output.py 1915 / test_output.py 109 intactos (D-03); test nuevo 1045 (≤1050). 7 files +2044/−528, commits `a8d8762..6b4759b`.
+- **Implementación:** `search_plugins.py` abre solo plugins declarados con degradación parcial (`W_PLUGIN_UNAVAILABLE`, log event, `errors[]` determinista, fallo `show` directo); cablea sink warnings/logger/`native_ids`/`bind_command` de `PluginContext`; normaliza `body_html`/`reply_evidence`/`load_headers()`/quotes genérico, `source.location`, `dedupe_key`, `cursors` por driver + `W_FIRST_RUN` parcial; `mailboxes` sin `excluded_stores` y no abre plugins sin `[scope]`. Out-of-scope documentado → M13/M15. Tests UT-MD-14/15.
+- **Telemetría (ALERTA NUEVA):** implementer-m11 197 calls / pico 311k ⇒ ALERT DOBLE (calls>100 y pico>282k máximo precedentado); auto-reporte ≈108 subestimó. Owner consultado ⇒ ACEPTADO como desviación: trabajo completo y verde, sin resto que dividir. Causa: milestone grande (refactor search + degradación + cursors + body genérico + test 1045). Calibrar briefs M12+ (acotar rangos/lecturas, handoff al presupuesto). Relanzamientos M11 = 0.
+- **Integración:** merge conjunto M10+M11 a batch-3 en cierre W7 (ámbitos disjuntos; interacción M10×M11 se valida en task-20). task-18 completada. Propuestas RC-14/15/16/17/19/32 + alta UT-MD-14/15 → scribe cierre B3.
+
+### W7 — cierre merge conjunto M10+M11 (lote 3)
+
+- **Merges `--no-ff` a batch-3:** M10 `e48dca1`, M11 `048db03` (punta). Ámbitos disjuntos, sin conflictos; handoffs/evidencia M10/M11 entran con el merge. La base src de batch-3 no se movió durante las puertas de M11 (retención W7).
+- **Puertas heredadas verdes:** M10 `test_config_cli_unit` 15 OK / cov mailboxes_text 90.5 %; M11 `test_multidriver_degradation`+`test_output` 30 OK / cov search_plugins 93.8 %; verify PASS en ambos. Interacción M10×M11 pendiente de validar en task-20 (cierre B3).
+- **Limpieza:** worktrees `.worktrees/m10`/`.worktrees/m11` retirados y ramas `-m10`/`-m11` borradas (ancestry verificado). task-17/task-18 completadas.
+- **Siguiente:** W8=M12 (task-19, depende M11) → cierre B3 (task-20 runner + task-21 scribe).
+
+### M12 — motor adjuntos agnóstico + UT-RMT-06 (lote 3, GREEN)
+
+- **Puertas:** `test_attachment_plugins.py` `Ran 6 tests OK` exit 0; `verify-milestone.py` `PASS`/`clean: True`; `git diff --check` exit 0. engine.py 975 (NO crece); test nuevo 497 (≤1050). 6 commits propios `732649b..66f4cf6` (+ brief base `660d105`).
+- **Implementación:** engine sin imports nuevos ni cambio de comportamiento: docstrings/`AttachmentDriver` agnósticos, `_legacy_uid`→`_native_uid`, `legacy_uid`→`native_uid`; `parse_uid` (E_USAGE sin prefijo) y `_driver_error` (preserva `MailqueryError`+`plugin_code`) confirmados. Test UT-RMT-06.01–.06 con dobles locales: paridad AC-181, fallo directo AC-183 (`open_for_uids(command="attachment")`+`PluginUnavailableError.to_payload`), uid sin prefijo E_USAGE. Sin cov global engine (diferida M16).
+- **Telemetría:** implementer-m12 50 calls / pico 191k ⇒ ALERT solo por pico (calls≪100), dentro de precedentes (M10 227k), gate verde ⇒ ACEPTADO sin consulta HITL. Relanzamientos M12 = 0.
+- **Nota M13 (no bloqueante):** `MailqueryError` no acepta `plugin_code` en constructor (runtime lo adjunta como atributo); M13 debe componer línea `<driver> [<CODE>|<PLUGIN_CODE>]` para errores de extracción (AC-183). AC-188 queda en M11/M13. Propuestas RC-26 + alta UT-RMT-06 → scribe cierre B3.
+
+### W8 — cierre merge M12 (lote 3)
+
+- **Merge `--no-ff`:** M12 `66f4cf6` → batch-3 `bdb8811` (luz M12 `25b54cc` previa). ancestry `04e33dc`→`66f4cf6`→HEAD OK; árbol limpio; `git diff --check` exit 0. Brief/handoff/evidencia/propuestas M12 entran con el merge.
+- **Puertas heredadas verdes:** M10 `test_config_cli_unit` 15 OK / cov mailboxes_text 90.5 %; M11 `test_multidriver_degradation`+`test_output` 30 OK / cov search_plugins 93.8 %; M12 `test_attachment_plugins` 6 OK; verify PASS en los tres. Interacción M10×M11×M12 pendiente de validar en task-20 (cierre B3).
+- **Limpieza:** worktree `.worktrees/m12` retirado y rama `-m12` borrada (ancestry verificado). task-19 completada.
+- **Siguiente:** cierre B3 (task-20 runner suite+verify+refresco editable+test_packaging completo ∥ task-21 scribe) → lote 4 (M13→M14a/b→M15a–e→M16).

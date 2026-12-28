@@ -19,6 +19,7 @@ from pathlib import Path
 from unittest import mock
 
 from mailquery import config_writer as config_writer_module
+from mailquery.backends.registry import BackendRegistry
 from mailquery.config import CONFIG_FILENAME, load_config
 from mailquery.config_writer import (
     CONFIG_KEYS,
@@ -31,8 +32,9 @@ from mailquery.config_writer import (
     validate_config_text,
 )
 from mailquery.errors import MailqueryError
+from tests.fakes.plugin import FakeEntryPoint
 
-ACCOUNT = "iCloud (fixture@example.com)"
+ACCOUNT = "apple_mail:iCloud (fixture@example.com)"
 SCOPE_DOC = {"scope": {ACCOUNT: {"mailbox_list": ["Inbox", "Archive"]}}}
 POSIX = sys.platform != "win32"
 BACKUP_RE = re.compile(r"^config\.toml\.bak-(\d{14})$")
@@ -58,6 +60,16 @@ class ConfigWriterTest(unittest.TestCase):
         )
         patcher.start()
         self.addCleanup(patcher.stop)
+        registry = BackendRegistry(
+            entry_points=[
+                FakeEntryPoint("apple_mail", "mailquery_plugins.apple_mail:AppleMailBackend")
+            ]
+        )
+        default_registry = mock.patch(
+            "mailquery.config_schema._default_registry", return_value=registry
+        )
+        default_registry.start()
+        self.addCleanup(default_registry.stop)
 
     def test_ut_cfg_09_01_first_creation_creates_home_and_file(self) -> None:
         text = _text()
@@ -335,17 +347,15 @@ class ConfigWriterTest(unittest.TestCase):
 
     def test_ut_cfg_09_11_apply_config_change_forwards_custom_registry(self) -> None:
         """UT-CFG-09.11: apply_config_change forwards registry to validation."""
-        from mailquery.backends.registry import BackendRegistry
         from tests.fakes.plugin import (
             ACCOUNT_LABEL as PLUGIN_ACCOUNT_LABEL,
             DRIVER as PLUGIN_DRIVER,
-            FakeEntryPoint,
             FakePluginBackend,
             internal_entry_points,
         )
 
         points = [*internal_entry_points(), FakeEntryPoint(PLUGIN_DRIVER, plugin=FakePluginBackend())]
-        registry = BackendRegistry(platform=sys.platform, entry_points=points)
+        registry = BackendRegistry(entry_points=points)
         plugin_home = Path(self._tmp.name) / "plugin-home"
         text = f'[scope."{PLUGIN_DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n'
         result = apply_config_change(plugin_home, text, registry=registry)
@@ -400,6 +410,17 @@ class ConfigWriterTest(unittest.TestCase):
         apply_config_change(self.home, text)
         config = load_config(self.home)
         self.assertEqual(get_effective_value(config, "commands.mcp.max_bytes"), 50000)
+
+    def test_ut_cfg_09_15_unprefixed_scope_block_is_rejected(self) -> None:
+        """UT-CFG-09.15 (RF-115, AC-185): a [scope] key without <driver>: fails with E_CONFIG_INVALID."""
+        text = '[scope."iCloud (fixture@example.com)"]\nmailbox_list = ["Inbox"]\n'
+        with self.assertRaises(MailqueryError) as caught:
+            apply_config_change(self.home, text)
+        error = caught.exception
+        self.assertEqual(error.code, "E_CONFIG_INVALID")
+        self.assertEqual(error.exit_code, 2)
+        self.assertIn("<driver>:<cuenta>", error.hint)
+        self.assertFalse(self.home.exists())
 
 
 if __name__ == "__main__":  # pragma: no cover

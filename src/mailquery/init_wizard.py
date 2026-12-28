@@ -1,11 +1,11 @@
 """``mailquery init``: guided creation and re-configuration of ``config.toml``.
 
-The wizard runs with no external runtime dependencies. It checks the native
-environment, lists the accounts of the native backend and of the installed
-healthy plugins, declares the selected accounts with ``INBOX`` only, previews
-and writes the file through :func:`mailquery.config_writer.apply_config_change`
-and finishes with the optional next steps. It never reads or writes a
-``<driver>.toml`` store and never lists folders.
+The wizard runs with no external runtime dependencies. It opens the installed
+plugins, checks their environment, lists their selectable accounts, declares the
+selected accounts with ``INBOX`` only, previews and writes the file through
+:func:`mailquery.config_writer.apply_config_change` and finishes with the
+optional next steps. It never reads or writes a ``<driver>.toml`` store and
+never lists folders.
 """
 
 from __future__ import annotations
@@ -16,10 +16,9 @@ import sys
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 from mailquery import config as config_mod
-from mailquery.backends import get_backend
 from mailquery.backends.registry import BackendRegistry
 from mailquery.cli_style import TerminalStyle
 from mailquery.config import CONFIG_FILENAME, load_config
@@ -32,25 +31,29 @@ from mailquery.config_writer import (
 from mailquery.errors import CODE_EXIT, MailqueryError, config_error, usage_error
 from mailquery.init_view import render_closing, render_preview, render_summary
 from mailquery.plugins import PluginContext
-from mailquery.uid import driver_unknown, is_valid_driver, platform_native_driver
+from mailquery.plugins.api import DETAIL_MAX_BYTES, RESERVED_DRIVER_NAMES
+from mailquery.plugins.runtime import sanitize_error_field
+from mailquery.uid import driver_unknown, is_valid_driver
+from mailquery.warnings import is_valid_warning_code
 
 _INIT_EPILOG = """\
 Examples:
   mailquery init
   mailquery init --dry-run
-  mailquery init --yes --account "iCloud (you@icloud.com)"
+  mailquery init --yes --account "apple_mail:iCloud (you@icloud.com)"
   mailquery init --advanced
 
 Notes:
-  Walks through: environment checks with the native backend, account selection
-  from the native backend and the installed plugins, optional advanced options
-  (--advanced, interactive only), a preview of config.toml, a safe write and a
-  final verification. New accounts are declared with INBOX only; add folders
-  later with `mailquery mailboxes --text --account "<account>"` and
-  `mailquery config add "<account>" "<folder path>"`.
-  --yes needs at least one --account and skips the confirmation. --dry-run
-  prints the full file or a unified diff and writes nothing. Without a terminal
-  and without --yes together with --account, the command fails with E_USAGE.
+  Walks through: environment checks over the installed plugins, account
+  selection from the healthy plugins, optional advanced options (--advanced,
+  interactive only), a preview of config.toml, a safe write and a final
+  verification. New accounts are declared with INBOX only; add folders
+  later with `mailquery mailboxes --text --account "<driver>:<account>"` and
+  `mailquery config add "<driver>:<account>" "<folder path>"`.
+  --account requires the <driver>: prefix and is repeatable. --yes needs at
+  least one --account and skips the confirmation. --dry-run prints the full
+  file or a unified diff and writes nothing. Without a terminal and without
+  --yes together with --account, the command fails with E_USAGE.
   The command has no external runtime dependencies, never changes a mail store,
   never touches <driver>.toml and is never exposed as an MCP tool.
 """
@@ -62,7 +65,7 @@ _ADVANCED_KEYS = (
     ("commands.url_display", "URL display (neutralize, keep or strip)"),
 )
 
-#: Code and exit path used when the native environment cannot be used.
+#: Code and exit path used when the environment cannot be used.
 _ENVIRONMENT_CODE = "E_PERMISSION"
 _MACOS_FDA_SETTINGS_URL = (
     "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
@@ -75,9 +78,7 @@ class _Target:
     """One selectable account and the driver instance that lists it."""
 
     driver: str
-    native: bool
     instance: Any
-    labels_available: bool
     row: dict[str, Any]
 
     @property
@@ -117,7 +118,7 @@ def register_init_parser(
         action="append",
         default=[],
         metavar="<account>",
-        help="account to declare, repeatable ([<driver>:]<label | email | uuid>)",
+        help="account to declare, repeatable (<driver>:<label | email | uuid>)",
     )
     parser.add_argument(
         "--advanced",
@@ -131,9 +132,6 @@ def run_init(
     args: Any,
     home_path: Path,
     *,
-    mail_root: Path | None,
-    accounts_db: Path | None,
-    backend: Any,
     registry: BackendRegistry | None,
     compact: bool,
     stdin: Any = None,
@@ -151,36 +149,31 @@ def run_init(
     if yes and not accounts:
         raise usage_error(
             "--yes requires at least one --account",
-            'add --account "<account>", for example '
-            '`mailquery init --yes --account "you@example.com"`',
+            'add --account "<driver>:<account>", for example '
+            '`mailquery init --yes --account "<driver>:<account>"`',
         )
     if not interactive and not (yes and accounts):
         raise usage_error(
             "non-interactive use requires --yes and at least one --account",
-            'run `mailquery init --yes --account "<account>"` from a script or '
+            'run `mailquery init --yes --account "<driver>:<account>"` from a script or '
             "run it in a terminal",
         )
     registry = registry or BackendRegistry()
-    instance = backend
-    if instance is None:
-        instance = get_backend(
-            platform=_platform_override(mail_root, accounts_db),
-            mail_root=mail_root,
-            accounts_db=accounts_db,
-            tmp_root=home_path / "tmp",
-        )
-    native = _native_driver(instance)
+    for raw in accounts:
+        _split_account(raw, registry)
     style = TerminalStyle.for_stream(stdout)
-    _bind(instance, "command", "init")
-    _bind(instance, "home", home_path)
-    targets: list[_Target] = []
+    warnings: list[str] = []
+    opened: list[tuple[str, Any]] = []
     try:
         dash = "\u2014" if style.unicode else "-"
         _write(stdout, style.banner(f"mailquery init {dash} Guided setup"))
         _write(stdout, style.step(1, 4, "Environment"))
-        _run_environment_checks(instance, interactive, stdin, stdout, style)
+        opened = _open_plugins(registry, home_path, stdout, style, warnings)
+        _flush_warnings(warnings, stdout, style)
+        healthy = _run_environment_checks(opened, interactive, stdin, stdout, style)
         _write(stdout, style.step(2, 4, "Accounts"))
-        targets = _collect_targets(native, instance, registry, home_path, stdout, style)
+        targets = _collect_targets(healthy, stdout, style)
+        _flush_warnings(warnings, stdout, style)
         if not targets:
             raise usage_error(
                 "no accounts were found",
@@ -188,9 +181,9 @@ def run_init(
             )
         config = load_config(home_path, registry=registry)
         if accounts:
-            selections = _resolve_selection(accounts, targets, native, registry)
+            selections = _resolve_selection(accounts, targets, registry)
         else:
-            preselected = _declared_selection(config, targets, native)
+            preselected = _declared_selection(config, targets)
             selections = _ask_selection(targets, preselected, stdin, stdout, style)
         if not selections:
             raise usage_error(
@@ -198,7 +191,7 @@ def run_init(
                 "select at least one account or pass --account",
             )
         before = load_raw_config(home_path)
-        doc, keys = _document_with_selection(before, selections, config, native)
+        doc, keys = _document_with_selection(before, selections, config)
         if advanced and interactive:
             _apply_advanced(doc, stdin, stdout, style)
         _warn_missing_inbox(selections, keys, stdout, style)
@@ -218,14 +211,12 @@ def run_init(
         )
         if not wrote:
             return 0
-        _verify(instance, stdout, style)
+        _verify(healthy, stdout, style)
+        _flush_warnings(warnings, stdout, style)
         _closing(stdout, keys, style)
         return 0
     finally:
-        for opened in _unique_instances(targets):
-            if opened is not instance:
-                _close(opened)
-        _close(instance)
+        _close_instances(opened)
 
 
 # --------------------------------------------------------------------------- #
@@ -245,8 +236,6 @@ def _environment_error_code(failed: Sequence[dict[str, Any]]) -> str:
         for token in _ERROR_CODE_RE.findall(detail):
             if token in CODE_EXIT:
                 found.append(token)
-    if "E_OUTLOOK_NOT_RUNNING" in found:
-        return "E_OUTLOOK_NOT_RUNNING"
     return found[0] if found else _ENVIRONMENT_CODE
 
 
@@ -267,19 +256,51 @@ def _abort_environment(code: str) -> MailqueryError:
     )
 
 
+def _doctor_failures(
+    instances: Sequence[tuple[str, Any]],
+) -> tuple[list[tuple[str, Any]], list[tuple[str, dict[str, Any]]]]:
+    """Split the opened plugins into those whose checks pass and those that fail."""
+    passing: list[tuple[str, Any]] = []
+    failed: list[tuple[str, dict[str, Any]]] = []
+    for driver, instance in instances:
+        try:
+            checks = list(instance.doctor_checks())
+        except Exception as exc:  # noqa: BLE001 - one failing check must not abort init
+            checks = [{"name": "driver", "ok": False, "detail": f"cannot run checks: {exc}"}]
+        broken = [check for check in checks if not check.get("ok")]
+        if broken:
+            failed.extend((driver, check) for check in broken)
+        else:
+            passing.append((driver, instance))
+    return passing, failed
+
+
 def _run_environment_checks(
-    instance: Any, interactive: bool, stdin: Any, stdout: Any, style: TerminalStyle
-) -> None:
-    """Run the native checks, retrying in interactive mode until they pass."""
+    instances: Sequence[tuple[str, Any]],
+    interactive: bool,
+    stdin: Any,
+    stdout: Any,
+    style: TerminalStyle,
+) -> list[tuple[str, Any]]:
+    """Check every opened plugin, retrying in interactive mode until one passes."""
+    if not instances:
+        _write(stdout, f"  {style.fail('Environment checks failed:')}\n")
+        _write(stdout, "    driver: no installed driver plugin is usable\n")
+        raise _abort_environment(_ENVIRONMENT_CODE)
     while True:
-        checks = list(instance.doctor_checks())
-        failed = [check for check in checks if not check.get("ok")]
+        passing, failed = _doctor_failures(instances)
         if not failed:
             _write(stdout, f"  {style.ok('Environment checks passed.')}\n")
-            return
+            return passing
         _write(stdout, f"  {style.fail('Environment checks failed:')}\n")
-        for check in failed:
-            _write(stdout, f"    {check.get('name')}: {check.get('detail')}\n")
+        for driver, check in failed:
+            _write(stdout, f"    {driver}: {check.get('name')}: {check.get('detail')}\n")
+        if passing:
+            _write(
+                stdout,
+                f"  {style.warn(f'Continuing with {len(passing)} healthy plugin(s).')}\n",
+            )
+            return passing
         if sys.platform == "darwin":
             _write(
                 stdout,
@@ -288,7 +309,7 @@ def _run_environment_checks(
             )
         elif sys.platform == "win32":
             _write(stdout, "  Open Outlook and allow access when it asks.\n")
-        code = _environment_error_code(failed)
+        code = _environment_error_code([check for _, check in failed])
         if not interactive:
             raise _abort_environment(code)
         prompt = (
@@ -313,66 +334,68 @@ def _run_environment_checks(
 # --------------------------------------------------------------------------- #
 
 
-def _collect_targets(
-    native: str,
-    native_instance: Any,
+def _warning_sink(warnings: list[str]) -> Callable[[str, str], None]:
+    """Append one sanitized ``"<code>: <detail>"`` warning emitted by a plugin."""
+
+    def emit(code: str, detail: str = "") -> None:
+        if not is_valid_warning_code(code):
+            return
+        text = sanitize_error_field(detail, DETAIL_MAX_BYTES)
+        warnings.append(f"{code}: {text}" if text else f"{code}:")
+
+    return emit
+
+
+def _flush_warnings(warnings: list[str], stdout: Any, style: TerminalStyle) -> None:
+    """Print collected plugin warnings one per line and clear the list."""
+    for warning in warnings:
+        _write(stdout, f"  {style.dim(warning)}\n")
+    warnings.clear()
+
+
+def _open_plugins(
     registry: BackendRegistry,
     home_path: Path,
     stdout: Any,
     style: TerminalStyle,
-) -> list[_Target]:
-    """Native accounts first, then the healthy plugins, skipping failed ones."""
-    targets: list[_Target] = []
-    excluded: list[dict[str, Any]] = []
-    native_labels = bool(getattr(native_instance, "labels_available", False))
-    for row in native_instance.accounts():
-        if row.get("excluded"):
-            excluded.append(dict(row["excluded"]))
-            continue
-        targets.append(_Target(native, True, native_instance, native_labels, dict(row)))
+    warnings: list[str],
+) -> list[tuple[str, Any]]:
+    """Open every installed plugin; a failed one is reported and skipped."""
+    opened: list[tuple[str, Any]] = []
     for driver in sorted(registry.installed()):
-        if driver == native:
-            continue
+        context = PluginContext(
+            home=home_path,
+            tmp_dir=home_path / "tmp",
+            driver=driver,
+            emit_warning=_warning_sink(warnings),
+        )
         try:
-            metadata = registry.info(driver)
-        except Exception as exc:  # noqa: BLE001 - one bad plugin must not abort init
-            _report_plugin_failure(stdout, driver, exc, style)
-            continue
-        if metadata.get("internal"):
-            continue
-        instance = None
-        try:
-            context = PluginContext(home=home_path, tmp_dir=home_path / "tmp")
             instance = registry.open(driver, context=context)
-            plugin_rows = list(instance.accounts())
-            labels = bool(getattr(instance, "labels_available", False))
         except Exception as exc:  # noqa: BLE001 - one bad plugin must not abort init
             _report_plugin_failure(stdout, driver, exc, style)
-            _close(instance)
             continue
-        for row in plugin_rows:
-            if row.get("excluded"):
-                excluded.append(dict(row["excluded"]))
+        opened.append((driver, instance))
+    return opened
+
+
+def _collect_targets(
+    instances: Sequence[tuple[str, Any]],
+    stdout: Any,
+    style: TerminalStyle,
+) -> list[_Target]:
+    """List the selectable accounts of every plugin, skipping failed and excluded ones."""
+    targets: list[_Target] = []
+    for driver, instance in instances:
+        try:
+            rows = list(instance.accounts())
+        except Exception as exc:  # noqa: BLE001 - one bad plugin must not abort init
+            _report_plugin_failure(stdout, driver, exc, style)
+            continue
+        for row in rows:
+            if row.get("excluded_reason") is not None:
                 continue
-            targets.append(_Target(driver, False, instance, labels, dict(row)))
-    _report_excluded_stores(stdout, excluded, style)
+            targets.append(_Target(driver, instance, dict(row)))
     return targets
-
-
-def _report_excluded_stores(
-    stdout: Any, excluded: Sequence[dict[str, Any]], style: TerminalStyle
-) -> None:
-    """List excluded stores as informational only; they cannot be selected."""
-    if not excluded:
-        return
-    _write(stdout, f"  {style.dim('Excluded stores (not selectable):')}\n")
-    for store in excluded:
-        label = str(store.get("label") or "")
-        path = store.get("path")
-        where = f"{label} at {path}" if path else label
-        reason = str(store.get("reason") or "")
-        line = f"    {where}: {reason}".rstrip()
-        _write(stdout, f"{style.dim(line)}\n")
 
 
 def _report_plugin_failure(
@@ -387,15 +410,12 @@ def _report_plugin_failure(
 
 
 def _declared_selection(
-    config: Any, targets: Sequence[_Target], native: str
+    config: Any, targets: Sequence[_Target]
 ) -> list[tuple[_Target, str]]:
     """Targets already declared in ``[scope]``, in declaration order."""
     selected: list[tuple[_Target, str]] = []
     for entry in config.scopes:
-        driver = entry.driver or native
-        target = _match_target(
-            driver, entry.account_ref, targets, native
-        )
+        target = _match_target(entry.driver, entry.account_ref, targets)
         if target is not None:
             selected = _append_unique(selected, (target, entry.account_ref))
     return selected
@@ -404,13 +424,12 @@ def _declared_selection(
 def _resolve_selection(
     accounts: Sequence[str],
     targets: Sequence[_Target],
-    native: str,
     registry: BackendRegistry,
 ) -> list[tuple[_Target, str]]:
     """Resolve every ``--account`` value against the discovered accounts."""
     selected: list[tuple[_Target, str]] = []
     for raw in accounts:
-        driver, ref = _split_account(str(raw), native, registry)
+        driver, ref = _split_account(str(raw), registry)
         pool = [target for target in targets if target.driver == driver]
         if not pool:
             raise MailqueryError(
@@ -422,8 +441,7 @@ def _resolve_selection(
         row = config_mod._resolve_account(
             ref,
             [target.row for target in pool],
-            bool(pool[0].labels_available),
-            opaque=driver != native,
+            opaque=driver not in RESERVED_DRIVER_NAMES,
         )
         uuid = str(row.get("uuid") or "")
         target = next(target for target in pool if target.uuid == uuid)
@@ -432,7 +450,7 @@ def _resolve_selection(
 
 
 def _match_target(
-    driver: str, ref: str, targets: Sequence[_Target], native: str
+    driver: str, ref: str, targets: Sequence[_Target]
 ) -> _Target | None:
     pool = [target for target in targets if target.driver == driver]
     if not pool:
@@ -441,8 +459,7 @@ def _match_target(
         row = config_mod._resolve_account(
             ref,
             [target.row for target in pool],
-            bool(pool[0].labels_available),
-            opaque=driver != native,
+            opaque=driver not in RESERVED_DRIVER_NAMES,
         )
     except MailqueryError:
         return None
@@ -463,7 +480,7 @@ def _ask_selection(
     for index, target in enumerate(targets, 1):
         is_marked = target.uuid in preselected_uuids
         box = style.success("[*]") if is_marked else style.dim("[ ]")
-        kind = style.dim(f"({'native' if target.native else target.driver})")
+        kind = style.dim(f"({target.driver})")
         _write(stdout, f"    {box} {index}. {target.label} {kind}\n")
     answer = _ask(
         stdin,
@@ -492,13 +509,22 @@ def _ask_selection(
     return selected
 
 
-def _split_account(raw: str, native: str, registry: BackendRegistry) -> tuple[str, str]:
-    if ":" in raw:
-        prefix, ref = raw.split(":", 1)
-        if not is_valid_driver(prefix) or not registry.is_installed(prefix):
-            raise driver_unknown(prefix)
-        return prefix, ref
-    return native, raw
+def _split_account(raw: str, registry: BackendRegistry) -> tuple[str, str]:
+    if ":" not in raw:
+        raise usage_error(
+            f"account {raw!r} is missing the <driver>: prefix",
+            'write the account as <driver>:<cuenta>',
+            "account argument without a driver prefix",
+        )
+    prefix, ref = raw.split(":", 1)
+    if not is_valid_driver(prefix) or not registry.is_installed(prefix):
+        raise driver_unknown(prefix)
+    if not ref.strip():
+        raise usage_error(
+            "empty account identifier",
+            "declare the account after the driver prefix as <driver>:<cuenta>",
+        )
+    return prefix, ref
 
 
 def _append_unique(
@@ -518,7 +544,6 @@ def _document_with_selection(
     before: dict[str, Any],
     selections: Sequence[tuple[_Target, str]],
     config: Any,
-    native: str,
 ) -> tuple[dict[str, Any], list[str]]:
     """Preserve the existing document and add the selected accounts."""
     doc = deepcopy(before)
@@ -532,7 +557,7 @@ def _document_with_selection(
         )
     keys: list[str] = []
     for target, ref in selections:
-        key = _existing_key(config, target, ref, native) or _new_key(target, ref)
+        key = _existing_key(config, target) or _new_key(target, ref)
         if key not in scope:
             scope[key] = {}
         keys.append(key)
@@ -541,20 +566,17 @@ def _document_with_selection(
     return doc, keys
 
 
-def _existing_key(config: Any, target: _Target, ref: str, native: str) -> str | None:
+def _existing_key(config: Any, target: _Target) -> str | None:
     for entry in config.scopes:
-        driver = entry.driver or native
-        if driver != target.driver:
+        if entry.driver != target.driver:
             continue
-        match = _match_target(driver, entry.account_ref, [target], native)
+        match = _match_target(entry.driver, entry.account_ref, [target])
         if match is not None and match.uuid == target.uuid:
             return entry.key
     return None
 
 
 def _new_key(target: _Target, ref: str) -> str:
-    if target.native:
-        return ref
     return f"{target.driver}:{ref}"
 
 
@@ -674,18 +696,24 @@ def _commit(
     return True
 
 
-def _verify(instance: Any, stdout: Any, style: TerminalStyle) -> None:
-    """Run the native checks again after the write."""
-    try:
-        checks = list(instance.doctor_checks())
-    except Exception as exc:  # noqa: BLE001 - verification never masks the write
-        _write(stdout, f"  {style.warn(f'Verification skipped: {exc}')}\n")
-        return
-    failed = [check for check in checks if not check.get("ok")]
+def _verify(
+    instances: Sequence[tuple[str, Any]], stdout: Any, style: TerminalStyle
+) -> None:
+    """Run the doctor checks of the healthy plugins again after the write."""
+    failed: list[tuple[str, dict[str, Any]]] = []
+    for driver, instance in instances:
+        try:
+            checks = list(instance.doctor_checks())
+        except Exception as exc:  # noqa: BLE001 - verification never masks the write
+            _write(stdout, f"  {style.warn(f'Verification skipped for {driver}: {exc}')}\n")
+            continue
+        for check in checks:
+            if not check.get("ok"):
+                failed.append((driver, check))
     if failed:
         _write(stdout, f"  {style.fail('Verification found failing checks:')}\n")
-        for check in failed:
-            _write(stdout, f"    {check.get('name')}: {check.get('detail')}\n")
+        for driver, check in failed:
+            _write(stdout, f"    {driver}: {check.get('name')}: {check.get('detail')}\n")
         return
     _write(stdout, f"  {style.ok('Verification passed: doctor checks are ok.')}\n")
 
@@ -698,15 +726,6 @@ def _closing(stdout: Any, keys: Sequence[str], style: TerminalStyle) -> None:
 # --------------------------------------------------------------------------- #
 # Shared helpers
 # --------------------------------------------------------------------------- #
-
-
-def _native_driver(backend: Any) -> str:
-    driver = str(getattr(backend, "driver", "") or "")
-    return driver or platform_native_driver()
-
-
-def _platform_override(mail_root: Path | None, accounts_db: Path | None) -> str | None:
-    return "darwin" if (mail_root is not None or accounts_db is not None) else None
 
 
 def _isatty(stream: Any) -> bool:
@@ -737,12 +756,6 @@ def _write(stdout: Any, text: str) -> None:
         flush()
 
 
-def _bind(instance: Any, kind: str, value: Any) -> None:
-    binder = getattr(instance, f"bind_{kind}", None)
-    if callable(binder):
-        binder(value)
-
-
 def _close(instance: Any) -> None:
     closer = getattr(instance, "close", None)
     if callable(closer):
@@ -752,11 +765,10 @@ def _close(instance: Any) -> None:
             pass
 
 
-def _unique_instances(targets: Sequence[_Target]) -> list[Any]:
+def _close_instances(instances: Sequence[tuple[str, Any]]) -> None:
     seen: set[int] = set()
-    instances: list[Any] = []
-    for target in targets:
-        if id(target.instance) not in seen:
-            seen.add(id(target.instance))
-            instances.append(target.instance)
-    return instances
+    for _, instance in instances:
+        if id(instance) in seen:
+            continue
+        seen.add(id(instance))
+        _close(instance)

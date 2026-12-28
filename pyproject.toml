@@ -31,11 +31,10 @@ dependencies = ["css-inline~=0.23.1", "pywin32; sys_platform == \"win32\""]
 [project.scripts]
 mailquery = "mailquery.cli:main"
 
-# Backend driver registry. External plugins register in the
-# same group; the registry also has a static fallback for development/CI.
+# Backend driver registry: built-in and external plugins register in this group.
 [project.entry-points."mailquery.backends"]
-apple_mail = "mailquery.backends.apple_mail:AppleMailBackend"
-outlook = "mailquery.backends.outlook:OutlookBackend"
+apple_mail = "mailquery_plugins.apple_mail:AppleMailBackend"
+outlook = "mailquery_plugins.outlook:OutlookBackend"
 
 [project.urls]
 Homepage = "https://github.com/dayler/mailquery"
@@ -58,7 +57,7 @@ where = ["src"]
 [tool.coverage.run]
 # Measure line and branch coverage of the package only.
 branch = true
-source = ["src/mailquery"]
+source = ["src/mailquery", "src/mailquery_plugins"]
 relative_files = true
 
 [tool.coverage.report]

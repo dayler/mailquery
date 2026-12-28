@@ -9,12 +9,8 @@ from pathlib import Path
 from unittest import mock
 
 from mailquery.cli_style import TerminalStyle, supports_color, supports_unicode
-
-try:
-    from mailquery.harness_install import mcp_install_text, skill_install_text
-    from mailquery.init_view import render_closing, render_preview, render_summary
-except ImportError:  # the install and view helpers depend on the configuration module
-    mcp_install_text = skill_install_text = render_closing = render_preview = render_summary = None
+from mailquery.harness_install import mcp_install_text, skill_install_text
+from mailquery.init_view import render_closing, render_preview, render_summary
 
 
 class _FakeStream(io.StringIO):
@@ -75,7 +71,6 @@ class TerminalStyleTests(unittest.TestCase):
         self.assertIn("  Line one\n  Line two\n", block_plain)
 
 
-@unittest.skipIf(render_summary is None, "configuration importers are unavailable")
 class InitAndInstallViewTests(unittest.TestCase):
     """Verify summary, diff highlighting, multi-account next steps and install text."""
 

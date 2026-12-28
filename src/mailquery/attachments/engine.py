@@ -31,8 +31,8 @@ expected to arrive already mapped by the driver wrapper: this module only maps t
 Stable interface:
 
 * ``AttachmentsEngine(home, config, driver, clock=None, stream_guard=None)``
-  where ``config`` is a duck-typed ``AttachmentsConfig``, ``driver`` a
-  ``MailBackend``, ``clock`` an injectable monotonic clock (tests only) and
+  where ``config`` is a duck-typed ``AttachmentsConfig``, ``driver`` an
+  ``AttachmentDriver``, ``clock`` an injectable monotonic clock (tests only) and
   ``stream_guard`` the optional bound of an external driver's attachment stream.
 * ``recover(uid, indices=None, *, force=False, deadline=None, entries=None)``
   returning the ``attachment`` records; ``indices=None`` means ``--all``; ``entries``
@@ -198,7 +198,7 @@ class AttachmentLimits(Protocol):
 
 
 class AttachmentDriver(Protocol):
-    """Duck-typed ``MailBackend`` attachment surface; no backend import."""
+    """Duck-typed attachment surface of a loaded driver; no backend import."""
 
     driver: str
 
@@ -347,9 +347,9 @@ class AttachmentsEngine:
         """
         parsed = parse_uid(uid)
         canonical = parsed.uid
-        legacy_uid = self._legacy_uid(canonical, parsed.native_id)
+        native_uid = self._native_uid(canonical, parsed.native_id)
         raw_entries = (
-            self._metadata(canonical, legacy_uid) if entries is None else entries
+            self._metadata(canonical, native_uid) if entries is None else entries
         )
         rows = _normalize_entries(raw_entries)
         by_index = {row["index"]: row for row in rows}
@@ -389,7 +389,7 @@ class AttachmentsEngine:
         try:
             return self._recover_requested(
                 canonical,
-                legacy_uid,
+                native_uid,
                 rows,
                 by_index,
                 requested,
@@ -442,7 +442,7 @@ class AttachmentsEngine:
     def _recover_requested(
         self,
         canonical: str,
-        legacy_uid: object,
+        native_uid: object,
         rows: Sequence[Mapping[str, object]],
         by_index: Mapping[int, Mapping[str, object]],
         requested: Sequence[int],
@@ -507,7 +507,7 @@ class AttachmentsEngine:
 
         def driver_stream(index: int) -> Iterable[bytes]:
             """Fresh driver stream of ``index``, bounded by the external guard."""
-            factory = lambda: self._driver.attachment_stream(legacy_uid, index)
+            factory = lambda: self._driver.attachment_stream(native_uid, index)
             if self._stream_guard is None:
                 return factory()
             return self._stream_guard(factory, tracker.instant(index))
@@ -630,7 +630,7 @@ class AttachmentsEngine:
 
     # -- driver access ------------------------------------------------------ #
 
-    def _legacy_uid(self, canonical: str, native_id: str) -> object:
+    def _native_uid(self, canonical: str, native_id: str) -> object:
         """Native uid handed to the driver operations."""
         try:
             return self._driver.parse_native_id(native_id)
@@ -643,11 +643,11 @@ class AttachmentsEngine:
             raise
 
     def _metadata(
-        self, canonical: str, legacy_uid: object
+        self, canonical: str, native_uid: object
     ) -> Iterable[Mapping[str, object]]:
         """Driver attachment metadata; the command normally supplies it."""
         try:
-            return self._driver.attachments(legacy_uid)
+            return self._driver.attachments(native_uid)
         except MailqueryError:
             raise
         except Exception as exc:

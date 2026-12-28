@@ -179,21 +179,20 @@ class McpConfig:
 class ScopeEntry:
     """One ``[scope."<driver>:<cuenta>"]`` block exactly as written by the user.
 
-    ``driver`` is the explicit prefix (or ``None`` when the block uses the
-    platform's native driver) and ``account`` the reference inside that driver;
-    ``key`` keeps the raw key for messages. ``account_ref`` returns the account
-    reference in both forms, so callers do not re-split the key.
+    ``driver`` is the mandatory explicit prefix and ``account`` the reference
+    inside that driver; ``key`` keeps the raw key for messages. ``account_ref``
+    returns the account reference, so callers do not re-split the key.
     """
 
     key: str
     mailbox_list: tuple[str, ...] = ()
-    driver: str | None = None
-    account: str | None = None
+    driver: str = ""
+    account: str = ""
 
     @property
     def account_ref(self) -> str:
-        """Account reference within the driver (the key itself when unprefixed)."""
-        return self.key if self.account is None else self.account
+        """Account reference within the driver (the key itself when no account was split)."""
+        return self.account or self.key
 
 
 @dataclass(frozen=True)
@@ -244,7 +243,7 @@ def parse_duration(value: str) -> int:
 
 
 def _default_registry() -> "BackendRegistry":
-    """A ``BackendRegistry`` with the platform defaults, imported lazily."""
+    """A ``BackendRegistry`` over the installed entry points, imported lazily."""
     from mailquery.backends.registry import BackendRegistry
 
     return BackendRegistry()
@@ -659,6 +658,7 @@ def _parse_mcp(value: Any) -> McpConfig:
 def _parse_scopes(
     value: Any, registry: "BackendRegistry | None" = None
 ) -> tuple[ScopeEntry, ...]:
+    """``[scope."<driver>:<cuenta>"]``: every key names its driver prefix."""
     if value is None:
         return ()
     table = _as_table(value, "scope")
@@ -672,28 +672,29 @@ def _parse_scopes(
                 'use a label, a unique email or a UUID, e.g. [scope."iCloud (user@example.com)"]',
                 "invalid account block in config.toml",
             )
-        # The key is split at the FIRST ':' into driver and account.
-        # Without a prefix the block uses the platform's native driver, resolved
-        # later by ``resolve_scope``; a label containing ':' must declare the
-        # prefix explicitly.
-        driver: str | None = None
-        account: str | None = None
-        if ":" in account_key:
-            prefix, account = account_key.split(":", 1)
-            if not is_valid_driver(prefix):
-                raise driver_unknown(prefix)
-            if not account.strip():
-                raise config_error(
-                    f"empty account identifier in {display}",
-                    'declare the account after the driver prefix, e.g. '
-                    '[scope."apple_mail:you@icloud.com"]',
-                    "invalid account block in config.toml",
-                )
-            if catalog is None:
-                catalog = _default_registry()
-            if not catalog.is_installed(prefix):
-                raise driver_unknown(prefix)
-            driver = prefix
+        # The key is split at the FIRST ':' into driver and account; the prefix
+        # is mandatory and validated against the installed drivers.
+        if ":" not in account_key:
+            raise config_error(
+                f"missing driver prefix in {display}",
+                'write the account key as <driver>:<cuenta>, e.g. [scope."<driver>:<cuenta>"]',
+                "account block without a driver prefix in config.toml",
+            )
+        prefix, account = account_key.split(":", 1)
+        if not is_valid_driver(prefix):
+            raise driver_unknown(prefix)
+        if not account.strip():
+            raise config_error(
+                f"empty account identifier in {display}",
+                'declare the account after the driver prefix, e.g. '
+                '[scope."<driver>:<cuenta>"]',
+                "invalid account block in config.toml",
+            )
+        if catalog is None:
+            catalog = _default_registry()
+        if not catalog.is_installed(prefix):
+            raise driver_unknown(prefix)
+        driver = prefix
         if not isinstance(block, dict):
             raise config_error(
                 f"{display} must be a TOML table",

@@ -199,6 +199,11 @@ class FakePluginBackend:
             raise PluginError(Reason.INVALID_UID, "expected a non-empty native id")
         return native_id
 
+    @classmethod
+    def check_compatibility(cls) -> None:
+        """The double is compatible with every host."""
+        return None
+
     def describe(self) -> dict[str, Any]:
         return {"backend": self.driver, "version": VERSION, "strategy": "plugin", "schema_ok": True}
 
@@ -449,6 +454,7 @@ def plugin_factory(**instance_kwargs: Any) -> Any:
     factory.plugin_api = PLUGIN_API  # type: ignore[attr-defined]
     factory.capabilities = capabilities  # type: ignore[attr-defined]
     factory.native_order = capabilities["native_order"]  # type: ignore[attr-defined]
+    factory.check_compatibility = staticmethod(lambda: None)  # type: ignore[attr-defined]
     return factory
 
 
@@ -497,8 +503,8 @@ class FakeEntryPoint:
 
 #: Canonical entry point values of the built-in backends (what pyproject declares).
 INTERNAL_TARGETS = {
-    "apple_mail": "mailquery.backends.apple_mail:AppleMailBackend",
-    "outlook": "mailquery.backends.outlook:OutlookBackend",
+    "apple_mail": "mailquery_plugins.apple_mail:AppleMailBackend",
+    "outlook": "mailquery_plugins.outlook:OutlookBackend",
 }
 
 
