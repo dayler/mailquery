@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/arquitectura-plugins-agnostica.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 3 / 1. **Rama de lote:** `feature/plugins-agnosticos-y-telemetria-batch-1`. **Rama de milestone:** `feature/plugins-agnosticos-y-telemetria-m04`, creada desde la punta de la rama de lote.
-- **Commit base:** (entregado por el orquestador al lanzar). **Línea base de suite:** (entregada por el orquestador al lanzar).
+- **Commit base:** `5c3617c89c8ccc00a96b724f8939f1ea8c20ca2a`. **Línea base de suite:** "Ran 2333 tests, OK (skipped=9)".
 - **Depende de:** M02 (`mailquery.plugins` y `check_compatibility()`). **Usado por:** M05, M06, M07, M08, M09, M11, M13.
 - **ACs:** AC-182 (descubrimiento por entry points y `check_compatibility()`), AC-188 (`--version` sin filtro por SO), AC-189 (carga diferida estricta).
 
@@ -68,9 +68,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Limpiar `registry.py` (solo entry points, `check_compatibility()`, sin filtro SO) | ⚪ |
-| 2 | Reducir `backends/__init__.py` a shim temporal mínimo (D-06) y migrar `attachments/paths.py` y `cli_style.py` a `_platform.py` | ⚪ |
-| 3 | Tests (`UT-PL-08` en `test_registry_dynamic.py` y actualización de `test_cli_style.py`), evidencia y cierre | ⚪ |
+| 1 | Limpiar `registry.py` (solo entry points, `check_compatibility()`, sin filtro SO) | ✅ |
+| 2 | Reducir `backends/__init__.py` a shim temporal mínimo (D-06) y migrar `attachments/paths.py` y `cli_style.py` a `_platform.py` | ✅ |
+| 3 | Tests (`UT-PL-08` en `test_registry_dynamic.py` y actualización de `test_cli_style.py`), evidencia y cierre | ✅ |
 
 ## Pruebas
 
@@ -108,3 +108,4 @@ La indicada en `REGLAS.md`, más confirmación de cero `sys.platform` en los mó
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 1–3 | `registry.py` opera solo por entry points, invoca `check_compatibility()` antes de `cls(context)` y propaga errores estructurados; shim mínimo en `backends/__init__.py`; `paths.py` y `cli_style.py` usan `_platform.py`; `tests/test_registry_dynamic.py` (50 tests, UT-PL-08) y `test_cli_style.py` actualizado (8 tests, 4 omitidos temporalmente mientras `config.py` siga roto por M03); evidencia y propuestas en commit posterior. Puertas en verde en `067afcc` (`one` 58 tests, 4 omitidos; `cov` 100.0 %; `verify-milestone.py` PASS). |
