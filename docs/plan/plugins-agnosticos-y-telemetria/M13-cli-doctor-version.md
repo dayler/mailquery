@@ -23,7 +23,7 @@ Unificar `cli.py` y `cli_help.py` sin backend nativo —extrayendo `doctor` a `s
   - `mailboxes --account`: exigir `<driver>:` (`E_USAGE` si falta).
   - `_report_error()`: emitir el sobre plano (`ok`, `command`, `code`, `errors`, `hint`) para 1 o N fallos y devolver la cadena serializada.
   - Construir `PluginContext` completo (`driver`, `home`, `tmp_dir`, `short_id`, `native_ids`, `emit_warning`, `log_event`, `abort_on_timeout`).
-- Actualizar `src/mailquery/cli_help.py`: quitar `backend` de `--version`, prefijar ejemplos con `<driver>:`, retirar menciones a backend nativo y `uid` legado.
+- Actualizar `src/mailquery/cli_help.py` (234 l.): sus «backend» son frases neutras (L207/L231) y los ejemplos L113–115 ya llevan prefijo `apple_mail:` (generalizar a `<driver>:`); NO contiene `--version` ni `uid` legado. El texto de `<uid>` legado está en `cli.py:668–669` y `tests/help_expectations.py:8` (actualizar ahí).
 - Retirar los dos shims temporales de D-06: eliminar `ExcludedStoreError` de `src/mailquery/backends/base.py` y eliminar `src/mailquery/backends/__init__.py`.
 - Limpiar el parche legado de `mailquery.cli.default_accounts_db_path` en `tests/mocks/__init__.py` y actualizar `tests/help_expectations.py`.
 - Crear `tests/test_cli_unified.py` (≤ 1.050 líneas, `UT-CLI-28`) y actualizar `tests/test_doctor.py` (`UT-DR-11`, ≤ 1.050 líneas).
@@ -60,10 +60,15 @@ Rangos de `docs/changes/arquitectura-plugins-agnostica.md` en `3b5b5f2`:
 
 ## Puntos de entrada en código
 
-En `3b5b5f2` (buscar por nombre):
+En la punta del lote 4 (reubicados por explorer-b4; buscar por nombre si derivan):
 
-- `src/mailquery/cli.py`: `main`, `_run_mcp`, `_run_command`, `_run_attachment`, `_run_doctor`, `_doctor_totals`, `_report_error`.
-- `src/mailquery/cli_help.py`.
+- `src/mailquery/cli.py`: `main` L703, `_main` L729, `_version_line` L274–295 (emite `backend`; llama `BackendRegistry().versions(platform=...)` L289), `build_parser` L309 (`<uid>` legado L668–669), `_native_driver_name` L879, `_platform_override` L1311–1313, `_make_backend` L1316, `_open_drivers` L1384, `_run_mcp` L1459, `_run_command` L1498 (`event=start` L1597–1606, campo `backend` L1602), `_run_attachment` L1974 (llamadas obsoletas L1999–2013), `_run_doctor` L2225 (bloque doctor L2225–3117), `_doctor_totals` L2374, `_report_error` L3118 (`_log_error` L3133). Auxiliares doctor: `_collect_doctor_checks` L2607 (`windows = sys.platform == "win32"` L2632), `_collect_plugin_sections` L2739, `_plugin_checks` L2768, `_record_driver_check` L2959, `_record_config_check` L3002.
+- **Imports rotos (R-01) a reparar en M13:** `cli.py` L95–110 importa de `search` `_excluded_store_error` (L101) y `_store_excluded_warning` (L104), ya retirados de `search.py`; `_config_for_driver` (L100) se llama con 3 args (L1999/L2870) vs firma de 2 (`search.py:2448`); `_resolved_scope` (L102) con `native=` (L2001–2003) vs firma `(config, pool, *, with_mailboxes=True)` (`search.py:1402`); `versions(platform=...)` (L289) vs `versions()` sin `platform` (`registry.py:169–174`). Migrar a `search_plugins.open_for_uids(config, registry, drivers, *, command="show", home=None)` (L272), `open_for_command` (L254), `body_from_row` (L338); `PluginUnavailableError.to_payload(command)` es método (L80), no función de módulo. `cli.py:30–32` importa el shim `mailquery.backends` (`backend_class`, `get_backend`) y `ExcludedStoreError`/`MessageNotFound` de `backends.base`; retirar.
+- `src/mailquery/_platform.py`: `is_windows()` L39–42 (sustituye `sys.platform == "win32"`).
+- `src/mailquery/plugins/api.py` (318 l.): `PluginContext` L207–228 (todos los campos pedidos existen).
+- Shims D-06: `ExcludedStoreError` en `backends/base.py:25–33` (docstring `find_message` L272 lo menciona); `backends/__init__.py` existe. Consumidores de `ExcludedStoreError`: `cli.py:31,2009` (retirar en M13); `tests/test_plugins_v1.py:23,310` y `tests/test_outlook.py:2640,2645` (legados, migran en M15a).
+- `tests/test_doctor.py` (905 l.): importa en L27–28 `mailquery.backends.get_backend` y `mailquery.backends.apple_mail` (módulo inexistente hoy) → reparar al añadir `UT-DR-11`. `UT-DR-10` vive en `tests/test_outlook.py:1207–1289`, no aquí (mayor activo aquí: UT-DR-09). `tests/test_cli_unified.py` no existe (crear, `UT-CLI-28`).
+- `tests/mocks/__init__.py`: target legado `mailquery.cli.default_accounts_db_path` en L91 (L90 es del plugin Apple Mail). `tests/help_expectations.py` (36 l.): texto legado L8, ejemplos L19–21; lo importa `tests/test_cli.py:65`.
 
 ## Refactors previos
 
