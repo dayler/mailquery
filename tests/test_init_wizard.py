@@ -20,15 +20,14 @@ from unittest import mock
 
 from mailquery import cli as cli_mod
 from mailquery import init_wizard
-from mailquery.backends import registry as registry_mod
 from mailquery.errors import MailqueryError
-from mailquery.plugins import PluginError, Reason
+from mailquery.plugins import PLUGIN_API, PluginError, Reason
 from tests.fakes.plugin import (
     ACCOUNT_LABEL as PLUGIN_ACCOUNT_LABEL,
+    CAPABILITIES,
     DRIVER as PLUGIN_DRIVER,
     FakeEntryPoint,
     FakePluginBackend,
-    internal_entry_points,
 )
 from tests.fixtures.make_fixtures import (
     GMAIL_LABEL,
@@ -37,8 +36,12 @@ from tests.fixtures.make_fixtures import (
     build_store,
     write_config,
 )
+from tests.fixtures.plugin_harness import apple_mail_entry
 
 FORBIDDEN_HELP_TERMS = ("preflight", "standard library only", "solo biblioteca estándar")
+ICLOUD_KEY = f"apple_mail:{ICLOUD_LABEL}"
+GMAIL_KEY = f"apple_mail:{GMAIL_LABEL}"
+LOCAL_KEY = f"apple_mail:{LOCAL_LABEL}"
 
 EXISTING_CONFIG = f"""\
 [commands]
@@ -56,7 +59,7 @@ max_bytes = 60000
 [runtime.logging]
 level = "debug"
 
-[scope."{ICLOUD_LABEL}"]
+[scope."apple_mail:{ICLOUD_LABEL}"]
 mailbox_list = ["Facturas", "Archivo"]
 """
 
@@ -108,6 +111,77 @@ class _SequenceBackend:
         self.calls.append("close")
 
 
+def _backend_entry(backend: object) -> FakeEntryPoint:
+    """Entry point that hands back a native test double on every open."""
+    driver = str(getattr(backend, "driver", "apple_mail"))
+    if isinstance(backend, type):
+        return FakeEntryPoint(driver, plugin=backend)
+    capabilities = dict(CAPABILITIES)
+
+    def factory(context: object = None) -> object:
+        return backend
+
+    factory.driver = driver
+    factory.plugin_api = PLUGIN_API
+    factory.capabilities = capabilities
+    factory.native_order = capabilities["native_order"]
+    factory.check_compatibility = staticmethod(lambda: None)
+    return FakeEntryPoint(driver, plugin=factory)
+
+
+class _OutlookMixedPlugin(FakePluginBackend):
+    """Outlook double: one selectable account and two excluded stores."""
+
+    driver = "outlook"
+    ACCOUNTS = [
+        {
+            "uuid": "uuid-primary",
+            "label": "Exchange (user@example.com)",
+            "email": "user@example.com",
+            "local": False,
+        },
+        {
+            "uuid": "uuid-pub",
+            "label": "Public Folders (Public Folders - user@example.com)",
+            "email": None,
+            "local": False,
+            "excluded_reason": "public_folders",
+        },
+        {
+            "uuid": "uuid-archive",
+            "label": "Exchange shared (Online Archive - user@example.com)",
+            "email": None,
+            "local": False,
+            "excluded_reason": "shared_mailbox",
+        },
+    ]
+    MAILBOXES = [
+        {
+            "id": "mbx-1",
+            "account_uuid": "uuid-primary",
+            "name": "INBOX",
+            "path": "INBOX",
+            "url": "outlook://uuid-primary/INBOX",
+            "is_inbox": True,
+            "is_aggregate": False,
+            "total": 1,
+            "unread": 0,
+        }
+    ]
+
+    def __init__(self, context=None):
+        super().__init__(context, accounts=self.ACCOUNTS, mailboxes=self.MAILBOXES)
+        if context is not None:
+            context.emit_warning(
+                "W_STORE_EXCLUDED",
+                "Public Folders (Public Folders - user@example.com) is excluded: public_folders",
+            )
+            context.emit_warning(
+                "W_STORE_EXCLUDED",
+                "Exchange shared (Online Archive - user@example.com) is excluded: shared_mailbox",
+            )
+
+
 PASSING_CHECKS = [{"name": "store", "ok": True, "detail": "ok"}]
 FAILING_CHECKS = [{"name": "store", "ok": False, "detail": "permission denied"}]
 
@@ -116,7 +190,7 @@ class _InitCase(unittest.TestCase):
     """One synthetic Apple Mail store and a temporary application home."""
 
     def setUp(self) -> None:
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
         self.fx = build_store()
         self.addCleanup(self.fx.cleanup)
         self.home = self.fx.home
@@ -126,8 +200,10 @@ class _InitCase(unittest.TestCase):
 
     # -- helpers ------------------------------------------------------------ #
 
-    def _points(self, plugin: FakePluginBackend | None = None) -> list[FakeEntryPoint]:
-        points = internal_entry_points()
+    def _entries(
+        self, backend: object | None = None, plugin: object | None = None
+    ) -> list[FakeEntryPoint]:
+        points = [apple_mail_entry(self.fx) if backend is None else _backend_entry(backend)]
         if plugin is not None:
             points.append(FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin))
         return points
@@ -136,26 +212,19 @@ class _InitCase(unittest.TestCase):
         self,
         *argv: str,
         backend: object | None = None,
-        plugin: FakePluginBackend | None = None,
+        plugin: object | None = None,
     ) -> tuple[int, str, str]:
-        points = self._points(plugin)
+        registry = cli_mod.BackendRegistry(entry_points=self._entries(backend, plugin))
         out, err = io.StringIO(), io.StringIO()
         env = {"HOME": str(self.env_home), "USERPROFILE": str(self.env_home)}
-        patches = (
-            mock.patch.object(registry_mod, "installed_entry_points", lambda: list(points)),
+        with (
+            mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
             mock.patch.object(sys, "stdin", io.StringIO("")),
             mock.patch.dict(os.environ, env),
-        )
-        with patches[0], patches[1], patches[2], contextlib.redirect_stdout(
-            out
-        ), contextlib.redirect_stderr(err):
-            code = cli_mod.main(
-                list(argv),
-                home=self.home,
-                mail_root=self.fx.mail_root,
-                accounts_db=self.fx.accounts_db,
-                backend=backend,
-            )
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = cli_mod.main(list(argv), home=self.home)
         return code, out.getvalue(), err.getvalue()
 
     def run_wizard(
@@ -164,23 +233,18 @@ class _InitCase(unittest.TestCase):
         stdin_text: str,
         *,
         backend: object | None = None,
-        plugin: FakePluginBackend | None = None,
+        plugin: object | None = None,
     ) -> tuple[int, str]:
         args = cli_mod.build_parser().parse_args(list(argv))
         out = io.StringIO()
         stdin = _TTY(stdin_text)
-        points = self._points(plugin)
-        registry = cli_mod.BackendRegistry(platform=sys.platform, entry_points=points)
-        patch = mock.patch.object(
-            registry_mod, "installed_entry_points", lambda: list(points)
+        registry = cli_mod.BackendRegistry(
+            entry_points=self._entries(backend, plugin)
         )
-        with patch, contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
             code = init_wizard.run_init(
                 args,
                 self.home,
-                mail_root=self.fx.mail_root,
-                accounts_db=self.fx.accounts_db,
-                backend=backend,
                 registry=registry,
                 compact=False,
                 stdin=stdin,
@@ -207,11 +271,11 @@ class FirstRunTests(_InitCase):
         """UT-CLI-25.01: --yes --account writes config.toml and verifies."""
         store_before = self.fx.envelope_index.stat().st_mtime_ns
         code, stdout, stderr = self.run_cli(
-            "init", "--yes", "--account", ICLOUD_LABEL
+            "init", "--yes", "--account", ICLOUD_KEY
         )
         self.assertEqual((code, stderr), (0, ""))
         text = self.config_path.read_text(encoding="utf-8")
-        self.assertIn(f'[scope."{ICLOUD_LABEL}"]', text)
+        self.assertIn(f'[scope."{ICLOUD_KEY}"]', text)
         self.assertNotIn("mailbox_list", text)
         if sys.platform != "win32":
             self.assertEqual(self.mode(self.config_path), 0o600)
@@ -223,11 +287,11 @@ class FirstRunTests(_InitCase):
     def test_ut_cli_25_02_dry_run_prints_content_and_writes_nothing(self) -> None:
         """UT-CLI-25.02: --dry-run shows the full proposed file."""
         code, stdout, stderr = self.run_cli(
-            "init", "--yes", "--account", ICLOUD_LABEL, "--dry-run"
+            "init", "--yes", "--account", ICLOUD_KEY, "--dry-run"
         )
         self.assertEqual((code, stderr), (0, ""))
         self.assertFalse(self.config_path.exists())
-        self.assertIn(f'[scope."{ICLOUD_LABEL}"]', stdout)
+        self.assertIn(f'[scope."{ICLOUD_KEY}"]', stdout)
         self.assertNotIn("mailbox_list", stdout)
         self.assertNotIn("Created ", stdout)
 
@@ -258,7 +322,7 @@ class EnvironmentCheckTests(_InitCase):
         """UT-CLI-25.04: a failing check in non-interactive mode writes nothing."""
         backend = _SequenceBackend([FAILING_CHECKS])
         code, stdout, stderr = self.run_cli(
-            "init", "--yes", "--account", ICLOUD_LABEL, backend=backend
+            "init", "--yes", "--account", ICLOUD_KEY, backend=backend
         )
         self.assertEqual(code, 3)
         self.assertIn("E_PERMISSION", stdout)
@@ -268,7 +332,7 @@ class EnvironmentCheckTests(_InitCase):
         """UT-CLI-25.04: the user retries and the second attempt passes."""
         backend = _SequenceBackend([FAILING_CHECKS, PASSING_CHECKS])
         code, stdout = self.run_wizard(
-            ["init", "--account", ICLOUD_LABEL],
+            ["init", "--account", ICLOUD_KEY],
             "y\ny\n",
             backend=backend,
         )
@@ -282,7 +346,7 @@ class EnvironmentCheckTests(_InitCase):
         backend = _SequenceBackend([FAILING_CHECKS])
         with self.assertRaises(MailqueryError) as caught:
             self.run_wizard(
-                ["init", "--account", ICLOUD_LABEL], "n\n", backend=backend
+                ["init", "--account", ICLOUD_KEY], "n\n", backend=backend
             )
         self.assertEqual(caught.exception.code, "E_PERMISSION")
         self.assertFalse(self.config_path.exists())
@@ -291,7 +355,7 @@ class EnvironmentCheckTests(_InitCase):
         """UT-CLI-25.04: a failing check after the write is reported."""
         backend = _SequenceBackend([PASSING_CHECKS, FAILING_CHECKS])
         code, stdout, stderr = self.run_cli(
-            "init", "--yes", "--account", ICLOUD_LABEL, backend=backend
+            "init", "--yes", "--account", ICLOUD_KEY, backend=backend
         )
         self.assertEqual((code, stderr), (0, ""))
         self.assertIn("Verification found failing checks:", stdout)
@@ -305,7 +369,7 @@ class ReExecutionTests(_InitCase):
         """UT-CLI-25.05: adds an account and keeps tables, subtables and values."""
         write_config(self.home, EXISTING_CONFIG)
         code, stdout, stderr = self.run_cli(
-            "init", "--yes", "--account", GMAIL_LABEL
+            "init", "--yes", "--account", GMAIL_KEY
         )
         self.assertEqual((code, stderr), (0, ""))
         text = self.config_path.read_text(encoding="utf-8")
@@ -317,20 +381,20 @@ class ReExecutionTests(_InitCase):
         self.assertIn("[runtime.logging]", text)
         self.assertIn('level = "debug"', text)
         self.assertIn('mailbox_list = ["Facturas", "Archivo"]', text)
-        self.assertIn(f'[scope."{GMAIL_LABEL}"]', text)
+        self.assertIn(f'[scope."{GMAIL_KEY}"]', text)
         self.assertIn("--- ", stdout)
         self.assertIn("+++ ", stdout)
 
     def test_ut_cli_25_05_no_changes_keeps_the_file(self) -> None:
         """UT-CLI-25.05: an identical re-execution prints No changes."""
         write_config(self.home, EXISTING_CONFIG)
-        first, _, _ = self.run_cli("init", "--yes", "--account", GMAIL_LABEL)
+        first, _, _ = self.run_cli("init", "--yes", "--account", GMAIL_KEY)
         self.assertEqual(first, 0)
         before = self.config_path.read_bytes()
         mtime = self.config_path.stat().st_mtime_ns
         backups = self.backups()
         code, stdout, stderr = self.run_cli(
-            "init", "--yes", "--account", GMAIL_LABEL
+            "init", "--yes", "--account", GMAIL_KEY
         )
         self.assertEqual((code, stderr), (0, ""))
         self.assertIn("No changes.", stdout)
@@ -347,15 +411,15 @@ class ReExecutionTests(_InitCase):
         self.assertEqual(code, 0)
         self.assertIn("[*]", stdout)
         text = self.config_path.read_text(encoding="utf-8")
-        for label in (ICLOUD_LABEL, GMAIL_LABEL, LOCAL_LABEL):
-            self.assertIn(f'[scope."{label}"]', text)
+        for key in (ICLOUD_KEY, GMAIL_KEY, LOCAL_KEY):
+            self.assertIn(f'[scope."{key}"]', text)
         self.assertIn('mailbox_list = ["Facturas", "Archivo"]', text)
 
     def test_ut_cli_25_07_reexecution_creates_0600_backup(self) -> None:
         """UT-CLI-25.07: a real change backs up the old file before writing."""
         write_config(self.home, EXISTING_CONFIG)
         code, stdout, stderr = self.run_cli(
-            "init", "--yes", "--account", GMAIL_LABEL
+            "init", "--yes", "--account", GMAIL_KEY
         )
         self.assertEqual((code, stderr), (0, ""))
         backups = self.backups()
@@ -374,7 +438,7 @@ class AdvancedTests(_InitCase):
     def test_ut_cli_25_06_advanced_updates_documented_keys(self) -> None:
         """UT-CLI-25.06: the three three-root paths are written and summarized."""
         code, stdout = self.run_wizard(
-            ["init", "--account", ICLOUD_LABEL, "--advanced"],
+            ["init", "--account", ICLOUD_KEY, "--advanced"],
             "6mo\nfalse\nkeep\ny\n",
         )
         self.assertEqual(code, 0)
@@ -393,7 +457,7 @@ class AdvancedTests(_InitCase):
         """UT-CLI-25.06: an invalid value fails without writing."""
         with self.assertRaises(MailqueryError) as caught:
             self.run_wizard(
-                ["init", "--account", ICLOUD_LABEL, "--advanced"],
+                ["init", "--account", ICLOUD_KEY, "--advanced"],
                 "not-a-duration\n",
             )
         self.assertEqual(caught.exception.code, "E_CONFIG_INVALID")
@@ -402,7 +466,7 @@ class AdvancedTests(_InitCase):
     def test_ut_cli_25_06_advanced_empty_answers_keep_defaults(self) -> None:
         """UT-CLI-25.06: empty answers skip every advanced key."""
         code, stdout = self.run_wizard(
-            ["init", "--account", ICLOUD_LABEL, "--advanced"],
+            ["init", "--account", ICLOUD_KEY, "--advanced"],
             "\n\n\ny\n",
         )
         self.assertEqual(code, 0)
@@ -428,13 +492,13 @@ class PluginTests(_InitCase):
             }
         )
         code, stdout, stderr = self.run_cli(
-            "init", "--yes", "--account", ICLOUD_LABEL, plugin=plugin
+            "init", "--yes", "--account", ICLOUD_KEY, plugin=plugin
         )
         self.assertEqual((code, stderr), (0, ""))
         self.assertIn(f"Skipping plugin {PLUGIN_DRIVER}", stdout)
         self.assertIn("configure the graph credentials", stdout)
         text = self.config_path.read_text(encoding="utf-8")
-        self.assertIn(f'[scope."{ICLOUD_LABEL}"]', text)
+        self.assertIn(f'[scope."{ICLOUD_KEY}"]', text)
         self.assertNotIn(f"{PLUGIN_DRIVER}:", text)
         self.assertFalse((self.home / f"{PLUGIN_DRIVER}.toml").exists())
 
@@ -457,7 +521,7 @@ class PluginTests(_InitCase):
             failures={"accounts": PluginError(Reason.NETWORK)}
         )
         code, stdout, stderr = self.run_cli(
-            "init", "--yes", "--account", ICLOUD_LABEL, plugin=plugin
+            "init", "--yes", "--account", ICLOUD_KEY, plugin=plugin
         )
         self.assertEqual((code, stderr), (0, ""))
         self.assertIn(f"Skipping plugin {PLUGIN_DRIVER}", stdout)
@@ -487,14 +551,14 @@ class MissingInboxTests(_InitCase):
     def test_ut_cli_25_09_account_without_inbox_gets_folder_hint(self) -> None:
         """UT-CLI-25.09: the warning names the mailboxes and config commands."""
         code, stdout, stderr = self.run_cli(
-            "init", "--yes", "--account", LOCAL_LABEL
+            "init", "--yes", "--account", LOCAL_KEY
         )
         self.assertEqual((code, stderr), (0, ""))
         self.assertIn("has no INBOX folder", stdout)
         self.assertIn('mailquery mailboxes --text --account "', stdout)
         self.assertIn('mailquery config add "', stdout)
         text = self.config_path.read_text(encoding="utf-8")
-        self.assertIn(f'[scope."{LOCAL_LABEL}"]', text)
+        self.assertIn(f'[scope."{LOCAL_KEY}"]', text)
 
 
 class _BrokenMailboxesBackend(_SequenceBackend):
@@ -532,7 +596,7 @@ class SelectionTests(_InitCase):
     def test_ut_cli_25_05_confirmation_declined_writes_nothing(self) -> None:
         """UT-CLI-25.05: answering no leaves the disk untouched."""
         code, stdout = self.run_wizard(
-            ["init", "--account", ICLOUD_LABEL], "n\n"
+            ["init", "--account", ICLOUD_KEY], "n\n"
         )
         self.assertEqual(code, 0)
         self.assertIn("Aborted; nothing was written.", stdout)
@@ -543,7 +607,7 @@ class SelectionTests(_InitCase):
     def test_ut_cli_25_05_unknown_account_fails(self) -> None:
         """UT-CLI-25.05: an unknown --account fails with exit 2."""
         code, stdout, stderr = self.run_cli(
-            "init", "--yes", "--account", "nobody@example.com"
+            "init", "--yes", "--account", "apple_mail:nobody@example.com"
         )
         self.assertEqual(code, 2)
         self.assertIn("E_CONFIG_ACCOUNT_UNKNOWN", stdout)
@@ -555,7 +619,7 @@ class SelectionTests(_InitCase):
             "init",
             "--yes",
             "--account",
-            ICLOUD_LABEL,
+            ICLOUD_KEY,
             backend=_EmptyBackend([PASSING_CHECKS]),
         )
         self.assertEqual(code, 2)
@@ -566,7 +630,7 @@ class SelectionTests(_InitCase):
         """UT-CLI-25.05: an unknown folder set does not block the write."""
         backend = _BrokenMailboxesBackend([PASSING_CHECKS])
         code, stdout, stderr = self.run_cli(
-            "init", "--yes", "--account", ICLOUD_LABEL, backend=backend
+            "init", "--yes", "--account", ICLOUD_KEY, backend=backend
         )
         self.assertEqual((code, stderr), (0, ""))
         self.assertNotIn("has no INBOX folder", stdout)
@@ -584,7 +648,7 @@ class ClosingTests(_InitCase):
     def test_ut_cli_26_01_closing_blocks_include_commands_and_prompts(self) -> None:
         """UT-CLI-26.01: each optional block pairs its command with its prompt."""
         code, stdout, stderr = self.run_cli(
-            "init", "--yes", "--account", ICLOUD_LABEL
+            "init", "--yes", "--account", ICLOUD_KEY
         )
         self.assertEqual((code, stderr), (0, ""))
         self.assertIn("Next steps:", stdout)
@@ -618,15 +682,15 @@ class HelpTests(_InitCase):
         for line in stdout.splitlines():
             self.assertLessEqual(len(line), 100, f"line is too long: {line!r}")
 
-    def test_ut_cli_25_04_outlook_not_running_maps_exit_6(self) -> None:
-        """UT-CLI-25.04: E_OUTLOOK_NOT_RUNNING detail keeps exit 6 (RF-106)."""
-        checks = [{"name": "outlook", "ok": False, "detail": "E_OUTLOOK_NOT_RUNNING: closed"}]
+    def test_ut_cli_25_04_client_not_running_maps_exit_6(self) -> None:
+        """UT-CLI-25.04: E_CLIENT_NOT_RUNNING detail keeps exit 6 (RF-106)."""
+        checks = [{"name": "outlook", "ok": False, "detail": "E_CLIENT_NOT_RUNNING: closed"}]
         code, stdout, _ = self.run_cli(
-            "init", "--yes", "--account", ICLOUD_LABEL,
+            "init", "--yes", "--account", ICLOUD_KEY,
             backend=_SequenceBackend([checks]),
         )
         self.assertEqual(code, 6)
-        self.assertIn("E_OUTLOOK_NOT_RUNNING", stdout)
+        self.assertIn("E_CLIENT_NOT_RUNNING", stdout)
         self.assertFalse(self.config_path.exists())
 
     def test_ut_cli_25_04_macos_option_opens_system_settings(self) -> None:
@@ -636,7 +700,7 @@ class HelpTests(_InitCase):
             init_wizard.subprocess, "run"
         ) as run_mock:
             code, stdout = self.run_wizard(
-                ["init", "--account", ICLOUD_LABEL],
+                ["init", "--account", ICLOUD_KEY],
                 "o\n\ny\n",
                 backend=backend,
             )
@@ -656,67 +720,17 @@ class HelpTests(_InitCase):
         self.assertFalse(self.config_path.exists())
 
     def test_ut_cli_25_05_excluded_stores_are_not_selectable(self) -> None:
-        """UT-CLI-25.05: excluded stores are listed as informational only (RF-106)."""
-        class _OutlookMixedBackend(_SequenceBackend):
-            driver = "outlook"
-
-            def accounts(self) -> list[dict]:
-                return [
-                    {
-                        "uuid": "uuid-primary",
-                        "label": "Exchange (user@example.com)",
-                        "email": "user@example.com",
-                        "local": False,
-                    },
-                    {
-                        "uuid": "uuid-pub",
-                        "label": "Public Folders (Public Folders - user@example.com)",
-                        "email": None,
-                        "local": False,
-                        "excluded": {
-                            "label": "Public Folders (Public Folders - user@example.com)",
-                            "path": None,
-                            "reason": "public_folders",
-                        },
-                    },
-                    {
-                        "uuid": "uuid-archive",
-                        "label": "Exchange shared (Online Archive - user@example.com)",
-                        "email": None,
-                        "local": False,
-                        "excluded": {
-                            "label": "Exchange shared (Online Archive - user@example.com)",
-                            "path": None,
-                            "reason": "shared_mailbox",
-                        },
-                    },
-                ]
-
-            def mailboxes(self) -> list[dict]:
-                return [
-                    {
-                        "id": "mbx-1",
-                        "account_uuid": "uuid-primary",
-                        "name": "INBOX",
-                        "path": "INBOX",
-                        "url": "outlook://uuid-primary/INBOX",
-                        "is_inbox": True,
-                        "is_aggregate": False,
-                        "total": 1,
-                        "unread": 0,
-                    }
-                ]
-
-        backend = _OutlookMixedBackend([PASSING_CHECKS])
-        code, stdout = self.run_wizard(["init"], "1\ny\n", backend=backend)
+        """UT-CLI-25.05: excluded stores are skipped and reported through warnings (RF-106)."""
+        code, stdout = self.run_wizard(["init"], "1\ny\n", backend=_OutlookMixedPlugin)
         self.assertEqual(code, 0)
-        self.assertIn("Excluded stores (not selectable):", stdout)
+        self.assertIn("W_STORE_EXCLUDED", stdout)
         self.assertIn("public_folders", stdout)
         self.assertIn("shared_mailbox", stdout)
-        self.assertIn("  [ ] 1. Exchange (user@example.com) (native)", stdout)
+        self.assertNotIn("Excluded stores", stdout)
+        self.assertIn("1. Exchange (user@example.com) (outlook)", stdout)
         self.assertNotIn("  [ ] 2.", stdout)
         text = self.config_path.read_text(encoding="utf-8")
-        self.assertIn('[scope."Exchange (user@example.com)"]', text)
+        self.assertIn('[scope."outlook:Exchange (user@example.com)"]', text)
         self.assertNotIn("Public Folders", text)
         self.assertNotIn("Online Archive", text)
 

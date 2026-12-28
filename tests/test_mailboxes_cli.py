@@ -13,7 +13,6 @@ from __future__ import annotations
 import contextlib
 import io
 import json
-import sys
 import unittest
 from unittest import mock
 
@@ -25,7 +24,6 @@ from tests.fakes.plugin import (
     DRIVER as PLUGIN_DRIVER,
     FakeEntryPoint,
     FakePluginBackend,
-    internal_entry_points,
 )
 from tests.fixtures.make_fixtures import (
     ACCOUNT_GMAIL,
@@ -37,37 +35,40 @@ from tests.fixtures.make_fixtures import (
     build_store,
     write_config,
 )
+from tests.fixtures.plugin_harness import apple_mail_entry
+
+
+class _ExcludedPlugin(FakePluginBackend):
+    """Fake plugin that reports one excluded store through the warning sink."""
+
+    def __init__(self, context=None):
+        super().__init__(context)
+        if context is not None:
+            context.emit_warning("W_STORE_EXCLUDED", "Remote mailbox: online_mode")
 
 
 class _MailboxesCase(unittest.TestCase):
     """One synthetic Apple Mail store per test, with a temporary home."""
 
     def setUp(self) -> None:
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
         self.fx = build_store()
         self.addCleanup(self.fx.cleanup)
         self.home = self.fx.home
         write_config(self.home, DEFAULT_CONFIG)
 
     def _run(self, *argv: str, plugin: FakePluginBackend | None = None):
-        patch = contextlib.nullcontext()
+        entries = [apple_mail_entry(self.fx)]
         if plugin is not None:
-            registry = cli_mod.BackendRegistry(
-                platform=sys.platform,
-                entry_points=[
-                    *internal_entry_points(),
-                    FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin),
-                ],
-            )
-            patch = mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry)
+            entries.append(FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin))
+        registry = cli_mod.BackendRegistry(entry_points=entries)
         out, err = io.StringIO(), io.StringIO()
-        with patch, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = cli_mod.main(
-                list(argv),
-                home=self.home,
-                mail_root=self.fx.mail_root,
-                accounts_db=self.fx.accounts_db,
-            )
+        with (
+            mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = cli_mod.main(list(argv), home=self.home)
         return code, out.getvalue(), err.getvalue()
 
     def run_json(self, *argv: str, plugin: FakePluginBackend | None = None) -> dict:
@@ -84,7 +85,7 @@ class _MailboxesCase(unittest.TestCase):
         self.assertEqual(actual, exit_code, f"{argv}: {stdout} {stderr}")
         payload = json.loads(stdout)
         self.assertIs(payload.get("ok"), False)
-        self.assertEqual(payload["error"]["code"], code)
+        self.assertEqual(payload["code"], code)
         return payload
 
     def run_text(self, *argv: str, plugin: FakePluginBackend | None = None) -> str:
@@ -108,7 +109,7 @@ class AccountFilterJsonTests(_MailboxesCase):
     def test_ut_mbx_06_01_account_filters_json_and_keeps_the_contract(self) -> None:
         """UT-MBX-06.01: ``--account`` keeps the envelope and only the matching account."""
         full = self.run_json("mailboxes")
-        filtered = self.run_json("mailboxes", "--account", ICLOUD_LABEL)
+        filtered = self.run_json("mailboxes", "--account", f"apple_mail:{ICLOUD_LABEL}")
         self.assertEqual(list(filtered), list(full))
         self.assertEqual(
             list(filtered["accounts"][0]),
@@ -118,12 +119,12 @@ class AccountFilterJsonTests(_MailboxesCase):
         self.assertEqual(len(full["accounts"]), 3)
 
     def test_ut_mbx_06_02_account_resolves_label_email_uuid_and_driver(self) -> None:
-        """UT-MBX-06.02: label (case-insensitive), email, UUID, prefix and driver form."""
+        """UT-MBX-06.02: label (case-insensitive), email and UUID behind the driver prefix."""
         cases = (
-            ("icloud (fixture@icloud.com)", ACCOUNT_ICLOUD),
-            ("fixture@gmail.com", ACCOUNT_GMAIL),
-            ("BBBBBBBB", ACCOUNT_GMAIL),
-            (ACCOUNT_LOCAL, ACCOUNT_LOCAL),
+            (f"apple_mail:{ICLOUD_LABEL}", ACCOUNT_ICLOUD),
+            ("apple_mail:fixture@gmail.com", ACCOUNT_GMAIL),
+            ("apple_mail:BBBBBBBB", ACCOUNT_GMAIL),
+            (f"apple_mail:{ACCOUNT_LOCAL}", ACCOUNT_LOCAL),
             ("apple_mail:fixture@icloud.com", ACCOUNT_ICLOUD),
         )
         for reference, expected in cases:
@@ -133,7 +134,7 @@ class AccountFilterJsonTests(_MailboxesCase):
 
 
 class TextViewTests(_MailboxesCase):
-    """UT-MBX-06.03/04/05: grouped plain text, its filter and the excluded block."""
+    """UT-MBX-06.03/04/05: grouped plain text, its filter and excluded-store warnings."""
 
     def test_ut_mbx_06_03_text_is_grouped_english_with_paths_and_markers(self) -> None:
         """UT-MBX-06.03: groups by account, prints exact paths and marks included folders."""
@@ -151,25 +152,22 @@ class TextViewTests(_MailboxesCase):
 
     def test_ut_mbx_06_04_text_with_account_shows_only_that_account(self) -> None:
         """UT-MBX-06.04: ``--text --account`` filters the readable view."""
-        text = self.run_text("mailboxes", "--text", "--account", GMAIL_LABEL)
+        text = self.run_text("mailboxes", "--text", "--account", f"apple_mail:{GMAIL_LABEL}")
         self.assertIn(GMAIL_LABEL, text)
         self.assertNotIn(ICLOUD_LABEL, text)
         self.assertNotIn("On My Device", text)
 
-    def test_ut_mbx_06_05_text_ends_with_the_excluded_stores_block(self) -> None:
-        """UT-MBX-06.05: excluded stores close the text with their reason."""
+    def test_ut_mbx_06_05_text_omits_excluded_stores_and_json_warns(self) -> None:
+        """UT-MBX-06.05: excluded stores are a plugin warning, not a text block."""
         write_config(self.home, f'[scope."{PLUGIN_DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n')
-        plugin = FakePluginBackend(
-            results={
-                "excluded_stores": [
-                    {"label": "Remote mailbox", "path": None, "reason": "online_mode"}
-                ]
-            }
+        text = self.run_text("mailboxes", "--text", plugin=_ExcludedPlugin)
+        self.assertNotIn("Excluded stores:", text)
+        self.assertNotIn("Remote mailbox", text)
+        payload = self.run_json("mailboxes", plugin=_ExcludedPlugin)
+        self.assertNotIn("excluded_stores", payload)
+        self.assertIn(
+            "W_STORE_EXCLUDED: Remote mailbox: online_mode", payload["warnings"]
         )
-        text = self.run_text("mailboxes", "--text", plugin=plugin)
-        self.assertIn("Excluded stores:", text)
-        self.assertIn("Remote mailbox: online_mode", text)
-        self.assertTrue(text.rstrip().endswith("Remote mailbox: online_mode"))
 
 
 class FilterErrorTests(_MailboxesCase):
@@ -178,7 +176,7 @@ class FilterErrorTests(_MailboxesCase):
     def test_ut_mbx_06_06_unknown_account_ambiguous_and_unknown_driver(self) -> None:
         """UT-MBX-06.06: ``E_CONFIG_ACCOUNT_UNKNOWN``/``E_ACCOUNT_AMBIGUOUS``/``E_DRIVER_UNKNOWN``."""
         self.run_error(
-            "mailboxes", "--account", "No Such Account", exit_code=2,
+            "mailboxes", "--account", "apple_mail:No Such Account", exit_code=2,
             code="E_CONFIG_ACCOUNT_UNKNOWN",
         )
         self.run_error(
