@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/arquitectura-plugins-agnostica.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 4 / 2. **Rama de lote:** `feature/plugins-agnosticos-y-telemetria-batch-2`. **Rama de milestone:** `feature/plugins-agnosticos-y-telemetria-m07`, creada desde la punta de la rama de lote.
-- **Commit base:** (entregado por el orquestador al lanzar). **Línea base de suite:** (entregada por el orquestador al lanzar).
+- **Commit base:** `b3f9ee9` (punta de `feature/plugins-agnosticos-y-telemetria-batch-2`). **Línea base de suite:** Ran 2333 tests, OK (skipped=9).
 - **Depende de:** M04 (`mailquery.plugins` ampliado y `BackendRegistry` agnóstico). **Usado por:** M08.
 - **ACs:** AC-180 (módulos internos de `outlook` bajo `src/mailquery_plugins/outlook/` consumiendo solo `mailquery.plugins`, stdlib y `pywin32`), AC-187 (`W_STORE_EXCLUDED` y `W_BODY_NOT_LOCAL` vía `PluginContext.emit_warning` / `BodyRow.warnings`).
 
@@ -66,9 +66,9 @@ En `3b5b5f2` (solo lectura como origen del portado):
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Crear `com_proxy.py` y `com_client.py` usando `PluginContext.abort_on_timeout` / `log_event` | ⚪ |
-| 2 | Crear `mailboxes.py`, `messages.py`, `body.py` y `attachments.py` solo sobre `mailquery.plugins` | ⚪ |
-| 3 | Comprobación de compilación/imports, límites de código y evidencia | ⚪ |
+| 1 | Crear `com_proxy.py` y `com_client.py` usando `PluginContext.abort_on_timeout` / `log_event` | ✅ |
+| 2 | Crear `mailboxes.py`, `messages.py`, `body.py` y `attachments.py` solo sobre `mailquery.plugins` | ✅ |
+| 3 | Comprobación de compilación/imports, límites de código y evidencia | ✅ |
 
 ## Pruebas
 
@@ -102,3 +102,6 @@ La indicada en `REGLAS.md`, más confirmación de que los 6 archivos son ≤ 800
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 1 | `com_proxy.py` y `com_client.py` creados; proxy COM, watchdog vía `context.abort_on_timeout` y helpers de detección/registro/WMI portados |
+| 2026-12-28 | 2 | `mailboxes.py`, `messages.py`, `body.py` y `attachments.py` creados solo sobre `mailquery.plugins` |
+| 2026-12-28 | 3 | `py_compile` e imports limpios; 6 módulos ≤ 800 líneas (780/289/728/764/320/470); puerta verde y evidencia escrita |
