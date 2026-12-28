@@ -140,3 +140,10 @@ La medición ad-hoc de M05 (87.4 % con `--source=src/mailquery_plugins`, registr
 - **Puertas heredadas verdes:** M10 `test_config_cli_unit` 15 OK / cov mailboxes_text 90.5 %; M11 `test_multidriver_degradation`+`test_output` 30 OK / cov search_plugins 93.8 %; verify PASS en ambos. Interacción M10×M11 pendiente de validar en task-20 (cierre B3).
 - **Limpieza:** worktrees `.worktrees/m10`/`.worktrees/m11` retirados y ramas `-m10`/`-m11` borradas (ancestry verificado). task-17/task-18 completadas.
 - **Siguiente:** W8=M12 (task-19, depende M11) → cierre B3 (task-20 runner + task-21 scribe).
+
+### M12 — motor adjuntos agnóstico + UT-RMT-06 (lote 3, GREEN)
+
+- **Puertas:** `test_attachment_plugins.py` `Ran 6 tests OK` exit 0; `verify-milestone.py` `PASS`/`clean: True`; `git diff --check` exit 0. engine.py 975 (NO crece); test nuevo 497 (≤1050). 6 commits propios `732649b..66f4cf6` (+ brief base `660d105`).
+- **Implementación:** engine sin imports nuevos ni cambio de comportamiento: docstrings/`AttachmentDriver` agnósticos, `_legacy_uid`→`_native_uid`, `legacy_uid`→`native_uid`; `parse_uid` (E_USAGE sin prefijo) y `_driver_error` (preserva `MailqueryError`+`plugin_code`) confirmados. Test UT-RMT-06.01–.06 con dobles locales: paridad AC-181, fallo directo AC-183 (`open_for_uids(command="attachment")`+`PluginUnavailableError.to_payload`), uid sin prefijo E_USAGE. Sin cov global engine (diferida M16).
+- **Telemetría:** implementer-m12 50 calls / pico 191k ⇒ ALERT solo por pico (calls≪100), dentro de precedentes (M10 227k), gate verde ⇒ ACEPTADO sin consulta HITL. Relanzamientos M12 = 0.
+- **Nota M13 (no bloqueante):** `MailqueryError` no acepta `plugin_code` en constructor (runtime lo adjunta como atributo); M13 debe componer línea `<driver> [<CODE>|<PLUGIN_CODE>]` para errores de extracción (AC-183). AC-188 queda en M11/M13. Propuestas RC-26 + alta UT-RMT-06 → scribe cierre B3.
