@@ -104,4 +104,4 @@ La indicada en `REGLAS.md`, más confirmación de que los 6 archivos son ≤ 800
 |---|---|---|
 | 2026-12-28 | 1 | `com_proxy.py` y `com_client.py` creados; proxy COM, watchdog vía `context.abort_on_timeout` y helpers de detección/registro/WMI portados |
 | 2026-12-28 | 2 | `mailboxes.py`, `messages.py`, `body.py` y `attachments.py` creados solo sobre `mailquery.plugins` |
-| 2026-12-28 | 3 | `py_compile` e imports limpios; 6 módulos ≤ 800 líneas (778/289/728/764/320/470); puerta verde y evidencia escrita |
+| 2026-12-28 | 3 | `py_compile` e imports limpios; 6 módulos ≤ 800 líneas (780/289/728/764/320/470); puerta verde y evidencia escrita |
