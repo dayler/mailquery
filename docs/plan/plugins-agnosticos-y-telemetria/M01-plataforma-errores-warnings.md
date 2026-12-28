@@ -68,10 +68,10 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Crear `_platform.py` con primitivas puras de runtime | ⚪ |
-| 2 | Actualizar `errors.py` al sobre plano y códigos generalizados | ⚪ |
-| 3 | Actualizar `warnings.py` a catálogo genérico y `W_PLUGIN_UNAVAILABLE` | ⚪ |
-| 4 | Tests unitarios, evidencia y verificación de cierre | ⚪ |
+| 1 | Crear `_platform.py` con primitivas puras de runtime | ✅ |
+| 2 | Actualizar `errors.py` al sobre plano y códigos generalizados | ✅ |
+| 3 | Actualizar `warnings.py` a catálogo genérico y `W_PLUGIN_UNAVAILABLE` | ✅ |
+| 4 | Tests unitarios, evidencia y verificación de cierre | ✅ |
 
 ## Pruebas
 
@@ -109,3 +109,4 @@ La indicada en `REGLAS.md`, más confirmación de que `_platform.py`, `errors.py
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 1–4 | `_platform.py`, sobre plano en `errors.py`, catálogo genérico en `warnings.py`, `UT-OUT-07` y evidencia; puertas en verde en `e5ccaac` (evidencia en commit posterior). |
