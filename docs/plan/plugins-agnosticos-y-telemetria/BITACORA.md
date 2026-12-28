@@ -111,3 +111,10 @@ La medición ad-hoc de M05 (87.4 % con `--source=src/mailquery_plugins`, registr
 - **Telemetría:** implementer-m09 70 llamadas / 271k de pico ⇒ ALERT solo por pico; puertas verdes y calls<100 ⇒ ACEPTADO (igual que M05–M08). Relanzamientos M09 = 0.
 - **Integración:** merge `--no-ff` m09 (`707b6f7`) → batch-3 `d27166d`; ancestro OK; worktree/rama m09 retirados. Sin push.
 - **Diferido al cierre B3 (task-20):** refresco editable en checkout principal + `tests/test_packaging.py` completo (PKG-01.02 sin skip de worktree, DOC reanudados tras M10). El checkout principal (rama unidad) aún no tiene el pyproject de M09.
+
+### W7 — lanzamiento M10 ∥ M11 (lote 3, en curso)
+
+- **Base:** briefs M10/M11 commiteados en batch-3 `7585d5e` (sobre `3394fbf`); worktrees `.worktrees/m10`/`.worktrees/m11` creados desde esa punta, ramas `feature/plugins-agnosticos-y-telemetria-m10`/`-m11`.
+- **Lanzamiento paralelo:** `implementer-m10` (task-17) ∥ `implementer-m11` (task-18), deepseek-flash; ambos `in_progress` con owner propio (rev 4). Ámbitos disjuntos (M10: config_cli/init_wizard/mailboxes_text; M11: search_plugins/search/output); M11 no depende de los cambios de M10 (usa el contrato config.py de M09).
+- **Independencia de gates verificada:** `test_output.py` importa `mailquery.output` directo; `search.py`/`output.py` no importan cli/config_cli/init_wizard ⇒ el gate de M11 no hereda la rojez R-01 que repara M10. `search.py` L341 llama `platform_native_driver` solo en runtime (M11 retira `_native_driver`).
+- **IDs libres asignados:** M10 UT-CFG-12 (UT-CLI-28 reservado a M13/M15); M11 UT-MD-14/15. Pendiente: telemetría tras handoffs, W8=M12 (depende M11), cierre B3 (task-20 runner + task-21 scribe).
