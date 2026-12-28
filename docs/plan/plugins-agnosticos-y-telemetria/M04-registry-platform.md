@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/arquitectura-plugins-agnostica.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 3 / 1. **Rama de lote:** `feature/plugins-agnosticos-y-telemetria-batch-1`. **Rama de milestone:** `feature/plugins-agnosticos-y-telemetria-m04`, creada desde la punta de la rama de lote.
-- **Commit base:** (entregado por el orquestador al lanzar). **Línea base de suite:** (entregada por el orquestador al lanzar).
+- **Commit base:** `5c3617c89c8ccc00a96b724f8939f1ea8c20ca2a`. **Línea base de suite:** "Ran 2333 tests, OK (skipped=9)".
 - **Depende de:** M02 (`mailquery.plugins` y `check_compatibility()`). **Usado por:** M05, M06, M07, M08, M09, M11, M13.
 - **ACs:** AC-182 (descubrimiento por entry points y `check_compatibility()`), AC-188 (`--version` sin filtro por SO), AC-189 (carga diferida estricta).
 
