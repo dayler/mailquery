@@ -70,10 +70,10 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Exigir `<driver>:` obligatorio en `uid.py` | ⚪ |
-| 2 | Migrar `state.py` a `schema: 3` por driver y usar `_platform.py` | ⚪ |
-| 3 | Migrar permisos de `logging_setup.py` a `_platform.py` y restablecer `_current_run_id = "-"` | ⚪ |
-| 4 | Tests (`UT-UID-04`, `UT-ST-09` y `logging_setup` en `test_state_v3.py`), evidencia y cierre | ⚪ |
+| 1 | Exigir `<driver>:` obligatorio en `uid.py` | ✅ |
+| 2 | Migrar `state.py` a `schema: 3` por driver y usar `_platform.py` | ✅ |
+| 3 | Migrar permisos de `logging_setup.py` a `_platform.py` y restablecer `_current_run_id = "-"` | ✅ |
+| 4 | Tests (`UT-UID-04`, `UT-ST-09` y `logging_setup` en `test_state_v3.py`), evidencia y cierre | ✅ |
 
 ## Pruebas
 
@@ -113,3 +113,4 @@ La indicada en `REGLAS.md`, más confirmación de cero `sys.platform` directo en
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 1–4 | `uid.py` prefijado, `state.py` `schema: 3` por driver con `_platform.py`, `logging_setup.py` con permisos `_platform` y reset de `_current_run_id`; `tests/test_state_v3.py` (43 tests) y evidencia; puertas en verde en `f722d00` (`cov` 100.0 %; evidencia/propuestas/handoff en commit posterior). |
