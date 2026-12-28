@@ -9,14 +9,9 @@ ten commands and renders either success or a JSON error object.
 from __future__ import annotations
 
 import argparse
-from dataclasses import replace
 import io
 import logging
-import os
-import re
-import stat
 import sys
-import textwrap
 import time
 from datetime import datetime
 from pathlib import Path
@@ -27,9 +22,13 @@ from mailquery import uid as uid_module
 from mailquery.attachments import W_ATTACHMENT_ACTIVE_CONTENT, active_content_types
 from mailquery.attachments.engine import AttachmentsEngine
 from mailquery.attachments.paths import message_dir
-from mailquery.backends import backend_class, get_backend
-from mailquery.backends.base import ExcludedStoreError, MessageNotFound
-from mailquery.backends.registry import BackendRegistry, package_version
+from mailquery.backends.registry import BackendRegistry
+from mailquery.cli_doctor import (
+    best_effort_logger,
+    close_logging_handlers,
+    help_width as _help_width,
+    run_doctor,
+)
 from mailquery.cli_help import (
     SEARCH_LIMIT_HELP,
     _ATTACHMENT_EPILOG,
@@ -47,10 +46,6 @@ from mailquery.cli_validation import (
     enforce_include_mailbox_allowed,
 )
 from mailquery.config import (
-    APP_HOME_SUBDIRS,
-    DEFAULT_LOG_LEVEL,
-    DEFAULT_LOOKBACK,
-    DEFAULT_MAX_SIZE_MB,
     LOG_LEVELS,
     MAX_NEW_LIMIT,
     Config,
@@ -59,11 +54,15 @@ from mailquery.config import (
     ensure_app_home,
     load_config,
     require_driver_in_scope,
-    resolve_scope,
 )
 from mailquery.config_cli import register_config_parser, run_config
 from mailquery.cursor import validate_cursor_cli_args, validate_time_window_max_age
-from mailquery.errors import MailqueryError, error_detail
+from mailquery.errors import (
+    MailqueryError,
+    build_error_payload,
+    exit_code_for,
+    format_error_line,
+)
 from mailquery.harness_install import (
     register_mcp_install_and_skill_parsers,
     run_mcp_install,
@@ -77,7 +76,6 @@ from mailquery.logging_setup import (
     setup_logging,
 )
 from mailquery.mailboxes_text import MAILBOXES_EPILOG, filter_mailboxes_payload, render_mailboxes_text
-from mailquery.native_ids import PluginNativeIds
 from mailquery.output import (
     build_success_envelope,
     configure_streams,
@@ -86,41 +84,25 @@ from mailquery.output import (
     sanitize_text,
     write_json,
 )
-from mailquery.plugins import (
-    PluginContext,
-    call_driver,
-    wrap_driver,
-)
-from mailquery.plugins.api import AttachmentStreamGuard, RESERVED_DRIVER_NAMES
+from mailquery.plugins import AttachmentStreamGuard
 from mailquery.search import (
     MAILBOX_FIELDS,
     SEARCH_ROW_FIELDS,
     SHOW_FIELDS,
     Filters,
     _config_for_driver,
-    _excluded_store_error,
+    _mailboxes_command,
     _resolved_scope,
     _scope_account_uuid,
-    _store_excluded_warning,
     parse_relative_time,
-    run_mailboxes,
     run_new,
     run_search,
     run_show,
 )
+from mailquery.search_plugins import DriverSession, open_for_command, open_for_uids
 from mailquery.state import RunLock, StateStore
 
 COMMANDS = ("doctor", "mailboxes", "search", "new", "show", "attachment", "mcp", "skill", "config", "init")
-# Backend check that the resolution of the ``[scope]`` blocks depends on, by
-# backend name.
-_RESOLUTION_DEPENDENCY = {"apple_mail": "schema", "outlook": "stores"}
-#: Mail client named by the doctor text report, by backend name.
-_CLIENT_NAMES = {"apple_mail": "Apple Mail", "outlook": "Outlook"}
-#: Check names the core owns in the ``plugins`` section of ``doctor``.
-_DOCTOR_PLUGIN_RESERVED_CHECKS = frozenset({"config", "plugin"})
-#: ``detail`` of a check skipped because a check it depends on failed.
-_NOT_EVALUATED_DETAIL = re.compile(r"^not evaluated: .+ failed$")
-
 _LOCK_FILENAME = "mailquery.lock"
 #: Smallest and largest ``--max-bytes`` value, both inclusive.
 MAX_BYTES_MIN = 4096
@@ -146,8 +128,8 @@ Examples:
   mailquery search --since 1w --unread
   mailquery search --text "*invoice*" --since 1mo
   mailquery new --peek
-  mailquery show 83143
-  mailquery attachment apple_mail:83143 --all
+  mailquery show <driver>:<native_id>
+  mailquery attachment <driver>:<native_id> --all
 
 Configuration: ~/.mailquery/config.toml (optional; see README.md)
 Lock: a busy run lock is retried 5 times, pausing 150 ms and doubling each time
@@ -168,10 +150,10 @@ _ATTACHMENT_USAGE = "mailquery attachment [-h] (--index N | --all) [--force] <ui
 
 _SHOW_EPILOG = """\
 Examples:
-  mailquery show 83143
-  mailquery show 83143 83150 83151
-  mailquery show 83143 --fields attachments
-  mailquery show 83143 --show-native-id
+  mailquery show <driver>:<native_id>
+  mailquery show <driver>:<native_id> <driver>:<native_id>
+  mailquery show <driver>:<native_id> --fields attachments
+  mailquery show <driver>:<native_id> --show-native-id
 
 Notes:
   Up to 50 uids per call, read in one run; a repeated uid is shown once. Each
@@ -232,17 +214,6 @@ class _AttachmentHelpFormatter(_HelpFormatter):
         return super()._format_action(action)
 
 
-def _help_width() -> int:
-    """Return a stable help width between 80 and 100 columns."""
-    try:
-        import shutil  # lazy: pulls bz2/lzma/zstd, only needed for help width
-
-        columns = shutil.get_terminal_size(fallback=(100, 24)).columns
-    except OSError:  # pragma: no cover - exotic environments
-        columns = 100
-    return max(80, min(columns, 100))
-
-
 def _style_parser(parser: argparse.ArgumentParser, *, root: bool) -> None:
     """Give argparse groups human-friendly titles."""
     parser._optionals.title = "Global options" if root else "Options"  # noqa: SLF001
@@ -272,25 +243,18 @@ class _ArgumentParser(argparse.ArgumentParser):
 
 
 def _version_line() -> str:
-    """Return the ``--version`` line without touching any backend."""
+    """Return the ``--version`` line without importing any plugin."""
     import platform  # lazy: pulls _wmi on Windows, only needed for --version
 
-    if sys.platform == "win32":
-        backend = "outlook"
-        system = f"Windows {platform.version()} {platform.machine()}"
-    elif sys.platform == "darwin":
-        backend = "apple_mail"
-        system = f"macOS {platform.mac_ver()[0]} {platform.machine()}"
-    else:
-        backend = "apple_mail"
-        system = f"{platform.system()} {platform.release()} {platform.machine()}"
+    system = " ".join(
+        part for part in (platform.system(), platform.release(), platform.machine()) if part
+    )
     drivers = ", ".join(
-        f"{driver} {version}"
-        for driver, version in BackendRegistry().versions(platform=sys.platform)
+        f"{driver} {version}" for driver, version in BackendRegistry().versions()
     )
     return (
-        f"mailquery {__version__} (backend {backend}; "
-        f"Python {platform.python_version()}; {system}; drivers: {drivers})"
+        f"mailquery {__version__} (Python {platform.python_version()}; "
+        f"{system or 'unknown'}; drivers: {drivers or 'none'})"
     )
 
 
@@ -310,8 +274,8 @@ def build_parser() -> argparse.ArgumentParser:
     """Build the ``mailquery`` argparse parser with all subcommands."""
     parser = _ArgumentParser(
         prog="mailquery",
-        description="Read-only CLI to read and search local mail "
-        "(Apple Mail on macOS, classic Outlook on Windows).",
+        description="Read-only CLI to read and search local mail through "
+        "installed driver plugins.",
         epilog=_ROOT_EPILOG,
         formatter_class=_HelpFormatter,
         allow_abbrev=False,
@@ -321,7 +285,7 @@ def build_parser() -> argparse.ArgumentParser:
         "-v",
         "--version",
         action=_VersionAction,
-        help="print the version, backend, Python and platform, then exit",
+        help="print the version, Python, platform and drivers, then exit",
     )
     parser.add_argument(
         "--log-level",
@@ -665,8 +629,8 @@ def build_parser() -> argparse.ArgumentParser:
     attachment_parser.add_argument(
         "uid",
         metavar="<uid>",
-        help="message uid (as returned by search, new or show, e.g. apple_mail:83143;\n"
-        "the legacy unprefixed uid is accepted for the native driver)",
+        help="message uid as returned by search, new or show, in the form\n"
+        "<driver>:<native_id> (the prefix is required)",
     )
 
     mcp_parser = subparsers.add_parser(
@@ -704,9 +668,6 @@ def main(
     argv: Sequence[str] | None = None,
     *,
     home: Path | None = None,
-    mail_root: Path | None = None,
-    accounts_db: Path | None = None,
-    backend: Any = None,
 ) -> int:
     """Run one command, return the process exit code and release log handlers.
 
@@ -715,32 +676,20 @@ def main(
     callers would leak descriptors.
     """
     try:
-        return _main(
-            argv,
-            home=home,
-            mail_root=mail_root,
-            accounts_db=accounts_db,
-            backend=backend,
-        )
+        return _main(argv, home=home)
     finally:
-        _close_logging_handlers()
+        close_logging_handlers()
 
 
 def _main(
     argv: Sequence[str] | None = None,
     *,
     home: Path | None = None,
-    mail_root: Path | None = None,
-    accounts_db: Path | None = None,
-    backend: Any = None,
 ) -> int:
     """Run one command and return the process exit code (never raises).
 
-    ``home``, ``mail_root``, ``accounts_db`` and ``backend`` are test-only
-    injection points; they are not CLI flags nor environment variables of the
-    public contract. ``mail_root`` or ``accounts_db`` select Apple Mail on any
-    OS; ``backend`` is an already built instance (the Outlook fake); otherwise
-    the backend of the platform is selected.
+    ``home`` is a test-only injection point; it is not a CLI flag nor an
+    environment variable of the public contract.
     """
     configure_streams()
     raw_argv = list(sys.argv[1:] if argv is None else argv)
@@ -810,22 +759,17 @@ def _main(
             return _report_error(exc, command, compact=compact)
     if command == "show":
         # Before the home is created, the config is read or the store is opened:
-        # the number of uids, then the syntax of each one plus the installed
-        # driver and, for the native driver, its ``parse_native_id``.
+        # the number of uids, then the syntax and installed driver of each one.
         try:
-            args.show_uids = _show_selection(
-                args.uid, mail_root, accounts_db, backend, registry
-            )
+            args.show_uids = _show_selection(args.uid, registry)
         except MailqueryError as exc:
             return _report_error(exc, command, compact=compact)
     if command == "attachment":
         # Before the home is created, the config is read or the store is opened:
-        # generic uid syntax plus the installed driver and,
-        # for the native driver, its ``parse_native_id`` (pure, offline).
+        # the prefixed uid and its installed driver (pure, offline).
         try:
-            args.uid, args.uid_driver, args.uid_native_id = _parse_command_uid(
-                args.uid, mail_root, accounts_db, backend, registry
-            )
+            args.uid_driver, args.uid_native_id = _parse_command_uid(args.uid, registry)
+            args.uid = args.uid_native_id
         except MailqueryError as exc:
             return _report_error(exc, command, compact=compact)
     try:
@@ -841,19 +785,13 @@ def _main(
 
     if command == "config":
         try:
-            return run_config(
-                args, home_path, mail_root=mail_root, accounts_db=accounts_db,
-                backend=backend, registry=registry, compact=compact,
-            )
+            return run_config(args, home_path, registry=registry, compact=compact)
         except MailqueryError as exc:
             return _report_error(exc, command, compact=compact)
 
     if command == "init":
         try:
-            return run_init(
-                args, home_path, mail_root=mail_root, accounts_db=accounts_db,
-                backend=backend, registry=registry, compact=compact,
-            )
+            return run_init(args, home_path, registry=registry, compact=compact)
         except MailqueryError as exc:
             return _report_error(exc, command, compact=compact)
 
@@ -861,46 +799,15 @@ def _main(
         return _run_mcp(home_path, args.log_level)
 
     if command == "doctor":
-        return _run_doctor(
+        return run_doctor(
             home_path,
-            mail_root,
-            accounts_db,
-            backend,
             args.log_level,
+            registry=registry,
             json_output=bool(getattr(args, "json", False)),
             failures=bool(getattr(args, "failures", False)),
             compact=compact,
         )
-    return _run_command(
-        args, home_path, mail_root, accounts_db, backend, registry
-    )
-
-
-def _native_driver_name(
-    mail_root: Path | None, accounts_db: Path | None, backend: Any
-) -> str:
-    """Driver of the backend this command would use, without opening anything."""
-    if backend is not None:
-        return str(getattr(backend, "driver", "") or "")
-    return str(
-        getattr(
-            backend_class(platform=_platform_override(mail_root, accounts_db)),
-            "driver",
-            "",
-        )
-        or ""
-    )
-
-
-def _native_id_parser(
-    mail_root: Path | None, accounts_db: Path | None, backend: Any
-):
-    """``parse_native_id`` of the backend this command would use (pure, offline)."""
-    if backend is not None:
-        return backend.parse_native_id
-    return backend_class(
-        platform=_platform_override(mail_root, accounts_db)
-    ).parse_native_id
+    return _run_command(args, home_path, registry)
 
 
 _SHOW_MAX_UIDS = 50
@@ -965,9 +872,6 @@ def _reorder_show_argv(argv: Sequence[str]) -> list[str]:
 
 def _show_selection(
     raw_uids: Sequence[str],
-    mail_root: Path | None,
-    accounts_db: Path | None,
-    backend: Any,
     registry: BackendRegistry,
 ) -> list[dict[str, Any]]:
     """Validate the uids of a ``show`` call before the home exists.
@@ -991,9 +895,7 @@ def _show_selection(
         written = str(raw)
         driver, _separator, native_text = written.partition(":")
         try:
-            native, parsed_driver, native_id = _parse_command_uid(
-                raw, mail_root, accounts_db, backend, registry
-            )
+            parsed_driver, native_id = _parse_command_uid(raw, registry)
         except MailqueryError as exc:
             if exc.code != "E_DRIVER_UNKNOWN":
                 raise
@@ -1001,7 +903,6 @@ def _show_selection(
                 "written": written,
                 "driver": driver,
                 "native_id": native_text,
-                "native": None,
                 "error": exc,
             }
             key = (driver, native_text)
@@ -1010,7 +911,6 @@ def _show_selection(
                 "written": written,
                 "driver": parsed_driver,
                 "native_id": native_id,
-                "native": native,
                 "error": None,
             }
             key = (str(parsed_driver), str(native_id))
@@ -1023,118 +923,45 @@ def _show_selection(
     return entries
 
 
-def _parse_command_uid(
-    raw: Any,
-    mail_root: Path | None,
-    accounts_db: Path | None,
-    backend: Any,
-    registry: BackendRegistry,
-) -> tuple[Any, str, str]:
-    """Validate the command uid before creating the home.
+def _parse_command_uid(raw: Any, registry: BackendRegistry) -> tuple[str, str]:
+    """Validate a prefixed command uid before creating the home.
 
-    Returns ``(native_uid_or_None, driver, native_id)``: the native uid of the
-    platform driver (ready for the backend) or ``None`` when the prefix belongs
-    to another installed driver (its native part is validated after the scope
-    check and after loading the declared driver).
+    Returns ``(driver, native_id)``; the driver must be installed in the
+    registry.
     """
-    native_driver = _native_driver_name(mail_root, accounts_db, backend)
-    registry_is_installed = registry.is_installed
-
-    def is_installed(driver: str) -> bool:
-        # An injected backend (tests, the Outlook fake) is available by definition.
-        return driver == native_driver or registry_is_installed(driver)
-
-    parsed = uid_module.parse_uid(
-        raw,
-        native_driver=native_driver or None,
-        is_installed=is_installed,
-    )
-    native: Any = None
-    if parsed.driver == native_driver:
-        native = _native_id_parser(mail_root, accounts_db, backend)(parsed.native_id)
-    return native, parsed.driver, parsed.native_id
+    parsed = uid_module.parse_uid(raw, is_installed=registry.is_installed)
+    return parsed.driver, parsed.native_id
 
 
-def _require_command_driver_in_scope(
-    args: argparse.Namespace, config: Config, native_name: str
-) -> None:
-    """``show``/``attachment``: the uid's driver must be declared in ``[scope]``.
-
-    Runs after ``config.toml`` is read and before any driver is opened: an
-    installed driver with no ``[scope]`` block is ``E_ACCOUNT_NOT_IN_SCOPE``
-    (exit 2) without loading it. A config with no blocks at all keeps the 2.0.1
-    path: the native driver is opened and ``run_show`` rejects the message.
-    """
-    driver = str(getattr(args, "uid_driver", "") or "")
-    if not config.scopes and driver == native_name:
-        return
-    require_driver_in_scope(config, driver, native=native_name or None)
+def _require_command_driver_in_scope(args: argparse.Namespace, config: Config) -> None:
+    """``attachment``: the uid driver must be declared in ``[scope]``."""
+    require_driver_in_scope(config, str(getattr(args, "uid_driver", "") or ""))
 
 
-def _apply_show_scope(
-    args: argparse.Namespace, config: Config, native_name: str
-) -> None:
+def _apply_show_scope(args: argparse.Namespace, config: Config) -> None:
     """Reject, uid by uid, a driver that is installed but not declared.
 
     Runs after ``config.toml`` is read and before any driver is opened, so a
     driver with no ``[scope]`` block is reported in ``failed[]`` without being
-    loaded. A config with no blocks at all keeps the 2.0.1 path for the native
-    driver: it is opened and ``run_show`` rejects the message.
+    loaded.
     """
     for entry in getattr(args, "show_uids", []):
         if entry["error"] is not None:
             continue
-        driver = str(entry["driver"])
-        if not config.scopes and driver == native_name:
-            continue
         try:
-            require_driver_in_scope(config, driver, native=native_name or None)
+            require_driver_in_scope(config, str(entry["driver"]))
         except MailqueryError as exc:
             entry["error"] = exc
 
 
-def _validate_show_native_ids(
-    args: argparse.Namespace, opened: Mapping[str, Any], native_name: str
-) -> None:
-    """Validate the native part of each plugin uid, uid by uid.
-
-    Only the ``invalid_uid`` and ``not_found`` reasons of a driver (``E_USAGE``)
-    become a failure of that uid; any other driver failure aborts the call.
-    """
-    for entry in getattr(args, "show_uids", []):
-        if entry["error"] is not None:
-            continue
-        driver = str(entry["driver"])
-        if driver == native_name:
-            continue
-        instance = opened.get(driver)
-        if instance is None:  # pragma: no cover - every readable driver is opened
-            continue
-        parser = getattr(instance, "parse_native_id", None)
-        if not callable(parser):
-            entry["native"] = str(entry["native_id"])
-            continue
-        try:
-            entry["native"] = call_driver(
-                "parse_native_id",
-                lambda parser=parser, entry=entry: parser(str(entry["native_id"])),
-                driver=driver,
-            )
-        except MailqueryError as exc:
-            if exc.code == "E_USAGE":
-                entry["error"] = exc
-                continue
-            raise
-
-
 def _show_failure(entry: Mapping[str, Any]) -> dict[str, Any]:
-    """``failed[]`` element of one uid, from the error object of its own call."""
+    """``failed[]`` element of one uid, from the flat error payload of its call."""
     error = entry["error"]
-    payload = error.to_payload("show")["error"]
+    payload = error.to_payload("show")
     return {
         "uid": entry["written"],
         "code": payload["code"],
-        "message": payload["message"],
+        "message": error.message,
         "hint": payload.get("hint"),
     }
 
@@ -1142,8 +969,7 @@ def _show_failure(entry: Mapping[str, Any]) -> dict[str, Any]:
 def _show_call(
     args: argparse.Namespace,
     config: Config,
-    opened: Mapping[str, Any],
-    native_name: str,
+    session: DriverSession | None,
     *,
     max_bytes: int | None = None,
     compact: bool = False,
@@ -1155,9 +981,9 @@ def _show_call(
     ``messages[]``, listed in ``failed[]`` with its own error, or listed in
     ``not_delivered[]`` when the delivered messages already fill the response
     cap (from that uid on, the rest are not read). The caller opens every driver
-    once, so the config, the lock and each driver are used once. The call
-    warnings come first, once; the warnings of each delivered message follow in
-    delivery order.
+    once (``session``), so the config, the lock and each driver are used once.
+    The call warnings come first, once; the warnings of each delivered message
+    follow in delivery order.
 
     With ``max_bytes`` every candidate response is measured as the envelope
     serialized with ``generated_at`` and ``compact`` already fixed, including
@@ -1221,16 +1047,11 @@ def _show_call(
             if first_error is None:
                 first_error = entry["error"]
             continue
-        driver = str(entry["driver"])
-        instance = opened.get(driver)
         try:
             result = run_show(
-                instance if driver == native_name else None,
                 config,
-                entry["native"],
-                driver=driver,
-                drivers=None if driver == native_name else opened,
-                native=native_name,
+                written,
+                session=session,
                 url_mode=_url_mode(config, args),
                 fields=getattr(args, "fields_selection", None),
                 show_native_id=bool(getattr(args, "show_native_id", False)),
@@ -1308,154 +1129,6 @@ def _show_call(
     }
 
 
-def _platform_override(mail_root: Path | None, accounts_db: Path | None) -> str | None:
-    """Apple Mail on any OS when a test passes its store locations."""
-    return "darwin" if (mail_root is not None or accounts_db is not None) else None
-
-
-def _make_backend(
-    home_path: Path, mail_root: Path | None, accounts_db: Path | None, backend: Any
-) -> Any:
-    """The injected backend, or the one of the platform (built lazily, nothing opened)."""
-    if backend is not None:
-        return backend
-    return get_backend(
-        platform=_platform_override(mail_root, accounts_db),
-        mail_root=mail_root,
-        accounts_db=accounts_db,
-        tmp_root=home_path / "tmp",
-    )
-
-
-def _bind_command(backend: Any, command: str) -> None:
-    """Tell a backend which command runs (Outlook's COM watchdog reports it on a timeout)."""
-    bind = getattr(backend, "bind_command", None)
-    if callable(bind):
-        bind(command)
-
-
-def _bind_home(backend: Any, home_path: Path) -> None:
-    """Tell a built-in backend the application home (the native id cache lives there)."""
-    bind = getattr(backend, "bind_home", None)
-    if callable(bind):
-        bind(home_path)
-
-
-def _close_backend(backend: Any) -> None:
-    """Release the backend; closing must never mask the result."""
-    if backend is None:
-        return
-    try:
-        backend.close()
-    except Exception:  # noqa: BLE001 - best effort
-        pass
-
-
-def _close_native_id_access(context: PluginContext) -> None:
-    """Close the native id access of a plugin context; closing must never mask the result."""
-    access = context.native_ids
-    if access is None:
-        return
-    try:
-        access.close()
-    except Exception:  # noqa: BLE001 - best effort
-        pass
-
-
-# --------------------------------------------------------------------------- #
-# Successful command execution
-# --------------------------------------------------------------------------- #
-
-
-def _declared_driver_names(config: "Config", native_name: str) -> tuple[str, ...]:
-    """Declared drivers of the command, with the native fallback of a config with no blocks.
-
-    Only the declared drivers are opened; a config with no ``[scope]`` block keeps
-    the 2.0.1 behavior (the native driver is the default driver, used for
-    discovery and ``W_NO_ACCOUNTS``). The order is the one of
-    ``config.declared_drivers`` (native first, then the explicit blocks).
-    """
-    declared = declared_drivers(config, native=native_name or None)
-    if declared:
-        return tuple(declared)
-    return (native_name,) if native_name else ()
-
-
-def _open_drivers(
-    names: Sequence[str],
-    command: str,
-    *,
-    home_path: Path,
-    mail_root: Path | None,
-    accounts_db: Path | None,
-    backend: Any,
-    native_name: str,
-    registry: BackendRegistry,
-    describe: bool = True,
-) -> tuple[dict[str, Any], dict[str, PluginContext]]:
-    """Open the drivers the command consults.
-
-    The native driver is the injected/platform backend; every other declared
-    driver is loaded and instantiated by the registry (API 1: the entry point is
-    a class or a factory invoked with one positional ``PluginContext``). Every
-    plugin gets its own context, with the native id cache of its driver; the
-    caller closes the drivers and those accesses in a ``finally``. Drivers are
-    opened before ``event=start``; a declared driver that does not load aborts
-    the command here, without partial results.
-    """
-    opened: dict[str, Any] = {}
-    plugins: list[str] = []
-    contexts: dict[str, PluginContext] = {}
-    for name in names:
-        if name == native_name:
-            instance = _make_backend(home_path, mail_root, accounts_db, backend)
-            _bind_home(instance, home_path)
-            opened[name] = instance
-        else:
-            plugins.append(name)
-    for name in plugins:
-        context = PluginContext(
-            home=home_path,
-            tmp_dir=home_path / "tmp",
-            native_ids=PluginNativeIds(home_path, name),
-        )
-        contexts[name] = context
-        opened.update(registry.open_drivers([name], context=context))
-    for instance in opened.values():
-        _bind_command(instance, command)
-        if describe:
-            _log_backend_connection(instance)
-    return opened, contexts
-
-
-def _validate_command_native_id(
-    args: argparse.Namespace, opened: Mapping[str, Any], native_name: str
-) -> None:
-    """Validate the native part of a plugin ``show``/``attachment`` uid with the parser.
-
-    The plugin receives only ``<native_id>`` and validates it with
-    ``parse_native_id``; the CLI runs that check after loading the declared
-    driver and hands the result to ``run_show``. The call
-    goes through the ``call_driver`` wrapper: a plugin ``reason`` (``invalid_uid``,
-    ``not_found``, ...) becomes the core code/exit and an unmapped failure is
-    ``E_PLUGIN_FAILED``, never ``E_INTERNAL``.
-    """
-    driver = str(getattr(args, "uid_driver", "") or "")
-    if not driver or driver == native_name:
-        return
-    instance = opened.get(driver)
-    parser = getattr(instance, "parse_native_id", None)
-    if callable(parser):
-        native_id = str(getattr(args, "uid_native_id", ""))
-        args.uid = call_driver(
-            "parse_native_id",
-            lambda: parser(native_id),
-            driver=driver,
-        )
-    else:  # pragma: no cover - the API 1 contract requires parse_native_id
-        args.uid = str(getattr(args, "uid_native_id", ""))
-
-
 def _run_mcp(home_path: Path, log_level: str | None) -> int:
     """Run the MCP server over stdin and stdout with its own per-event log."""
     from mailquery import mcp_server
@@ -1498,11 +1171,9 @@ def _mcp_streams():
 def _run_command(
     args: argparse.Namespace,
     home_path: Path,
-    mail_root: Path | None,
-    accounts_db: Path | None,
-    backend: Any = None,
     registry: BackendRegistry | None = None,
 ) -> int:
+    """Run a data command (search, new, show, attachment, mailboxes)."""
     command = str(args.command)
     try:
         ensure_app_home(home_path)
@@ -1520,7 +1191,7 @@ def _run_command(
     try:
         config = load_config(home_path, registry=registry)
     except MailqueryError as exc:
-        _log_error(_best_effort_logger(home_path, args.log_level), command, exc)
+        _log_error(best_effort_logger(home_path, args.log_level), command, exc)
         return _report_error(exc, command, compact=_compact(args))
 
     if command == "search":
@@ -1528,12 +1199,12 @@ def _run_command(
             _enforce_search_max_age(args, config)
             enforce_include_mailbox_allowed(args, config)
         except MailqueryError as exc:
-            _log_error(_best_effort_logger(home_path, args.log_level), command, exc)
+            _log_error(best_effort_logger(home_path, args.log_level), command, exc)
             return _report_error(exc, command, compact=_compact(args))
 
     level = args.log_level or config.logging.level
     try:
-        _close_logging_handlers()
+        close_logging_handlers()
         setup_logging(
             home_path, level, config.logging.max_size_mb, config.logging.json
         )
@@ -1548,15 +1219,14 @@ def _run_command(
 
     logger = get_logger("mailquery.cli")
     started = time.perf_counter()
-    native_name = _native_driver_name(mail_root, accounts_db, backend)
-    opened: dict[str, Any] = {}
-    contexts: dict[str, PluginContext] = {}
+    declared = declared_drivers(config)
+    session: DriverSession | None = None
     try:
         if command == "show":
-            _apply_show_scope(args, config, native_name)
+            _apply_show_scope(args, config)
         if command == "attachment":
             _require_attachments_enabled(config)
-            _require_command_driver_in_scope(args, config, native_name)
+            _require_command_driver_in_scope(args, config)
         with RunLock(home_path, config.lock):
             if command == "show":
                 names = tuple(
@@ -1566,58 +1236,38 @@ def _run_command(
                         if entry["error"] is None
                     )
                 )
+                if names:
+                    session = open_for_uids(
+                        config, registry, names, command="show", home=home_path
+                    )
             elif command == "attachment":
-                names = (str(getattr(args, "uid_driver", "") or native_name),)
-            else:
-                names = _declared_driver_names(config, native_name)
-            opened, contexts = _open_drivers(
-                names,
-                command,
-                home_path=home_path,
-                mail_root=mail_root,
-                accounts_db=accounts_db,
-                backend=backend,
-                native_name=native_name,
-                registry=registry,
-                describe=command != "attachment",
-            )
-            if command == "attachment":
-                # The loaded driver must be able to materialize
-                # attachments before any store is opened.
-                _require_attachment_capabilities(
-                    opened.get(str(getattr(args, "uid_driver", "") or native_name)),
-                    str(getattr(args, "uid_driver", "") or native_name),
+                driver = str(getattr(args, "uid_driver", "") or "")
+                session = open_for_uids(
+                    config, registry, (driver,), command="attachment", home=home_path
                 )
-                _log_backend_connection(
-                    opened.get(str(getattr(args, "uid_driver", "") or native_name))
+                _require_attachment_capabilities(session.backends.get(driver), driver)
+                _log_backend_connection(session.backends.get(driver))
+            elif command == "mailboxes":
+                session = open_for_command(
+                    config, registry, "mailboxes", home=home_path
                 )
-                _validate_command_native_id(args, opened, native_name)
-            if command == "show":
-                _validate_show_native_ids(args, opened, native_name)
+                for instance in session.backends.values():
+                    _log_backend_connection(instance)
             log_event(
                 logger,
                 logging.INFO,
                 (
                     ("command", command),
-                    ("backend", native_name or "-"),
-                    ("drivers", ",".join(_declared_driver_names(config, native_name)) or "-"),
+                    ("drivers", ",".join(declared) or "-"),
                 ),
                 text="event=start",
             )
-            selected = opened.get(native_name)
-            drivers = {
-                name: instance
-                for name, instance in opened.items()
-                if name != native_name
-            }
             generated_at = now_iso()
             payload = _execute(
                 args,
                 config,
                 home_path,
-                selected,
-                drivers=drivers,
-                native=native_name,
+                session,
                 registry=registry,
                 generated_at=generated_at,
             )
@@ -1630,12 +1280,21 @@ def _run_command(
             if command != "show":
                 payload = _with_count(payload)
             if command == "mailboxes" and getattr(args, "account", None):
+                opened = session.backends if session is not None else {}
                 payload = filter_mailboxes_payload(
-                    payload, str(args.account), opened=opened, native_name=native_name, registry=registry
+                    payload,
+                    str(args.account),
+                    opened=opened,
+                    registry=registry,
                 )
     except MailqueryError as exc:
         _log_error(logger, command, exc)
-        return _report_error(exc, command, compact=_compact(args))
+        driver = (
+            str(getattr(args, "uid_driver", "") or "")
+            if command == "attachment"
+            else ""
+        )
+        return _report_error(exc, command, compact=_compact(args), driver=driver)
     except Exception as exc:  # noqa: BLE001 - the CLI must never raise
         log_event(
             logger,
@@ -1652,10 +1311,8 @@ def _run_command(
         )
         return _report_error(error, command, compact=_compact(args))
     finally:
-        for instance in opened.values():
-            _close_backend(instance)
-        for context in contexts.values():
-            _close_native_id_access(context)
+        if session is not None:
+            session.close()
 
     if command == "mailboxes" and getattr(args, "text", False):
         sys.stdout.write(render_mailboxes_text(payload) + "\n")
@@ -1715,10 +1372,8 @@ def _execute(
     args: argparse.Namespace,
     config: Config,
     home_path: Path,
-    backend: Any,
+    session: DriverSession | None,
     *,
-    drivers: "Mapping[str, Any] | None" = None,
-    native: str | None = None,
     registry: BackendRegistry | None = None,
     generated_at: str | None = None,
 ) -> dict:
@@ -1734,28 +1389,18 @@ def _execute(
     elif command == "new":
         new_limit = _validate_limit(args.limit, MAX_NEW_LIMIT)
 
-    mapping = dict(drivers or {})
-    extra: dict[str, Any] = {}
-    if mapping:
-        extra["drivers"] = mapping
-    if backend is None:
-        extra["native"] = native
-    state_validator = (
-        registry.is_installed
-        if registry is not None
-        else BackendRegistry().is_installed
-    )
+    active_registry = registry if registry is not None else BackendRegistry()
     if command == "attachment":
-        payload = _run_attachment(
-            args, config, home_path, backend, mapping, native
-        )
+        assert session is not None
+        payload = _run_attachment(args, config, home_path, session)
     elif command == "mailboxes":
-        payload = run_mailboxes(backend, config, fields=fields, **extra)
+        assert session is not None
+        payload = _mailboxes_command(config, session, fields=fields)
     elif command == "search":
         payload = run_search(
-            backend,
             config,
             filters,  # type: ignore[arg-type]
+            registry=active_registry,
             url_mode=_url_mode(config, args),
             fields=fields,
             group_by=group_keys,
@@ -1767,14 +1412,13 @@ def _execute(
             raw_cursor=bool(getattr(args, "raw_cursor", False)),
             compact=compact,
             generated_at=generated_at,
-            **extra,
         )
     elif command == "new":
-        state_store = StateStore(home_path, state_validator)
+        state_store = StateStore(home_path)
         payload = run_new(
-            backend,
             config,
             state_store,
+            registry=active_registry,
             peek=bool(args.peek),
             limit=new_limit,
             url_mode=_url_mode(config, args),
@@ -1783,15 +1427,12 @@ def _execute(
             max_bytes=max_bytes,
             compact=compact,
             generated_at=generated_at,
-            **extra,
         )
     elif command == "show":
-        opened = {str(native or ""): backend, **(mapping or {})}
         payload = _show_call(
             args,
             config,
-            opened,
-            str(native or ""),
+            session,
             max_bytes=max_bytes,
             compact=compact,
             generated_at=generated_at,
@@ -1923,26 +1564,13 @@ def _attachment_timeout(config: Config) -> float:
     return float(config.attachments.timeout_seconds)
 
 
-def _attachment_stream_guard(driver: str) -> AttachmentStreamGuard | None:
-    """Bound the attachment stream of an external driver (``None`` for built-ins).
-
-    The built-in drivers keep their SQLite/COM objects in the calling thread and
-    are only checked between blocks; an external plugin is waited on in a
-    worker thread with the remaining per-attachment budget.
-    """
-    if driver in RESERVED_DRIVER_NAMES:
-        return None
-    return AttachmentStreamGuard(driver)
-
-
 def _attachment_not_found(uid: str, hint: str | None = None) -> MailqueryError:
     """``E_USAGE`` for an attachment uid that does not resolve to a visible message."""
     return MailqueryError(
         "E_USAGE",
         f"message uid {uid} was not found",
         hint
-        or "run `mailquery search` to find the uid; deleted messages and orphan "
-        ".emlx files are not shown",
+        or "run `mailquery search` to find the uid; deleted messages are not shown",
         "message uid was not found",
     )
 
@@ -1958,56 +1586,40 @@ def _attachment_out_of_range(uid: str, index: int, count: int) -> MailqueryError
     )
 
 
-def _attachment_instance(
-    args: argparse.Namespace, backend: Any, drivers: Mapping[str, Any]
-) -> Any:
-    """The already opened driver of the uid prefix (native backend or declared plugin)."""
-    driver = str(getattr(args, "uid_driver", "") or "")
-    if backend is not None and str(getattr(backend, "driver", "") or "") == driver:
-        return backend
-    instance = drivers.get(driver)
-    if instance is None:  # pragma: no cover - the CLI always opens the target driver
-        raise uid_module.driver_unknown(driver)
-    return instance
-
-
 def _run_attachment(
     args: argparse.Namespace,
     config: Config,
     home_path: Path,
-    backend: Any,
-    drivers: Mapping[str, Any],
-    native: str | None,
+    session: DriverSession,
 ) -> dict:
     """Run the ``attachment`` command on the opened driver of the uid.
 
     The CLI resolves the account/scope, checks the message and its attachment
     indexes and hands the extraction to ``AttachmentsEngine`` with the
-    configured per-attachment budget (``[commands.attachments].timeout_seconds``). The
-    success payload carries ``uid``, ``output_dir``, ``count``, ``attachments``
-    and ``warnings``; the engine returns one record per requested attachment and
-    every delivered file is scanned for active-content markers afterwards, so
-    the warning never consumes the extraction budget.
+    configured per-attachment budget (``[commands.attachments].timeout_seconds``).
+    The success payload carries ``uid``, ``output_dir``, ``count``,
+    ``attachments`` and ``warnings``; every delivered file is scanned for
+    active-content markers afterwards, so the warning never consumes the
+    extraction budget.
     """
     driver = str(getattr(args, "uid_driver", "") or "")
     native_uid = getattr(args, "uid", None)
     show_uid = uid_module.format_uid(
         driver, str(getattr(args, "uid_native_id", ""))
     )
-    instance = _attachment_instance(args, backend, drivers)
-    wrapped = wrap_driver(instance, driver=driver)
-    target_config = _config_for_driver(config, driver, str(native or driver))
-    excluded: list[dict] = []
+    wrapped = session.backends.get(driver)
+    if wrapped is None:  # pragma: no cover - the caller opens the target driver
+        raise MailqueryError(
+            "E_INTERNAL",
+            "the attachment driver was not opened",
+            "run `mailquery doctor` and check the technical log",
+        )
+    target_config = _config_for_driver(config, driver)
     resolved = _resolved_scope(
-        target_config, wrapped, excluded, native=driver, with_mailboxes=False
+        target_config, {driver: wrapped}, with_mailboxes=False
     )
     declared = {_scope_account_uuid(scope) for scope in resolved}
-    try:
-        found = wrapped.find_message(native_uid)
-    except MessageNotFound as exc:
-        raise _attachment_not_found(show_uid, exc.hint) from None
-    except ExcludedStoreError as exc:
-        raise _excluded_store_error(show_uid, exc.entry) from None
+    found = wrapped.find_message(native_uid)
     if found is None:
         raise _attachment_not_found(show_uid)
     _row, mailbox = found
@@ -2023,8 +1635,6 @@ def _run_attachment(
             "declare the account in ~/.mailquery/config.toml",
             "the message belongs to an account that is not declared",
         )
-    # The driver may raise the protocol error when the message is S/MIME or
-    # unreadable; the ``wrap_driver`` wrapper maps it to a core error.
     entries = list(wrapped.attachments(native_uid) or [])
     if not entries:
         raise MailqueryError(
@@ -2047,7 +1657,7 @@ def _run_attachment(
         home_path,
         config.attachments,
         wrapped,
-        stream_guard=_attachment_stream_guard(driver),
+        stream_guard=AttachmentStreamGuard(driver),
     )
     timeout = _attachment_timeout(config)
     deadline = lambda: time.monotonic() + timeout  # noqa: E731
@@ -2217,917 +1827,32 @@ def _success_payload(
     return build_success_envelope(command, payload, generated_at=generated_at)
 
 
-# --------------------------------------------------------------------------- #
-# Doctor
-# --------------------------------------------------------------------------- #
-
-
-def _run_doctor(
-    home_path: Path,
-    mail_root: Path | None,
-    accounts_db: Path | None,
-    backend: Any,
-    log_level: str | None,
-    *,
-    json_output: bool = False,
-    failures: bool = False,
-    compact: bool = False,
-) -> int:
-    level, max_size_mb, json_log = _doctor_log_settings(home_path, log_level)
-    logger = _best_effort_logger(home_path, level, max_size_mb, json_log)
-    selected = None
-    run = _DoctorRun(home_path)
-    client = _CLIENT_NAMES["apple_mail"]
-    checks: list[dict] = []
-    try:
-        selected = _make_backend(home_path, mail_root, accounts_db, backend)
-        client = _CLIENT_NAMES.get(str(getattr(selected, "driver", "")), client)
-        _bind_command(selected, "doctor")
-        _bind_doctor_timeout(
-            selected, run, json_output, logger, client, failures, compact
-        )
-        registry = BackendRegistry()
-        checks = _collect_doctor_checks(home_path, selected, run, registry=registry)
-    except Exception as exc:  # noqa: BLE001 - doctor never raises
-        checks = [{"name": "doctor", "ok": False, "detail": error_detail(exc)}]
-    finally:
-        _close_backend(selected)
-    _emit_doctor_report(
-        checks,
-        list(run.plugins),
-        json_output,
-        logger,
-        client,
-        failures=failures,
-        compact=compact,
-    )
-    return 0
-
-
-def _bind_doctor_timeout(
-    backend: Any,
-    run: "_DoctorRun",
-    json_output: bool,
-    logger: Any,
-    client: str,
-    failures: bool = False,
-    compact: bool = False,
-) -> None:
-    """``doctor`` (Outlook): on a COM timeout, complete the report and exit 0.
-
-    The hook runs in the watchdog thread while the main thread is blocked in
-    COM: it completes the checks (the running check with the
-    timeout text, its dependents ``not evaluated``), writes the report in the
-    ``checks[]`` order, flushes and ends the process with ``os._exit(0)``. The
-    plugin sections were already calculated, so the report keeps them whole.
-    """
-    bind = getattr(backend, "bind_doctor_timeout", None)
-    if not callable(bind):
-        return
-
-    def finish(backend_checks: list[dict] | None, detail: str) -> None:
-        try:
-            checks = run.after_timeout(backend, backend_checks, detail)
-            _emit_doctor_report(
-                checks,
-                list(run.plugins),
-                json_output,
-                logger,
-                client,
-                failures=failures,
-                compact=compact,
-            )
-        finally:
-            for stream in (sys.stdout, sys.stderr):
-                try:
-                    stream.flush()
-                except Exception:  # noqa: BLE001 - best effort before os._exit
-                    pass
-            for handler in logging.getLogger("mailquery").handlers:
-                try:
-                    handler.flush()
-                except Exception:  # noqa: BLE001 - best effort before os._exit
-                    pass
-            os._exit(0)
-
-    bind(finish)
-
-
-def _emit_doctor_report(
-    checks: list[dict],
-    plugins: list[dict],
-    json_output: bool,
-    logger: Any,
-    client: str,
-    *,
-    failures: bool = False,
-    compact: bool = False,
-) -> None:
-    """Write the doctor payload (JSON or text report) and log the end line.
-
-    The payload always carries ``version``, the running application version.
-    With ``failures`` the payload keeps only the checks that fail and the ones
-    not evaluated, plus the ``not_evaluated`` names after ``checks``; the same
-    filtering applies to every plugin section. Checks and plugins are always
-    calculated whole, so ``failures`` only changes what is shown.
-    """
-    total_checks, passed_checks = _doctor_totals(checks, plugins)
-    if failures:
-        kept_checks, not_evaluated = _filter_doctor_checks(checks)
-        kept_plugins = _filter_doctor_plugins(plugins)
-        body = {
-            "version": __version__,
-            "checks": kept_checks,
-            "not_evaluated": not_evaluated,
-            "plugins": kept_plugins,
-            "warnings": [],
-        }
-    else:
-        body = {"version": __version__, "checks": checks, "plugins": plugins, "warnings": []}
-    payload = _success_payload("doctor", body)
-    if json_output:
-        write_json(payload, compact)
-    else:
-        sys.stdout.write(
-            _render_doctor_report(
-                payload,
-                client=client,
-                failures=failures,
-                totals=(passed_checks, total_checks),
-            )
-            + "\n"
-        )
-        sys.stdout.flush()
-    if logger is not None:
-        log_event(
-            logger,
-            logging.INFO,
-            (
-                ("command", "doctor"),
-                ("exit_code", 0),
-                ("checks", f"{passed_checks}/{total_checks}"),
-            ),
-            text="event=end",
-        )
-
-
-def _doctor_totals(checks: list[dict], plugins: list[dict]) -> tuple[int, int]:
-    """Total and passed checks of the whole report, plugin checks included."""
-    every = list(checks) + [
-        check
-        for plugin in plugins
-        for check in (plugin.get("checks") or [])
-        if isinstance(check, dict)
-    ]
-    return len(every), sum(1 for check in every if check.get("ok"))
-
-
-def _filter_doctor_checks(checks: list[dict]) -> tuple[list[dict], list[str]]:
-    """Split ``checks`` into the failing ones and the names of the not evaluated.
-
-    A check whose ``detail`` is exactly ``not evaluated: <check> failed`` was
-    skipped because a check it depends on failed; any other ``ok: false`` check
-    (a real failure or ``not evaluated: <concrete cause>``) is kept.
-    """
-    failing: list[dict] = []
-    not_evaluated: list[str] = []
-    for check in checks:
-        if check.get("ok"):
-            continue
-        detail = str(check.get("detail", ""))
-        if _NOT_EVALUATED_DETAIL.match(detail):
-            not_evaluated.append(str(check.get("name", "")))
-        else:
-            failing.append(check)
-    return failing, not_evaluated
-
-
-def _filter_doctor_plugins(plugins: list[dict]) -> list[dict]:
-    """Keep the plugins with a failing check or with a check not evaluated."""
-    kept: list[dict] = []
-    for plugin in plugins:
-        failing, not_evaluated = _filter_doctor_checks(plugin.get("checks") or [])
-        if not failing and not not_evaluated:
-            continue
-        kept.append(
-            {
-                "driver": plugin.get("driver", ""),
-                "checks": failing,
-                "not_evaluated": not_evaluated,
-            }
-        )
-    return kept
-
-
-def _render_doctor_report(
-    payload: dict,
-    *,
-    client: str = "Apple Mail",
-    failures: bool = False,
-    totals: tuple[int, int] | None = None,
-) -> str:
-    """Render the doctor payload as a human-readable report in help style."""
-    checks = [check for check in payload.get("checks") or [] if isinstance(check, dict)]
-    plugins = [
-        plugin for plugin in payload.get("plugins") or [] if isinstance(plugin, dict)
-    ]
-    warnings = [str(warning) for warning in payload.get("warnings") or []]
-    width = _help_width()
-    every_check = list(checks) + [
-        check
-        for plugin in plugins
-        for check in (plugin.get("checks") or [])
-        if isinstance(check, dict)
-    ]
-    name_width = min(
-        20, max((len(str(check.get("name", ""))) for check in every_check), default=0)
-    )
-
-    lines = [
-        "mailquery doctor - environment and read-only diagnosis",
-        f"Generated at: {payload.get('generated_at', now_iso())}",
-        "",
-    ]
-    if failures:
-        lines.extend(
-            _render_failure_sections(
-                payload, checks, plugins, name_width=name_width, width=width
-            )
-        )
-    else:
-        lines.append("Checks:")
-        lines.extend(_render_check_rows(checks, name_width=name_width, width=width))
-        for plugin in plugins:
-            lines.append("")
-            lines.append("Plugins:")
-            lines.append(f"  {plugin.get('driver', '')}")
-            lines.extend(
-                _render_check_rows(
-                    plugin.get("checks") or [],
-                    name_width=name_width,
-                    width=width,
-                    indent="    ",
-                )
-            )
-
-    if totals is None:
-        passed = sum(1 for check in every_check if check.get("ok"))
-        total = len(every_check)
-    else:
-        passed, total = totals
-    failed = total - passed
-    result = f"{passed}/{total} checks passed"
-    if failed:
-        result += f" ({failed} failed)"
-    lines.extend(["", f"Result: {result}"])
-    if warnings:
-        lines.extend(["", "Warnings:"])
-        lines.extend(f"  - {warning}" for warning in warnings)
-    lines.extend(
-        [
-            "",
-            "Notes:",
-            f"  This report is read-only with respect to {client}.",
-            "  mailquery writes only its own logs and temporaries under ~/.mailquery.",
-            "  Use `mailquery doctor --json` for the machine-readable payload.",
-        ]
-    )
-    return "\n".join(lines)
-
-
-def _render_failure_sections(
-    payload: dict,
-    checks: list[dict],
-    plugins: list[dict],
-    *,
-    name_width: int,
-    width: int,
-) -> list[str]:
-    """Sections of ``doctor --failures``: only failures and the not evaluated line."""
-    sections: list[list[str]] = []
-    top_rows = _render_check_rows(checks, name_width=name_width, width=width)
-    top_not_evaluated = [str(name) for name in payload.get("not_evaluated") or []]
-    if top_not_evaluated:
-        top_rows.append(f"not evaluated: {', '.join(top_not_evaluated)}")
-    if top_rows:
-        sections.append(["Checks:", *top_rows])
-    for plugin in plugins:
-        rows = _render_check_rows(
-            plugin.get("checks") or [], name_width=name_width, width=width, indent="    "
-        )
-        names = [str(name) for name in plugin.get("not_evaluated") or []]
-        if names:
-            rows.append(f"    not evaluated: {', '.join(names)}")
-        if rows:
-            sections.append(["Plugins:", f"  {plugin.get('driver', '')}", *rows])
-    if not sections:
-        return ["Checks:", "all checks passed"]
-    joined: list[str] = []
-    for index, section in enumerate(sections):
-        if index:
-            joined.append("")
-        joined.extend(section)
-    return joined
-
-
-def _render_check_rows(
-    checks: list[dict],
-    *,
-    name_width: int,
-    width: int,
-    indent: str = "  ",
-) -> list[str]:
-    """One aligned row per check, wrapping ``detail`` to the help width."""
-    rows: list[str] = []
-    for check in checks:
-        if not isinstance(check, dict):
-            continue
-        ok = bool(check.get("ok"))
-        status = "[ok]  " if ok else "[FAIL]"
-        name = str(check.get("name", ""))
-        detail = str(check.get("detail", "")).replace("\n", " ").strip()
-        prefix = f"{indent}{status} {name.ljust(name_width)}  "
-        wrapped = textwrap.wrap(detail, width=max(20, width - len(prefix))) or [""]
-        rows.append(prefix + wrapped[0])
-        for extra in wrapped[1:]:
-            rows.append(" " * len(prefix) + extra)
-    return rows
-
-
-class _DoctorRun:
-    """Progress of one ``doctor`` run, shared with the COM timeout hook.
-
-    ``checks`` holds the finished common checks by name, ``backend_checks`` the
-    backend's once they are done, ``config`` the parsed ``config.toml``,
-    ``driver_ok`` the outcome of the ``driver`` check per declared driver and
-    ``plugins`` the plugin sections, calculated before the backend checks so a
-    COM timeout still reports them whole.
-    """
-
-    def __init__(self, home_path: Path) -> None:
-        self.home_path = home_path
-        self.checks: dict[str, dict] = {}
-        self.backend_checks: list[dict] | None = None
-        self.config: Config | None = None
-        self.config_error: Exception | None = None
-        self.driver_ok: dict[str, bool] = {}
-        self.plugins: list[dict] = []
-
-    def record(self, name: str, ok: bool, detail: str) -> None:
-        self.checks[name] = {"name": name, "ok": bool(ok), "detail": str(detail)}
-
-    def ordered(self) -> list[dict]:
-        """``python``, ``home``, ``driver``, the backend's, then ``config``, ``state``, ``lock``."""
-        result = [
-            self.checks[name] for name in ("python", "home", "driver") if name in self.checks
-        ]
-        result.extend(self.backend_checks or [])
-        result.extend(
-            self.checks[name] for name in ("config", "state", "lock") if name in self.checks
-        )
-        return result
-
-    def after_timeout(
-        self, backend: Any, backend_checks: list[dict] | None, detail: str
-    ) -> list[dict]:
-        """The report after a COM timeout, without calling the mail client again.
-
-        With ``backend_checks`` the timeout hit a backend check: the ``config``
-        resolution then depends on a failed check and is ``not evaluated``.
-        Without them it hit the ``config`` resolution, which takes ``detail``.
-        """
-        if backend_checks is not None:
-            self.backend_checks = [dict(check) for check in backend_checks]
-            _record_config_check(self, backend)
-        else:
-            self.record("config", False, detail)
-        return self.ordered()
-
-
-def _collect_doctor_checks(
-    home_path: Path,
-    backend: Any,
-    run: _DoctorRun | None = None,
-    *,
-    registry: BackendRegistry | None = None,
-) -> list[dict]:
-    """Common checks plus ``backend.doctor_checks()``, in report order.
-
-    Evaluation order: the checks that never call the mail client first
-    (``python``, ``home``, ``config`` syntax, ``driver``, ``state``, ``lock``),
-    then the plugin sections (each plugin call has its own deadline) and last
-    the backend checks and the ``config`` resolution.
-    """
-    run = run if run is not None else _DoctorRun(home_path)
-    registry = registry if registry is not None else BackendRegistry()
-
-    # python -----------------------------------------------------------------
-    version_text = ".".join(str(part) for part in sys.version_info[:3])
-    run.record("python", sys.version_info >= (3, 11), version_text)
-
-    # home -------------------------------------------------------------------
-    try:
-        ensure_app_home(home_path)
-        problems: list[str] = []
-        windows = sys.platform == "win32"
-        for name in (None,) + tuple(APP_HOME_SUBDIRS):
-            directory = home_path if name is None else home_path / name
-            if not directory.is_dir():
-                problems.append(f"missing {directory.name or directory}")
-                continue
-            if windows:
-                continue  # POSIX modes are meaningless on Windows
-            mode = stat.S_IMODE(directory.stat().st_mode)
-            if mode != 0o700:
-                problems.append(f"{directory.name or directory} mode={oct(mode)}")
-        if windows and not problems:
-            # Windows: the home must exist and be writable (probe file).
-            probe = home_path / "tmp" / f".doctor-probe-{os.getpid()}"
-            try:
-                probe.write_bytes(b"")
-                probe.unlink()
-            except OSError as exc:
-                problems.append(f"not writable: {exc.strerror or exc}")
-        if problems:
-            run.record("home", False, "; ".join(problems))
-        elif windows:
-            run.record("home", True, f"{home_path} (writable)")
-        else:
-            run.record("home", True, f"{home_path} (mode 0700)")
-    except OSError as exc:
-        run.record("home", False, f"cannot create {home_path}: {exc.strerror or exc}")
-
-    # config syntax (always validated; reported by the config check) -----------
-    try:
-        run.config = load_config(home_path, registry=registry)
-    except Exception as exc:  # noqa: BLE001 - diagnostics only
-        run.config_error = exc
-
-    # driver (declared drivers: installed, plugin_api=1, valid capabilities) ---
-    _record_driver_check(run, backend, registry)
-
-    # state ------------------------------------------------------------------
-    try:
-        state_store = StateStore(home_path, registry.is_installed)
-        state = state_store.load()
-        info = state_store.load_info
-        lookback = run.config.new.lookback if run.config is not None else DEFAULT_LOOKBACK
-        if not info.exists:
-            run.record(
-                "state",
-                True,
-                "no state yet; the next new run is a first run and emits the messages "
-                f"received in the last {lookback} before the newest message",
-            )
-        else:
-            schema_label = (
-                "schema: 1 (migration pending)"
-                if info.migration_pending
-                else "schema: 2"
-            )
-            if state.cursor is None:
-                detail = f"{schema_label}; no cursor yet"
-            else:
-                detail = "{}; cursor last_date_received={} last_uid={}".format(
-                    schema_label,
-                    state.cursor.last_date_received,
-                    state.cursor.last_uid,
-                )
-            if info.pruned_emitted_uids:
-                detail += (
-                    "; pruned {} emitted uid(s) of uninstalled drivers: {}".format(
-                        info.pruned_emitted_uids,
-                        ", ".join(info.pruned_drivers),
-                    )
-                )
-            run.record("state", True, detail)
-    except Exception as exc:  # noqa: BLE001 - diagnostics only
-        run.record("state", False, error_detail(exc))
-
-    # lock -------------------------------------------------------------------
-    lock_path = home_path / "locks" / _LOCK_FILENAME
-    try:
-        lock = RunLock(home_path)
-        lock.acquire()
-        try:
-            run.record("lock", True, f"available: {lock_path}")
-        finally:
-            lock.release()
-    except MailqueryError as exc:
-        if exc.code == "E_LOCKED":
-            run.record("lock", False, f"held by another mailquery process: {lock_path}")
-        else:
-            run.record("lock", False, error_detail(exc))
-    except Exception as exc:  # noqa: BLE001 - diagnostics only
-        run.record("lock", False, error_detail(exc))
-
-    # plugins (before the backend checks: each plugin call has its own deadline)
-    run.plugins = _collect_plugin_sections(run, backend, registry)
-
-    # backend checks (store/pywin32, ..., accounts_db/object_model_guard) ------
-    try:
-        backend_checks = [dict(check) for check in backend.doctor_checks()]
-    except Exception as exc:  # noqa: BLE001 - diagnostics only
-        backend_checks = [{"name": "backend", "ok": False, "detail": error_detail(exc)}]
-    run.backend_checks = backend_checks
-
-    # config resolution --------------------------------------------------------
-    _record_config_check(run, backend)
-    return run.ordered()
-
-
-def _collect_plugin_sections(
-    run: _DoctorRun, backend: Any, registry: BackendRegistry
-) -> list[dict]:
-    """One ``{"driver", "checks"}`` section per external driver declared in ``[scope]``.
-
-    The order is the first block of each driver. A plugin that did not pass the
-    common ``driver`` check is not opened: its only check is ``config`` with
-    ``not evaluated: driver failed``. A plugin that cannot be opened, whose
-    ``doctor_checks()`` fails (exception, invalid result or timeout) or whose
-    ``config`` blocks do not resolve reports ``ok: false`` and the rest of the
-    report is unchanged. Every plugin is closed when its section is done.
-    """
-    if run.config is None:
-        return []
-    native = _backend_driver_name(backend)
-    sections: list[dict] = []
-    for driver in declared_drivers(run.config, native=native or None):
-        if driver == native:
-            continue
-        if not run.driver_ok.get(driver, True):
-            checks = [
-                {"name": "config", "ok": False, "detail": "not evaluated: driver failed"}
-            ]
-        else:
-            checks = _plugin_checks(run.home_path, run.config, driver, registry)
-        sections.append({"driver": driver, "checks": checks})
-    return sections
-
-
-def _plugin_checks(
-    home_path: Path, config: Config, driver: str, registry: BackendRegistry
-) -> list[dict]:
-    """Checks of one declared plugin: its ``doctor_checks()``, then ``config``."""
-    checks: list[dict] = []
-    instance: Any = None
-    context = PluginContext(
-        home=home_path, tmp_dir=home_path / "tmp", native_ids=None
-    )
-    try:
-        instance = registry.open_drivers([driver], context=context)[driver]
-    except Exception as exc:  # noqa: BLE001 - diagnostics only
-        checks.append(
-            {"name": "plugin", "ok": False, "detail": _plugin_failure_detail(driver, exc)}
-        )
-        checks.append(
-            {"name": "config", "ok": False, "detail": "not evaluated: plugin failed"}
-        )
-        return checks
-    try:
-        returned = call_driver(
-            "doctor_checks", lambda: instance.doctor_checks(), driver=driver
-        )
-    except Exception as exc:  # noqa: BLE001 - diagnostics only
-        checks.append(
-            {"name": "plugin", "ok": False, "detail": _plugin_failure_detail(driver, exc)}
-        )
-    else:
-        if _valid_doctor_checks(returned):
-            checks.extend(
-                {
-                    "name": item["name"],
-                    "ok": item["ok"],
-                    "detail": item["detail"],
-                }
-                for item in returned
-            )
-        else:
-            checks.append(
-                {
-                    "name": "plugin",
-                    "ok": False,
-                    "detail": (
-                        f"E_PLUGIN_FAILED: driver '{driver}' returned an invalid "
-                        "result for doctor_checks"
-                    ),
-                }
-            )
-    try:
-        checks.append(_plugin_config_check(config, driver, instance))
-    finally:
-        _close_backend(instance)
-    return checks
-
-
-def _valid_doctor_checks(value: Any) -> bool:
-    """Whether ``doctor_checks()`` returned a list of valid plugin checks.
-
-    Every item is a mapping with exactly ``name``, ``ok`` and ``detail``; the
-    name is unique in the plugin, is not one of the names the core owns and the
-    detail is one line.
-    """
-    if not isinstance(value, (list, tuple)):
-        return False
-    seen: set[str] = set()
-    for item in value:
-        if not isinstance(item, Mapping) or set(item) != {"name", "ok", "detail"}:
-            return False
-        name = item["name"]
-        if not isinstance(name, str) or name in _DOCTOR_PLUGIN_RESERVED_CHECKS:
-            return False
-        if name in seen:
-            return False
-        seen.add(name)
-        if not isinstance(item["ok"], bool):
-            return False
-        detail = item["detail"]
-        if not isinstance(detail, str) or "\n" in detail or "\r" in detail:
-            return False
-    return True
-
-
-def _plugin_failure_detail(driver: str, exc: Exception) -> str:
-    """One-line detail of a failing plugin check: ``E_PLUGIN_FAILED: …`` or the timeout."""
-    if isinstance(exc, MailqueryError):
-        if exc.code == "E_CLIENT_TIMEOUT":
-            return f"timeout after 30 s: plugin '{driver}' did not respond"
-        hint = f" (hint: {exc.hint})" if exc.hint else ""
-        return f"E_PLUGIN_FAILED: {exc.message}{hint}"
-    return f"E_PLUGIN_FAILED: {error_detail(exc)}"
-
-
-def _plugin_config_check(config: Config, driver: str, instance: Any) -> dict:
-    """``config`` of one plugin: resolve its ``[scope]`` blocks with its own API.
-
-    The detail and the errors use the format of the native ``config`` check
-    (``<key> → <label> (<uuid>): INBOX, …`` or ``<key>: <code>: <message>
-    (hint: …)``). The ``accounts``/``mailboxes``/``resolve_mailbox`` calls go
-    through the driver wrapper, so each one has the plugin deadline.
-    """
-    try:
-        wrapped = wrap_driver(instance, driver=driver)
-        filtered = _config_for_driver(config, driver, driver)
-        problems: list[str] = []
-        lines: list[str] = []
-        for entry in filtered.scopes:
-            try:
-                resolved = resolve_scope(
-                    replace(filtered, scopes=(entry,)), wrapped, native=driver
-                )
-            except MailqueryError as exc:
-                hint = f" (hint: {exc.hint})" if exc.hint else ""
-                problems.append(f"{entry.key}: {exc.code}: {exc.message}{hint}")
-                continue
-            except Exception as exc:  # noqa: BLE001 - diagnostics only
-                problems.append(f"{entry.key}: {error_detail(exc)}")
-                continue
-            for scope in resolved:
-                folders = [
-                    mailbox["path"]
-                    for mailbox in scope.mailboxes
-                    if not mailbox["is_inbox"]
-                ]
-                lines.append(
-                    f"{entry.key} → {scope.account_label} ({scope.account_uuid}): "
-                    + ", ".join(["INBOX"] + folders)
-                )
-        if problems:
-            return {"name": "config", "ok": False, "detail": "; ".join(problems)}
-        detail = "; ".join(lines) or f"0 account block(s) declared for driver {driver}"
-        return {"name": "config", "ok": True, "detail": detail}
-    except Exception as exc:  # noqa: BLE001 - diagnostics only
-        return {"name": "config", "ok": False, "detail": error_detail(exc)}
-
-
-def _backend_driver_name(backend: Any) -> str:
-    """Driver of the backend under diagnosis (protocol v1 ``driver``; tolerant of doubles)."""
-    driver = getattr(backend, "driver", None)
-    return str(driver) if driver else ""
-
-
-def _bool_text(value: Any) -> str:
-    """``true``/``false`` for the doctor detail."""
-    if value is True:
-        return "true"
-    if value is False:
-        return "false"
-    return str(value)
-
-
-def _format_driver_metadata(metadata: dict[str, Any]) -> str:
-    """One ``driver`` detail entry: api, package version and the capability map."""
-    capabilities = metadata.get("capabilities") or {}
-    return (
-        f"{metadata.get('driver')} (api={metadata.get('plugin_api')}; "
-        f"pkg {metadata.get('version')}; "
-        f"network={_bool_text(capabilities.get('network'))}; "
-        f"readonly={capabilities.get('readonly', 'unknown')}; "
-        f"body_local={_bool_text(capabilities.get('body_local'))}; "
-        f"attachments={capabilities.get('attachments', 'unknown')}; "
-        f"native_order={capabilities.get('native_order', 'unknown')})"
-    )
-
-
-def _driver_failure_detail(driver: str, exc: Exception) -> str:
-    """Failure entry of the ``driver`` check: reason and hint of the error."""
-    if isinstance(exc, MailqueryError):
-        hint = f" (hint: {exc.hint})" if exc.hint else ""
-        return f"{driver}: {exc.code}: {exc.message}{hint}"
-    return f"{driver}: {error_detail(exc)}"
-
-
-def _backend_driver_metadata(backend: Any) -> dict[str, Any]:
-    """Metadata of a backend that the registry does not know (injected test doubles)."""
-    capabilities = getattr(backend, "capabilities", None)
-    return {
-        "driver": _backend_driver_name(backend),
-        "plugin_api": getattr(backend, "plugin_api", None),
-        "version": package_version(),
-        "capabilities": dict(capabilities) if isinstance(capabilities, Mapping) else {},
-    }
-
-
-def _native_driver_metadata(backend: Any, registry: BackendRegistry) -> dict[str, Any]:
-    """Metadata of the native driver: from the registry, or from the injected instance."""
-    driver = _backend_driver_name(backend)
-    if driver and registry.is_installed(driver):
-        return registry.info(driver)
-    return _backend_driver_metadata(backend)
-
-
-def _record_driver_check(run: _DoctorRun, backend: Any, registry: BackendRegistry) -> None:
-    """``driver``: every declared driver is installed with a valid API 1 contract.
-
-    The native driver of the platform (the backend under diagnosis) is listed
-    first when a ``[scope]`` block has no prefix; the explicitly declared drivers
-    follow in config order. An invalid config is reported by the ``config``
-    check, so this one validates only the native driver and says that the
-    declared drivers are unknown. Without any ``[scope]`` block only the native
-    driver is validated and the detail says ``no declared drivers``.
-    """
-    native = _backend_driver_name(backend)
-    details: list[str] = []
-    ok = True
-    if run.config_error is not None:
-        drivers = (native,) if native else ()
-        suffix = "declared drivers: unknown (config failed)"
-    else:
-        config = run.config if run.config is not None else Config(home=run.home_path)
-        drivers = declared_drivers(config, native=native)
-        if not config.has_scopes:
-            drivers = (native,) if native else ()
-            suffix = "no declared drivers"
-        else:
-            suffix = ""
-    for driver in drivers:
-        driver_ok = True
-        try:
-            if driver == native:
-                metadata = _native_driver_metadata(backend, registry)
-            else:
-                metadata = registry.info(driver)
-        except Exception as exc:  # noqa: BLE001 - diagnostics only
-            driver_ok = False
-            ok = False
-            details.append(_driver_failure_detail(driver, exc))
-        else:
-            details.append(_format_driver_metadata(metadata))
-        run.driver_ok[driver] = driver_ok
-    if suffix:
-        details.append(suffix)
-    run.record("driver", ok, "; ".join(details) or "no declared drivers")
-
-
-def _record_config_check(run: _DoctorRun, backend: Any) -> None:
-    """``config``: syntax plus the resolution of the ``[scope]`` blocks.
-
-    The resolution depends first on the ``driver`` check and then on a
-    check of the backend; when one failed, the mail client is
-    not called and the detail says ``not evaluated: <check> failed``. Blocks of
-    a driver other than the native one are not resolved here (their plugin
-    section resolves them), so a config with only plugin blocks reports
-    ``0 account block(s) declared for driver <native>`` with ``ok=true``. A
-    declared account that resolves to an excluded store (Outlook) adds
-    ``W_STORE_EXCLUDED`` to the detail, which keeps ``ok=true``.
-    """
-    by_name = {str(check.get("name")): check for check in run.backend_checks or []}
-    dependency = _RESOLUTION_DEPENDENCY.get(str(getattr(backend, "driver", "")))
-    dependency_ok = dependency is None or bool(by_name.get(dependency, {}).get("ok"))
-    driver_check = run.checks.get("driver")
-    driver_ok = bool(driver_check.get("ok")) if driver_check is not None else True
-    first_failure = None
-    if not driver_ok:
-        first_failure = "driver"
-    elif not dependency_ok:
-        first_failure = dependency
-    native = _backend_driver_name(backend)
-    try:
-        if run.config_error is not None:
-            raise run.config_error
-        config = run.config if run.config is not None else load_config(run.home_path)
-        config_path = run.home_path / "config.toml"
-        if not config.has_scopes:
-            if config_path.is_file():
-                prefix = "config.toml exists but declares no [scope.*] blocks"
-            else:
-                prefix = "no config.toml (optional)"
-            if first_failure is not None:
-                detail = (
-                    f"{prefix}; 0 account block(s) declared; available accounts: unknown "
-                    f"({first_failure} failed)"
-                )
-            elif backend.labels_available:
-                accounts = [
-                    a
-                    for a in backend.accounts()
-                    if a.get("labelled", True) and a.get("excluded") is None
-                ]
-                if accounts:
-                    available = ", ".join(account["label"] for account in accounts)
-                    detail = (
-                        f"{prefix}; 0 account block(s) declared; available: {available} "
-                        "(declare one in config.toml to observe it; commands return "
-                        "W_NO_ACCOUNTS)"
-                    )
-                else:
-                    detail = (
-                        f"{prefix}; 0 account block(s) declared; no visible accounts "
-                        "found (commands return W_NO_ACCOUNTS)"
-                    )
-            else:
-                detail = (
-                    f"{prefix}; 0 account block(s) declared; available accounts: unknown "
-                    "(Accounts4.sqlite unavailable)"
-                )
-            run.record("config", True, detail)
-        else:
-            problems = []
-            lines: list[str] = []
-            excluded: list[dict] = []
-            if first_failure is not None:
-                problems.append(f"not evaluated: {first_failure} failed")
-            else:
-                for entry in config.scopes:
-                    if entry.driver is not None and entry.driver != native:
-                        # Blocks of another driver are resolved by that plugin's
-                        # own ``config`` check; the native check never lists them.
-                        continue
-                    try:
-                        resolved = resolve_scope(
-                            replace(config, scopes=(entry,)), backend, excluded=excluded
-                        )
-                    except MailqueryError as exc:
-                        hint = f" (hint: {exc.hint})" if exc.hint else ""
-                        problems.append(f"{entry.key}: {exc.code}: {exc.message}{hint}")
-                        continue
-                    except Exception as exc:  # noqa: BLE001 - diagnostics only
-                        problems.append(f"{entry.key}: {error_detail(exc)}")
-                        continue
-                    for scope in resolved:
-                        folders = [
-                            mailbox["path"]
-                            for mailbox in scope.mailboxes
-                            if not mailbox["is_inbox"]
-                        ]
-                        lines.append(
-                            f"{entry.key} → {scope.account_label} ({scope.account_uuid}): "
-                            + ", ".join(["INBOX"] + folders)
-                        )
-            # W_STORE_EXCLUDED of each declared excluded store, once.
-            lines.extend(_store_excluded_warning(entry) for entry in excluded)
-            if problems:
-                run.record("config", False, "; ".join(problems))
-            elif lines:
-                run.record("config", True, "; ".join(lines))
-            else:
-                # Every block belongs to another driver: the native check
-                # declares none and the plugin sections resolve them.
-                run.record(
-                    "config", True, f"0 account block(s) declared for driver {native}"
-                )
-    except Exception as exc:  # noqa: BLE001 - diagnostics only
-        run.record("config", False, error_detail(exc))
-
-
-# --------------------------------------------------------------------------- #
-# Rendering, logging and small helpers
-# --------------------------------------------------------------------------- #
+def _error_payload(error: MailqueryError, command: str, driver: str = "") -> dict:
+    """Flat error envelope of one failure or of an aggregated plugin failure."""
+    plugin_code = getattr(error, "plugin_code", None)
+    if driver and plugin_code and getattr(error, "failures", None) is None:
+        line = format_error_line(driver, error.code, error.message, plugin_code)
+        return build_error_payload(command, error.code, [line], error.hint)
+    return error.to_payload(command)
 
 
 def _report_error(
-    error: MailqueryError, command: str | None, *, compact: bool = False
+    error: MailqueryError,
+    command: str | None,
+    *,
+    compact: bool = False,
+    driver: str = "",
 ) -> int:
-    """Write the error JSON and the human summary, both with the sanitized texts."""
-    payload = error.to_payload(command or "-")
+    """Write the flat error JSON and the human summary, both with sanitized texts."""
+    payload = _error_payload(error, command or "-", driver)
     write_json(payload, compact)
-    message = payload["error"]["message"]
-    hint = payload["error"]["hint"]
-    sys.stderr.write(f"mailquery: {error.code}: {message}\n")
+    for line in payload["errors"]:
+        sys.stderr.write(f"mailquery: {line}\n")
+    hint = payload.get("hint")
     if hint:
         sys.stderr.write(f"mailquery: hint: {hint}\n")
     sys.stderr.flush()
-    return error.exit_code
+    return exit_code_for(str(payload["code"]))
 
 
 def _log_error(logger: Any, command: str, error: MailqueryError) -> None:
@@ -3171,53 +1896,6 @@ def _log_error(logger: Any, command: str, error: MailqueryError) -> None:
 def _warning_code(warning: Any) -> str:
     """Return the ``W_*`` code of a rendered warning, without its detail."""
     return str(warning).split(":", 1)[0].strip()
-
-
-def _best_effort_logger(
-    home_path: Path,
-    level: str | None,
-    max_size_mb: int = DEFAULT_MAX_SIZE_MB,
-    json: bool = False,
-) -> Any:
-    try:
-        ensure_app_home(home_path)
-        _close_logging_handlers()
-        setup_logging(home_path, level or DEFAULT_LOG_LEVEL, max_size_mb, json)
-    except Exception:  # noqa: BLE001 - logging is never fatal
-        return None
-    return get_logger("mailquery.cli")
-
-
-def _doctor_log_settings(
-    home_path: Path, log_level: str | None
-) -> tuple[str, int, bool]:
-    """Resolve doctor logging settings: flag > config > defaults."""
-    try:
-        config = load_config(home_path)
-    except Exception:  # noqa: BLE001 - doctor diagnoses broken configs itself
-        return log_level or DEFAULT_LOG_LEVEL, DEFAULT_MAX_SIZE_MB, False
-    return (
-        log_level or config.logging.level,
-        config.logging.max_size_mb,
-        config.logging.json,
-    )
-
-
-def _close_logging_handlers() -> None:
-    """Close handlers before reconfiguring logging.
-
-    ``mailquery.main`` may run several times in one process (tests, embedding);
-    ``logging_setup.setup_logging`` clears the handler list, so closing the
-    previous file handler first avoids leaking descriptors and ``ResourceWarning``
-    noise on ``stderr``.
-    """
-    logger = logging.getLogger("mailquery")
-    for handler in list(logger.handlers):
-        try:
-            handler.close()
-        except Exception:  # noqa: BLE001 - closing is best effort
-            pass
-    logger.handlers.clear()
 
 
 def _system_exit_code(exc: SystemExit) -> int:
