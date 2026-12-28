@@ -1,12 +1,14 @@
-"""Tests for :mod:`mailquery.store` against the synthetic Apple Mail store."""
+"""Tests for :mod:`mailquery_plugins.apple_mail.store` against the synthetic Apple Mail store."""
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import os
 import plistlib
 import shutil
 import sqlite3
+import sys
 import unicodedata
 import unittest
 from pathlib import Path
@@ -14,9 +16,10 @@ from unittest import mock
 from urllib.parse import quote
 
 from tests.fixtures import make_fixtures as fixtures
-from mailquery import store as store_module
-from mailquery.errors import MailqueryError
-from mailquery.store import (
+from mailquery.plugins import PluginError, Reason
+from mailquery_plugins.apple_mail import store as store_module
+from mailquery_plugins.apple_mail import store_query as store_query_module
+from mailquery_plugins.apple_mail.store import (
     REQUIRED_COLUMNS,
     StoreVersion,
     detect_version,
@@ -88,18 +91,18 @@ class DetectVersionTests(StoreTestCase, unittest.TestCase):
         self.assertEqual(version.version, fixtures.VERSION)
 
     def test_missing_mail_root_raises_store_not_found(self) -> None:
-        with self.assertRaises(MailqueryError) as ctx:
+        with self.assertRaises(PluginError) as ctx:
             detect_version(self.fx.root / "does-not-exist")
-        self.assertEqual(ctx.exception.code, "E_STORE_NOT_FOUND")
-        self.assertEqual(ctx.exception.exit_code, 3)
+        self.assertEqual(ctx.exception.reason, Reason.STORE_NOT_FOUND)
+        self.assertEqual(ctx.exception.plugin_code, "E_APPLE_MAIL_STORE_NOT_FOUND")
         self.assertTrue(ctx.exception.hint)
 
     def test_mail_root_that_is_a_file_raises_store_not_found(self) -> None:
         path = self.fx.root / "not-a-directory"
         path.write_text("x", encoding="utf-8")
-        with self.assertRaises(MailqueryError) as ctx:
+        with self.assertRaises(PluginError) as ctx:
             detect_version(path)
-        self.assertEqual(ctx.exception.code, "E_STORE_NOT_FOUND")
+        self.assertEqual(ctx.exception.reason, Reason.STORE_NOT_FOUND)
 
     def test_unsupported_version_raises_schema_unsupported(self) -> None:
         self.write_plist(
@@ -108,18 +111,18 @@ class DetectVersionTests(StoreTestCase, unittest.TestCase):
                 "VersionDirectoryIdentifiers": {"V8": fixtures.VERSION_UUID},
             }
         )
-        with self.assertRaises(MailqueryError) as ctx:
+        with self.assertRaises(PluginError) as ctx:
             detect_version(self.fx.mail_root)
-        self.assertEqual(ctx.exception.code, "E_SCHEMA_UNSUPPORTED")
-        self.assertEqual(ctx.exception.exit_code, 3)
-        self.assertIn("V8", ctx.exception.message)
+        self.assertEqual(ctx.exception.reason, Reason.SCHEMA_UNSUPPORTED)
+        self.assertEqual(ctx.exception.plugin_code, "E_APPLE_MAIL_SCHEMA_UNSUPPORTED")
+        self.assertIn("V8", ctx.exception.detail)
         self.assertIn("V10", ctx.exception.hint)
 
     def test_missing_version_directory_raises_store_not_found(self) -> None:
         shutil.rmtree(self.fx.mail_root / fixtures.VERSION)
-        with self.assertRaises(MailqueryError) as ctx:
+        with self.assertRaises(PluginError) as ctx:
             detect_version(self.fx.mail_root)
-        self.assertEqual(ctx.exception.code, "E_STORE_NOT_FOUND")
+        self.assertEqual(ctx.exception.reason, Reason.STORE_NOT_FOUND)
 
     def test_missing_plist_falls_back_to_disk(self) -> None:
         (self.fx.mail_root / "PersistenceInfo.plist").unlink()
@@ -142,10 +145,10 @@ class DetectVersionTests(StoreTestCase, unittest.TestCase):
         with mock.patch.object(
             store_module.Path, "read_bytes", side_effect=PermissionError("denied")
         ):
-            with self.assertRaises(MailqueryError) as ctx:
+            with self.assertRaises(PluginError) as ctx:
                 detect_version(self.fx.mail_root)
-        self.assertEqual(ctx.exception.code, "E_PERMISSION")
-        self.assertEqual(ctx.exception.exit_code, 3)
+        self.assertEqual(ctx.exception.reason, Reason.PERMISSION)
+        self.assertEqual(ctx.exception.plugin_code, "E_APPLE_MAIL_STORE_PERMISSION")
         self.assertIn("Full Disk Access", ctx.exception.hint)
 
 
@@ -248,18 +251,44 @@ class OpenStoreStrategyTests(StoreTestCase, unittest.TestCase):
             connection.commit()
         finally:
             connection.close()
-        with self.assertRaises(MailqueryError) as ctx:
+        with self.assertRaises(PluginError) as ctx:
             self.open_store()
-        self.assertEqual(ctx.exception.code, "E_SCHEMA_UNSUPPORTED")
-        self.assertEqual(ctx.exception.exit_code, 3)
-        self.assertIn("labels", ctx.exception.message)
+        self.assertEqual(ctx.exception.reason, Reason.SCHEMA_UNSUPPORTED)
+        self.assertIn("labels", ctx.exception.detail)
         self.assertEqual(self.leftover_tmp_dirs(), [])
 
     def test_missing_envelope_index(self) -> None:
         self.fx.envelope_index.unlink()
-        with self.assertRaises(MailqueryError) as ctx:
+        with self.assertRaises(PluginError) as ctx:
             self.open_store()
-        self.assertEqual(ctx.exception.code, "E_STORE_NOT_FOUND")
+        self.assertEqual(ctx.exception.reason, Reason.STORE_NOT_FOUND)
+
+    def test_probe_envelope_index_reports_copy_strategy(self) -> None:
+        version = detect_version(self.fx.mail_root)
+        self.assertEqual(
+            store_module.probe_envelope_index(version, self.tmp_root), "copy_ro"
+        )
+        self.assertEqual(self.leftover_tmp_dirs(), [])
+
+    def test_probe_envelope_index_reports_live_strategy(self) -> None:
+        writer = sqlite3.connect(self.fx.envelope_index)
+        try:
+            writer.execute("PRAGMA journal_mode=WAL")
+            writer.execute("INSERT INTO subjects (subject) VALUES ('probe-wal')")
+            writer.commit()
+            version = detect_version(self.fx.mail_root)
+            self.assertEqual(
+                store_module.probe_envelope_index(version, self.tmp_root), "live_ro"
+            )
+        finally:
+            writer.close()
+
+    def test_probe_envelope_index_missing_index(self) -> None:
+        self.fx.envelope_index.unlink()
+        version = detect_version(self.fx.mail_root)
+        with self.assertRaises(PluginError) as ctx:
+            store_module.probe_envelope_index(version, self.tmp_root)
+        self.assertEqual(ctx.exception.reason, Reason.STORE_NOT_FOUND)
 
     def test_fingerprint_reports_full_schema(self) -> None:
         opened = self.open_store()
@@ -287,20 +316,20 @@ class OpenStoreStrategyTests(StoreTestCase, unittest.TestCase):
 
     def test_db_busy_after_one_retry(self) -> None:
         with mock.patch.object(
-            store_module,
+            store_query_module,
             "_connect_readonly",
             side_effect=sqlite3.OperationalError("database is locked"),
-        ) as connect, mock.patch.object(store_module.time, "sleep") as sleep:
-            with self.assertRaises(MailqueryError) as ctx:
+        ) as connect, mock.patch.object(store_query_module.time, "sleep") as sleep:
+            with self.assertRaises(PluginError) as ctx:
                 self.open_store()
-        self.assertEqual(ctx.exception.code, "E_DB_BUSY")
-        self.assertEqual(ctx.exception.exit_code, 5)
+        self.assertEqual(ctx.exception.reason, Reason.BUSY)
+        self.assertEqual(ctx.exception.plugin_code, "E_APPLE_MAIL_STORE_BUSY")
         self.assertEqual(connect.call_count, 2)
         sleep.assert_called_once_with(0.1)
         self.assertEqual(self.leftover_tmp_dirs(), [])
 
     def test_db_busy_retry_succeeds(self) -> None:
-        real_connect = store_module._connect_readonly
+        real_connect = store_query_module._connect_readonly
         attempts: list[int] = []
 
         def flaky_connect(path):
@@ -310,8 +339,8 @@ class OpenStoreStrategyTests(StoreTestCase, unittest.TestCase):
             return real_connect(path)
 
         with mock.patch.object(
-            store_module, "_connect_readonly", side_effect=flaky_connect
-        ) as connect, mock.patch.object(store_module.time, "sleep") as sleep:
+            store_query_module, "_connect_readonly", side_effect=flaky_connect
+        ) as connect, mock.patch.object(store_query_module.time, "sleep") as sleep:
             opened = self.open_store()
             try:
                 self.assertEqual(opened.strategy, "copy_ro")
@@ -328,10 +357,9 @@ class OpenStoreStrategyTests(StoreTestCase, unittest.TestCase):
 
         before = _snapshot(self.fx.mail_root)
         with tcc_denied() as connect:
-            with self.assertRaises(MailqueryError) as ctx:
+            with self.assertRaises(PluginError) as ctx:
                 self.open_store()
-        self.assertEqual(ctx.exception.code, "E_PERMISSION")
-        self.assertEqual(ctx.exception.exit_code, 3)
+        self.assertEqual(ctx.exception.reason, Reason.PERMISSION)
         self.assertIn("Full Disk Access", ctx.exception.hint)
         self.assertGreaterEqual(connect.call_count, 1)
         self.assertEqual(self.leftover_tmp_dirs(), [])
@@ -343,10 +371,9 @@ class OpenStoreStrategyTests(StoreTestCase, unittest.TestCase):
         error = OSError(5, "Input/output error")
         self.assertNotIsInstance(error, PermissionError)
         with mock.patch("sqlite3.connect", side_effect=error):
-            with self.assertRaises(MailqueryError) as ctx:
+            with self.assertRaises(PluginError) as ctx:
                 self.open_store()
-        self.assertEqual(ctx.exception.code, "E_PERMISSION")
-        self.assertEqual(ctx.exception.exit_code, 3)
+        self.assertEqual(ctx.exception.reason, Reason.PERMISSION)
         self.assertIn("Full Disk Access", ctx.exception.hint)
         self.assertEqual(self.leftover_tmp_dirs(), [])
 
@@ -356,11 +383,12 @@ class OpenStoreStrategyTests(StoreTestCase, unittest.TestCase):
         from tests.mocks import db_busy
 
         before = _snapshot(self.fx.mail_root)
-        with db_busy() as connect, mock.patch.object(store_module.time, "sleep") as sleep:
-            with self.assertRaises(MailqueryError) as ctx:
+        with db_busy() as connect, mock.patch.object(
+            store_query_module.time, "sleep"
+        ) as sleep:
+            with self.assertRaises(PluginError) as ctx:
                 self.open_store()
-        self.assertEqual(ctx.exception.code, "E_DB_BUSY")
-        self.assertEqual(ctx.exception.exit_code, 5)
+        self.assertEqual(ctx.exception.reason, Reason.BUSY)
         self.assertEqual(connect.call_count, 2)
         sleep.assert_called_once_with(0.1)
         self.assertEqual(self.leftover_tmp_dirs(), [])
@@ -368,19 +396,20 @@ class OpenStoreStrategyTests(StoreTestCase, unittest.TestCase):
 
     def test_non_busy_operational_error_maps_to_store_not_found(self) -> None:
         with mock.patch.object(
-            store_module,
+            store_query_module,
             "_connect_readonly",
             side_effect=sqlite3.OperationalError("unable to open database file"),
         ):
-            with self.assertRaises(MailqueryError) as ctx:
+            with self.assertRaises(PluginError) as ctx:
                 self.open_store()
-        self.assertEqual(ctx.exception.code, "E_STORE_NOT_FOUND")
+        self.assertEqual(ctx.exception.reason, Reason.STORE_NOT_FOUND)
 
     def test_refuses_temporary_directory_inside_mail_root(self) -> None:
         inside = self.fx.mail_root / "tmp"
-        with self.assertRaises(MailqueryError) as ctx:
+        with self.assertRaises(PluginError) as ctx:
             open_store(self.fx.mail_root, tmp_root=inside)
-        self.assertEqual(ctx.exception.code, "E_PERMISSION")
+        self.assertEqual(ctx.exception.reason, Reason.PERMISSION)
+        self.assertIn("refusing", ctx.exception.detail)
         self.assertFalse(inside.exists())
 
     def test_default_tmp_root_is_used_by_open_store(self) -> None:
@@ -653,6 +682,88 @@ class MailboxCounterTests(StoreTestCase, unittest.TestCase):
         self.assertEqual((important.message_count, important.unread_count), (0, 0))
 
 
+class PluginImportBoundaryTests(unittest.TestCase):
+    """AC-180: plugin modules import only stdlib and the public plugin API."""
+
+    SOURCE_ROOT = Path(__file__).resolve().parents[1] / "src" / "mailquery_plugins"
+
+    def _modules(self) -> list[Path]:
+        modules = sorted(self.SOURCE_ROOT.rglob("*.py"))
+        self.assertTrue(modules)
+        return modules
+
+    def _imported_names(self, path: Path) -> list[str]:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        names: list[str] = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                names.extend(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and not node.level:
+                names.append(node.module or "")
+        return names
+
+    def test_plugin_modules_import_only_public_plugin_api_and_stdlib(self) -> None:
+        violations: list[str] = []
+        for path in self._modules():
+            for name in self._imported_names(path):
+                root = name.split(".")[0]
+                allowed_core = name == "mailquery.plugins" or name.startswith(
+                    "mailquery.plugins."
+                )
+                if root == "mailquery" and not allowed_core:
+                    violations.append(f"{path.name}: {name}")
+                elif root not in sys.stdlib_module_names and root not in (
+                    "mailquery_plugins",
+                    "mailquery",
+                ):
+                    violations.append(f"{path.name}: {name}")
+        self.assertEqual(violations, [])
+
+    def test_plugin_modules_do_not_import_core_config(self) -> None:
+        for path in self._modules():
+            for name in self._imported_names(path):
+                self.assertFalse(
+                    name == "mailquery.config" or name.startswith("mailquery.config."),
+                    f"{path.name} imports {name}",
+                )
+
+
+class StoreQueryTests(unittest.TestCase):
+    """Query helper retry and error mapping."""
+
+    def test_run_query_retries_a_locked_database_once(self) -> None:
+        class BusyConnection:
+            def __init__(self) -> None:
+                self.calls = 0
+
+            def execute(self, sql, params=()):
+                self.calls += 1
+                raise sqlite3.OperationalError("database is locked")
+
+        connection = BusyConnection()
+        with mock.patch.object(store_query_module.time, "sleep") as sleep:
+            with self.assertRaises(PluginError) as ctx:
+                store_query_module.run_query(connection, "SELECT 1")
+        self.assertEqual(ctx.exception.reason, Reason.BUSY)
+        self.assertEqual(connection.calls, 2)
+        sleep.assert_called_once_with(0.1)
+
+    def test_run_query_propagates_other_operational_errors(self) -> None:
+        class BrokenConnection:
+            def execute(self, sql, params=()):
+                raise sqlite3.OperationalError("no such column: missing")
+
+        with self.assertRaises(sqlite3.OperationalError):
+            store_query_module.run_query(BrokenConnection(), "SELECT missing")
+
+    def test_run_query_first_returns_one_row(self) -> None:
+        connection = sqlite3.connect(":memory:")
+        self.addCleanup(connection.close)
+        connection.row_factory = sqlite3.Row
+        row = store_query_module.run_query(connection, "SELECT 42 AS value", first=True)
+        self.assertEqual(row["value"], 42)
+
+
 class TemporaryCopyModeTests(unittest.TestCase):
     """UT-STO-01: temporary copies in ``~/.mailquery/tmp`` are 0600 (RNF-05)."""
 
@@ -683,8 +794,8 @@ class TemporaryCopyModeTests(unittest.TestCase):
 
     def test_ut_sto_01_02_accounts_database_copy_is_0600(self) -> None:
         """UT-STO-01.02: the copy of Accounts4.sqlite is 0600 (original 0644)."""
-        from mailquery import accounts as accounts_module
-        from mailquery.accounts import AccountLabels
+        from mailquery_plugins.apple_mail import accounts as accounts_module
+        from mailquery_plugins.apple_mail.accounts import AccountLabels
 
         os.chmod(self.fx.accounts_db, 0o644)
         modes: list[int] = []
