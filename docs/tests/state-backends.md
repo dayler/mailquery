@@ -166,6 +166,57 @@ POSIX, con los originales en 0644.
 | .01 | P | Copia del `Envelope Index` y de su WAL ⇒ 0600. |
 | .02 | P | Copia de `Accounts4.sqlite` ⇒ 0600. |
 
+#### UT-STO-02 — Store del plugin `apple_mail` y frontera de imports
+
+Requisitos: RF-113, RNF-23, AC-180, AC-186 · Archivo: `tests/test_store.py`
+
+**Tabla: Casos de UT-STO-02**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | AST: todo módulo bajo `src/mailquery_plugins/` importa solo stdlib, módulos hermanos o `mailquery.plugins` (sin otros módulos de `mailquery`). |
+| .02 | N | Ningún módulo de `src/mailquery_plugins/` importa `mailquery.config`. |
+| .03 | N | `run_query` reintenta una vez un Envelope Index bloqueado y, si persiste, lanza `PluginError(Reason.BUSY, plugin_code="E_APPLE_MAIL_STORE_BUSY")`. |
+| .04 | N | `run_query` propaga los errores operativos de SQLite que no son bloqueo. |
+| .05 | P | `run_query(..., first=True)` devuelve una sola fila. |
+| .06 | P | `probe_envelope_index` detecta estrategia de copia (`copy_ro`) sin dejar temporales. |
+| .07 | P | `probe_envelope_index` detecta estrategia viva (`live_ro`) cuando existe `-shm`. |
+| .08 | N | `probe_envelope_index` sin Envelope Index lanza `PluginError(Reason.STORE_NOT_FOUND, plugin_code="E_APPLE_MAIL_STORE_NOT_FOUND")`. |
+
+#### UT-EML-01 — Parseo `.emlx` del plugin `apple_mail`
+
+Requisitos: RF-113, RF-118, RNF-23, AC-180, AC-187 · Archivo: `tests/test_emlx.py`
+
+**Tabla: Casos de UT-EML-01**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Varias partes `text/html` ⇒ `body_text=""` y `body_html` unido con `\n`. |
+| .02 | P | `In-Reply-To`/`References` ⇒ `reply_evidence=True`; `Authentication-Results` y `Reply-To` se exponen desplegados. |
+| .03 | P | `parse_emlx_headers` lee el bloque de cabeceras sin cargar el cuerpo. |
+| .04 | N | `parse_emlx_headers` de archivo ausente ⇒ `read=False`, cabeceras vacías. |
+| .05 | N | `parse_emlx_headers` con línea de longitud inválida ⇒ `read=False`. |
+| .06 | P | `parse_attachments` de adjunto en línea: índice, nombre, orden nativo y tamaño. |
+| .07 | P | `attachment_stream` en línea entrega tantos bytes como el tamaño declarado. |
+| .08 | P | `parse_attachments` de `.partial.emlx` con archivo externalizado verificable. |
+| .09 | P | `attachment_stream` de `.partial.emlx` entrega el contenido externalizado. |
+| .10 | N | Externalizado sin archivo verificable ⇒ `unsupported` en metadatos y en el stream. |
+| .11 | N | Índice de adjunto inexistente ⇒ `AttachmentReadError` con `reason="not_local"`. |
+| .12 | N | Base64 inválida ⇒ `corrupt` en metadatos y en el stream. |
+| .13 | N | Archivo ausente ⇒ `EmlxAttachments(available=False, readable=False, items=())`. |
+| .14 | N | S/MIME cifrado ⇒ `smime="encrypted"`, no legible y stream con `reason="unreadable"` (comportamiento heredado). |
+
+#### UT-ACC-01 — Etiquetas de cuenta del plugin `apple_mail`
+
+Requisitos: RF-113, RF-116, AC-180, AC-187 · Archivo: `tests/test_accounts.py`
+
+**Tabla: Casos de UT-ACC-01**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | N | Sin bases de datos o con base ilegible, `unavailable_warning()` empieza por `W_ACCOUNT_LABELS_UNAVAILABLE:` e incluye el motivo; el código de módulo coincide con `W_ACCOUNT_LABELS_UNAVAILABLE`. |
+| .02 | P | Con etiquetas disponibles, `unavailable_warning()` devuelve `None`. |
+
 #### UT-UID-01 — Formato y parseo
 
 Requisitos: AC-05, RF-38 · Archivo: `tests/test_uid.py`
