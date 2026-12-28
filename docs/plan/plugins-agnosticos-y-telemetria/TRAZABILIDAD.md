@@ -1,0 +1,24 @@
+# Trazabilidad — plugins-agnosticos-y-telemetria
+
+**Tabla: AC → milestone → tests → estado**
+
+| AC | UC | Parte cubierta | Milestone(s) | Tests | Estado |
+|---|---|---|---|---|---|
+| AC-179 | UC 1 | Primitivas SO en `_platform.py`, log sin `backend=`, test AST núcleo agnóstico | M01, M03, M13, M15e, M16 | `UT-OUT-07`, `UT-LOG-03`, `UT-BE-06` | ⚪ |
+| AC-180 | UC 1 | `apple_mail` y `outlook` en `src/mailquery_plugins/`, frontera AST, entry points | M05, M06, M07, M08, M09, M15a, M16 | `UT-BE-06`, `PKG-01`, `UT-PL-08` | ⚪ |
+| AC-181 | UC 1 | Paridad de plugin externo con `PluginContext`, `load_headers`, `body_html`, `excluded_reason`, `Capabilities.execution` | M02, M11, M12, M13 | `UT-PL-07`, `UT-MD-14`, `UT-RMT-06`, `UT-DR-11` | ⚪ |
+| AC-182 | UC 1 | Carga dinámica, `check_compatibility()`, degradación parcial `W_PLUGIN_UNAVAILABLE`, `E_DRIVER_UNKNOWN` | M04, M11 | `UT-PL-08`, `UT-MD-15` | ⚪ |
+| AC-183 | UC 1 | Fallo total cuando todos fallan y fallo directo en `show`/`attachment` con `errors[]` completo | M11, M12, M13, M14a, M14b | `UT-MD-15`, `UT-RMT-06`, `UT-CLI-28` | ⚪ |
+| AC-184 | UC 1 | `doctor` unificado (`checks[]` comunes + `plugins[]` con `W_PLUGIN_UNAVAILABLE`) | M13 | `UT-DR-11` | ⚪ |
+| AC-185 | UC 1 | Prefijo `<driver>:` obligatorio, `state.json` `schema: 3` por driver, `new` `cursors`, retirada `schema: 1` | M03, M09, M10, M11, M13, M15a, M15b, M15c, M15e | `UT-UID-04`, `UT-ST-09`, `UT-DRV-01`, `UT-MD-15`, `UT-CLI-28` | ⚪ |
+| AC-186 | UC 1 | Sobre plano JSON de error (`ok`, `command`, `code`, `errors`, `hint`), `E_CLIENT_NOT_RUNNING`, `E_CLIENT_BUSY`, `plugin_code` | M01, M02, M13, M14a, M14b, M15a–M15e | `UT-OUT-07`, `UT-ERR-05`, `UT-CLI-28`, `test_mcp_server` | ⚪ |
+| AC-187 | UC 1 | Warnings extensibles `W_*` por mensaje y sesión (`PluginContext.emit_warning`), sin catálogo de clientes en `warnings.py` | M01, M02, M05, M06, M07, M08, M11 | `UT-OUT-07`, `UT-PL-07`, `test_apple_mail_plugin`, `test_outlook_plugin` | ⚪ |
+| AC-188 | UC 1 | `--version` sin `backend` ni filtro SO, `mailboxes` sin `excluded_stores`, `source.location` | M04, M10, M11, M12, M13, M14a, M14b, M15a–M15e | `UT-PL-08`, `UT-MBX-06`, `UT-FLD-04`, `UT-CLI-28` | ⚪ |
+| AC-189 | UC 1 | Plugin instalado y no declarado nunca se importa ni instancia | M04, M13 | `UT-PL-08`, `UT-CLI-28`, `UT-DR-11` | ⚪ |
+| AC-190 | UC 1 | `__version__` en `3.0.0a9`, límites de código `AGENTS.md`, documentos consumidores y suite completa | M16 | `PKG-02`, `DOC-01…DOC-32`, suite completa | ⚪ |
+| AC-191 | UC 2 | Coste cero con `enabled = false` (sin importar `telemetry`, sin `MAILQUERY_CALLER`, sin medir ni crear archivos) | M18 | `UT-LOG-07` | ⚪ |
+| AC-192 | UC 2 | Validación estricta `[runtime.telemetry]`, exclusión de `config`/CLI/MCP/Skill, preservación en `config_writer` | M17, M18 | `UT-CFG-12` | ⚪ |
+| AC-193 | UC 2 | Registro JSONL de 11 claves en éxito y error post-config, `response_bytes`/`chars` exactos, `result` estructurado | M17, M18 | `UT-LOG-07` | ⚪ |
+| AC-194 | UC 2 | Registro CSV RFC 4180 de 11 columnas (`result` JSON compacto en 1 columna), cabecera y rotación 5 respaldos independiente | M17, M18 | `UT-LOG-07` | ⚪ |
+| AC-195 | UC 2 | `source: "mcp"` vs `"cli"` sin duplicar, exclusión de comandos no cubiertos y escritura best-effort | M18 | `UT-LOG-07` | ⚪ |
+| AC-196 | UC 2 | Cobertura automática de cualquier plugin sin cambios en plugins, AST en verde y `__version__` sin cambios | M18 | `UT-LOG-07`, `UT-BE-06` | ⚪ |

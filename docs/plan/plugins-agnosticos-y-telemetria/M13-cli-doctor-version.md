@@ -1,0 +1,120 @@
+# M13 — CLI (`cli_doctor`, `cli`, `cli_help`), `doctor` y `--version` unificados
+
+- **Especificación:** `docs/changes/arquitectura-plugins-agnostica.md` (contribuye sin completarla sola).
+- **Oleada / lote:** 9 / 4. **Rama de lote:** `feature/plugins-agnosticos-y-telemetria-batch-4`. **Rama de milestone:** `feature/plugins-agnosticos-y-telemetria-m13`, creada desde la punta de la rama de lote.
+- **Commit base:** (entregado por el orquestador al lanzar). **Línea base de suite:** (entregada por el orquestador al lanzar).
+- **Depende de:** M10 (`config_cli`, `init_wizard`, `mailboxes_text`), M12 (`attachments/engine.py`, `search.py`, `search_plugins.py`). **Usado por:** M14a, M14b, M15a–M15e, M18.
+- **ACs:** AC-179 (`event=start` sin `backend=` en `cli.py`), AC-181 (paridad de plugin externo en `doctor`), AC-183 (fallos agregados en `cli.py`), AC-184 (`doctor` unificado), AC-185 (`mailboxes --account` exigiendo `<driver>:`), AC-186 (sobre plano de errores en CLI), AC-188 (`--version` sin `backend` ni filtro SO), AC-189 (carga diferida estricta en todos los comandos).
+
+## Objetivo
+
+Unificar `cli.py` y `cli_help.py` sin backend nativo —extrayendo `doctor` a `src/mailquery/cli_doctor.py` (≤ 800 líneas) para reducir el tamaño de `cli.py`—, retirar los shims temporales de D-06, aplicar el sobre plano de errores en CLI y añadir los nuevos tests en `tests/test_cli_unified.py` y `tests/test_doctor.py` (la migración de `test_cli.py`, `test_logging.py` y `test_state.py` se ejecuta en M15e en oleada 10).
+
+## Alcance
+
+- Crear `src/mailquery/cli_doctor.py` (≤ 800 líneas) extrayendo `_run_doctor` y auxiliares de `cli.py`:
+  - `checks[]` contiene únicamente los 6 chequeos comunes del núcleo (`python`, `home`, `driver`, `config`, `state`, `lock`).
+  - `plugins[]` evalúa todos los plugins declarados en `config.toml` (incluidos `apple_mail` y `outlook`) de forma uniforme; cada plugin fallido/incompatible aparece con `ok: false` en `plugins[]` y emite `W_PLUGIN_UNAVAILABLE` en `warnings` (y en texto).
+  - Sin `config.toml` o sin `[scope]`, `plugins` es `[]` sin abrir ningún plugin.
+  - Reemplazar la comprobación `windows = sys.platform == "win32"` (de `cli.py:2632`) por una primitiva de `mailquery._platform` (cero `sys.platform` directo en `cli_doctor.py`).
+- Actualizar `src/mailquery/cli.py` (sin crecer sobre 3.269 líneas):
+  - Eliminar `mail_root`, `accounts_db`, `_platform_override`, el campo `("backend", ...)` en `event=start` (`cli.py:1597–1606`) y toda referencia a `apple_mail`/`outlook`/`native_driver`.
+  - `--version`: `mailquery <versión> (Python <x.y.z>; <plataforma>; drivers: <driver> <versión>, ...)` sin `backend` y listando alfabéticamente todos los entry points sin importarlos ni filtrarlos por SO (único uso informativo de plataforma fuera de `_platform.py` e `init_wizard.py`).
+  - `mailboxes --account`: exigir `<driver>:` (`E_USAGE` si falta).
+  - `_report_error()`: emitir el sobre plano (`ok`, `command`, `code`, `errors`, `hint`) para 1 o N fallos y devolver la cadena serializada.
+  - Construir `PluginContext` completo (`driver`, `home`, `tmp_dir`, `short_id`, `native_ids`, `emit_warning`, `log_event`, `abort_on_timeout`).
+- Actualizar `src/mailquery/cli_help.py`: quitar `backend` de `--version`, prefijar ejemplos con `<driver>:`, retirar menciones a backend nativo y `uid` legado.
+- Retirar los dos shims temporales de D-06: eliminar `ExcludedStoreError` de `src/mailquery/backends/base.py` y eliminar `src/mailquery/backends/__init__.py`.
+- Limpiar el parche legado de `mailquery.cli.default_accounts_db_path` en `tests/mocks/__init__.py` y actualizar `tests/help_expectations.py`.
+- Crear `tests/test_cli_unified.py` (≤ 1.050 líneas, `UT-CLI-28`) y actualizar `tests/test_doctor.py` (`UT-DR-11`, ≤ 1.050 líneas).
+
+## Fuera de alcance
+
+- `mcp_server.py` y tests de MCP/integración/humo (M14a–M14b, oleada 10).
+- Migración de `tests/test_cli.py`, `tests/test_logging.py` (incluyendo `UT-LOG-03`) y `tests/test_state.py` (M15e, oleada 10) y del resto de tests CLI legados (M15a–M15d, oleada 10).
+- `__version__ = "3.0.0a9"`, test AST y documentos consumidores (M16).
+- Telemetría (`record_query`, M18).
+
+## Ámbito de escritura
+
+- `src/mailquery/cli_doctor.py` (nuevo, ≤ 800 líneas)
+- `src/mailquery/cli.py` (sin crecer)
+- `src/mailquery/cli_help.py`
+- `src/mailquery/backends/base.py` (retira shim `ExcludedStoreError`)
+- Eliminación de `src/mailquery/backends/__init__.py`
+- `tests/test_cli_unified.py` (nuevo, ≤ 1.050 líneas)
+- `tests/test_doctor.py`
+- `tests/mocks/__init__.py`
+- `tests/help_expectations.py`
+- `docs/plan/plugins-agnosticos-y-telemetria/M13-cli-doctor-version.md`
+- `docs/plan/plugins-agnosticos-y-telemetria/evidencia/M13.md`
+- `docs/plan/plugins-agnosticos-y-telemetria/work/M13-handoff.md`
+- `docs/plan/plugins-agnosticos-y-telemetria/work/M13-proposals.md`
+
+## Especificación
+
+Rangos de `docs/changes/arquitectura-plugins-agnostica.md` en `3b5b5f2`:
+
+- `RF-112` (líneas 65–78), `RF-114` (líneas 92–107), `RF-116` (líneas 122–146), `RF-117` (líneas 147–159).
+- `AC-183`, `AC-184`, `AC-186`, `AC-188`, `AC-189` (líneas 340–353).
+
+## Puntos de entrada en código
+
+En `3b5b5f2` (buscar por nombre):
+
+- `src/mailquery/cli.py`: `main`, `_run_mcp`, `_run_command`, `_run_attachment`, `_run_doctor`, `_doctor_totals`, `_report_error`.
+- `src/mailquery/cli_help.py`.
+
+## Refactors previos
+
+- **Compensatorio (D-03):** extraer `_run_doctor` y auxiliares a `src/mailquery/cli_doctor.py` para reducir el conteo de líneas de `cli.py`.
+
+## Decisiones aplicables
+
+- **D-03, D-04, D-05:** nuevos tests de CLI en `tests/test_cli_unified.py`; `test_cli.py`, `test_logging.py` y `test_state.py` se migran en M15e; cobertura acotada `-- <tests>` sobre `cli_doctor.py`.
+
+## Fases
+
+**Tabla: Fases de M13**
+
+| Fase | Tareas | Estado |
+|---|---|---|
+| 1 | Crear `cli_doctor.py` con `doctor` unificado y `W_PLUGIN_UNAVAILABLE` | ⚪ |
+| 2 | Actualizar `cli.py`, `cli_help.py`, retirar shims de D-06 y actualizar `tests/mocks/__init__.py` y `tests/help_expectations.py` | ⚪ |
+| 3 | Crear `tests/test_cli_unified.py` (`UT-CLI-28`) y actualizar `tests/test_doctor.py` (`UT-DR-11`), evidencia y cierre | ⚪ |
+
+## Pruebas
+
+- `UT-DR-11` en `tests/test_doctor.py`: `checks[]` solo comunes, todos los plugins declarados en `plugins[]`, `W_PLUGIN_UNAVAILABLE` en fallo/incompatibilidad y `plugins: []` sin `[scope]`.
+- `UT-CLI-28` en `tests/test_cli_unified.py`: sobre plano de error 1/N fallos en CLI, `--version` sin `backend` ni filtro SO, `mailboxes --account` exigiendo `<driver>:` y carga diferida estricta.
+- Comando: `python3 scripts/run-test.py one tests/test_cli_unified.py tests/test_doctor.py`
+
+## Documentación
+
+Textos `--help` en `src/mailquery/cli_help.py` (el resto de documentos consumidores en M16).
+
+## Actualizaciones de especificación
+
+Proponer en `work/M13-proposals.md`: avance de `RC-05`, `RC-07`, `RC-18`, `RC-21`, `RC-22`, `RC-23`, `RC-24`, y alta de `UT-DR-11` / `UT-CLI-28` en `docs/tests/doctor.md`, `cli-config.md` y `acceptance-matrix.md`.
+
+## Puertas
+
+- `python3 scripts/run-test.py one tests/test_cli_unified.py tests/test_doctor.py`
+- `python3 scripts/run-test.py cov /tmp/mplan-plugins-agnosticos-y-telemetria/m13-cov.log --include="src/mailquery/cli_doctor.py" -- tests/test_cli_unified.py tests/test_doctor.py` *(la cobertura global de `cli.py` y `cli_help.py` se mide en M16 con la suite completa tras migrar los tests CLI legados en oleada 10).*
+- `python3 .agents/skills/mplan/scripts/verify-milestone.py --worktree . --base feature/plugins-agnosticos-y-telemetria-batch-4 --scope-limit src/=800 --scope-limit scripts/=800 --scope-limit tests/=1050 --max-line-length 120 --max-nesting 4 && git status --short && git diff --check`
+
+## Evidencia
+
+La indicada en `REGLAS.md`, más confirmación de que `cli.py` no creció y `cli_doctor.py` ≤ 800 líneas.
+
+## Definición de Hecho
+
+- `doctor`, `--version`, `cli.py` y `cli_help.py` cumplen RF-112, RF-114, RF-116 y RF-117.
+- Tests del ámbito y verificación de cierre en verde.
+
+## Registro de progreso
+
+**Tabla: Registro de progreso de M13**
+
+| Fecha | Fase | Nota |
+|---|---|---|
