@@ -64,9 +64,9 @@ Ninguno (mantener los 3 archivos ≤ 800 líneas).
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Actualizar `config_cli.py` (`<driver>:` obligatorio, sin parámetros de cliente) | 🔄 |
-| 2 | Actualizar `init_wizard.py` y retirar `excluded_stores` de `mailboxes_text.py` | ⚪ |
-| 3 | Crear `tests/test_config_cli_unit.py` (pruebas unitarias directas de `config_cli`, `init_wizard` y `mailboxes_text`), evidencia y cierre | ⚪ |
+| 1 | Actualizar `config_cli.py` (`<driver>:` obligatorio, sin parámetros de cliente) | ✅ |
+| 2 | Actualizar `init_wizard.py` y retirar `excluded_stores` de `mailboxes_text.py` | ✅ |
+| 3 | Crear `tests/test_config_cli_unit.py` (pruebas unitarias directas de `config_cli`, `init_wizard` y `mailboxes_text`), evidencia y cierre | ✅ |
 
 ## Pruebas
 
@@ -102,3 +102,4 @@ La indicada en `REGLAS.md`, más confirmación de que los 3 archivos permanecen 
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 1–3 | `config_cli.py`: `<driver>:` obligatorio en `add`/`remove` (`E_USAGE` exit 2, hint `<driver>:<cuenta>`), sin `mail_root`/`accounts_db`/`backend`/`_platform_override`/`_native_driver`/`_BUILTIN_DRIVERS`/`get_backend`, apertura solo por `BackendRegistry` con `PluginContext(emit_warning=...)` y `driver`; `_resolve_account` por contrato M09; `RESERVED_DRIVER_NAMES` para `opaque`; avisos saneados `"<code>: <detail>"` impresos antes del resultado. `init_wizard.py`: prefijo obligatorio en `--account`, apertura de plugins por registro con sink, comprobaciones de entorno sobre plugins sanos (se conserva `sys.platform` solo para guías de permisos), `excluded_reason` omite cuentas y el aviso del plugin sustituye el bloque de excluidos, `_new_key`/`_existing_key` siempre con prefijo. `mailboxes_text.py`: `_resolve_account` sin `labels_available`, prefijo obligatorio y sin fallback `native_name`, sin bloque `excluded_stores`. `tests/test_config_cli_unit.py`: UT-CFG-12 (.01–.15). Puertas: gate 1 `Ran 15 tests OK`; cobertura `mailboxes_text.py` 90.5 %; `verify-milestone.py` PASS; `test_packaging.py` 38 OK (1 skip) con DOC reanudados. Ver `evidencia/M10.md`. |
