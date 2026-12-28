@@ -8,12 +8,12 @@ Cada criterio de §20 con los grupos que lo verifican.
 |---|---|---|---|
 | §20 punto 1 | Solo lectura en macOS | TC-03 | — |
 | §20 punto 2 | Solo lectura en Windows | OL-01, OL-30 | — |
-| AC-01 | Registro de drivers, `plugin_api = 1`; duplicado, reservado o inválido ⇒ `E_PLUGIN_INCOMPATIBLE` | UT-PL-01, PKG-01 | — |
-| AC-02 | Capacidades válidas y mostradas por `doctor` | UT-PL-02, UT-DRV-05 | `doctor` |
+| AC-01 | Registro por entry points y `plugin_api = 1`; duplicado o inválido ⇒ `E_PLUGIN_INCOMPATIBLE` | UT-PL-01, UT-PL-08.01, UT-PL-08.06, UT-PL-08.07, PKG-01 | — |
+| AC-02 | Capacidades válidas y mostradas por `doctor` | UT-PL-02, UT-PL-08.08–.09, UT-DRV-05 | `doctor` |
 | AC-03 | `[scope."<driver>:<cuenta>"]`, driver nativo por defecto, driver no declarado o no instalado | UT-DRV-01, UT-DRV-02, UT-DRV-03 | — |
 | AC-04 | Ejecución multi-driver, orden, sin dedupe entre drivers, fallo sin resultados parciales | UT-MD-01 a UT-MD-07 | `search_multidriver`, `new_multidriver` |
-| AC-05 | `uid` string prefijado en JSON y estado, uid legado aceptado, validación temprana | UT-UID-01, UT-UID-02, UT-SR-11, UT-MD-07 | `search_*`, `new_*`, `show_*` |
-| AC-06 | Migración determinista del estado de schema 1 a 2, persistencia atómica, poda de anillos | UT-ST-06, UT-ST-07 | — |
+| AC-05 | `uid` string prefijado en JSON y estado, uid sin prefijo ⇒ `E_USAGE`, validación temprana | UT-UID-01, UT-UID-02, UT-UID-04, UT-SR-11, UT-MD-07 | `search_*`, `new_*`, `show_*` |
+| AC-06 | Persistencia atómica de `state.json` `schema: 3`, cursores por driver y rechazo de cualquier otro `schema` | UT-ST-05, UT-ST-07, UT-ST-09 | — |
 | AC-07 | `show.attachments` con `index`, `name` y `cached_path`; `show` no escribe | UT-ATC-01, UT-MD-07, UT-ATC-10 | `show_*` |
 | AC-08 | `attachment` con `--index`/`--all`, validaciones y textos | UT-ATC-02, UT-ATC-03 | — |
 | AC-09 | Bloqueo del mensaje completo con un adjunto de nombre hostil y otro seguro | UT-ATT-03, UT-AM-01 | `attachment_blocked_name`, `attachment_blocked_content` |
@@ -182,3 +182,11 @@ Cada criterio de §20 con los grupos que lo verifican.
 | AC-176 | `config.toml` acepta solo las 3 tablas raíz `[scope]`, `[commands]` (`url_display`, `[commands.search]`, `[commands.new]`, `[commands.attachments]`, `[commands.mcp]`) y `[runtime]` (`[runtime.logging]`, `[runtime.lock]`); cualquier sección heredada de primer nivel ⇒ `E_CONFIG_INVALID` (exit 2) con un `hint` que indica la nueva ubicación | UT-CFG-11.01–.15 | — |
 | AC-177 | `mailquery config list/get/set` gestiona las 19 claves escalares con sus rutas nuevas, rechaza las heredadas con `E_CONFIG_INVALID` (exit 2) y `hint` de migración; `mailquery init` (incluido `--advanced`) lee, preserva y escribe el esquema de 3 raíces | UT-CFG-09.12–.14, UT-CFG-10.02–.05, UT-POL-03, UT-CLI-24.01, UT-CLI-25.05–.06, UT-CLI-26.02 | — |
 | AC-178 | Ayudas `--help`, `SERVER_INSTRUCTIONS` y esquema de `mcp serve`, `SKILL.md` (y copia embebida), `config.example.toml` (y copia embebida), ambos README, `docs/INTERFACES.md`, recetas, threat model, catálogo `docs/tests/` y suite actualizados y en verde; la versión alpha vigente incrementada es visible en `mailquery --version`, `doctor` y `serverInfo.version`, sin repetirse en el PRD ni en la documentación | DOC-06, DOC-18.02, DOC-19.02, INS-SMOKE-01, DOC-32.01–.08, DOC-11.01 | — |
+| AC-179 | Primitivas de SO en `_platform.py`, cero `sys.platform`/referencias a clientes en los módulos migrados (`uid.py`, `state.py`, `logging_setup.py`, `registry.py`, `paths.py`, `cli_style.py`), shim de `backends` sin imports de config ni backends y tests AST del núcleo (parcial) | UT-OUT-07.08–.14, UT-UID-04.06, UT-ST-09.13–.14, UT-PL-08.16–.17 (parcial; completa con UT-LOG-03, UT-BE-06 y los tests AST) | — |
+| AC-181 | Superficie pública de `mailquery.plugins`, `PluginContext` con servicios, modelo común limpio, `check_compatibility()`, `load_headers()`, `Capabilities.execution` y ejecución declarativa (parcial) | UT-PL-07.01–.03 (parcial; completa con UT-MD-14, UT-RMT-06 y UT-DR-11) | — |
+| AC-182 | Registro por entry points, `check_compatibility()` antes de instanciar, `OS_INCOMPATIBLE` ⇒ `E_PLUGIN_INCOMPATIBLE` con `plugin_code` y errores estructurados (parcial) | UT-PL-08.01–.02, UT-PL-08.10–.15 (parcial; completa con UT-MD-15) | — |
+| AC-185 | `uid` prefijado obligatorio y `state.json` `schema: 3` con `cursors[<driver>]`, conservación de drivers no declarados, anillo de 1.000 y `schema != 3` ⇒ `E_STATE_CORRUPT` (parcial) | UT-UID-04, UT-ST-09 (parcial; completa con UT-DRV-01, UT-MD-15 y UT-CLI-28) | — |
+| AC-186 | Sobre plano JSON de error (`ok`, `command`, `code`, `errors`, `hint`), `E_CLIENT_NOT_RUNNING`, `E_CLIENT_BUSY`, `plugin_code` y catálogo extensible de razones (parcial) | UT-OUT-07.01–.04, UT-ERR-05 (parcial; completa con UT-CLI-28 y `test_mcp_server`) | — |
+| AC-187 | Warnings extensibles `W_*` por mensaje y sesión, `W_PLUGIN_UNAVAILABLE` y catálogo genérico sin códigos de cliente (parcial) | UT-OUT-07.05–.07, UT-OUT-07.14, UT-PL-07.01 (parcial; completa con `test_apple_mail_plugin` y `test_outlook_plugin`) | — |
+| AC-188 | `versions()` lista alfabéticamente todos los entry points desde metadata sin importarlos ni filtrarlos por SO (parcial) | UT-PL-08.03–.04 (parcial; completa con UT-MBX-06, UT-FLD-04 y UT-CLI-28) | — |
+| AC-189 | Listar no importa plugins y solo se carga el driver solicitado (parcial) | UT-PL-08.03, UT-PL-08.05 (parcial; completa con UT-CLI-28 y UT-DR-11) | — |

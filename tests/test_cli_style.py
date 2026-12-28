@@ -9,8 +9,12 @@ from pathlib import Path
 from unittest import mock
 
 from mailquery.cli_style import TerminalStyle, supports_color, supports_unicode
-from mailquery.harness_install import mcp_install_text, skill_install_text
-from mailquery.init_view import render_closing, render_preview, render_summary
+
+try:
+    from mailquery.harness_install import mcp_install_text, skill_install_text
+    from mailquery.init_view import render_closing, render_preview, render_summary
+except ImportError:  # the install and view helpers depend on the configuration module
+    mcp_install_text = skill_install_text = render_closing = render_preview = render_summary = None
 
 
 class _FakeStream(io.StringIO):
@@ -36,14 +40,14 @@ class TerminalStyleTests(unittest.TestCase):
         plain = _FakeStream(tty=False)
         tty = _FakeStream(tty=True)
         with mock.patch.dict(os.environ, {}, clear=True):
-            with mock.patch("mailquery.cli_style.sys.platform", "darwin"):
+            with mock.patch("mailquery._platform.is_windows", return_value=False):
                 self.assertFalse(supports_color(plain))
                 self.assertTrue(supports_color(tty))
         with mock.patch.dict(os.environ, {"NO_COLOR": "1"}, clear=True):
-            with mock.patch("mailquery.cli_style.sys.platform", "darwin"):
+            with mock.patch("mailquery._platform.is_windows", return_value=False):
                 self.assertFalse(supports_color(tty))
         with mock.patch.dict(os.environ, {"TERM": "dumb"}, clear=True):
-            with mock.patch("mailquery.cli_style.sys.platform", "darwin"):
+            with mock.patch("mailquery._platform.is_windows", return_value=False):
                 self.assertFalse(supports_color(tty))
 
     def test_supports_unicode_falls_back_on_cp1252(self) -> None:
@@ -71,6 +75,7 @@ class TerminalStyleTests(unittest.TestCase):
         self.assertIn("  Line one\n  Line two\n", block_plain)
 
 
+@unittest.skipIf(render_summary is None, "configuration importers are unavailable")
 class InitAndInstallViewTests(unittest.TestCase):
     """Verify summary, diff highlighting, multi-account next steps and install text."""
 

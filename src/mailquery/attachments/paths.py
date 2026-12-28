@@ -11,29 +11,27 @@ Windows, the real POSIX component/``PATH_MAX`` limits elsewhere).
 ``message_dir`` reserves the maximum ``sanitized_name`` budget when it decides
 between ``<native_id>`` and the stable identifier, so the directory choice is
 stable for every attachment of the message and ``attachment_path`` always
-returns a child of ``message_dir``. The path functions perform no I/O beyond
-``stat``/``pathconf`` to learn the platform limits.
+returns a child of ``message_dir``. Platform limits come from
+:mod:`mailquery._platform`; the path functions perform no I/O beyond the
+``stat``/``pathconf`` probes needed to learn the POSIX limits.
 """
 
 from __future__ import annotations
 
-import os
-import sys
 from pathlib import Path
 from typing import Final
 
+from mailquery import _platform
+from mailquery._platform import (
+    POSIX_COMPONENT_MAX_FALLBACK,
+    POSIX_PATH_MAX_FALLBACK,
+    WINDOWS_PATH_BUDGET_BYTES,
+)
 from mailquery.attachments.sanitize import MAX_SANITIZED_BYTES
 from mailquery.uid import split_uid, stable_identifier
 
 #: Directory under the application home that holds the attachment cache.
 ATTACHMENTS_DIR_NAME: Final[str] = "attachments"
-#: Conservative full-path budget on Windows.
-WINDOWS_PATH_BUDGET_BYTES: Final[int] = 240
-#: Per-component limit used when ``pathconf`` is unavailable.
-POSIX_COMPONENT_MAX_FALLBACK: Final[int] = 255
-#: Full-path limit used when ``pathconf`` is unavailable.
-POSIX_PATH_MAX_FALLBACK: Final[int] = 4096
-_WINDOWS_COMPONENT_MAX_BYTES: Final[int] = 255
 
 
 def cache_root(home: str | Path) -> Path:
@@ -44,18 +42,12 @@ def cache_root(home: str | Path) -> Path:
 def path_limits(home: str | Path, *, platform: str | None = None) -> tuple[int, int]:
     """Return ``(component_max_bytes, path_max_bytes)`` for the platform of ``home``.
 
-    ``platform`` is a test injection point (defaults to ``sys.platform``): on
-    ``win32`` the conservative 240-byte path budget and the 255-byte component
-    limit apply; elsewhere the real ``PC_NAME_MAX``/``PC_PATH_MAX`` of the
-    filesystem that contains ``home`` are used.
+    ``platform`` is a test injection point (defaults to the current platform):
+    on ``win32`` the conservative 240-byte path budget and the 255-byte
+    component limit apply; elsewhere the real ``PC_NAME_MAX``/``PC_PATH_MAX`` of
+    the filesystem that contains ``home`` are used.
     """
-    current = sys.platform if platform is None else platform
-    if current == "win32":
-        return _WINDOWS_COMPONENT_MAX_BYTES, WINDOWS_PATH_BUDGET_BYTES
-    anchor = _existing_ancestor(Path(home))
-    component_max = _pathconf(anchor, "PC_NAME_MAX", POSIX_COMPONENT_MAX_FALLBACK)
-    path_max = _pathconf(anchor, "PC_PATH_MAX", POSIX_PATH_MAX_FALLBACK)
-    return component_max, path_max
+    return _platform.path_limits(home, platform=platform)
 
 
 def message_dir(
@@ -63,10 +55,11 @@ def message_dir(
 ) -> Path:
     """Return the attachment directory of ``uid`` without creating it.
 
-    ``uid`` is the canonical ``"<driver>:<native_id>"`` string; a legacy
-    unprefixed uid resolves with the native driver. ``<native_id>`` is replaced
-    by :func:`stable_identifier` when the component or the full path (reserving
-    the maximum sanitized filename) would exceed the platform limit.
+    ``uid`` is the canonical ``"<driver>:<native_id>"`` string; an empty driver
+    or native part raises ``ValueError`` and an unprefixed uid raises the
+    ``E_USAGE`` error of :func:`mailquery.uid.split_uid`. ``<native_id>`` is
+    replaced by :func:`stable_identifier` when the component or the full path
+    (reserving the maximum sanitized filename) would exceed the platform limit.
     """
     driver, native_id, canonical_uid = _split(uid)
     base = cache_root(home) / driver
@@ -109,8 +102,7 @@ def _split(uid: str) -> tuple[str, str, str]:
     driver, native_id = split_uid(uid)
     if not driver or not native_id:
         raise ValueError(f"uid {uid!r} has an empty driver or native id")
-    canonical = uid if ":" in uid else f"{driver}:{native_id}"
-    return driver, native_id, canonical
+    return driver, native_id, uid
 
 
 def _fits(base: Path, native_id: str, component_max: int, path_max: int) -> bool:
@@ -122,24 +114,3 @@ def _fits(base: Path, native_id: str, component_max: int, path_max: int) -> bool
         len(str(base / native_id).encode("utf-8")) + 1 + MAX_SANITIZED_BYTES
     )
     return reserved <= path_max
-
-
-def _existing_ancestor(path: Path) -> str:
-    candidate = path
-    while True:
-        try:
-            if candidate.exists():
-                return str(candidate)
-        except OSError:
-            pass
-        parent = candidate.parent
-        if parent == candidate:
-            return str(candidate)
-        candidate = parent
-
-
-def _pathconf(anchor: str, name: str, fallback: int) -> int:
-    try:
-        return int(os.pathconf(anchor, name))
-    except (AttributeError, OSError, ValueError):
-        return fallback

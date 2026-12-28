@@ -8,9 +8,10 @@ ASCII when the stream encoding cannot represent them.
 from __future__ import annotations
 
 import os
-import sys
 from dataclasses import dataclass
 from typing import Any
+
+from mailquery import _platform
 
 _RESET = "\x1b[0m"
 _BOLD = "\x1b[1m"
@@ -25,46 +26,15 @@ _UNICODE_PROBE = "═─✓✗!•·→"
 _DEFAULT_RULE_WIDTH = 64
 
 
-def _stream_isatty(stream: Any) -> bool:
-    isatty = getattr(stream, "isatty", None)
-    try:
-        return bool(isatty()) if callable(isatty) else False
-    except (OSError, ValueError):
-        return False
-
-
-def _enable_windows_vt(stream: Any) -> bool:
-    """Enable virtual terminal processing on Windows consoles when available."""
-    if os.environ.get("WT_SESSION") or os.environ.get("ANSICON"):
-        return True
-    try:
-        import ctypes
-        import msvcrt
-
-        handle = msvcrt.get_osfhandle(stream.fileno())
-        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
-        mode = ctypes.c_uint32()
-        if not kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
-            return False
-        vt_flag = 0x0004
-        if mode.value & vt_flag:
-            return True
-        return bool(kernel32.SetConsoleMode(handle, mode.value | vt_flag))
-    except (AttributeError, ImportError, OSError, ValueError):
-        return False
-
-
 def supports_color(stream: Any) -> bool:
     """Return True when ANSI styling should be emitted to ``stream``."""
     if os.environ.get("NO_COLOR"):
         return False
     if os.environ.get("TERM", "").strip().lower() == "dumb":
         return False
-    if not _stream_isatty(stream):
+    if not _platform.stream_isatty(stream):
         return False
-    if sys.platform == "win32":
-        return _enable_windows_vt(stream)
-    return True
+    return _platform.console_supports_ansi(stream)
 
 
 def supports_unicode(stream: Any) -> bool:

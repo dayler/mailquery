@@ -1,9 +1,11 @@
 """Warning construction and grouping shared by the command payloads.
 
 ``costly_scan_warning`` reports a text-mode search that read many bodies or
-spent a long time scanning. ``assemble_search_warnings`` fixes the order of
-the warnings of ``search``. ``group_warnings`` collapses repeated ``W_*``
-codes into one compact line, kept at the position of the first occurrence.
+spent a long time scanning. ``plugin_unavailable_warning`` reports a declared
+plugin that failed or is incompatible. ``assemble_search_warnings`` fixes the
+order of the warnings of ``search``. ``group_warnings`` collapses repeated
+``W_*`` codes into one compact line, kept at the position of the first
+occurrence, and handles any plugin-owned code generically.
 """
 
 from __future__ import annotations
@@ -24,8 +26,14 @@ W_COSTLY_SCAN = (
 )
 #: Warning emitted when ``--include-mailbox`` expands search scope beyond ``config.toml``.
 W_SCOPE_EXPANDED = "W_SCOPE_EXPANDED: searched extra mailbox(es) outside config.toml: {folders}"
+#: Warning emitted when a declared plugin cannot be used in the current runtime.
+W_PLUGIN_UNAVAILABLE = "W_PLUGIN_UNAVAILABLE"
 
-_WARNING_CODE_RE = re.compile(r"^\s*(W_[A-Z0-9_]+)(?:\s*\(\d+\))?\s*:")
+_WARNING_CODE_RE = re.compile(
+    r"^[ \t]*(W_[A-Z0-9_]{1,62})(?:[ \t]*\([0-9]+\))?[ \t]*:"
+)
+_WARNING_CODE_FULL_RE = re.compile(r"W_[A-Z0-9_]{1,62}")
+_PLUGIN_CODE_FULL_RE = re.compile(r"[A-Z0-9_]{1,64}")
 
 #: Codes whose compact item is ``<uid> (<n>)``.
 _COUNT_CODES = frozenset(
@@ -46,7 +54,7 @@ _UID_CODES = frozenset(
     }
 )
 #: Codes whose compact item is ``<uid> (<motivo>)`` with the body-failure rules.
-_BODY_FAILURE_CODES = frozenset({"W_BODY_UNREADABLE", "W_EMLX_CORRUPT"})
+_BODY_FAILURE_CODES = frozenset({"W_BODY_UNREADABLE"})
 
 _ATTACHMENT_RE = re.compile(r"^attachment\s+(\d+)\s+contains\s+(.+?)\s+in\s+(\S+)$")
 _UID_AFTER_RE = re.compile(r"(?:^|\s)uid\s+(\S+)")
@@ -62,6 +70,43 @@ def warning_code(warning: Any) -> str:
         return ""
     match = _WARNING_CODE_RE.match(warning)
     return match.group(1) if match else ""
+
+
+def is_valid_warning_code(code: Any) -> bool:
+    """Return True when ``code`` matches ``W_[A-Z0-9_]{1,62}``."""
+    return isinstance(code, str) and _WARNING_CODE_FULL_RE.fullmatch(code) is not None
+
+
+def _single_line(value: Any) -> str:
+    """Sanitized text on a single line without surrounding whitespace."""
+    from mailquery.output import sanitize_text
+
+    text = sanitize_text(str(value))
+    return text.replace("\n", " ").replace("\t", " ").strip()
+
+
+def plugin_unavailable_warning(
+    driver: str,
+    code: str,
+    message: str,
+    plugin_code: str | None = None,
+) -> str:
+    """Render the warning for a declared plugin that failed or is incompatible.
+
+    The format is ``W_PLUGIN_UNAVAILABLE: <driver> [<code>]: <message>``, or
+    ``W_PLUGIN_UNAVAILABLE: <driver> [<code>|<plugin_code>]: <message>`` when
+    ``plugin_code`` is a valid plugin-owned code. An invalid plugin code is
+    omitted, and every field loses terminal escapes and invisible characters
+    and is kept on a single line.
+    """
+    driver_text = _single_line(driver)
+    code_text = _single_line(code)
+    message_text = _single_line(message)
+    plugin = None
+    if isinstance(plugin_code, str) and _PLUGIN_CODE_FULL_RE.fullmatch(plugin_code):
+        plugin = plugin_code
+    bracket = f"{code_text}|{plugin}" if plugin is not None else code_text
+    return f"{W_PLUGIN_UNAVAILABLE}: {driver_text} [{bracket}]: {message_text}"
 
 
 def scope_expanded_warning(folders: Sequence[str]) -> str | None:
@@ -150,7 +195,11 @@ def _compact_item(
     code: str,
     attachments: Sequence[Mapping[str, Any]] | None,
 ) -> str:
-    """Return the compact item of one occurrence of ``code``."""
+    """Return the compact item of one occurrence of ``code``.
+
+    Codes without a known core compaction rule, including every plugin-owned
+    ``W_*`` code, use their detail as the compact item.
+    """
     detail = _detail(warning)
     if code == "W_SENDER_AUTH_FAILED":
         return _sender_auth_item(detail)
@@ -160,12 +209,8 @@ def _compact_item(
         return _uid_item(detail)
     if code in _BODY_FAILURE_CODES:
         return _body_failure_item(detail)
-    if code in ("W_EMLX_MISSING", "W_BODY_NOT_LOCAL"):
-        return _uid_after_for_uid(detail)
     if code == "W_ATTACHMENT_ACTIVE_CONTENT":
         return _attachment_item(detail, attachments)
-    if code == "W_STORE_EXCLUDED":
-        return _store_item(detail)
     return detail
 
 
@@ -201,16 +246,8 @@ def _uid_item(detail: str) -> str:
     return detail.strip()
 
 
-def _uid_after_for_uid(detail: str) -> str:
-    """``<uid>`` named as ``... for uid <uid> ...``, or after the last `` in ``."""
-    match = _UID_AFTER_RE.search(detail)
-    if match:
-        return match.group(1)
-    return _uid_item(detail)
-
-
 def _body_failure_item(detail: str) -> str:
-    """``<uid> (<motivo>)`` of an unreadable body or a corrupt ``.emlx``.
+    """``<uid> (<motivo>)`` of an unreadable body.
 
     In ``... in <uid>`` the motivo is the text before `` in ``. In
     ``... for uid <uid> ...`` the uid follows ``for uid `` and the motivo is
@@ -261,11 +298,3 @@ def _attachment_name(
         name = attachment.get("sanitized_name")
         return str(name) if name else None
     return None
-
-
-def _store_item(detail: str) -> str:
-    """``<store> (<reason>)`` of a ``W_STORE_EXCLUDED`` warning."""
-    store, separator, reason = detail.partition(" is excluded: ")
-    if not separator:
-        return detail
-    return f"{store.strip()} ({reason.strip()})"

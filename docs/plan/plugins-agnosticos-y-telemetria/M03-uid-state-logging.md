@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/arquitectura-plugins-agnostica.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 2 / 1. **Rama de lote:** `feature/plugins-agnosticos-y-telemetria-batch-1`. **Rama de milestone:** `feature/plugins-agnosticos-y-telemetria-m03`, creada desde la punta de la rama de lote.
-- **Commit base:** (entregado por el orquestador al lanzar). **Línea base de suite:** (entregada por el orquestador al lanzar).
+- **Commit base:** `167be65709403d1fa18aa9438664d205de67fb31`. **Línea base de suite:** "Ran 2333 tests, OK (skipped=9)".
 - **Depende de:** M01 (`_platform.py` y `errors.py`). **Usado por:** M09, M11, M13, M17.
 - **ACs:** AC-179 (cero `sys.platform` directo en `state.py` y `logging_setup.py`), AC-185 (`uid` siempre prefijado, `state.json` `schema: 3` con `cursors["<driver>"]` y retirada de migración `schema: 1`).
 
@@ -70,10 +70,10 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Exigir `<driver>:` obligatorio en `uid.py` | ⚪ |
-| 2 | Migrar `state.py` a `schema: 3` por driver y usar `_platform.py` | ⚪ |
-| 3 | Migrar permisos de `logging_setup.py` a `_platform.py` y restablecer `_current_run_id = "-"` | ⚪ |
-| 4 | Tests (`UT-UID-04`, `UT-ST-09` y `logging_setup` en `test_state_v3.py`), evidencia y cierre | ⚪ |
+| 1 | Exigir `<driver>:` obligatorio en `uid.py` | ✅ |
+| 2 | Migrar `state.py` a `schema: 3` por driver y usar `_platform.py` | ✅ |
+| 3 | Migrar permisos de `logging_setup.py` a `_platform.py` y restablecer `_current_run_id = "-"` | ✅ |
+| 4 | Tests (`UT-UID-04`, `UT-ST-09` y `logging_setup` en `test_state_v3.py`), evidencia y cierre | ✅ |
 
 ## Pruebas
 
@@ -113,3 +113,4 @@ La indicada en `REGLAS.md`, más confirmación de cero `sys.platform` directo en
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 1–4 | `uid.py` prefijado, `state.py` `schema: 3` por driver con `_platform.py`, `logging_setup.py` con permisos `_platform` y reset de `_current_run_id`; `tests/test_state_v3.py` (43 tests) y evidencia; puertas en verde en `f722d00` (`cov` 100.0 %; evidencia/propuestas/handoff en commit posterior). |

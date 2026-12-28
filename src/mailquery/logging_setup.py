@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Sequence
+
+from mailquery import _platform
 
 # ``asctime`` without a date format renders ``YYYY-MM-DD HH:MM:SS,mmm``.
 LOG_FORMAT = "%(asctime)s %(levelname)-5s %(name)s run=%(run_id)s %(message)s"
@@ -51,13 +52,21 @@ logging.getLogger("mailquery").addHandler(logging.NullHandler())
 
 
 def _close_handlers(logger: logging.Logger) -> None:
-    """Remove and close every handler so repeated runs do not leak fds."""
+    """Remove and close every handler, clear the run correlation id and release fds."""
+    global _current_run_id
+
     for handler in list(logger.handlers):
         logger.removeHandler(handler)
         try:
             handler.close()
         except (OSError, ValueError):  # pragma: no cover - best effort cleanup
             pass
+    _current_run_id = "-"
+
+
+def close_logging() -> None:
+    """Close the ``mailquery`` logger handlers and clear the run correlation id."""
+    _close_handlers(logging.getLogger("mailquery"))
 
 
 class _PrivateRotatingFileHandler(RotatingFileHandler):
@@ -65,10 +74,7 @@ class _PrivateRotatingFileHandler(RotatingFileHandler):
 
     def _open(self):  # noqa: D401 - logging.FileHandler hook
         stream = super()._open()
-        try:
-            os.chmod(self.baseFilename, 0o600)
-        except OSError:  # pragma: no cover - best effort on foreign filesystems
-            pass
+        _platform.chmod_private_file(self.baseFilename)
         return stream
 
 
@@ -99,7 +105,7 @@ def setup_logging(
 
     log_dir = Path(home) / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
-    _chmod_dir(log_dir)
+    _platform.chmod_private_dir(log_dir)
     log_path = log_dir / (JSON_LOG_FILENAME if json else TEXT_LOG_FILENAME)
 
     logger = logging.getLogger("mailquery")
@@ -188,7 +194,7 @@ def setup_server_logging(
 
     log_dir = Path(home) / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
-    _chmod_dir(log_dir)
+    _platform.chmod_private_dir(log_dir)
     log_path = log_dir / (JSON_LOG_FILENAME if json else TEXT_LOG_FILENAME)
 
     logger = logging.getLogger("mailquery")
@@ -335,10 +341,3 @@ def log_event(
         logger.logger.log(level, message, extra=merged, exc_info=exc_info)
         return
     logger.log(level, message, extra={_EVENT_EXTRA_KEY: event}, exc_info=exc_info)
-
-
-def _chmod_dir(path: Path) -> None:
-    try:
-        os.chmod(path, 0o700)
-    except OSError:  # pragma: no cover - best effort on foreign filesystems
-        pass
