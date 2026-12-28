@@ -69,9 +69,9 @@ En `3b5b5f2` (solo lectura como origen del portado):
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Crear `mailquery_plugins/__init__.py` y `apple_mail/{store,store_query}.py` | ⚪ |
-| 2 | Crear `apple_mail/{emlx,emlx_parse,accounts}.py` sin imports internos de `mailquery` | ⚪ |
-| 3 | Actualizar `test_store.py`, `test_emlx.py`, `test_accounts.py`, evidencia y cierre | ⚪ |
+| 1 | Crear `mailquery_plugins/__init__.py` y `apple_mail/{store,store_query}.py` | ✅ |
+| 2 | Crear `apple_mail/{emlx,emlx_parse,accounts}.py` sin imports internos de `mailquery` | ✅ |
+| 3 | Actualizar `test_store.py`, `test_emlx.py`, `test_accounts.py`, evidencia y cierre | ✅ |
 
 ## Pruebas
 
@@ -107,3 +107,4 @@ La indicada en `REGLAS.md`, más confirmación de cero imports de `mailquery` fu
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 1–3 | Módulos base de `apple_mail` creados en `src/mailquery_plugins/apple_mail/` (`store`, `store_query`, `emlx`, `emlx_parse`, `accounts`; todos ≤800 líneas, solo `mailquery.plugins` + stdlib); `test_store.py`, `test_emlx.py` y `test_accounts.py` migrados (121 tests OK); cobertura acotada 87.4 %; `verify-milestone.py` PASS en `a32a974`; evidencia, propuestas y handoff en commit posterior. |
