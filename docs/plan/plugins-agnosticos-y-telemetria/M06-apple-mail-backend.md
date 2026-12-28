@@ -65,10 +65,10 @@ Ninguno (mantener `backend.py` ≤ 800 líneas delegando en los módulos de M05)
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Crear `apple_mail/{__init__,backend}.py` sobre `mailquery.plugins` y módulos de M05 | ⚪ |
-| 2 | Eliminar los 4 archivos legados de `src/mailquery/` | ⚪ |
-| 3 | Actualizar `tests/mocks/__init__.py` y crear `tests/test_apple_mail_plugin.py` | ⚪ |
-| 4 | Tests, cobertura, verificación de límites y evidencia | ⚪ |
+| 1 | Crear `apple_mail/{__init__,backend}.py` sobre `mailquery.plugins` y módulos de M05 | ✅ |
+| 2 | Eliminar los 4 archivos legados de `src/mailquery/` | ✅ |
+| 3 | Actualizar `tests/mocks/__init__.py` y crear `tests/test_apple_mail_plugin.py` | ✅ |
+| 4 | Tests, cobertura, verificación de límites y evidencia | ✅ |
 
 ## Pruebas
 
@@ -107,3 +107,4 @@ La indicada en `REGLAS.md`, más confirmación de eliminación de los 4 archivos
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 1–4 | `apple_mail/{__init__,backend}.py` creados (795 líneas) y 4 legados eliminados; `tests/mocks` y `tests/test_apple_mail_plugin.py` (27 tests) en su sitio; `verify-milestone.py` PASS; cobertura diferida a M09. Queda un fallo heredado en `tests/test_store.py` por `outlook/com_client.py` (fuera de ámbito; ver `evidencia/M06.md`). |
