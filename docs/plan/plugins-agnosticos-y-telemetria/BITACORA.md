@@ -183,7 +183,7 @@ La medición ad-hoc de M05 (87.4 % con `--source=src/mailquery_plugins`, registr
 - Implementadores: M09 70 llamadas / 271k de pico; M10 74 / 227k; M12 50 / 191k. Todas las llamadas < 100 y todos los picos > 150k ⇒ ALERT solo por pico; puertas en verde y sin trabajo restante que dividir ⇒ ACEPTADOS (política del orquestador).
 - M11: 197 llamadas / 311k de pico ⇒ ALERTA DOBLE (calls > 100 y pico > 150k) aceptada por el owner; el split implícito ya se realizó durante la implementación y no queda trabajo restante que dividir.
 - `runner-b3`: 10 llamadas / 39k de pico ⇒ ok.
-- `scribe-b3`: su resultado se consigna en `work/scribe-b3-close.md` (cifra previa al commit final; el orquestador reverifica la telemetría).
+- `scribe-b3`: 39 llamadas / 193k de pico (reverificado por el orquestador con `session-telemetry.py`, sesión `c4870609-943`) ⇒ ALERT solo por pico; llamadas < 100, trabajo completo y commiteado (`447dece`, `f2e7a97`), sin trabajo restante que dividir ⇒ ACEPTADA (mismo tipo que M12 191k; precedente M11 311k aceptada por el owner). Detalle en `work/scribe-b3-close.md`.
 - `explorer-b3`: omitido/absorbido (task-15 cerrada sin explorer).
 - Relanzamientos del lote 3: 0 (M09, M10, M11 y M12).
 
@@ -200,3 +200,8 @@ La medición ad-hoc de M05 (87.4 % con `--source=src/mailquery_plugins`, registr
 
 - Merge `--no-ff` de `feature/plugins-agnosticos-y-telemetria-batch-3` (punta `bdb8811`) en `feature/plugins-agnosticos-y-telemetria` → `452ea87`; 34 commits sobre `dc962dc`, 18 archivos Python, 42 archivos, +4623/−1025; `merge-base --is-ancestor` OK.
 - Worktrees `.worktrees/m09`–`.worktrees/m12` y `.worktrees/batch-3`, y ramas `-m09`–`-m12` y batch-3 retirados tras verificar ancestro; checkout principal limpio en la rama de unidad @ `452ea87`. Sin push (el primer push es el cierre del lote 4/M16, PR único).
+
+### Observaciones y pendientes para el lote 5 (orquestador)
+
+- **Colisión de ID `UT-CFG-12` con M17:** tras este cierre `UT-CFG-12` (.01–.15) queda activo en `tests/test_config_cli_unit.py`, pero `TRAZABILIDAD.md` (AC-192, columna Tests) y `M17-telemetry-config-core.md` (L75/L79/L89) lo pre-registran para `tests/test_telemetry.py`. Al planificar M17 (lote 5) se asignará el siguiente ID libre (`UT-CFG-13`, a confirmar con `docs/tests/retired.md`) y se actualizarán esas tres líneas del brief M17 y la fila AC-192 de TRAZABILIDAD. No bloquea el lote 4.
+- **Tope de líneas de `docs/tests/cli-config.md`:** pasa de 464 a 489 líneas (ya superaba el tope de 300 del formato de área antes del cierre). La partición del área se difiere a un cierre posterior (M16/lote 5); no bloquea el lote 4.
