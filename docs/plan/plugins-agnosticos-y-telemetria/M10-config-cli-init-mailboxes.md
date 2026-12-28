@@ -64,7 +64,7 @@ Ninguno (mantener los 3 archivos ≤ 800 líneas).
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Actualizar `config_cli.py` (`<driver>:` obligatorio, sin parámetros de cliente) | ⚪ |
+| 1 | Actualizar `config_cli.py` (`<driver>:` obligatorio, sin parámetros de cliente) | 🔄 |
 | 2 | Actualizar `init_wizard.py` y retirar `excluded_stores` de `mailboxes_text.py` | ⚪ |
 | 3 | Crear `tests/test_config_cli_unit.py` (pruebas unitarias directas de `config_cli`, `init_wizard` y `mailboxes_text`), evidencia y cierre | ⚪ |
 
