@@ -12,7 +12,6 @@ import contextlib
 import io
 import json
 import logging
-import sys
 import tempfile
 import time
 import unittest
@@ -29,11 +28,11 @@ from tests.fakes.plugin import (
     DRIVER,
     FakeEntryPoint,
     FakePluginBackend,
-    internal_entry_points,
     plugin_class,
     plugin_factory,
 )
 from tests.fixtures.make_fixtures import build_store, prefixed_uid, write_config
+from tests.fixtures.plugin_harness import apple_mail_entry
 from tests.show_helpers import shown_message
 
 #: Config with only the plugin account declared: the native driver is never opened.
@@ -68,7 +67,7 @@ def _close_log_handlers() -> None:
             handler.close()
 
 
-def _run_cli(argv, *, home, mail_root=None, accounts_db=None, registry=None):
+def _run_cli(argv, *, home, registry=None):
     """Run the CLI in-process and return ``(exit code, JSON payload, raw stdout, stderr)``."""
     stdout, stderr = io.StringIO(), io.StringIO()
     with contextlib.ExitStack() as stack:
@@ -78,12 +77,7 @@ def _run_cli(argv, *, home, mail_root=None, accounts_db=None, registry=None):
             )
         stack.enter_context(contextlib.redirect_stdout(stdout))
         stack.enter_context(contextlib.redirect_stderr(stderr))
-        code = cli_mod.main(
-            list(argv),
-            home=home,
-            mail_root=mail_root,
-            accounts_db=accounts_db,
-        )
+        code = cli_mod.main(list(argv), home=home)
     raw = stdout.getvalue()
     try:
         payload = json.loads(raw) if raw.strip() else None
@@ -113,25 +107,20 @@ class _ShowCase(unittest.TestCase):
         factory.plugin_api = base.plugin_api
         factory.capabilities = base.capabilities
         factory.native_order = base.native_order
+        factory.check_compatibility = base.check_compatibility
         return FakeEntryPoint(DRIVER, plugin=factory)
 
     def registry(self, *entries: FakeEntryPoint) -> BackendRegistry:
         return BackendRegistry(
-            platform=sys.platform,
-            entry_points=[*internal_entry_points(), *entries],
+            entry_points=[apple_mail_entry(self.fx), *entries],
         )
 
     def use_plugin_config(self) -> None:
         write_config(self.fx.home, PLUGIN_SCOPE)
 
     def run_command(self, *argv: str, registry=None):
-        return _run_cli(
-            argv,
-            home=self.fx.home,
-            mail_root=self.fx.mail_root,
-            accounts_db=self.fx.accounts_db,
-            registry=registry,
-        )
+        active = self.registry() if registry is None else registry
+        return _run_cli(argv, home=self.fx.home, registry=active)
 
     def assert_success(self, *argv: str, registry=None) -> dict:
         code, payload, _raw, stderr = self.run_command(*argv, registry=registry)
@@ -213,7 +202,7 @@ class PluginShowNativeIdTests(_ShowCase):
         )
         self.assertEqual(code, 3)
         assert payload is not None
-        self.assertEqual(payload["error"]["code"], "E_PLUGIN_FAILED")
+        self.assertEqual(payload["code"], "E_PLUGIN_FAILED")
         self.assertNotIn("message", payload)
         self.assertNotIn("messages", payload)
 
@@ -228,7 +217,7 @@ class PluginShowNativeIdTests(_ShowCase):
                     )
                     self.assertEqual(code, 2)
                     assert payload is not None
-                    self.assertEqual(payload["error"]["code"], "E_USAGE")
+                    self.assertEqual(payload["code"], "E_USAGE")
                     self.assertFalse(home.exists(), f"{command} created the home")
 
     def test_ut_sni_01_06_native_form_over_the_deadline_is_client_timeout(self) -> None:
@@ -240,7 +229,7 @@ class PluginShowNativeIdTests(_ShowCase):
             )
         self.assertEqual(code, 3)
         assert payload is not None
-        self.assertEqual(payload["error"]["code"], "E_CLIENT_TIMEOUT")
+        self.assertEqual(payload["code"], "E_CLIENT_TIMEOUT")
         self.assertNotIn("message", payload)
         time.sleep(0.25)
 
@@ -296,9 +285,9 @@ class PluginNativeWarningUidTests(_ShowCase):
     def test_ut_sni_02_02_apple_mail_names_the_same_uid_with_and_without_the_option(self) -> None:
         """UT-SNI-02.02: a driver without the hook names the same uid either way."""
         write_config(self.fx.home)
-        without = self.assert_success("show", "83170", "--fields", "body_text")
+        without = self.assert_success("show", prefixed_uid(83170), "--fields", "body_text")
         with_option = self.assert_success(
-            "show", "83170", "--fields", "body_text", "--show-native-id"
+            "show", prefixed_uid(83170), "--fields", "body_text", "--show-native-id"
         )
         self.assertEqual(without["warnings"], with_option["warnings"])
         self.assertTrue(without["warnings"], without)
