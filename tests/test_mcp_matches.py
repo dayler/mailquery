@@ -21,6 +21,7 @@ from pathlib import Path
 from unittest import mock
 
 from mailquery import cli as cli_mod
+from mailquery.backends.registry import BackendRegistry
 from mailquery.errors import MailqueryError
 from mailquery.mcp_server import (
     SubprocessToolRunner,
@@ -29,9 +30,29 @@ from mailquery.mcp_server import (
     serve,
     tool_definitions,
 )
-from tests.fixtures.make_fixtures import DEFAULT_CONFIG, build_store, write_config
+from mailquery.plugins import PLUGIN_API
+from mailquery_plugins.apple_mail import AppleMailBackend
+from tests.fakes.plugin import FakeEntryPoint
+from tests.fixtures.make_fixtures import build_store, write_config
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
+_APPLE_MAIL_CONFIG = (
+    '[scope."apple_mail:iCloud (fixture@icloud.com)"]\nmailbox_list = ["Facturas", "Archivo"]\n'
+    '[scope."apple_mail:Gmail (fixture@gmail.com)"]\n[scope."apple_mail:On My Device"]\n'
+)
+
+
+def _apple_mail_entry(fixture) -> FakeEntryPoint:
+    """Entry point of the real Apple Mail plugin over the fixture store, run inline."""
+    def factory(context):
+        backend = AppleMailBackend(context, mail_root=fixture.mail_root,
+                                   accounts_db=fixture.accounts_db)
+        backend.capabilities = {**AppleMailBackend.capabilities, "execution": "direct"}
+        return backend
+    factory.driver, factory.plugin_api = "apple_mail", PLUGIN_API
+    factory.capabilities, factory.native_order = dict(AppleMailBackend.capabilities), "numeric"
+    factory.check_compatibility = staticmethod(lambda: None)
+    return FakeEntryPoint("apple_mail", plugin=factory, version="3.0.0")
 
 #: Help text of ``--matches`` in ``search --help``, also its MCP description.
 _MATCHES_HELP = (
@@ -68,15 +89,10 @@ class FixtureCliRunner:
     def run(self, argv):
         self.calls.append(list(argv))
         stdout = io.StringIO()
-        with mock.patch.object(sys, "stdout", stdout), mock.patch.object(
-            sys, "stderr", io.StringIO()
-        ):
-            code = cli_mod.main(
-                list(argv[4:]),
-                home=self.fixture.home,
-                mail_root=self.fixture.mail_root,
-                accounts_db=self.fixture.accounts_db,
-            )
+        registry = BackendRegistry(entry_points=[_apple_mail_entry(self.fixture)])
+        with mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry), \
+                mock.patch.object(sys, "stdout", stdout), mock.patch.object(sys, "stderr", io.StringIO()):
+            code = cli_mod.main(list(argv[4:]), home=self.fixture.home)
         return ToolOutcome(stdout.getvalue(), code, 0)
 
 
@@ -218,7 +234,7 @@ class MatchesArgumentTests(_SessionCase):
                 self.assert_single_line(raw)
                 self.assertEqual(runner.calls, [])
                 self.assertIs(replies[0]["result"]["isError"], True)
-                self.assertEqual(_tool_json(replies[0])["error"]["code"], "E_USAGE")
+                self.assertEqual(_tool_json(replies[0])["code"], "E_USAGE")
 
 
 class MatchesCallTests(_SessionCase):
@@ -227,8 +243,8 @@ class MatchesCallTests(_SessionCase):
     def setUp(self) -> None:
         self.fx = build_store(body_samples=True)
         self.addCleanup(self.fx.cleanup)
-        self.addCleanup(cli_mod._close_logging_handlers)
-        write_config(self.fx.home, DEFAULT_CONFIG)
+        self.addCleanup(cli_mod.close_logging_handlers)
+        write_config(self.fx.home, _APPLE_MAIL_CONFIG)
 
     def test_ut_mcp_22_05_calls_deliver_matches_in_the_compact_payload(self) -> None:
         """UT-MCP-22.05 (AC-139): ``matches: true`` plus ``text`` returns ``matches[]``."""
@@ -275,8 +291,8 @@ class MatchesCallTests(_SessionCase):
         self.assert_single_line(raw)
         self.assertIs(replies[0]["result"]["isError"], True)
         payload = _tool_json(replies[0])
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
-        self.assertIn("--text", payload["error"]["message"])
+        self.assertEqual(payload["code"], "E_USAGE")
+        self.assertIn("--text", payload["errors"][0])
         with tempfile.TemporaryDirectory(prefix="mailquery-mcp-matches-") as tmp:
             home = Path(tmp) / "home"
             home.mkdir()
@@ -293,9 +309,9 @@ class MatchesCallTests(_SessionCase):
         self.assert_single_line(raw)
         self.assertIs(replies[0]["result"]["isError"], True)
         payload = _tool_json(replies[0])
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
-        self.assertIn("--matches", payload["error"]["message"])
-        self.assertIn("--text", payload["error"]["message"])
+        self.assertEqual(payload["code"], "E_USAGE")
+        self.assertIn("--matches", payload["errors"][0])
+        self.assertIn("--text", payload["errors"][0])
 
 
 if __name__ == "__main__":

@@ -19,7 +19,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Mapping, Protocol, Sequence, TextIO
 
-from mailquery import __version__
+from mailquery import __version__, _platform
 from mailquery.config import app_home, load_mcp_config
 from mailquery.errors import MailqueryError
 from mailquery.logging_setup import get_logger, log_event
@@ -69,9 +69,6 @@ _SKIPPED_ACTIONS = frozenset({"help", "raw_cursor", "show_native_id", "json"})
 #: Tools that receive the configured byte cap when the call omits it.
 _MAX_BYTES_TOOLS = frozenset({"search", "new", "show"})
 
-_MAX_WINDOWS_COMMAND_LINE = 32_767
-_DEFAULT_ARG_MAX = 131_072
-
 _INTERNAL_MESSAGE = "the command did not write a JSON object"
 _INTERNAL_HINT = "run `mailquery doctor` and check the mailquery log"
 
@@ -111,8 +108,7 @@ class SubprocessToolRunner:
             "env": dict(os.environ),
             "check": False,
         }
-        if sys.platform == "win32":  # pragma: no cover - exercised on Windows only
-            kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        kwargs.update(_platform.subprocess_window_kwargs())
         completed = subprocess.run(list(argv), **kwargs)
         duration_ms = int((time.perf_counter() - started) * 1000)
         return ToolOutcome(
@@ -389,23 +385,9 @@ def _validate_parameter(tool: str, name: str, value: Any, schema: dict) -> None:
 
 def _check_argv_length(tool: str, argv: Sequence[str], longest_key: str) -> None:
     """Reject an argv above the platform limit before any child is launched."""
-    message = _argv_too_long_message(longest_key)
-    if sys.platform == "win32":  # pragma: no cover - exercised on Windows only
-        line = subprocess.list2cmdline(
-            [sys.executable, "-P", "-m", "mailquery", "--compact", *argv]
-        )
-        if len(line) > _MAX_WINDOWS_COMMAND_LINE:
-            raise _usage(tool, longest_key, message)
-        return
-    limit = _arg_max()
-    total = sum(len(argument.encode("utf-8")) + 1 for argument in argv)
-    total += len(sys.executable.encode("utf-8")) + len(b"-P") + len(b"-m") + len(
-        b"mailquery"
-    ) + len(b"--compact") + 1
-    for key, value in os.environ.items():
-        total += len(key.encode("utf-8")) + len(value.encode("utf-8")) + 2
-    if total > limit:
-        raise _usage(tool, longest_key, message)
+    command = [sys.executable, "-P", "-m", "mailquery", "--compact", *argv]
+    if not _platform.command_line_fits(command):
+        raise _usage(tool, longest_key, _argv_too_long_message(longest_key))
 
 
 def _argv_too_long_message(longest_key: str) -> str:
@@ -413,14 +395,6 @@ def _argv_too_long_message(longest_key: str) -> str:
     if longest_key:
         return f"the command line is too long; shorten the parameter {longest_key!r}"
     return "the command line is too long; shorten the arguments"
-
-
-def _arg_max() -> int:
-    """Return the POSIX argument size limit, or a conservative default."""
-    try:
-        return int(os.sysconf("SC_ARG_MAX"))
-    except (AttributeError, OSError, ValueError):  # pragma: no cover - platform specific
-        return _DEFAULT_ARG_MAX
 
 
 def _usage(tool: str, parameter: str, message: str) -> MailqueryError:
