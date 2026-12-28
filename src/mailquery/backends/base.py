@@ -1,40 +1,32 @@
 """Backend protocol v1 and common-model row types.
 
-``search.py`` and ``config.py`` depend only on :class:`MailBackend`. Rows are
-plain ``dict`` values typed with ``TypedDict``; the message-row keys are the
-ones ``search.py`` uses today.
-
-:class:`MailBackend` is the contract every driver implements: ``driver``,
-``plugin_api`` and ``capabilities`` metadata, the native part of the uid and its
-order key, and the attachment metadata/stream operations. The contract uid is the
-opaque prefixed ``str`` of :mod:`mailquery.uid`; the built-in adapters still
-exchange the legacy native uid (``int`` for Apple Mail, upper-case hex ``str`` for
-Outlook), so the transitional :data:`LegacyUid` alias keeps their values and
-signatures honest.
+Rows are plain ``dict`` values typed with ``TypedDict``. :class:`MailBackend` is
+the contract every driver implements: ``driver``, ``plugin_api`` and
+``capabilities`` metadata, the native part of the uid and its order key, and the
+attachment metadata/stream operations. The contract uid is the opaque prefixed
+``str`` of :mod:`mailquery.uid`.
 """
 
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
-from typing import Any, NotRequired, Sequence, TypedDict
+from typing import TYPE_CHECKING, Any, NotRequired, Sequence, TypedDict
 
 from mailquery.output import QuoteSegment
-from mailquery.plugins import Capabilities
+
+if TYPE_CHECKING:
+    from mailquery.plugins import Capabilities
 
 #: Contract uid: an opaque ``"<driver>:<native_id>"`` string.
 Uid = str
 
-#: Transitional alias for the native uid the built-in adapters still exchange.
-LegacyUid = int | str
-
 
 class ExcludedStoreError(LookupError):
-    """``find_message``: the uid belongs to an excluded store.
+    """``find_message``: the uid belongs to a store outside the declared scope.
 
-    ``entry`` is that store's ``excluded_stores()`` entry ``{label, path, reason}``;
-    the core reports it as ``E_ACCOUNT_NOT_IN_SCOPE`` with the reason. Only a
-    backend that excludes stores (Outlook) raises it.
+    ``entry`` is a mapping ``{label, path, reason}`` that identifies the store;
+    the core reports it as ``E_ACCOUNT_NOT_IN_SCOPE`` with the reason.
     """
 
     def __init__(self, entry: dict[str, Any]) -> None:
@@ -62,17 +54,8 @@ class AccountRow(TypedDict):
     label: str
     email: str | None
     local: bool
-    # Optional extras of backends whose label source differs from their store
-    # (Apple Mail): position among the accounts that have folders (``None`` when
-    # the account has none) and whether a label entry exists for it.
-    store_index: NotRequired[int | None]
-    labelled: NotRequired[bool]
-    # Outlook only: the row is an excluded store, not a candidate; the value is
-    # its ``excluded_stores()`` entry ``{label, path, reason}``. ``[scope]`` keys
-    # resolve against these rows too, so a declared account that is excluded is
-    # reported instead of being unknown. ``uuid`` is ``None`` when the
-    # store could not be read (reason ``unavailable``).
-    excluded: NotRequired[dict[str, Any]]
+    #: Why the core must omit this declared account instead of failing on it.
+    excluded_reason: NotRequired[str | None]
 
 
 class MailboxRow(TypedDict):
@@ -90,16 +73,16 @@ class MailboxRow(TypedDict):
 
 
 class MessageRow(TypedDict, total=False):
-    """Message metadata row, with the keys currently produced for ``search.py``.
+    """Message metadata row of the common model.
 
     Every listing row carries ``native_order_key``: a string the
     core compares as an integer when the driver capability ``native_order`` is
     ``numeric`` and as text when it is ``text``.
     """
 
-    uid: LegacyUid
+    uid: Uid
     native_order_key: str
-    global_message_id: int
+    dedupe_key: str | int | None
     subject: str
     sender_name: str
     sender_address: str
@@ -114,9 +97,6 @@ class MessageRow(TypedDict, total=False):
     #: (``None`` when the driver has none).
     conversation_id: str | None
     has_attachments: bool
-    # Outlook only: the item's MessageClass, so that ``load_body`` knows an
-    # S/MIME item without opening it.
-    message_class: str
 
 
 class AttachmentRow(TypedDict):
@@ -144,9 +124,14 @@ class AttachmentMetadataRow(TypedDict):
 
 
 class BodySource(TypedDict):
-    """Where the body came from (Outlook: ``partial=False``, ``emlx_path=None``)."""
+    """Where the body came from.
 
-    emlx_path: str | None
+    ``location`` is the driver's locator of the source (a path, URL or message
+    identifier) or ``None`` when the driver has none; ``partial`` is true when
+    only part of the body could be read.
+    """
+
+    location: str | None
     partial: bool
 
 
@@ -175,10 +160,12 @@ class BodyRow(TypedDict):
     reply_to: NotRequired[str | None]
     quote_segments: NotRequired[tuple[QuoteSegment, ...]]
     reply_evidence: NotRequired[bool]
+    #: Raw HTML body (several HTML parts already joined), or ``None``.
+    body_html: NotRequired[str | None]
 
 
 class HeaderRow(TypedDict):
-    """Result of the optional ``load_headers`` hook of the built-in adapters.
+    """Result of the optional ``load_headers`` hook of a driver.
 
     ``headers`` carries the six header values ``show`` emits (empty strings when
     the message has none), ``authentication_results`` is the unfolded value of
@@ -198,6 +185,16 @@ class MailBackend(ABC):
     """Backend protocol v1: operations and metadata every driver implements."""
 
     #: Contract metadata. Built-in adapters override them with class attributes.
+
+    @classmethod
+    def check_compatibility(cls) -> None:
+        """Raise :class:`~mailquery.plugins.PluginError` when the driver cannot run.
+
+        The default does nothing: a driver with no platform or dependency
+        requirements is compatible everywhere.
+        """
+        return None
+
     @property
     @abstractmethod
     def driver(self) -> str:
@@ -211,7 +208,7 @@ class MailBackend(ABC):
     @property
     @abstractmethod
     def capabilities(self) -> Capabilities:
-        """Declared capability map ``{network, readonly, body_local, attachments, native_order}``."""
+        """Declared capability map with ``execution`` (``worker_thread`` by default)."""
 
     @property
     def native_order(self) -> str:
@@ -226,21 +223,12 @@ class MailBackend(ABC):
     def accounts(self) -> list[AccountRow]:
         """Candidate accounts ``{uuid, label, email, local}``; base of ``[scope]`` resolution."""
 
-    @property
-    @abstractmethod
-    def labels_available(self) -> bool:
-        """Whether account labels are available (always ``True`` on Outlook)."""
-
     @abstractmethod
     def mailboxes(self) -> Sequence[MailboxRow]:
         """Folders ``{id, account_uuid, name, path, url, is_inbox, is_aggregate, total, unread}``.
 
         Counters are searchable items, without deleted ones.
         """
-
-    @abstractmethod
-    def excluded_stores(self) -> list[dict[str, Any]]:
-        """Excluded stores ``[{label, path, reason}]``; always ``[]`` on Apple Mail."""
 
     @abstractmethod
     def resolve_mailbox(self, account_uuid: str, ref: str) -> MailboxRow | None:
@@ -260,7 +248,7 @@ class MailBackend(ABC):
         """Metadata rows of the common model; each row carries ``native_order_key``."""
 
     @abstractmethod
-    def membership(self, uids: Sequence[LegacyUid]) -> dict[LegacyUid, set[Any]]:
+    def membership(self, uids: Sequence[Uid]) -> dict[Uid, set[Any]]:
         """Folders each uid belongs to (for dedupe and the result ``mailbox``)."""
 
     @abstractmethod
@@ -268,16 +256,16 @@ class MailBackend(ABC):
         """Copies per global message key (for ``duplicate_count``)."""
 
     @abstractmethod
-    def recipients(self, uids: Sequence[LegacyUid]) -> dict[LegacyUid, Any]:
+    def recipients(self, uids: Sequence[Uid]) -> dict[Uid, Any]:
         """Recipients (to/cc) per uid."""
 
     @abstractmethod
-    def attachment_names(self, uid: LegacyUid) -> list[str]:
+    def attachment_names(self, uid: Uid) -> list[str]:
         """Attachment names of one message."""
 
     @abstractmethod
     def find_message(
-        self, uid: LegacyUid
+        self, uid: Uid
     ) -> tuple[MessageRow, MailboxRow | None] | None:
         """Message row and its folder, or ``None``; the core checks the account is declared.
 
@@ -291,30 +279,31 @@ class MailBackend(ABC):
         Never triggers downloads; S/MIME yields ``readable=False`` without reading content.
         """
 
-    @abstractmethod
-    def parse_uid(self, text: Any) -> LegacyUid:
-        """Legacy backend uid from user text (int on Apple Mail, upper-case hex on Outlook).
+    def load_headers(self, row: MessageRow) -> HeaderRow | None:
+        """Optional: sender headers of one message without reading its body.
 
-        Transitional (the core parses the prefixed uid with
-        :mod:`mailquery.uid`); raises ``E_USAGE`` on invalid input.
+        Returns ``None`` when the driver does not implement the hook; a driver
+        that implements it returns the header values and whether the header
+        block could be read.
         """
+        return None
 
     @abstractmethod
-    def parse_native_id(self, native_id: str) -> LegacyUid:
-        """Validate the native part of a prefixed uid and return the legacy uid.
+    def parse_native_id(self, native_id: str) -> int | str:
+        """Validate the native part of a prefixed uid and return the native uid.
 
         Pure and offline: it never opens the client or the store, so the core can
         validate a uid before creating the home or reading the config.
         """
 
-    def attachments(self, uid: LegacyUid) -> list[AttachmentMetadataRow]:
+    def attachments(self, uid: Uid) -> list[AttachmentMetadataRow]:
         """Ordered attachment metadata of one message.
 
         Implemented by the built-in adapters; plugins must provide it (API 1).
         """
         raise NotImplementedError("the driver does not implement attachment metadata")
 
-    def attachment_stream(self, uid: LegacyUid, index: int) -> Iterator[bytes]:
+    def attachment_stream(self, uid: Uid, index: int) -> Iterator[bytes]:
         """Decoded bytes of the attachment ``index`` (1-based) of one message.
 
         Implemented by the built-in adapters; plugins must provide it (API 1).
