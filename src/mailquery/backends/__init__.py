@@ -1,89 +1,32 @@
-"""Mail backends (Apple Mail, Outlook) behind the common ``MailBackend`` interface."""
+"""Compatibility shim for legacy backend imports.
+
+Drivers are discovered and loaded through the ``mailquery.backends`` entry
+points by :class:`mailquery.backends.registry.BackendRegistry`. Legacy callers
+that still import ``get_backend`` or ``backend_class`` from this package get a
+``RuntimeError`` when they call them; importing this package touches no
+configuration module and no backend implementation.
+"""
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-from typing import TYPE_CHECKING, Any
-
-if TYPE_CHECKING:  # pragma: no cover - typing only
-    from mailquery.accounts import AccountLabels
-    from mailquery.backends.base import MailBackend
-    from mailquery.store import EnvelopeStore
+from typing import Any
 
 
-def backend_class(*, platform: str | None = None) -> "type[MailBackend]":
-    """Backend class that :func:`get_backend` would build for ``platform``.
-
-    Nothing is instantiated or opened, so static members such as
-    ``parse_uid`` can be used before the mail client is touched.
-    """
-    current = sys.platform if platform is None else platform
-    if current == "win32":
-        from mailquery.backends.outlook import OutlookBackend
-
-        return OutlookBackend
-    from mailquery.backends.apple_mail import AppleMailBackend
-
-    return AppleMailBackend
-
-
-def get_backend(
-    *,
-    platform: str | None = None,
-    outlook_app: Any = None,
-    registry: Any = None,
-    security_center: Any = None,
-    pywin32: bool | None = None,
-    store: "EnvelopeStore | None" = None,
-    labels: "AccountLabels | None" = None,
-    mail_root: Path | None = None,
-    accounts_db: Path | None = None,
-    tmp_root: Path | None = None,
-) -> "MailBackend":
-    """Select the backend by platform: ``win32`` is Outlook, anything else Apple Mail.
-
-    The Outlook module is imported lazily and only for ``win32``, so no other platform
-    ever imports ``win32com``. ``outlook_app``, ``registry``, ``security_center`` and
-    ``pywin32`` are test injection points for Outlook; ``store``, ``labels``,
-    ``mail_root`` and ``accounts_db`` are for Apple Mail. ``tmp_root``
-    (``<home>/tmp``) holds Apple Mail's temporary copies and Outlook's pywin32
-    cache (``<tmp_root>/gen_py``).
-    """
-    current = sys.platform if platform is None else platform
-    if current == "win32":
-        from mailquery.backends.outlook import OutlookBackend
-
-        return OutlookBackend(
-            outlook_app=outlook_app,
-            registry=registry,
-            security_center=security_center,
-            pywin32=pywin32,
-            tmp_root=tmp_root,
-        )
-    from mailquery.backends.apple_mail import AppleMailBackend
-
-    return AppleMailBackend(
-        store,
-        labels,
-        mail_root=mail_root,
-        accounts_db=accounts_db,
-        tmp_root=tmp_root,
+def _selection_removed(name: str) -> Any:
+    raise RuntimeError(
+        f"mailquery.backends.{name} was removed; select drivers through "
+        "BackendRegistry entry-point discovery"
     )
 
 
-# The registry re-exported here so the CLI and ``doctor`` import one place.
-# It only knows the metadata contract: importing it never imports a backend.
-from mailquery.backends.registry import (  # noqa: E402 - after the selection helpers
-    BackendRegistry,
-    DriverMetadata,
-    package_version,
-)
+def backend_class(*args: Any, **kwargs: Any) -> Any:
+    """Legacy backend-selection helper: raises ``RuntimeError``."""
+    return _selection_removed("backend_class")
 
-__all__ = [
-    "BackendRegistry",
-    "DriverMetadata",
-    "backend_class",
-    "get_backend",
-    "package_version",
-]
+
+def get_backend(*args: Any, **kwargs: Any) -> Any:
+    """Legacy backend-selection helper: raises ``RuntimeError``."""
+    return _selection_removed("get_backend")
+
+
+__all__ = ["backend_class", "get_backend"]
