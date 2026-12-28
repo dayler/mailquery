@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/arquitectura-plugins-agnostica.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 5 / 2. **Rama de lote:** `feature/plugins-agnosticos-y-telemetria-batch-2`. **Rama de milestone:** `feature/plugins-agnosticos-y-telemetria-m06`, creada desde la punta de la rama de lote.
-- **Commit base:** (entregado por el orquestador al lanzar). **Línea base de suite:** (entregada por el orquestador al lanzar).
+- **Commit base:** `a3179ea` (punta de `feature/plugins-agnosticos-y-telemetria-batch-2`). **Línea base de suite:** solo grupos acotados: `tests/test_store.py`, `tests/test_emlx.py` y `tests/test_accounts.py` migrados y en verde por M05 (121 tests OK); `tests/test_apple_mail_plugin.py` es nuevo. La suite completa no se ejecuta: sus fallos transitorios R-01/D-05 (`mailquery.config` ImportError, CLI legado roto, built-ins no descubribles hasta entry points de M09) son por diseño y quedan fuera de M06.
 - **Depende de:** M05 (módulos `store`, `emlx`, `accounts` de `mailquery_plugins.apple_mail`). **Usado por:** M09.
 - **ACs:** AC-180 (`AppleMailBackend` independiente en `src/mailquery_plugins/apple_mail/`, frontera de imports estricta), AC-187 (`W_ACCOUNT_LABELS_UNAVAILABLE` vía `PluginContext.emit_warning` y `W_EMLX_*` por `BodyRow.warnings`).
 
@@ -32,6 +32,7 @@ Implementar `src/mailquery_plugins/apple_mail/backend.py` (≤ 800 líneas) y `_
 - Eliminación de: `src/mailquery/backends/apple_mail.py`, `src/mailquery/store.py`, `src/mailquery/emlx.py`, `src/mailquery/accounts.py`
 - `tests/test_apple_mail_plugin.py` (nuevo)
 - `tests/mocks/__init__.py`
+- `tests/test_store.py` (solo la clase `PluginImportBoundaryTests`; ampliación de ámbito autorizada por el orquestador para corregir el test de frontera de AC-180)
 - `docs/plan/plugins-agnosticos-y-telemetria/M06-apple-mail-backend.md`
 - `docs/plan/plugins-agnosticos-y-telemetria/evidencia/M06.md`
 - `docs/plan/plugins-agnosticos-y-telemetria/work/M06-handoff.md`
@@ -58,6 +59,7 @@ Ninguno (mantener `backend.py` ≤ 800 líneas delegando en los módulos de M05)
 ## Decisiones aplicables
 
 - **D-02, D-04, D-05:** conmutación atómica y borrado de archivos legados de Apple Mail; cobertura acotada `-- <tests>`.
+- **Ampliación de ámbito autorizada (orquestador):** `tests/test_store.py` solo en `PluginImportBoundaryTests`. AC-180 y RF-113 limitan la frontera a «ningún módulo de `mailquery_plugins` importa módulos de `mailquery` fuera de `mailquery.plugins`»; no prohíben dependencias opcionales de terceros. El test marcaba los imports perezosos de pywin32 de `outlook/com_client.py`; se admiten `win32com`, `pythoncom` y `pywintypes` como raíces opcionales, se conserva intacta la comprobación de `mailquery`, y se corrigieron docstring y nombre del método (`test_plugin_modules_import_only_public_plugin_api`). `test_store.py` pasa de 835 a 843 líneas (≤1.050).
 
 ## Fases
 
@@ -65,10 +67,10 @@ Ninguno (mantener `backend.py` ≤ 800 líneas delegando en los módulos de M05)
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Crear `apple_mail/{__init__,backend}.py` sobre `mailquery.plugins` y módulos de M05 | ⚪ |
-| 2 | Eliminar los 4 archivos legados de `src/mailquery/` | ⚪ |
-| 3 | Actualizar `tests/mocks/__init__.py` y crear `tests/test_apple_mail_plugin.py` | ⚪ |
-| 4 | Tests, cobertura, verificación de límites y evidencia | ⚪ |
+| 1 | Crear `apple_mail/{__init__,backend}.py` sobre `mailquery.plugins` y módulos de M05 | ✅ |
+| 2 | Eliminar los 4 archivos legados de `src/mailquery/` | ✅ |
+| 3 | Actualizar `tests/mocks/__init__.py` y crear `tests/test_apple_mail_plugin.py` | ✅ |
+| 4 | Tests, cobertura, verificación de límites y evidencia | ✅ |
 
 ## Pruebas
 
@@ -107,3 +109,4 @@ La indicada en `REGLAS.md`, más confirmación de eliminación de los 4 archivos
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 1–4 | `apple_mail/{__init__,backend}.py` creados (795 líneas) y 4 legados eliminados; `tests/mocks` y `tests/test_apple_mail_plugin.py` (27 tests) en su sitio; `verify-milestone.py` PASS; cobertura diferida a M09. Ampliación de ámbito autorizada: corregido `PluginImportBoundaryTests` en `tests/test_store.py` (frontera AC-180 solo de `mailquery`; dependencias opcionales pywin32 admitidas); puerta de tests 148/148 OK. |
