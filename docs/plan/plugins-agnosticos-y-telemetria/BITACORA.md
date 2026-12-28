@@ -94,3 +94,10 @@ La medición ad-hoc de M05 (87.4 % con `--source=src/mailquery_plugins`, registr
 
 - **Aplicado ahora:** altas de catálogo de `UT-STO-02`, `UT-EML-01` y `UT-ACC-01`; desmarque de `[pendiente]` en `UT-PL-09` y `UT-PL-10` (y en la fila `UT-PL` de `TEST-CATALOG.md`); parciales de `TRAZABILIDAD.md` (AC-180, AC-186, AC-187); luces de `MASTER-PLAN.md` (M05–M08); D-10 en `DECISIONES.md`; fila y detalle de cierre en `BITACORA.md`.
 - **Diferido:** RC-11/RC-12/RC-25/RC-30 → reconciliación del lote 5 (propuestas M05 §4, M06/M07/M08); `docs/changes/` y `docs/prd/` no se tocan. M09: `coverage.source` += `src/mailquery_plugins`, cableado del sumidero `emit_warning` en el núcleo, doble `W_STORE_EXCLUDED` (omitir la cuenta declarada con `excluded_reason` subeditando el aviso del plugin, no fabricar un segundo), `E_ACCOUNT_LABELS_UNAVAILABLE`, reanudar D-08 (4 `InitAndInstallViewTests`). M10: `config_cli.py`+`init_wizard`. M11: `search.py` cursores/`W_PLUGIN_UNAVAILABLE`/HTML→texto/`W_HTML_NO_TEXT`/`W_HIDDEN_CONTENT`/corte de citas. M13/M15: `cli.py` `_open_drivers`/`parse_uid`/`versions(platform=)`/RESERVED; migración de `test_outlook.py` y legados de adjuntos/cuerpos (M15a). M16: AST definitivo `UT-BE-06`, docs, cierre de ACs. Detalle en `work/M0X-proposals.md` y `-handoff.md`.
+
+### Integración del lote 2 en la rama de unidad (orquestador)
+
+- Merge `--no-ff` de `feature/plugins-agnosticos-y-telemetria-batch-2` (punta `ec74138`, incluye el brief del scribe commiteado por el orquestador) en `feature/plugins-agnosticos-y-telemetria` → `dc962dc`; `merge-base --is-ancestor` OK; 50 archivos, +7171/−4597.
+- Worktree `.worktrees/batch-2` y rama de lote eliminados tras verificar ancestro. Sin push (lote 2, integración local).
+- Lote 3 abierto: worktree `.worktrees/batch-3`, rama `feature/plugins-agnosticos-y-telemetria-batch-3` desde `dc962dc`.
+- `scribe-b2` reverificado por el orquestador: 21 llamadas / 148k de pico ⇒ ok (la cifra 16/134k de la evidencia era previa al commit final).
