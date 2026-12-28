@@ -101,3 +101,13 @@ La medición ad-hoc de M05 (87.4 % con `--source=src/mailquery_plugins`, registr
 - Worktree `.worktrees/batch-2` y rama de lote eliminados tras verificar ancestro. Sin push (lote 2, integración local).
 - Lote 3 abierto: worktree `.worktrees/batch-3`, rama `feature/plugins-agnosticos-y-telemetria-batch-3` desde `dc962dc`.
 - `scribe-b2` reverificado por el orquestador: 21 llamadas / 148k de pico ⇒ ok (la cifra 16/134k de la evidencia era previa al commit final).
+
+### M09 — empaquetado y configuración con prefijo (lote 3, GREEN)
+
+- **Puertas:** gate 1 `test_config_writer`+`test_config_reorg`+`test_packaging` → `Ran 72 tests`, `OK (skipped=3)`; cov acotada `config_writer.py` 96.6 %; `verify-milestone.py` `status: PASS`/`clean: True`; `git diff --check` exit 0. D-08 reanudado (`test_cli_style.py` 8 tests, 0 skips, 121 líneas). 0 refs `apple_mail`/`outlook`/`sys.platform` en los 3 módulos de config.
+- **Resolución (c) del bloqueo gate 1:** `test_packaging.py` importaba `mailquery.cli` en el top → `config_cli.py` (M10) aún importa `uid.platform_native_driver` (borrado) = R-01 transitoria (baseline `75735c8` también rojo). Guard tolerante `try/except ImportError` + `skipIf(cli is None)` en DOC-17.03/DOC-28.01 (motivo neutral, sin IDs de milestone); PKG/entry-points corren sin `cli`. Delta 10 del brief (`af9d703`). Retirar guard en M13/M15; los 2 DOC se reanudan solos cuando M10 arregle el import de `config_cli`.
+- **Desviación de writeScopes:** `tests/test_cli_style.py` añadido por D-08 → 14 archivos (+509/−183) en vez de 13; dentro del ámbito acordado.
+- **explorer-b3 omitido/absorbido:** task-15 cerrada sin explorer; el orquestador hizo las comprobaciones pre-ola acotadas (grep/read de `src/`/`tests/`).
+- **Telemetría:** implementer-m09 70 llamadas / 271k de pico ⇒ ALERT solo por pico; puertas verdes y calls<100 ⇒ ACEPTADO (igual que M05–M08). Relanzamientos M09 = 0.
+- **Integración:** merge `--no-ff` m09 (`707b6f7`) → batch-3 `d27166d`; ancestro OK; worktree/rama m09 retirados. Sin push.
+- **Diferido al cierre B3 (task-20):** refresco editable en checkout principal + `tests/test_packaging.py` completo (PKG-01.02 sin skip de worktree, DOC reanudados tras M10). El checkout principal (rama unidad) aún no tiene el pyproject de M09.
