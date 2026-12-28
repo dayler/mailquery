@@ -694,8 +694,8 @@ class ExternalPluginParityTests(MultiPluginCase):
 
     # -- .07 bind_command, capabilities and mailboxes without excluded_stores -- #
 
-    def test_ut_md_14_07_bind_command_hook_and_mailboxes_shape(self) -> None:
-        """UT-MD-14.07: bind_command receives each command; mailboxes has no excluded_stores."""
+    def test_ut_md_14_06_bind_command_hook_and_mailboxes_shape(self) -> None:
+        """UT-MD-14.06: bind_command receives each command; mailboxes has no excluded_stores."""
         self.install("alpha", rows=(row("m1", NOW - 60),), bind=True)
         config = self.config("alpha:alpha account")
         self.search(config)
@@ -706,8 +706,8 @@ class ExternalPluginParityTests(MultiPluginCase):
         self.assertEqual((folder["path"], folder["included"], folder["total"]), ("INBOX", True, 0))
         self.assertEqual(self.instances["alpha"][-1].bound, ["mailboxes"])
 
-    def test_ut_md_14_07_session_warnings_are_sanitized_and_grouped_generically(self) -> None:
-        """UT-MD-14.07: emit_warning reaches warnings sanitized; plugin codes group generically."""
+    def test_ut_md_14_06_session_warnings_are_sanitized_and_grouped_generically(self) -> None:
+        """UT-MD-14.06: emit_warning reaches warnings sanitized; plugin codes group generically."""
         self.install(
             "alpha",
             rows=(row("m1", NOW - 60), row("m2", NOW - 30)),
