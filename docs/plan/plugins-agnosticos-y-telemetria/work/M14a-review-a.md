@@ -49,4 +49,3 @@
 - **Hallazgo nº1 resuelto:** el commit `40cdb56 docs(plan): correct M14a evidence base line count for test_mcp_server` corrige exactamente `evidencia/M14a.md` L16 («base 1962, tope 1979» → «base 1979, tope 1979») y L28 («1976 (base 1962; ≤ 1979)» → «1976 (base 1979; ≤ 1979)»). Verificado: `git show 40cdb56` solo toca ese fichero (2 inserciones, 2 borrados); `grep 1962` en el directorio del plan no devuelve restos en `evidencia/` (la única coincidencia es la descripción del hallazgo en este mismo fichero, L38, que es el registro histórico correcto).
 - **Base real confirmada:** `git show de1ba2d:tests/test_mcp_server.py | wc -l` = 1979, `git show 3013c24:...` = 1979, `HEAD` = 1976. «base 1979» es correcto y el NO-CRECEN se cumple (decreció 3 líneas).
 - **Sin hallazgos adicionales:** no hay otros hallazgos pendientes; el código quedó APROBADO en ronda 1 sin hallazgos bloqueantes ni mayores.
-
