@@ -34,10 +34,10 @@ Ninguna.
 | [M06 — `AppleMailBackend`, retirada de legados y tests de `apple_mail`](M06-apple-mail-backend.md) | — (UC 1) | ✅ | M05 | AC-180, AC-187 | 5 | 2 |
 | [M07 — Módulos base del plugin `outlook` (COM y auxiliares)](M07-outlook-modulos.md) | — (UC 1) | ✅ | M04 | AC-180, AC-187 | 4 | 2 |
 | [M08 — `OutlookBackend`, retirada de legados y tests de `outlook`](M08-outlook-backend.md) | — (UC 1) | ✅ | M07 | AC-180, AC-187 | 5 | 2 |
-| [M09 — Empaquetado y configuración con prefijo `<driver>:` obligatorio](M09-packaging-config.md) | — (UC 1) | ⚪ | M03, M06, M08 | AC-180, AC-185 | 6 | 3 |
-| [M10 — `config_cli`, `init_wizard` y `mailboxes_text` sin backend nativo](M10-config-cli-init-mailboxes.md) | — (UC 1) | ⚪ | M09 | AC-185, AC-188 | 7 | 3 |
-| [M11 — Motor de consultas (`search_plugins`, `search`, `output`): degradación parcial, `body_html` y `cursors`](M11-search-degradacion-cursors.md) | — (UC 1) | ⚪ | M03, M09 | AC-181, AC-182, AC-183, AC-185, AC-187, AC-188 | 7 | 3 |
-| [M12 — Motor de adjuntos (`attachments/engine.py`) y tests de plugins de adjuntos](M12-attachments-search-tests.md) | — (UC 1) | ⚪ | M11 | AC-181, AC-183, AC-188 | 8 | 3 |
+| [M09 — Empaquetado y configuración con prefijo `<driver>:` obligatorio](M09-packaging-config.md) | — (UC 1) | ✅ | M03, M06, M08 | AC-180, AC-185 | 6 | 3 |
+| [M10 — `config_cli`, `init_wizard` y `mailboxes_text` sin backend nativo](M10-config-cli-init-mailboxes.md) | — (UC 1) | ✅ | M09 | AC-185, AC-188 | 7 | 3 |
+| [M11 — Motor de consultas (`search_plugins`, `search`, `output`): degradación parcial, `body_html` y `cursors`](M11-search-degradacion-cursors.md) | — (UC 1) | ✅ | M03, M09 | AC-181, AC-182, AC-183, AC-185, AC-187, AC-188 | 7 | 3 |
+| [M12 — Motor de adjuntos (`attachments/engine.py`) y tests de plugins de adjuntos](M12-attachments-search-tests.md) | — (UC 1) | ✅ | M11 | AC-181, AC-183, AC-188 | 8 | 3 |
 | [M13 — CLI (`cli_doctor`, `cli`, `cli_help`), retirada de shims, `doctor` y `--version`](M13-cli-doctor-version.md) | — (UC 1) | ⚪ | M10, M12 | AC-179, AC-181, AC-183, AC-184, AC-185, AC-186, AC-188, AC-189 | 9 | 4 |
 | [M14a — `mcp_server.py` y tests de MCP](M14a-mcp-server.md) | — (UC 1) | ⚪ | M13 | AC-183, AC-186, AC-188 | 10 | 4 |
 | [M14b — Sincronización de tests de integración, contenido, harness y humo](M14b-integration-smoke-tests.md) | — (UC 1) | ⚪ | M13 | AC-183, AC-186, AC-188 | 10 | 4 |

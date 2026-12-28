@@ -154,3 +154,49 @@ La medición ad-hoc de M05 (87.4 % con `--source=src/mailquery_plugins`, registr
 - **Puertas heredadas verdes:** M10 `test_config_cli_unit` 15 OK / cov mailboxes_text 90.5 %; M11 `test_multidriver_degradation`+`test_output` 30 OK / cov search_plugins 93.8 %; M12 `test_attachment_plugins` 6 OK; verify PASS en los tres. Interacción M10×M11×M12 pendiente de validar en task-20 (cierre B3).
 - **Limpieza:** worktree `.worktrees/m12` retirado y rama `-m12` borrada (ancestry verificado). task-19 completada.
 - **Siguiente:** cierre B3 (task-20 runner suite+verify+refresco editable+test_packaging completo ∥ task-21 scribe) → lote 4 (M13→M14a/b→M15a–e→M16).
+
+## Detalle del cierre del lote 3 (BATCH-3 CLOSE)
+
+### Merges y puertas por milestone
+
+**Tabla: Merges y puertas de M09–M12 en el lote 3**
+
+| Milestone | Merge en batch-3 | Puerta de tests | Cobertura | Relanzamientos | Telemetría (llamadas / pico) |
+|---|---|---|---|---|---|
+| M09 | `d27166d` | `test_config_writer` + `test_config_reorg` + `test_packaging`: `Ran 72 tests`, `OK (skipped=3)`, árbol limpio | `config_writer.py` 96.6% | 0 | 70 / 271k (ALERT por pico) |
+| M10 | `e48dca1` | `test_config_cli_unit`: `Ran 15 tests`, `OK`, árbol limpio | `mailboxes_text.py` 90.5% | 0 | 74 / 227k (ALERT por pico) |
+| M11 | `048db03` | `test_multidriver_degradation` + `test_output`: `Ran 30 tests`, `OK`, árbol limpio | `search_plugins.py` 93.8% | 0 | 197 / 311k (ALERT DOBLE, aceptada) |
+| M12 | `bdb8811` | `test_attachment_plugins`: `Ran 6 tests`, `OK`, árbol limpio | Diferida a M16 (sin cov global de `engine.py`) | 0 | 50 / 191k (ALERT por pico) |
+
+### Puerta de cierre del lote 3 — GREEN
+
+- **Tests:** `tests.one` (runner-b3) → exit 0, `Ran 93 tests`, `OK`, 0 skips (`/tmp/mplan-plugins-agnosticos-y-telemetria/runner-b3-one.log`).
+- **Cobertura:** no ejecutada en el cierre; coberturas acotadas por milestone (M09 `config_writer.py` 96.6 %, M10 `mailboxes_text.py` 90.5 %, M11 `search_plugins.py` 93.8 %); cobertura global reservada a M16/M18 (REGLAS L31).
+- **verify-milestone:** `--base dc962dc` → `status: PASS`, `functional_status: PASS`, `clean: True`, exit 0; `git diff --check` exit 0.
+- **Packaging en el checkout principal:** `.venv` uv editable refrescado por el orquestador tras integrar M09; `tests/test_packaging.py` → `Ran 38 tests`, `OK`, `skipped=2` (D-11: DOC-17.03 y DOC-28.01 omitidos por el guard de importación de `cli`); PKG-01.02 SÍ corrió.
+- **Suite completa:** no ejecutada (D-05; reservada a M16/M18).
+- **Evidencia:** `evidencia/runner-b3-close.md` (`1d390b3`); `evidencia/M09.md`–`evidencia/M12.md`; propuestas en `work/M09-proposals.md`–`work/M12-proposals.md`; `work/scribe-b3-close.md`.
+
+### Telemetría
+
+- Límites: `calls > 100` / `peak > 150000`.
+- Implementadores: M09 70 llamadas / 271k de pico; M10 74 / 227k; M12 50 / 191k. Todas las llamadas < 100 y todos los picos > 150k ⇒ ALERT solo por pico; puertas en verde y sin trabajo restante que dividir ⇒ ACEPTADOS (política del orquestador).
+- M11: 197 llamadas / 311k de pico ⇒ ALERTA DOBLE (calls > 100 y pico > 150k) aceptada por el owner; el split implícito ya se realizó durante la implementación y no queda trabajo restante que dividir.
+- `runner-b3`: 10 llamadas / 39k de pico ⇒ ok.
+- `scribe-b3`: su resultado se consigna en `work/scribe-b3-close.md` (cifra previa al commit final; el orquestador reverifica la telemetría).
+- `explorer-b3`: omitido/absorbido (task-15 cerrada sin explorer).
+- Relanzamientos del lote 3: 0 (M09, M10, M11 y M12).
+
+### Desviaciones aceptadas
+
+- **D-11:** `tests/test_packaging.py` añadió un guard `try/except ImportError` que deja `cli = None` y `@unittest.skipIf(cli is None, ...)` sobre DOC-17.03 y DOC-28.01 porque M11 retiró de `search.py` los símbolos `_excluded_store_error`, `_config_for_driver`, `_resolved_scope` y `_store_excluded_warning`, que `cli.py` (L95–110) aún importa; la puerta de packaging da 38 OK, `skipped=2`, PKG-01.02 SÍ corrió. Regresión transitoria BY DESIGN bajo R-01; M13 retira el guard y los `skipIf`, y ambos DOC se reanudan solos. Aceptada bajo R-01/D-05. Se mantienen vigentes D-07, D-08, D-09 y D-10. Texto literal en `DECISIONES.md`.
+
+### Documentos compartidos
+
+- **Aplicado ahora:** luces de `MASTER-PLAN.md` (M09–M12); parciales de `TRAZABILIDAD.md` (AC-180, AC-181, AC-182, AC-183, AC-185, AC-187, AC-188) y pie de cierre; D-11 en `DECISIONES.md`; detalle de cierre en `BITACORA.md`; altas de catálogo `UT-PL-11`, `UT-CFG-09.15`, `UT-CFG-12`, `UT-MD-14`/`UT-MD-15` y `UT-RMT-06`; reescritura de `PKG-01.02` y actualización de `PKG-03.03` en `packaging.md`; filas `UT-CFG`, `UT-PL`, `UT-MD` y `UT-RMT` de `TEST-CATALOG.md`; matriz de aceptación con altas de AC-180 y AC-183 y avances en AC-181, AC-182, AC-185, AC-187 y AC-188.
+- **Diferido:** `UT-DRV-01.02`/`.03` y `UT-DRV-02.04` (conducta legada `declared_drivers(config, native=…)`) → reescritura en M15a/M15b (el lote 3 no tocó `tests/test_config.py`; la propuesta M09 L25/L26 describe el estado final tras M15a/b, no un cambio de este lote); `docs/changes/` y `docs/prd/` (RC-04/06/07/14/15/16/17/19/22/26/29/32) → reconciliación del lote 5; `docs/config.example.toml` y ejemplos del PRD → M16; cobertura global y suite completa → M16/M18; retiro del guard D-11 y de los shims D-06 → M13. Detalle en `work/M0X-proposals.md`.
+
+### Integración del lote 3 en la rama de unidad (orquestador)
+
+- Merge `--no-ff` de `feature/plugins-agnosticos-y-telemetria-batch-3` (punta `bdb8811`) en `feature/plugins-agnosticos-y-telemetria` → `452ea87`; 34 commits sobre `dc962dc`, 18 archivos Python, 42 archivos, +4623/−1025; `merge-base --is-ancestor` OK.
+- Worktrees `.worktrees/m09`–`.worktrees/m12` y `.worktrees/batch-3`, y ramas `-m09`–`-m12` y batch-3 retirados tras verificar ancestro; checkout principal limpio en la rama de unidad @ `452ea87`. Sin push (el primer push es el cierre del lote 4/M16, PR único).
