@@ -20,14 +20,15 @@ Cambios de marca coherentes con `docs/changes/arquitectura-plugins-agnostica.md`
 ## Otros catálogos / documentos
 
 - No hay IDs nuevos ni se retira ningún ID en M15c.
-- Si M16 quiere trazabilidad de la ruta `worker_thread` de `apple_mail` (afinidad SQLite) o de `parse_native_id`/`recipients()` (D-05), proponer casos dedicados en `docs/tests/` en lugar de debilitar asserts existentes.
+- Sincronizar marcas de búsqueda si M16 reconcilia: UT-SR-07.08 (sin cuentas solo emite `W_NO_ACCOUNTS`), UT-SR-13.02/.03 (`E_CLIENT_BUSY`), UT-SR-06.01/.02 (`W_ACCOUNT_LABELS_UNAVAILABLE` con detalle del plugin, comprobado por código), UT-SR-07.06/08.01/20.02 (`cursors` por driver, sin `last_uid` en la salida e `updated_at` excluido de comparaciones).
+- Si M16 quiere trazabilidad de la ruta `worker_thread` de `apple_mail` (afinidad SQLite) o de `parse_native_id` (D-05), proponer casos dedicados en `docs/tests/` en lugar de debilitar asserts existentes.
 
 ## Deuda detectada fuera del alcance de M15c (tests legados de otros dueños)
 
-- Siguen usando `cli_mod._close_logging_handlers` (retirado; ahora `close_logging_handlers`) en `tests/test_cli.py`, `tests/test_config.py`, `tests/test_config_cli.py`, `tests/test_fields.py`, `tests/test_init_wizard.py`, `tests/test_mailboxes.py` y en los pendientes `tests/test_search.py` / `tests/test_group_count.py` (además de otros usos de `platform=` en `BackendRegistry` y de `get_backend`/`mailquery.backends`).
+- Siguen usando `cli_mod._close_logging_handlers` (retirado; ahora `close_logging_handlers`) en `tests/test_cli.py`, `tests/test_config.py`, `tests/test_config_cli.py`, `tests/test_fields.py`, `tests/test_init_wizard.py` y `tests/test_mailboxes.py`, además de otros usos de `platform=` en `BackendRegistry` y de `get_backend`/`mailquery.backends`.
 - Propuesta: los slices dueños de esos tests o M16 deben sustituir `_close_logging_handlers` → `close_logging_handlers` y retirar `platform=` de `BackendRegistry` (el constructor ya no lo acepta).
 
 ## Known-failures (NO-ENMASCARAR, D-05)
 
-- En los 6 módulos migrados por M15c no se observó ninguno de los bugs preexistentes de `apple_mail`. No se añadieron `skipIf` ni se relajaron aserciones.
-- Pendiente al migrar `tests/test_search.py` y `tests/test_group_count.py`: si aparecen fallos por afinidad SQLite, `parse_native_id` str-only (`runtime.py:591` vs `base.py:277`) o `recipients()` uid str vs int, registrarlos como known-failure y enrutar el fix a M16; no usar `skipIf` sobre la ruta del bug.
+- `tests/test_search.py::ShowTest::test_ut_sr_11_01_declared_account_folder_in_scope_returns_the_fields_in_order` falla en `message["to"] == []`: `AppleMailBackend.recipients()` (`mailquery_plugins/apple_mail/backend.py`, `_fetch_recipients`) devuelve claves `int`, mientras `search.run_show` consulta el uid nativo como `str`; `_recipient_lists` hace `recipients.get(uid)` y pierde `to`/`cc`. Fix propuesto para M16: devolver las claves con el tipo del uid solicitado o normalizar la búsqueda en el núcleo; mantener el test rojo como known-failure, sin `skipIf` ni aserciones debilitadas.
+- En los otros 7 módulos de M15c no apareció ningún fallo atribuible a bugs preexistentes de `apple_mail`; no se añadieron `skipIf` ni se relajaron aserciones.
