@@ -34,23 +34,24 @@ Skeletons of the master plan's companion files and of the evidence file. Each bl
 
 # Execution log — <NAME>
 
-Filled when each milestone and batch closes, and on every relaunch.
+Generated from `work/execution-log.jsonl` via `plan-log.py render` (closed events only; details live in `evidence/M<NN>.md` and `DECISIONS.md`). Never edit manually or add narrative sections below the table.
 
 **Table: Execution log**
 
-| Date | Milestone or batch | Previous → new status | Suite result | Evidence | HITL / notes |
-|---|---|---|---|---|---|
+| Date | Event / Item | Status | Commit | Suite / Cov | Relaunches / Telem. | Evidence | Notes |
+|---|---|---|---|---|---|---|---|
 
 ---
 
-# Evidence — M<NN> <title>
+# Evidence — M<NN>
 
-Written and committed by the subagent on its milestone branch; verified by the orchestrator.
+Compact evidence file (`<= evidence-max-lines`, default 35 lines). Written and committed by the subagent on its milestone branch; verified mechanically by `verify-milestone.py --evidence`. Never include `git diff --stat` tables, per-file line-count tables, prose per test method, line-by-line uncovered coverage tables, or repeated standard commands.
 
-- **Full suite:** <command, final count, commit>
-- **Milestone groups alone:** <command and count per group>
-- **Goldens:** <created or updated and why, or "none">
-- **New tests:** <IDs and the AC each covers>
-- **Diff:** <`git diff --check` and `git diff --stat` against the batch base>
-- **Coverage:** <touched modules>
-- **Risks, accepted debt, HITL decisions, pending items:** <list or "none">
+- **Git:** `<milestone-branch>` | base `<base-sha>`
+- **one:** <N> tests OK (<duration>) — `<test modules>`
+- **cov:** <X>% total (`<mod1>` <Y>%, `<mod2>` <Z>%) | or `deferred (<reason>)`
+- **suite:** <summary line or "not run (reserved to M<NN>; baseline ...)">
+- **ACs -> tests:**
+  - AC-<N>: `<ID range>` (`<test module>`)
+- **Goldens:** none
+- **Risks / debt / decisions / pending:** none
