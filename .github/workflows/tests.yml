@@ -40,6 +40,11 @@ jobs:
       - name: Install pywin32 (Windows only)
         if: runner.os == 'Windows'
         run: python -m pip install pywin32
+      - name: Install package (editable, registers driver entry points)
+        # Registers the mailquery.backends entry points so importlib.metadata
+        # resolves the built-in drivers during the test run. Runtime
+        # dependencies are installed by the steps above, so they are skipped.
+        run: python -m pip install -e . --no-deps
       - name: Run UTs and automated TCs under coverage
         # tests/test_readonly.py is blocking: it fails if any store file
         # changes or if the tool writes outside ~/.mailquery. The suite runs
