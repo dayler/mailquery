@@ -8,5 +8,26 @@
   "verify": "python3 .agents/skills/mplan/scripts/verify-milestone.py --scope-limit src/=800 --scope-limit scripts/=800 --scope-limit tests/=1050 --max-line-length 120 --max-nesting 4",
   "ci_watch": "python3 .agents/skills/mplan/scripts/ci-watch-gh.py --sha {sha}",
   "telemetry": "python3 .agents/skills/mplan/scripts/session-telemetry.py --harness auto",
-  "reconcile_brief": "docs/assets/reconciler-brief.md"
+  "reconcile_brief": "docs/assets/reconciler-brief.md",
+  "preflight": {
+    "scope_limits": {
+      "src/": 800,
+      "scripts/": 800,
+      "tests/": 1050
+    },
+    "id_catalogs": [
+      { "prefix": "RF-", "paths": ["docs/prd/"] },
+      { "prefix": "AC-", "paths": ["docs/tests/acceptance-matrix.md", "docs/prd/"] },
+      { "prefix": "UT-", "paths": ["docs/tests/"] },
+      { "prefix": "PKG-", "paths": ["docs/tests/"] }
+    ]
+  },
+  "scribe": {
+    "shared_docs": [
+      "MASTER-PLAN.md",
+      "TRAZABILIDAD.md",
+      "DECISIONES.md",
+      "docs/tests/*"
+    ]
+  }
 }
