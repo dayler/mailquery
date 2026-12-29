@@ -46,6 +46,8 @@ mailquery/                          # raíz del repo (https://github.com/dayler/
 │   ├── uid.py                      # uid prefijado `<driver>:<native_id>`: formato, parseo y hash estable
 │   ├── native_ids.py               # ids cortos y caché de ids nativos: short_id, NativeIdCache, PluginNativeIds
 │   ├── output.py                   # JSON formateado, snippets, fechas ISO, sanetización, html_to_text
+│   ├── telemetry.py                # telemetría local de desarrollo: evento de 11 claves y JSONL/CSV 0600
+│   ├── telemetry_hooks.py          # hooks perezosos del CLI/doctor: guard `enabled` + import diferido
 │   ├── logging_setup.py            # log texto o JSON Lines, rotación por tamaño y log del servidor
 │   ├── config.py                   # config.toml + resolución de alcance (vía MailBackend)
 │   ├── config_writer.py            # catálogo §15.1, validación en memoria, respaldo y escritura atómica 0600
@@ -141,6 +143,8 @@ proceso hijo. `init` y `config` son comandos de operador: gestionan
 ├── state.json                  # 0600
 ├── logs/mailquery.log          # formato de texto (por defecto)
 ├── logs/mailquery.jsonl        # con [runtime.logging].json = true
+├── logs/queries.jsonl          # solo con [runtime.telemetry].enabled = true y format = "jsonl"
+├── logs/queries.csv            # solo con [runtime.telemetry].enabled = true y format = "csv"
 ├── locks/mailquery.lock
 ├── tmp/                        # 0700, staging
 ├── attachments/<driver>/<native_id>/   # caché de adjuntos, 0700/0600
@@ -292,7 +296,7 @@ cuando no es `null`; un `hint` nulo sigue siendo `null` en el JSON. `code` no
 cambia y los mensajes de `stderr` usan esos mismos textos saneados.
 
 ### `output.py`
-`dumps_json(payload, compact=False) -> str`, `write_json(payload, compact=False)`,
+`dumps_json(payload, compact=False) -> str`, `write_json(payload, compact=False) -> str`,
 `configure_streams()`,
 `iso_timestamp(epoch) -> str | None`, `now_iso()`,
 `sanitize_text(text, *, max_chars=None)`, `make_snippet(body_text,
@@ -318,10 +322,11 @@ list[str]`.
   los errores; los errores de parseo previos al despacho lo detectan con
   `_wants_compact(raw_argv)`. El formato compacto está en la línea siguiente.
 - `dumps_json`: JSON **formateado** (indentación de 2 espacios, un campo por
-  línea, `ensure_ascii=False`); `write_json` añade un único LF final. Con
+  línea, `ensure_ascii=False`); `write_json` añade un único LF final y devuelve
+  la cadena exacta que escribió a `stdout`. Con
   `compact=True`, una sola línea sin espacios tras `,` ni `:`
   (`separators=(",", ":")`), mismo orden de claves y `ensure_ascii=False`;
-  `write_json` sigue añadiendo un único LF final.
+  `write_json` sigue añadiendo un único LF final y devolviendo esa línea.
 - `configure_streams()`: fuerza UTF-8 y LF en `stdout`/`stderr` (RF-30), también
   con pipes en Windows; `cli.main` la llama al empezar.
 - `iso_timestamp`: ISO 8601 en hora local con offset; `None`, valores ≤ 0 o no
@@ -472,6 +477,37 @@ list[str]`.
   `W_LONG_URL`, `W_NON_ASCII_DOMAIN`, `W_SENDER_AUTH_FAILED`,
   `W_REPLY_TO_MISMATCH`; un conteo cero, un `auth_failure` vacío y un
   `reply_mismatch` falso no emiten nada.
+
+### `telemetry.py` y `telemetry_hooks.py`
+
+Telemetría local de desarrollo exclusiva del núcleo y sin protocolo para
+plugins: ningún módulo de `mailquery.plugins`, `PluginContext` ni
+`src/mailquery_plugins/*` participa, la conoce ni necesita cambios para quedar
+cubierto.
+
+- `telemetry.py`: `record_query(...) -> None` construye el evento de 11 claves
+  (`ts`, `run_id`, `version`, `source`, `command`, `args`, `drivers`,
+  `duration_ms`, `response_bytes`, `response_chars`, `result`) y escribe/rota
+  `~/.mailquery/logs/queries.jsonl` o `queries.csv` (`0600`, directorio `0700`,
+  5 respaldos). `source` se deriva de `MAILQUERY_CALLER == "mcp"` solo en la
+  escritura; la activación depende únicamente de `[runtime.telemetry]` editada
+  a mano en `config.toml`.
+- `telemetry_hooks.py`: `start(...)`, `doctor_start(...)`, `watch(...)`,
+  `success(...)`, `failure(...)` y `doctor_finish(...)`. Cada hook evalúa
+  `if config.telemetry.enabled:` antes de importar `mailquery.telemetry`,
+  calcular duración o tamaños o llamar a `record_query`; con `enabled = false`
+  no importa el módulo, no lee `MAILQUERY_CALLER`, no mide la salida y no crea
+  archivos. El módulo solo importa stdlib en el nivel superior.
+- `cli.py` y `cli_doctor.py`: guardan el `str` devuelto por `write_json()` o el
+  texto renderizado (`mailboxes --text`, `doctor`) y lo reutilizan sin doble
+  serialización; pasan los `warnings` crudos previos a `group_warnings`.
+  Registran éxito y errores post-config de `search`, `new`, `show`,
+  `attachment`, `mailboxes` y `doctor`; quedan excluidos `init`, `config`,
+  `skill`, `mcp install`, el proceso padre `mcp serve` y los fallos previos a
+  cargar `config.toml`. Al cerrar los handlers se restablece el `run_id` a `"-"`.
+- `mcp_server.py`: `SubprocessToolRunner.run()` añade `MAILQUERY_CALLER=mcp` al
+  entorno del proceso hijo; la marca es informativa y por sí sola nunca activa
+  la telemetría.
 
 ### `warnings.py`
 Construcción y agrupación de warnings compartida por todos los comandos:
@@ -1258,20 +1294,22 @@ valida con `mailquery.uid` y la instalación del driver con `is_installed`.
 ### `config.py`
 
 Esquema cerrado de `config.toml`, resolución de alcance por driver y
-`[commands.attachments]` y `[runtime.lock]` (PRD §6.5 RF-34, §6.6 RF-40, RF-47, RF-49, RF-89, §15).
+`[commands.attachments]`, `[runtime.lock]` y `[runtime.telemetry]` (PRD §6.5 RF-34, §6.6 RF-40,
+RF-47, RF-49, RF-89, §15).
 
-Tipos: `LoggingConfig(level, max_size_mb, json)`, `SearchConfig(default_limit,
+Tipos: `LoggingConfig(level, max_size_mb, json)`, `TelemetryConfig(enabled, format, max_size_mb)`, `SearchConfig(default_limit,
 max_scan, max_age, max_age_seconds, allow_include_mailbox)`, `NewConfig(default_limit, lookback, lookback_seconds)`,
 `AttachmentsConfig(enabled, max_file_size_mb, max_total_size_mb, max_count,
 timeout_seconds)`,
 `McpConfig(max_bytes)`, `ContentConfig(url_display)`, `LockConfig(retries, initial_delay_ms,
 backoff_factor)`, `ScopeEntry(key, mailbox_list, driver, account)`,
-`Config(home, logging, search, new, attachments, mcp, content, lock, scopes)` y
+`Config(home, logging, search, new, attachments, content, lock, telemetry, mcp, scopes)` y
 `ResolvedScope(account_uuid, account_label, account_email, mailboxes, driver)`.
 Las únicas tablas raíz válidas son `[scope]`, `[commands]` y `[runtime]`
 (`ROOT_KEYS`); `[commands]` contiene `url_display` y las subtablas
 `[commands.search]`, `[commands.new]`, `[commands.attachments]` y
-`[commands.mcp]`, y `[runtime]` contiene `[runtime.logging]` y `[runtime.lock]`.
+`[commands.mcp]`, y `[runtime]` contiene `[runtime.logging]`, `[runtime.lock]` y
+`[runtime.telemetry]`.
 
 - `LoggingConfig`: `level`, `max_size_mb` y `json` (por defecto `info`, `10` y
   `false`). `[runtime.logging].json` es booleano; un valor que no lo sea ⇒
@@ -1283,6 +1321,13 @@ Las únicas tablas raíz válidas son `[scope]`, `[commands]` y `[runtime]`
   (`info`, `10` MiB y texto), de modo que quien solo necesita el log no queda
   bloqueado por el resto del archivo. La usa el subcomando `mcp serve` antes
   de configurar su log.
+- `TelemetryConfig`: `enabled` (booleano, default `false`), `format` (`"jsonl"`
+  o `"csv"`, default `"jsonl"`) y `max_size_mb` (entero `1..1024`, default
+  `10`). Cualquier clave, tipo o rango inválido ⇒ `E_CONFIG_INVALID` (exit 2).
+  `[runtime.telemetry]` solo se edita a mano en `config.toml`: `mailquery
+  config` la omite en `list` y la rechaza en `get/set`; ningún flag, variable
+  de entorno, `mcp serve`, `SKILL.md` ni método de `PluginContext` la activa o
+  consulta. `config_writer` la preserva al reescribir el archivo.
 - `AttachmentsConfig`: defaults `true`/`100`/`200`/`50`/`60`; rangos `1..500`,
   `1..1024` (`>= max_file_size_mb`), `1..500` y `10..600`; una tabla ausente usa
   los defaults. Un `timeout_seconds` que no sea entero (un `bool` no lo es) o
@@ -1355,7 +1400,7 @@ en cada llamada.
 
 Esquema cerrado de las tres raíces: dataclasses de la configuración, rangos y
 claves (`LOG_KEYS`, `SEARCH_KEYS`, `NEW_KEYS`, `MCP_KEYS`, `LOCK_KEYS`,
-`ROOT_KEYS`) y el parser
+`TELEMETRY_KEYS`, `TELEMETRY_FORMATS`, `ROOT_KEYS`) y el parser
 estricto que convierte el TOML decodificado en `Config`. Una tabla raíz
 heredada de primer nivel ⇒ `E_CONFIG_INVALID` (exit 2) con un hint que nombra
 su ruta nueva (por ejemplo, la búsqueda pasa a `[commands.search]`, el logging a
@@ -1822,6 +1867,9 @@ Interfaz pública:
   `tool_definitions`; `build_argv` los rechaza con `E_USAGE` (exit 2).
 - `ToolOutcome(stdout, exit_code, duration_ms)` y `ToolRunner` (protocolo con
   `run(argv) -> ToolOutcome`); el ejecutor real es `SubprocessToolRunner`.
+- `SubprocessToolRunner.run()` pasa al hijo el entorno del servidor con
+  `MAILQUERY_CALLER=mcp`; es una marca informativa para la telemetría local y
+  por sí sola nunca activa la telemetría.
 - `serve(stdin, stdout, *, runner) -> int`: atiende líneas hasta el fin de
   `stdin` y devuelve 0.
 - `tool_definitions(parser) -> list[dict]`: `name`, `description` e

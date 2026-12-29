@@ -193,3 +193,9 @@ Cada criterio de §20 con los grupos que lo verifican.
 | AC-188 | `--version` sin `backend` ni filtro SO, `versions()` lista alfabéticamente todos los entry points desde metadata sin importarlos, `mailboxes` sin `excluded_stores` y `source.location` | UT-PL-08.03–.04, UT-MD-14.03/.05/.06, UT-MD-15.01/.04, UT-CFG-12.12, UT-MBX-06, UT-FLD-04, UT-CLI-28 | — |
 | AC-189 | Listar no importa plugins y solo se carga el driver solicitado; la validación temprana solo corre para drivers declarados | UT-PL-08.03, UT-PL-08.05, UT-UID-05, UT-CLI-28, UT-DR-11 | — |
 | AC-190 | `__version__` en `3.0.0a9`, límites de código `AGENTS.md`, documentos consumidores y suite completa con cobertura | DOC-01…DOC-32, PKG-02, UT-BE-06, suite completa+cov | — |
+| AC-191 | Con `[runtime.telemetry]` ausente o `enabled = false`, los 6 comandos no importan `mailquery.telemetry`, no leen `MAILQUERY_CALLER`, no miden ni crean `queries.*` | UT-LOG-07.50 | — |
+| AC-192 | Validación estricta de `[runtime.telemetry]`, exclusión de `config`/CLI/MCP/Skill y preservación en `config_writer`; sin exposición | UT-CFG-13.01–.06, UT-LOG-07.54 | — |
+| AC-193 | JSONL de 11 claves con `result` estructurado y métricas por comando en éxito y errores post-config | UT-LOG-07.01–.18, .51, .52 | — |
+| AC-194 | CSV RFC 4180 de 11 columnas con `result` compacto, cabecera y rotación ×5 independiente | UT-LOG-07.20–.33, .53 | — |
+| AC-195 | `source: "mcp"`/`"cli"` sin duplicar, exclusiones y escritura best-effort | UT-LOG-07.03, .40–.44, .52, .53, .54 | — |
+| AC-196 | Plugins sin cambios, frontera perezosa/AST de telemetría y `__version__` intacta | UT-LOG-07.51, UT-BE-06.01–.06 | — |

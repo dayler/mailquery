@@ -100,7 +100,9 @@ MIN_LOOKBACK_SECONDS = 60  # 1 min
 MAX_LOOKBACK_SECONDS = 86400  # 1 day
 
 COMMANDS_KEYS = ("url_display", "search", "new", "attachments", "mcp")
-RUNTIME_KEYS = ("logging", "lock")
+RUNTIME_KEYS = ("logging", "lock", "telemetry")
+TELEMETRY_KEYS = ("enabled", "format", "max_size_mb")
+TELEMETRY_FORMATS = ("jsonl", "csv")
 ROOT_KEYS = ("scope", "commands", "runtime")
 LEGACY_KEYS = ("logging", "search", "new", "attachments", "content", "lock")
 LEGACY_REPLACEMENTS = {
@@ -169,6 +171,15 @@ class LockConfig:
 
 
 @dataclass(frozen=True)
+class TelemetryConfig:
+    """``[runtime.telemetry]``: opt-in local query logging settings."""
+
+    enabled: bool = False
+    format: str = "jsonl"
+    max_size_mb: int = DEFAULT_MAX_SIZE_MB
+
+
+@dataclass(frozen=True)
 class McpConfig:
     """``[commands.mcp]``: byte cap applied by ``mcp serve`` when a call omits it."""
 
@@ -204,6 +215,7 @@ class Config:
     attachments: AttachmentsConfig = field(default_factory=AttachmentsConfig)
     content: ContentConfig = field(default_factory=ContentConfig)
     lock: LockConfig = field(default_factory=LockConfig)
+    telemetry: TelemetryConfig = field(default_factory=TelemetryConfig)
     mcp: McpConfig = field(default_factory=McpConfig)
     scopes: tuple[ScopeEntry, ...] = ()
 
@@ -267,6 +279,7 @@ def _parse_config(
         attachments=_parse_attachments(commands.get("attachments"), "[commands.attachments]"),
         content=_parse_content_domain(commands),
         lock=_parse_lock(runtime.get("lock"), "[runtime.lock]"),
+        telemetry=_parse_telemetry(runtime.get("telemetry"), "[runtime.telemetry]"),
         mcp=_parse_mcp(commands.get("mcp")),
         scopes=_parse_scopes(data.get("scope"), registry),
     )
@@ -653,6 +666,33 @@ def _parse_mcp(value: Any) -> McpConfig:
         maximum=MAX_MCP_MAX_BYTES,
     )
     return McpConfig(max_bytes=max_bytes)
+
+
+def _parse_telemetry(value: Any, display: str = "[runtime.telemetry]") -> TelemetryConfig:
+    """``telemetry``: closed schema, defaults and accepted ranges."""
+    if value is None:
+        return TelemetryConfig()
+    table = _as_table(value, display)
+    for key in table:
+        if key not in TELEMETRY_KEYS:
+            raise _unknown_key(display, TELEMETRY_KEYS, key)
+    enabled = table.get("enabled", False)
+    if not isinstance(enabled, bool):
+        raise config_error(
+            f"{display}.enabled must be a boolean: {enabled!r}",
+            "use true or false",
+        )
+    fmt = table.get("format", "jsonl")
+    if not isinstance(fmt, str) or fmt not in TELEMETRY_FORMATS:
+        raise config_error(
+            f"invalid {display}.format: {fmt!r}",
+            f"valid values: {', '.join(TELEMETRY_FORMATS)}",
+        )
+    max_size_mb = _parse_int(
+        table, display=display, key="max_size_mb",
+        default=DEFAULT_MAX_SIZE_MB, minimum=MIN_MAX_SIZE_MB, maximum=MAX_MAX_SIZE_MB,
+    )
+    return TelemetryConfig(enabled=enabled, format=fmt, max_size_mb=max_size_mb)
 
 
 def _parse_scopes(

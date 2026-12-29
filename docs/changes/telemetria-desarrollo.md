@@ -13,7 +13,7 @@ tags: [cambio]
 
 ## Estado
 
-aprobado
+implementado
 
 ## Contexto
 
@@ -103,7 +103,7 @@ La telemetría de desarrollo se implementa íntegramente en el núcleo (`src/mai
 
 ```mermaid
 flowchart LR
-    CLI[cli.py<br/>_run_command / _run_doctor] -->|ejecución normal| PLG[Plugins vía registry<br/>sin cambios ni conocimiento]
+    CLI[cli.py<br/>_run_command / run_doctor] -->|ejecución normal| PLG[Plugins vía registry<br/>sin cambios ni conocimiento]
     CLI -->|serializa una sola vez| OUT[output.py<br/>write_json -> str]
     CLI -->|if config.telemetry.enabled| TEL[mailquery.telemetry<br/>import lazy]
     TEL -->|mide bytes/chars y arma evento| LOG["~/.mailquery/logs/<br/>queries.jsonl o queries.csv<br/>(0600, rotación × 5)"]
@@ -115,7 +115,7 @@ flowchart LR
 - `src/mailquery/output.py`: `write_json(payload: dict, compact: bool = False) -> str` devuelve la línea serializada (con `\n` final) que escribió a `stdout` (sin trabajo adicional).
 - `src/mailquery/mcp_server.py`: `SubprocessToolRunner.run()` añade `MAILQUERY_CALLER=mcp` en `env` del subproceso hijo (marca solo informativa; jamás habilita telemetría y solo se consulta cuando `config.telemetry.enabled` es `True`).
 - `src/mailquery/telemetry.py`: módulo autocontenido con `record_query(...) -> None` (construcción del evento de 11 claves, extracción genérica de códigos de `errors` y warnings crudos antes de `group_warnings`, escritura y rotación best-effort `0600` para `jsonl` y `csv` usando las primitivas de portabilidad de `_platform.py`).
-- `src/mailquery/cli.py`: guard `if config.telemetry.enabled:` al cerrar `_run_command` y `_run_doctor` (éxito y cualquier error post-config, reutilizando el `str` devuelto por `_report_error()` / `write_json()` y restableciendo `_current_run_id = "-"` al cerrar handlers para evitar fugas entre ejecuciones en proceso), que importa y llama a `record_query(...)`.
+- `src/mailquery/cli.py` y `src/mailquery/cli_doctor.py`: guard `if config.telemetry.enabled:` al cerrar `_run_command` (cli.py) y `run_doctor` (cli_doctor.py) (éxito y cualquier error post-config, reutilizando el `str` devuelto por `_report_error()` / `write_json()` y restableciendo `_current_run_id = "-"` al cerrar handlers para evitar fugas entre ejecuciones en proceso), que importa y llama a `record_query(...)`.
 
 **Tabla: Esquema unificado del registro de telemetría**
 
@@ -200,23 +200,23 @@ Sin cambios
 
 | ID | Contrato | Archivo | Ancla | Qué cambia | Estado |
 |---|---|---|---|---|---|
-| RC-01 | Requisitos funcionales de telemetría local de desarrollo y exclusión en `config`/`init` | `06-requisitos-funcionales.md` | RF-105; RF-111; después de `### 6.14 Paginación stateless` | Actualiza RF-105 y RF-111 para excluir `[runtime.telemetry]` de `mailquery config` e `init` y añade RF-119 y RF-120 en una nueva subsección | pendiente |
-| RC-02 | Requisito no funcional de evaluación perezosa, privacidad y aislamiento en el núcleo | `07-requisitos-no-funcionales.md` | RNF-05; después de RNF-22 | Aclara en RNF-05 que la prohibición es de telemetría externa/red y añade RNF-24 (coste cero con `enabled = false` y cero acoplamiento con plugins) | pendiente |
-| RC-03 | Decisión de arquitectura de telemetría local de desarrollo | `08-adr.md` | después de ADR-58 | Añade ADR-62 al final de la tabla de decisiones de arquitectura | pendiente |
-| RC-04 | Módulo `telemetry.py` en arquitectura del núcleo | `09-arquitectura.md` | `### 9.2 Responsabilidades de módulos` | Añade `telemetry.py` a la tabla de responsabilidades, sin relación con la API de plugins (RF-119, RNF-24) | pendiente |
-| RC-05 | Archivo `telemetry.py` en repo y `queries.{jsonl,csv}` en `~/.mailquery/logs/` | `10-carpetas-y-cache.md` | `### 10.1 Repositorio`; `### 10.2 Home de la aplicación` | Añade `src/mailquery/telemetry.py` en §10.1 y los archivos opcionales `logs/queries.jsonl` y `logs/queries.csv` en §10.2 (RF-119, RNF-24) | pendiente |
-| RC-06 | Relación con logs técnicos en `~/.mailquery/logs/` | `14-logs.md` | `## 14. Logs` | Añade bloque de telemetría local de desarrollo (`queries.jsonl` / `queries.csv`, opt-in manual, rotación independiente, best-effort, RF-119, RF-120) | pendiente |
-| RC-07 | Sección `[runtime.telemetry]` manual en `config.toml` y valores fijos | `15-configuracion.md` | `### 15.1 Tabla de propiedades configurables`; `### 15.3 Validación y errores`; `### 15.5 Archivo completo (todas las propiedades)`; `### 15.6 Valores fijos (no configurables)` | Documenta `[runtime.telemetry]` (`enabled`, `format`, `max_size_mb`) como opción manual de desarrollo excluida de `mailquery config`, MCP, Skill y del ejemplo completo (§15.5), preservada al reescribir `config.toml`, y extiende los valores fijos de rotación en §15.6 (RF-119) | pendiente |
-| RC-08 | Privacidad de telemetría local de desarrollo | `16-seguridad.md` | `### 16.2 Privacidad` | Aclara cero red/analytics externos y advierte que `queries.{jsonl,csv}` (opt-in manual, `0600`) guarda argumentos de consulta, nunca cuerpos ni respuestas (RF-119, RNF-24) | pendiente |
-| RC-09 | Criterios de aceptación de telemetría | `20-2-criterios-aceptacion.md` | después de AC-178 | Añade AC-191…AC-196 | pendiente |
-| RC-10 | Cambios visibles de 3.0.0 | `22-versiones.md` | `### 22.4 Cambios visibles en 3.0.0 (amplían §22.2)` | Añade entrada de telemetría local de desarrollo opt-in en `[runtime.telemetry]` (RF-119, RF-120) | pendiente |
-| RC-11 | Riesgo aceptado de argumentos de consulta en telemetría local | `23-riesgos.md` | `### 23.1 Riesgos aceptados de plugins y adjuntos` | Añade riesgo aceptado y mitigaciones de `[runtime.telemetry]` activada manualmente (RF-119, RNF-24) | pendiente |
+| RC-01 | Requisitos funcionales de telemetría local de desarrollo y exclusión en `config`/`init` | `06-requisitos-funcionales.md` | RF-105; RF-111; después de `### 6.14 Paginación stateless` | Actualiza RF-105 y RF-111 para excluir `[runtime.telemetry]` de `mailquery config` e `init` y añade RF-119 y RF-120 en una nueva subsección | implementado |
+| RC-02 | Requisito no funcional de evaluación perezosa, privacidad y aislamiento en el núcleo | `07-requisitos-no-funcionales.md` | RNF-05; después de RNF-22 | Aclara en RNF-05 que la prohibición es de telemetría externa/red y añade RNF-24 (coste cero con `enabled = false` y cero acoplamiento con plugins) | implementado |
+| RC-03 | Decisión de arquitectura de telemetría local de desarrollo | `08-adr.md` | después de ADR-58 | Añade ADR-62 al final de la tabla de decisiones de arquitectura | implementado |
+| RC-04 | Módulo `telemetry.py` en arquitectura del núcleo | `09-arquitectura.md` | `### 9.2 Responsabilidades de módulos` | Añade `telemetry.py` a la tabla de responsabilidades, sin relación con la API de plugins (RF-119, RNF-24) | implementado |
+| RC-05 | Archivo `telemetry.py` en repo y `queries.{jsonl,csv}` en `~/.mailquery/logs/` | `10-carpetas-y-cache.md` | `### 10.1 Repositorio`; `### 10.2 Home de la aplicación` | Añade `src/mailquery/telemetry.py` en §10.1 y los archivos opcionales `logs/queries.jsonl` y `logs/queries.csv` en §10.2 (RF-119, RNF-24) | implementado |
+| RC-06 | Relación con logs técnicos en `~/.mailquery/logs/` | `14-logs.md` | `## 14. Logs` | Añade bloque de telemetría local de desarrollo (`queries.jsonl` / `queries.csv`, opt-in manual, rotación independiente, best-effort, RF-119, RF-120) | implementado |
+| RC-07 | Sección `[runtime.telemetry]` manual en `config.toml` y valores fijos | `15-configuracion.md` | `### 15.1 Tabla de propiedades configurables`; `### 15.3 Validación y errores`; `### 15.5 Archivo completo (todas las propiedades)`; `### 15.6 Valores fijos (no configurables)` | Documenta `[runtime.telemetry]` (`enabled`, `format`, `max_size_mb`) como opción manual de desarrollo excluida de `mailquery config`, MCP, Skill y del ejemplo completo (§15.5), preservada al reescribir `config.toml`, y extiende los valores fijos de rotación en §15.6 (RF-119) | implementado |
+| RC-08 | Privacidad de telemetría local de desarrollo | `16-seguridad.md` | `### 16.2 Privacidad` | Aclara cero red/analytics externos y advierte que `queries.{jsonl,csv}` (opt-in manual, `0600`) guarda argumentos de consulta, nunca cuerpos ni respuestas (RF-119, RNF-24) | implementado |
+| RC-09 | Criterios de aceptación de telemetría | `20-2-criterios-aceptacion.md` | después de AC-178 | Añade AC-191…AC-196 | implementado |
+| RC-10 | Cambios visibles de 3.0.0 | `22-versiones.md` | `### 22.4 Cambios visibles en 3.0.0 (amplían §22.2)` | Añade entrada de telemetría local de desarrollo opt-in en `[runtime.telemetry]` (RF-119, RF-120) | implementado |
+| RC-11 | Riesgo aceptado de argumentos de consulta en telemetría local | `23-riesgos.md` | `### 23.1 Riesgos aceptados de plugins y adjuntos` | Añade riesgo aceptado y mitigaciones de `[runtime.telemetry]` activada manualmente (RF-119, RNF-24) | implementado |
 
 ## Documentos consumidores
 
-- `docs/INTERFACES.md`: pendiente
-- `docs/security/threat-model.md`: pendiente
-- `docs/tests/`: pendiente
+- `docs/INTERFACES.md`: actualizado
+- `docs/security/threat-model.md`: actualizado
+- `docs/tests/`: actualizado
 - `skills/mailquery/SKILL.md`: sin cambio
 - `docs/config.example.toml`: sin cambio
 - `README.md`: sin cambio

@@ -438,6 +438,21 @@ Requisitos: RF-105, RF-106, RF-112, RF-115, RF-117; AC-185, AC-187, AC-188 · Ar
 | .14 | N | Filtrado de un driver no abierto ⇒ `E_DRIVER_UNKNOWN`. |
 | .15 | P | Firmas de `run_config`/`run_init` sin `mail_root`/`accounts_db`/`backend`; helpers nativos retirados; `config_cli` sin `sys.platform`/`platform_native_driver`/`get_backend`; `sys.platform` solo en `_run_environment_checks`. |
 
+#### UT-CFG-13 — Validación y exclusión de `[runtime.telemetry]`
+
+Requisitos: RF-119, RF-120, AC-192 · Archivo: `tests/test_telemetry.py`
+
+**Tabla: Casos de UT-CFG-13**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Ausencia de `[runtime.telemetry]` ⇒ `TelemetryConfig(False, "jsonl", 10)` por defecto. |
+| .02 | P | Valores válidos (`enabled`, `format = "jsonl"\|"csv"`, `max_size_mb` en `1..1024`) se parsean con defaults de claves ausentes. |
+| .03 | N | Clave desconocida en `[runtime.telemetry]` o `telemetry` no tabla ⇒ `E_CONFIG_INVALID`. |
+| .04 | N | `enabled` no booleano, `format` fuera de `jsonl`/`csv` y `max_size_mb` booleano, no entero, `0`, `1025` o decimal ⇒ `E_CONFIG_INVALID`. |
+| .05 | P | `config list --json` mantiene 19 opciones sin telemetría; `config get/set runtime.telemetry.*` ⇒ `E_CONFIG_INVALID` (exit 2) sin escribir. |
+| .06 | P | `render_config_toml` y `apply_config_change` preservan `[runtime.telemetry]` al cambiar otras secciones; una sección inválida no reescribe. |
+
 #### UT-CLI-24 — Ayuda de `mailquery config`
 
 Requisitos: RF-105, RF-111, AC-160, AC-177 · Archivo: `tests/test_config_cli.py`

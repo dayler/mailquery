@@ -47,8 +47,8 @@ Ninguna.
 | [M15d — Migración de tests legados de adjuntos y warnings](M15d-legacy-tests-attachments-warnings.md) | — (UC 1) | 🟢 | M13 | AC-186, AC-188 | 10 | 4 |
 | [M15e — Migración de tests legados de CLI, `logging` y `state`](M15e-legacy-tests-cli-logging-state.md) | — (UC 1) | 🟢 | M13 | AC-179, AC-185, AC-186, AC-188 | 10 | 4 |
 | [M16 — Test AST arquitectónico, `3.0.0a9`, documentos consumidores y scripts (UC 1)](M16-ast-version-docs-uc1.md) | `arquitectura-plugins-agnostica` | 🟢 | M14a, M14b, M15a–M15e | AC-179, AC-180, AC-190 | 11 | 4 |
-| [M17 — Configuración `[runtime.telemetry]` y módulo `src/mailquery/telemetry.py`](M17-telemetry-config-core.md) | — (UC 2) | ⚪ | M16 | AC-192, AC-193, AC-194 | 12 | 5 |
-| [M18 — Cableado perezoso en CLI/MCP, AST y documentos de telemetría (UC 2)](M18-telemetry-wiring-docs-uc2.md) | `telemetria-desarrollo` | ⚪ | M17 | AC-191, AC-192, AC-193, AC-194, AC-195, AC-196 | 13 | 5 |
+| [M17 — Configuración `[runtime.telemetry]` y módulo `src/mailquery/telemetry.py`](M17-telemetry-config-core.md) | — (UC 2) | 🟢 | M16 | AC-192, AC-193, AC-194 | 12 | 5 |
+| [M18 — Cableado perezoso en CLI/MCP, AST y documentos de telemetría (UC 2)](M18-telemetry-wiring-docs-uc2.md) | `telemetria-desarrollo` | 🟢 | M17 | AC-191, AC-192, AC-193, AC-194, AC-195, AC-196 | 13 | 5 |
 
 M01–M04 están implementados y fusionados en `feature/plugins-agnosticos-y-telemetria-batch-1` (punta `0f46df2`); la puerta de cierre del lote 1 está en verde (detalle en `BITACORA.md`).
 
@@ -140,7 +140,7 @@ graph LR
 | Fase | Contenido | Estado |
 |---|---|---|
 | 0 Preparación | UCs `aprobado` en `develop` (`3b5b5f2`), plan en veredicto `ready` y aprobado por el dueño (2026-12-28), sonda de infraestructura, línea base de suite (`2333 tests, OK`), rama `feature/plugins-agnosticos-y-telemetria` y rama de lote 1 | 🟢 |
-| 1 Implementación | Oleadas 1 a 13 (23 milestones: M01–M13, M14a–M14b, M15a–M15e, M16–M18) en worktrees aislados por lote | 🟡 |
+| 1 Implementación | Oleadas 1 a 13 (23 milestones: M01–M13, M14a–M14b, M15a–M15e, M16–M18) en worktrees aislados por lote | ✅ |
 | 2 Integración | Lotes 1 a 5 integrados con `--no-ff`, verificación independiente, conciliación en orden de IDs (UC 1 y luego UC 2), PR único a `develop` con matriz verde | ⚪ |
 | 3 Cierre | Estado `conciliado` en ambas UCs, checks manuales, merge según `--merge` y limpieza de ramas temporales | ⚪ |
 

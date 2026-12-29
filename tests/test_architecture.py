@@ -42,6 +42,29 @@ def _imported_modules(tree: ast.AST) -> list[tuple[int, str]]:
     return found
 
 
+_CONTROL_BLOCKS = (
+    ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try, ast.With, ast.AsyncWith, ast.Match,
+)
+
+
+def _block_depth(node: ast.AST, current: int) -> int:
+    """Deepest control-flow nesting inside one function body."""
+    deepest = current
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        step = 1 if isinstance(child, _CONTROL_BLOCKS) else 0
+        deepest = max(deepest, _block_depth(child, current + step))
+    return deepest
+
+
+def _function_nesting(node: ast.AST) -> int:
+    """Deepest control-flow nesting of any function in the tree."""
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return _block_depth(node, 0)
+    return max((_function_nesting(child) for child in ast.iter_child_nodes(node)), default=0)
+
+
 class _PlatformUses(ast.NodeVisitor):
     """Collect references to ``sys.platform`` and ``platform.system``."""
 
@@ -198,6 +221,54 @@ class ArchitectureTests(unittest.TestCase):
             for lineno, name in visitor.found:
                 violations.append(f"{path.relative_to(ROOT)}:{lineno}: {name}")
         self.assertEqual(violations, [], "client name used as a control constant")
+
+    def test_ut_be_06_05_telemetry_modules_keep_the_core_boundary_lazily(self) -> None:
+        """AC-191, AC-196: telemetry stays in the core and imports lazily."""
+        telemetry = CORE / "telemetry.py"
+        hooks = CORE / "telemetry_hooks.py"
+        self.assertTrue(telemetry.is_file())
+        self.assertTrue(hooks.is_file())
+        for path in (telemetry, hooks):
+            tree = _tree(path)
+            for lineno, module in _imported_modules(tree):
+                self.assertFalse(
+                    module == "mailquery_plugins" or module.startswith("mailquery_plugins."),
+                    f"{path.name}:{lineno} imports {module}",
+                )
+            platform_uses = _PlatformUses(skip_version_function=False)
+            platform_uses.visit(tree)
+            self.assertEqual(platform_uses.found, [], f"{path.name} queries the platform")
+            client_uses = _ClientNameUses()
+            client_uses.visit(tree)
+            self.assertEqual(client_uses.found, [], f"{path.name} names a client")
+        top_level = [
+            module
+            for node in _tree(hooks).body
+            if isinstance(node, (ast.Import, ast.ImportFrom))
+            for _, module in _imported_modules(node)
+        ]
+        self.assertEqual(
+            [module for module in top_level if module.startswith("mailquery")], [],
+            "telemetry_hooks imports a mailquery module at import time",
+        )
+
+    def test_ut_be_06_06_version_is_unchanged_and_telemetry_fits_limits(self) -> None:
+        """AC-196: ``__version__`` stays 3.0.0a9 and the new modules obey the limits."""
+        versions = [
+            node.value.value
+            for node in ast.walk(_tree(CORE / "__init__.py"))
+            if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Name) and target.id == "__version__"
+                    for target in node.targets)
+            and isinstance(node.value, ast.Constant)
+        ]
+        self.assertEqual(versions, ["3.0.0a9"])
+        for name in ("telemetry.py", "telemetry_hooks.py"):
+            path = CORE / name
+            lines = path.read_text(encoding="utf-8").splitlines()
+            self.assertLessEqual(len(lines), 800, name)
+            self.assertLessEqual(max(len(line) for line in lines), 120, name)
+            self.assertLessEqual(_function_nesting(_tree(path)), 4, name)
 
 
 if __name__ == "__main__":  # pragma: no cover - manual runs

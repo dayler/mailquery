@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-from mailquery import __version__
+from mailquery import __version__, telemetry_hooks
 from mailquery import uid as uid_module
 from mailquery.attachments import W_ATTACHMENT_ACTIVE_CONTENT, active_content_types
 from mailquery.attachments.engine import AttachmentsEngine
@@ -60,7 +60,6 @@ from mailquery.cursor import validate_cursor_cli_args, validate_time_window_max_
 from mailquery.errors import (
     MailqueryError,
     build_error_payload,
-    exit_code_for,
     format_error_line,
 )
 from mailquery.harness_install import (
@@ -808,9 +807,9 @@ def _main(
             registry=registry,
             json_output=bool(getattr(args, "json", False)),
             failures=bool(getattr(args, "failures", False)),
-            compact=compact,
+            compact=compact, argv=raw_argv,
         )
-    return _run_command(args, home_path, registry)
+    return _run_command(args, home_path, registry, raw_argv)
 
 
 _SHOW_MAX_UIDS = 50
@@ -1164,7 +1163,7 @@ def _mcp_streams():
 def _run_command(
     args: argparse.Namespace,
     home_path: Path,
-    registry: BackendRegistry | None = None,
+    registry: BackendRegistry | None = None, raw_argv: Sequence[str] = (),
 ) -> int:
     """Run a data command (search, new, show, attachment, mailboxes)."""
     command = str(args.command)
@@ -1187,13 +1186,14 @@ def _run_command(
         _log_error(best_effort_logger(home_path, args.log_level), command, exc)
         return _report_error(exc, command, compact=_compact(args))
 
+    telemetry = telemetry_hooks.start(config, home_path, command, raw_argv, args)
     if command == "search":
         try:
             _enforce_search_max_age(args, config)
             enforce_include_mailbox_allowed(args, config)
         except MailqueryError as exc:
             _log_error(best_effort_logger(home_path, args.log_level), command, exc)
-            return _report_error(exc, command, compact=_compact(args))
+            return _report_error(exc, command, compact=_compact(args), telemetry=telemetry)
 
     level = args.log_level or config.logging.level
     try:
@@ -1208,7 +1208,7 @@ def _run_command(
             "check permissions of the application home and its logs directory",
             log_message="cannot write logs under the application home",
         )
-        return _report_error(error, command, compact=_compact(args))
+        return _report_error(error, command, compact=_compact(args), telemetry=telemetry)
 
     logger = get_logger("mailquery.cli")
     started = time.perf_counter()
@@ -1230,20 +1230,20 @@ def _run_command(
                     )
                 )
                 if names:
-                    session = open_for_uids(
+                    session = telemetry_hooks.watch(telemetry, open_for_uids(
                         config, registry, names, command="show", home=home_path
-                    )
+                    ))
             elif command == "attachment":
                 driver = str(getattr(args, "uid_driver", "") or "")
-                session = open_for_uids(
+                session = telemetry_hooks.watch(telemetry, open_for_uids(
                     config, registry, (driver,), command="attachment", home=home_path
-                )
+                ))
                 _require_attachment_capabilities(session.backends.get(driver), driver)
                 _log_backend_connection(session.backends.get(driver))
             elif command == "mailboxes":
-                session = open_for_command(
+                session = telemetry_hooks.watch(telemetry, open_for_command(
                     config, registry, "mailboxes", home=home_path
-                )
+                ))
                 for instance in session.backends.values():
                     _log_backend_connection(instance)
             log_event(
@@ -1287,7 +1287,7 @@ def _run_command(
             if command == "attachment"
             else ""
         )
-        return _report_error(exc, command, compact=_compact(args), driver=driver)
+        return _report_error(exc, command, compact=_compact(args), driver=driver, telemetry=telemetry)
     except Exception as exc:  # noqa: BLE001 - the CLI must never raise
         log_event(
             logger,
@@ -1302,16 +1302,16 @@ def _run_command(
             "run `mailquery doctor` and check "
             f"~/.mailquery/logs/{active_log_filename()} for the traceback",
         )
-        return _report_error(error, command, compact=_compact(args))
+        return _report_error(error, command, compact=_compact(args), telemetry=telemetry)
     finally:
         if session is not None:
             session.close()
 
     if command == "mailboxes" and getattr(args, "text", False):
-        sys.stdout.write(render_mailboxes_text(payload) + "\n")
-        sys.stdout.flush()
+        stdout_text = render_mailboxes_text(payload) + "\n"
+        print(stdout_text, end="", flush=True)
     else:
-        write_json(
+        stdout_text = write_json(
             _success_payload(command, payload, generated_at=generated_at),
             bool(getattr(args, "compact", False)),
         )
@@ -1331,7 +1331,7 @@ def _run_command(
             ),
             text="event=end",
         )
-        return 0
+        return telemetry_hooks.success(telemetry, payload, stdout_text, payload.get("warnings"), duration_ms)
     warnings = payload.get("warnings") or ()
     raw_scan = payload.get("scan")
     scan: dict[str, Any] = raw_scan if isinstance(raw_scan, dict) else {}
@@ -1358,7 +1358,7 @@ def _run_command(
         ),
         text="event=end",
     )
-    return 0
+    return telemetry_hooks.success(telemetry, payload, stdout_text, warnings, duration_ms)
 
 
 def _execute(
@@ -1837,18 +1837,18 @@ def _report_error(
     command: str | None,
     *,
     compact: bool = False,
-    driver: str = "",
+    driver: str = "", telemetry: Any = None,
 ) -> int:
     """Write the flat error JSON and the human summary, both with sanitized texts."""
     payload = _error_payload(error, command or "-", driver)
-    write_json(payload, compact)
+    stdout_text = write_json(payload, compact)
     for line in payload["errors"]:
         sys.stderr.write(f"mailquery: {line}\n")
     hint = payload.get("hint")
     if hint:
         sys.stderr.write(f"mailquery: hint: {hint}\n")
     sys.stderr.flush()
-    return exit_code_for(str(payload["code"]))
+    return telemetry_hooks.failure(telemetry, payload, stdout_text, error)
 
 
 def _log_error(logger: Any, command: str, error: MailqueryError) -> None:

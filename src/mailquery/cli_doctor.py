@@ -22,7 +22,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
-from mailquery import __version__, _platform
+from mailquery import __version__, _platform, telemetry_hooks
 from mailquery.backends.registry import BackendRegistry
 from mailquery.config import (
     APP_HOME_SUBDIRS,
@@ -36,7 +36,7 @@ from mailquery.config import (
     resolve_scope,
 )
 from mailquery.errors import MailqueryError, error_detail
-from mailquery.logging_setup import get_logger, log_event, setup_logging
+from mailquery.logging_setup import close_logging, get_logger, log_event, setup_logging
 from mailquery.native_ids import PluginNativeIds
 from mailquery.output import build_success_envelope, now_iso, sanitize_text, write_json
 from mailquery.plugins import PluginContext, call_driver, wrap_driver
@@ -66,14 +66,8 @@ def help_width() -> int:
 
 
 def close_logging_handlers() -> None:
-    """Close the ``mailquery`` log handlers before reconfiguring logging."""
-    logger = logging.getLogger("mailquery")
-    for handler in list(logger.handlers):
-        try:
-            handler.close()
-        except Exception:  # noqa: BLE001 - closing is best effort
-            pass
-    logger.handlers.clear()
+    """Close the ``mailquery`` log handlers and clear the run correlation id."""
+    close_logging()
 
 
 def best_effort_logger(
@@ -93,17 +87,18 @@ def best_effort_logger(
 
 
 def _doctor_log_settings(
-    home_path: Path, log_level: str | None
-) -> tuple[str, int, bool]:
+    home_path: Path, log_level: str | None, registry: BackendRegistry | None = None
+) -> tuple[str, int, bool, Config | None]:
     """Resolve doctor logging settings: flag, then config, then defaults."""
     try:
-        config = load_config(home_path)
+        config = load_config(home_path, registry=registry)
     except Exception:  # noqa: BLE001 - doctor diagnoses broken configs itself
-        return log_level or DEFAULT_LOG_LEVEL, DEFAULT_MAX_SIZE_MB, False
+        return log_level or DEFAULT_LOG_LEVEL, DEFAULT_MAX_SIZE_MB, False, None
     return (
         log_level or config.logging.level,
         config.logging.max_size_mb,
         config.logging.json,
+        config,
     )
 
 
@@ -115,14 +110,16 @@ def run_doctor(
     json_output: bool = False,
     failures: bool = False,
     compact: bool = False,
+    argv: Sequence[str] = (),
 ) -> int:
     """Run ``doctor``, write the report and return the process exit code."""
-    level, max_size_mb, json_log = _doctor_log_settings(home_path, log_level)
+    level, max_size_mb, json_log, config = _doctor_log_settings(home_path, log_level, registry)
     logger = best_effort_logger(home_path, level, max_size_mb, json_log)
     run = _DoctorRun(home_path)
+    telemetry = telemetry_hooks.doctor_start(config, home_path, argv)
 
-    def emit(checks: list[dict]) -> None:
-        _emit_doctor_report(
+    def emit(checks: list[dict]) -> str:
+        return _emit_doctor_report(
             checks, list(run.plugins), list(run.warnings), json_output,
             logger, failures=failures, compact=compact,
         )
@@ -134,7 +131,8 @@ def run_doctor(
         checks = _collect_doctor_checks(home_path, run, active)
     except Exception as exc:  # noqa: BLE001 - doctor never raises
         checks = [{"name": "doctor", "ok": False, "detail": error_detail(exc)}]
-    emit(checks)
+    stdout_text = emit(checks)
+    telemetry_hooks.doctor_finish(telemetry, run, stdout_text)
     return 0
 
 
@@ -147,8 +145,8 @@ def _emit_doctor_report(
     *,
     failures: bool = False,
     compact: bool = False,
-) -> None:
-    """Write the doctor payload (JSON or text report) and log the end line."""
+) -> str:
+    """Write the doctor payload (JSON or text report), log the end line and return the written text."""
     total_checks, passed_checks = _doctor_totals(checks, plugins)
     if failures:
         kept_checks, not_evaluated = _filter_doctor_checks(checks)
@@ -163,9 +161,9 @@ def _emit_doctor_report(
         body = {"version": __version__, "checks": checks, "plugins": plugins, "warnings": list(warnings)}
     payload = build_success_envelope("doctor", body)
     if json_output:
-        write_json(payload, compact)
+        stdout_text = write_json(payload, compact)
     else:
-        sys.stdout.write(
+        stdout_text = (
             _render_doctor_report(
                 payload,
                 failures=failures,
@@ -173,6 +171,7 @@ def _emit_doctor_report(
             )
             + "\n"
         )
+        sys.stdout.write(stdout_text)
         sys.stdout.flush()
     if logger is not None:
         log_event(
@@ -185,6 +184,7 @@ def _emit_doctor_report(
             ),
             text="event=end",
         )
+    return stdout_text
 
 
 def _doctor_totals(checks: list[dict], plugins: list[dict]) -> tuple[int, int]:
