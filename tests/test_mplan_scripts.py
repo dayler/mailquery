@@ -182,7 +182,7 @@ class TestPlanPreflight(unittest.TestCase):
             with open(os.path.join(plan_dir, "M01-demo.md"), "w", encoding="utf-8") as fh:
                 fh.write(
                     "# M01\n\n## Code entry points\n"
-                    "- `src/mod.py` (`hello`)\n"
+                    "- `src/mod.py` (`hello`) and bare mention `errors.py`\n"
                     "- free-form prose without path\n"
                 )
             _git(tmp, "add", ".")
