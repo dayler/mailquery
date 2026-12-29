@@ -37,7 +37,7 @@ La recuperación de adjuntos, el motor multi-driver, el servidor MCP de
 `develop` anuncia una pre-release de 3.0.0 (`3.0.0aN`) en `--version`, pero
 no publica nada: sin tag, sin release y sin merge a `main`.
 
-Referencias: [`docs/prd/`](docs/prd/00-indice.md) (contrato del producto, v2.22),
+Referencias: [`docs/prd/`](docs/prd/00-indice.md) (contrato del producto, v2.24),
 [`docs/recipes/`](docs/recipes/) (recetas para el harness),
 [`docs/config.example.toml`](docs/config.example.toml) y
 [`docs/INTERFACES.md`](docs/INTERFACES.md) (desarrollo y pruebas),
@@ -972,28 +972,29 @@ dimensiona la consulta con `--count`, resúmela con `--group-by` o acótala con
 
 ### `mailquery new [--peek] [--limit N] [--strip-links] [--fields LIST]`
 
-Mensajes recibidos desde la última ejecución, **una sola vez**: usa un cursor
-global guardado en `~/.mailquery/state.json`; `--limit` vale
+Mensajes recibidos desde la última ejecución, **una sola vez**: cada driver
+mantiene su propio cursor en `~/.mailquery/state.json`; `--limit` vale
 `[commands.new].default_limit` (100) por defecto y admite como máximo 500. `--peek`
-devuelve los nuevos sin avanzar el cursor ni escribir estado. `--fields` añade
+devuelve los nuevos sin avanzar los cursores ni escribir estado. `--fields` añade
 campos a la misma fila mínima de seis campos que `search` (`new --fields
-snippet` para un resumen; el cursor avanza igual con cualquier selección).
+snippet` para un resumen; los cursores avanzan igual con cualquier selección).
 `--strip-links` fuerza `strip` en esa ejecución. La **primera
-corrida** (sin cursor) emite, en orden ascendente, los mensajes recibidos en la
-ventana `[commands.new].lookback` (default `10min`) anteriores al más reciente del
-alcance, al menos ese, y añade `W_FIRST_RUN`; las siguientes emiten lo que llegó
-después del cursor. Las cuentas o carpetas añadidas después no emiten su
-histórico (usa `search`). Los mensajes con fecha nula o futura se ignoran hasta
-que su fecha sea válida.
+corrida** de un driver (sin cursor guardado para él) emite, en orden ascendente,
+los mensajes recibidos en la ventana `[commands.new].lookback` (default `10min`)
+anteriores al más reciente del alcance, al menos ese, y añade `W_FIRST_RUN`
+nombrando los drivers; las siguientes emiten lo que llegó después de su cursor.
+Las cuentas o carpetas añadidas después no emiten su histórico (usa `search`).
+Los mensajes con fecha nula o futura se ignoran hasta que su fecha sea válida.
+Un driver que falla conserva su cursor intacto.
 
 **Tope de bytes.** `--max-bytes N` también acota la respuesta de `new` (mismo
 rango; en la CLI no hay clave en `config.toml` y en MCP aplica el tope
-automático de `commands.mcp.max_bytes`). Con cursor guardado entrega los mensajes más
+automático de `commands.mcp.max_bytes`). Con cursor guardado para un driver entrega los mensajes más
 antiguos de la página que caben (siempre al menos uno); la primera corrida
 entrega los más recientes de la ventana, en orden ascendente (siempre el más
 reciente). Sin `--peek`, una corrida truncada **avanza el cursor y el anillo de
-uids solo con los mensajes entregados**, así que la corrida siguiente emite los
-omitidos; `--peek` nunca escribe estado. Cuando quedan mensajes fuera,
+uids solo con los mensajes entregados** por cada driver sano, así que la corrida
+siguiente emite los omitidos; `--peek` nunca escribe estado. Cuando quedan mensajes fuera,
 `truncated` es `true`, `warnings[]` lleva `W_RESULTS_TRUNCATED: <n> more
 message(s) omitted by --max-bytes` (el total de mensajes nuevos no entregados) y
 `hint` es `raise --max-bytes, reduce --fields or process the mail across several
@@ -1011,14 +1012,13 @@ runs`. Los mensajes omitidos por `--max-bytes` no añaden ningún warning a
   "hint": null,
   "messages": [ … ],
   "scan": {"mode": "metadata", "candidates": 1, "messages_read": 1, "duration_ms": 4},
-  "cursor": {"previous": null,
-             "current": {"last_date_received": 1793627649, "last_uid": "apple_mail:83143", "lookback_seconds": 600}},
-  "warnings": ["W_FIRST_RUN: first run: emitted the messages received in the last 10min before the newest message"]
+  "cursors": {"apple_mail": {"previous": null, "current": "2026-11-13T09:15:00-04:00"}},
+  "warnings": ["W_FIRST_RUN: first run for apple_mail: emitted the messages received in the last 10min before the newest message"]
 }
 ```
 
 La corrida siguiente, sin correo nuevo, devuelve `"count": 0`, `"messages": []`
-y `warnings: []`, con `cursor.previous` igual a `cursor.current`.
+y `warnings: []`, con `cursors.apple_mail.previous` igual a `cursors.apple_mail.current`.
 
 ### `mailquery show <uid> [<uid> …]`
 
@@ -1591,7 +1591,7 @@ abren ni ejecutan los archivos recuperados.
 | `E_CLIENT_NOT_RUNNING` (6) | Cliente de correo cerrado, o sesión o nivel de integridad distinto | Abre el cliente de correo con el mismo usuario y sin elevar; reintenta |
 | `E_CLIENT_TIMEOUT` (3) | Una operación de metadatos de un driver tardó más de 30 s (en Outlook, posible aviso de seguridad), una llamada a un plugin superó su corte duro, o un adjunto superó `[commands.attachments].timeout_seconds` (60 s por defecto) | Revisa `mailquery doctor`; para un plugin remoto lento sube `timeout_seconds` (10–600); no reintentes en bucle |
 | `E_CLIENT_BUSY`, `E_LOCKED` (5) | Store u cliente de correo ocupados, lock de ejecución aún ocupado tras los reintentos de `[runtime.lock]` (5 por defecto, 4,65 s en total) o caché de ids nativos bloqueada | Reintenta una vez tras una pausa; con muchas ejecuciones en paralelo sube `[runtime.lock].retries` |
-| `E_STATE_CORRUPT` (3) | `state.json` dañado, esquema distinto de 3 o un uid del cursor cuyo driver no está instalado (solo afecta a `new`) | Renómbralo (la siguiente ejecución de `new` será primera corrida y emitirá la ventana de `lookback` otra vez) o reinstala el plugin |
+| `E_STATE_CORRUPT` (3) | `state.json` dañado, esquema distinto de 3 o un cursor mal formado | Renómbralo (la siguiente ejecución de `new` será primera corrida y emitirá la ventana de `lookback` otra vez) |
 | `E_DRIVER_UNKNOWN` (2) | El prefijo de driver de un bloque `[scope]` o del uid no está instalado | `mailquery -v` lista los drivers instalados; `pipx inject mailquery <paquete-del-plugin>`; revisa la forma `[a-z0-9_]{1,64}` |
 | `E_PLUGIN_INCOMPATIBLE` / `E_PLUGIN_FAILED` (3) | El plugin no cumple la API 1 o falló en runtime | Reinstala/actualiza el plugin; `mailquery doctor` muestra el detalle del `driver` |
 | `E_ATTACHMENTS_DISABLED` (2) | `[commands.attachments].enabled = false` | Pon `enabled = true` en `config.toml` |

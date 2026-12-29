@@ -26,7 +26,7 @@ Requisitos: RF-26 · Archivo: `tests/test_outlook.py`
 | .02 | N | Outlook no registrado ⇒ `E_CLIENT_UNSUPPORTED` con su hint. |
 | .03 | N | `CurVer` 15.0 ⇒ `E_CLIENT_UNSUPPORTED`. |
 | .04 | B | `CurVer` 16.0 ⇒ continúa. |
-| .05 | N | Sin instancia ⇒ `E_OUTLOOK_NOT_RUNNING`, exit 6, con su hint. |
+| .05 | N | Sin instancia ⇒ `E_CLIENT_NOT_RUNNING`, exit 6, con su hint. |
 | .06 | P | Instancia en ejecución ⇒ conecta con `GetActiveObject`. |
 | .07 | N | El `CallLog` nunca registra `Dispatch`, `DispatchEx` ni `EnsureDispatch`. |
 
@@ -117,7 +117,7 @@ Requisitos: RF-81, RF-80, AC-63, AC-67, AC-69 · Archivo: `tests/test_outlook.py
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Todo uid de `search`, `new` y `show`, y `cursor.current.last_uid`, es `outlook:` más 10 caracteres del alfabeto (18 en total), o con sufijo `-<n>`. |
+| .01 | P | Todo uid de `search`, `new` y `show` es `outlook:` más 10 caracteres del alfabeto (18 en total), o con sufijo `-<n>`; `cursors.outlook.current` es una marca ISO-8601. |
 | .02 | P | El mismo mensaje da el mismo uid en corridas sucesivas y también después de borrar `cache.db` cuando ningún otro mensaje con su id corto se registró. |
 | .03 | P | `show` y `attachment` resuelven el uid impreso por `search` y por `new`. |
 | .04 | P | El id corto es `short_id(<EntryID en mayúsculas>, 10)`; `native_order_key` sigue siendo el `EntryID` y el orden con la misma fecha no cambia. |

@@ -241,10 +241,10 @@ Requisitos: RF-23, RF-32 · Archivo: `tests/test_outlook.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | N | `pywin32` falla ⇒ `outlook`, `stores`, `readonly_strategy` y la resolución de `config` `not evaluated`. |
+| .01 | N | `pywin32` falla ⇒ `outlook` `not evaluated: pywin32 failed`, `stores` y `readonly_strategy` `not evaluated: outlook failed`, y el `config` del plugin `ok=false` con `E_DEPENDENCY_MISSING`; exit 0. |
 | .02 | N | Outlook cerrado ⇒ `outlook` `ok=false`, exit 0. |
-| .03 | P | Sin bloques y `stores` fallido ⇒ `config` `ok=true` con `0 account block(s) declared; available accounts: unknown (stores failed)`. |
-| .04 | N | Cuenta declarada excluida ⇒ `W_STORE_EXCLUDED` en el `detail` de `config`, que sigue con `ok=true`. |
+| .03 | P | Sin bloques y `stores` fallido ⇒ `config` `ok=true` con `no config.toml (optional); 0 account block(s) declared (commands return W_NO_ACCOUNTS)`, `plugins: []` y sin contactar Outlook. |
+| .04 | N | Cuenta declarada excluida ⇒ `W_STORE_EXCLUDED` en `warnings`; el `config` del plugin sigue `ok=true` y una cuenta solo excluida deja `0 account block(s) declared` en su detalle. |
 
 #### OL-28 — Campos neutros
 
@@ -253,7 +253,7 @@ Requisitos: RF-28 · Archivo: `tests/test_outlook.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `is_aggregate` siempre `false`. |
-| .02 | P | `labels_available` siempre `true`. |
+| .02 | P | Las etiquetas de cuenta salen del perfil; la propiedad retirada de disponibilidad de etiquetas no existe. |
 
 #### OL-37 — `PR_CONVERSATION_ID` en Outlook
 

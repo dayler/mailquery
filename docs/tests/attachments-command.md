@@ -156,7 +156,7 @@ Requisitos: AC-19 · Archivo: `tests/test_cli.py`
 |---|---|---|
 | .01 | P | `event=end` de `attachment` con `exit_code`, `count`, `cached`, `bytes` y `duration_ms`. |
 | .02 | N | El log no registra uid, `native_id`, `original_name`, `sanitized_name`, rutas, cuentas ni términos. |
-| .03 | P | `event=start` conserva `command`, `backend` y `drivers`. |
+| .03 | P | `event=start` conserva `command` y `drivers` (sin `backend`). |
 | .04 | N | Un `attachment` fallido registra `event=error` y **no** emite `event=end`. |
 
 #### UT-ATC-09 — Ayuda y exits
@@ -256,8 +256,8 @@ Requisitos: AC-181, AC-183, AC-185 (parcial) · Archivo: `tests/test_attachment_
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Plugin externo con `PluginContext` (`short_id`, `native_ids`, `emit_warning`, `log_event`, `abort_on_timeout`), `Capabilities.execution="direct"` y `check_compatibility()` vía `BackendRegistry`: `engine.recover` produce los mismos registros que un driver nativo (mismos `index`, `original_name`, `sanitized_name`, `saved`, `cached`, `size_bytes`, `sha256`, nombre de archivo y bytes); las operaciones reciben el `native_id` sin prefijo y corren en el hilo llamador; el warning emitido por la sesión se conserva. |
-| .02 | P | `Capabilities.execution="worker_thread"` ejecuta `parse_native_id`/`attachments` en un hilo trabajador; la segunda corrida devuelve `cached: true` igual que el nativo y no pide bytes al plugin. |
+| .01 | P | Plugin externo con `PluginContext` (`short_id`, `native_ids`, `emit_warning`, `log_event`, `abort_on_timeout`), `Capabilities.execution="direct"` y `check_compatibility()` vía `BackendRegistry`: `engine.recover` produce los mismos registros que el driver de referencia (mismos `index`, `original_name`, `sanitized_name`, `saved`, `cached`, `size_bytes`, `sha256`, nombre de archivo y bytes); las operaciones reciben el `native_id` sin prefijo y corren en el hilo llamador; el warning emitido por la sesión se conserva. |
+| .02 | P | `Capabilities.execution="worker_thread"` ejecuta `parse_native_id`/`attachments` en un hilo trabajador; la segunda corrida devuelve `cached: true` igual que el driver de referencia y no pide bytes al plugin. |
 | .03 | N | `engine.recover("m1", [1])` y `parse_uid("m1")` sin prefijo `<driver>:` ⇒ `E_USAGE` (exit 2) con hint de forma `<driver>:<native_id>`, sin llamadas al driver ni artefactos en `attachments/` o `tmp/`. |
 | .04 | N | `open_for_uids(..., command="attachment")` con plugin incompatible (`check_compatibility()` lanza `OS_INCOMPATIBLE`, `plugin_code="E_TEST_OS"`) ⇒ `PluginUnavailableError`; `to_payload("attachment")` con `ok: false`, `command: "attachment"`, `code: E_PLUGIN_INCOMPATIBLE`, `exit != 0`, `errors[0]` = `"bad [E_PLUGIN_INCOMPATIBLE\|E_TEST_OS]: ..."` y `hint`; el plugin no se instancia y el sano declarado no se carga. |
 | .05 | N | `open_for_uids(..., command="attachment")` con un driver no disponible (`CLIENT_NOT_RUNNING`, `plugin_code="E_TEST_NOT_RUNNING"`) y otro incompatible lista todas las líneas en `errors[]` en orden; `code` del primero `E_CLIENT_NOT_RUNNING` (exit 6), `ok: false`, `errors == error.errors`. |

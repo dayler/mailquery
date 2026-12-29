@@ -255,7 +255,7 @@ Requisitos: AC-05 · Archivo: `tests/test_uid.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `search`, `new` y `show` emiten `uid` string con el prefijo del driver nativo; `new` emite `cursor.previous/current.last_uid` igual. |
+| .01 | P | `search`, `new` y `show` emiten `uid` string con el prefijo del driver; `new` emite `cursors.<driver>.previous/current` con marcas ISO-8601. |
 | .02 | P | Orden de `search`/`show` por `(date_received DESC, driver ASC, native_order_key DESC)` y de `new` ASC; con Apple Mail el orden numérico no cambia respecto de 2.0.1. `native_order_key` se toma de la fila del backend, nunca del texto del uid. |
 | .04 | N | `show` sin prefijo o malformado ⇒ `E_USAGE`; driver desconocido ⇒ `E_DRIVER_UNKNOWN`; ambos antes de crear el home, leer config o abrir el store, sin escribir estado ni caché. |
 | .05 | N | `show` con prefijo de un driver instalado pero no declarado ⇒ `E_ACCOUNT_NOT_IN_SCOPE`; el parser del driver no declarado no se carga (`load_calls == 0`) y no se abre el backend; la validación con `parse_native_id` solo corre para drivers declarados en `[scope]`. |

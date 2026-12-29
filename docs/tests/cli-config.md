@@ -138,7 +138,7 @@ Requisitos: RF-23 · Archivo: `tests/test_cli.py`
 | .02 | P | Sin bloques `[scope]` ⇒ `config` de núcleo `ok` y `plugins: []`. |
 | .03 | N | `envelope_index` falla con `store` bien ⇒ `schema` y `readonly_strategy` del plugin `not evaluated: envelope_index failed`. |
 | .04 | N | Un `schema` fallido del plugin no bloquea el `config` de núcleo; una config con sintaxis inválida se reporta igual. |
-| .05 | P | Bloque declarado con UUID (`apple_mail:<UUID>`) y `accounts_db` caído ⇒ `accounts_db` del plugin con `available accounts: unknown (Accounts4.sqlite unavailable)`. |
+| .05 | P | Bloque declarado con UUID (`apple_mail:<UUID>`) y `accounts_db` caído ⇒ `accounts_db` del plugin falla con `Accounts4.sqlite unavailable`; el `config` común queda `ok`. |
 
 #### UT-CLI-11 — `doctor`: `state`
 
@@ -479,7 +479,7 @@ Requisitos: RF-106, RF-111, AC-156, AC-157, AC-158, AC-177 · Archivo: `tests/te
 | .05 | P | Re-ejecución: diff unificado al añadir cuenta o `No changes.`, preselecciona y preserva `mailbox_list`, las claves escalares de `[commands]`, las subtablas `[commands.*]` (incluida `[commands.mcp]`) y las subtablas `[runtime.*]` (incluida `[runtime.logging]`); sin `.bak-*` si no hay cambios. |
 | .06 | P/N | `--advanced` actualiza `commands.search.max_age`, `commands.attachments.enabled` y `commands.url_display`, valida los valores y rechaza los inválidos; el resumen de cambios (`render_summary`) muestra esas rutas con puntos. |
 | .07 | P | Re-ejecución con cambios crea respaldo `.bak-<ts>` `0600` y escribe atómicamente `0600`. |
-| .08 | N | Plugin con `accounts()` fallido muestra su `hint`, no toca `<driver>.toml` y continúa con nativo y plugins sanos; plugin sano declarable. |
+| .08 | N | Plugin con `accounts()` fallido muestra su `hint`, no toca `<driver>.toml` y continúa con los drivers sanos; un plugin sano es declarable. |
 | .09 | P | Cuenta sin `INBOX`: aviso con `mailquery mailboxes --text --account` y `mailquery config add`. |
 
 #### UT-CLI-26 — Cierre y ayuda de `mailquery init`

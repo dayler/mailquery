@@ -1,7 +1,7 @@
 # Interfaz interna y reglas de trabajo — contrato del futuro 3.0.0 (no publicado)
 
 > **Estado del contrato:** implementado en `develop` (plugins de backend y
-> adjuntos, contenido no confiable, salida a medida y servidor MCP; [PRD](prd/00-indice.md) v2.22) y **no publicado**. El paquete anuncia
+> adjuntos, contenido no confiable, salida a medida y servidor MCP; [PRD](prd/00-indice.md) v2.24) y **no publicado**. El paquete anuncia
 > en `develop` una pre-release de 3.0.0 (`3.0.0aN`, PEP 440), declarada solo en
 > `mailquery.__version__`, todavía sin tag de release ni
 > merge a `main`. Este documento describe el contrato tal como está
@@ -97,7 +97,7 @@ mailquery/                          # raíz del repo (https://github.com/dayler/
     │   ├── outlook.py              # Outlook falso en memoria (OOM, CallLog, escenarios)
     │   ├── plugin.py               # doble de plugin API 1 + entry points inyectables
     │   ├── attachment_backend.py   # backend de adjuntos inyectable
-    │   └── run_cli.py              # lanzador en subprocess: fake + cli.main(argv, backend=…)
+    │   └── run_cli.py              # lanzador en subprocess: fake + cli.main(argv, home=…) con registro inyectado
     ├── test_attachments.py         # UT-ATT-01..11: bloqueo, sanitización, límites, staging y caché
     ├── test_multidriver.py         # UT-MD-01..07: merge, orden total y cursor multi-driver
     ├── test_plugins.py             # UT-PL-01..06: API 1, registro de drivers, --version, ficheros de plugin
@@ -125,9 +125,10 @@ mailquery/                          # raíz del repo (https://github.com/dayler/
 
 Los plugins `apple_mail` y `outlook` viven en `src/mailquery_plugins/` (hermano de `src/mailquery/`): `apple_mail/` (store, emlx, accounts, backend) y `outlook/` (COM, cuerpos, adjuntos, backend).
 
-Los dos adaptadores internos (`apple_mail`, `outlook`) implementan el protocolo
-v1 completo, incluidos `parse_native_id` y las operaciones de adjuntos, y se
-registran por el mismo grupo de entry points que un plugin. Los comandos de
+Los dos plugins instalados por defecto (`apple_mail`, `outlook`) implementan el
+protocolo v1 completo, incluidos `parse_native_id` y las operaciones de adjuntos,
+y se registran por el mismo grupo de entry points `mailquery.backends` que
+cualquier otro plugin. Los comandos de
 datos (`doctor`, `mailboxes`, `search`, `new`, `show`, `attachment`) tienen
 todos sus flags en ambos backends; `attachment` solo recupera adjuntos ya
 presentes en el store local. `mcp serve` no consulta ningún driver: expone esos
@@ -179,7 +180,7 @@ Reglas globales:
 ```text
 errors  logging_setup  output          (base, sin imports internos)
    ↑          ↑           ↑
-   │       backends/base (solo stdlib: MailBackend, MessageNotFound, Uid/LegacyUid,
+   │       backends/base (solo stdlib: MailBackend, MessageNotFound, Uid,
    │       │             filas TypedDict; importa plugins/api)
    │       ↑
 plugins/api, plugins/__init__ (SQL/CLIENTE ajenos al núcleo: PLUGIN_API, Reason,
@@ -215,14 +216,14 @@ Reglas:
   (`backends/base.py`): no importan `mailquery_plugins` ni implementaciones de
   plugin, y no usan `sqlite3`.
 - `config.py` importa `uid` (validación de nombres de driver) y usa
-  `BackendRegistry.is_installed` para validar el prefijo de `[scope]`: importa
-  `backends/registry.py` perezosamente (dentro de `load_config`) y solo cuando
-  un bloque declara prefijo, así que un `config.toml` sin prefijos no crea el
-  registro. No importa implementaciones de plugin ni abre el store.
+  `BackendRegistry.is_installed` para validar el prefijo obligatorio de
+  `[scope]`: importa `backends/registry.py` perezosamente (dentro de
+  `load_config`) cuando hay bloques `[scope]`, así que un `config.toml` sin
+  bloques no crea el registro. No importa implementaciones de plugin ni abre el store.
 - `store`, `emlx` y `accounts` de Apple Mail viven en `mailquery_plugins/apple_mail/` y solo los importa el backend de ese plugin.
-- `state.py` importa `mailquery.uid` y `errors` (no `backends.base`) y recibe
-  la comprobación de drivers instalados como argumento (`is_installed`, la del
-  `BackendRegistry`); no importa ningún backend concreto.
+- `state.py` importa `mailquery.uid` y `errors` (no `backends.base`) y valida
+  `schema: 3` y cada cursor por driver sin cargar drivers; no importa ningún
+  backend concreto.
 - `mailquery.backends` no selecciona driver por plataforma: el registro descubre los entry points y `apple_mail`/`outlook` son plugins normales; `win32com` solo se importa dentro de `mailquery_plugins/outlook/com_client.py` y nunca en otras plataformas.
 - **Solo `mailquery_plugins/outlook/com_client.py` puede importar `win32com`**; el resto de módulos no.
 - `cli` es el único que escribe `stdout`/`stderr` (salvo el protocolo MCP, que
@@ -561,11 +562,12 @@ store (RNF-12). `plugins/__init__.py` reexporta `plugins/api.py`:
 - `PLUGIN_API = 1`: versión cerrada del contrato (`plugin_api`).
 - `ENTRY_POINT_GROUP = "mailquery.backends"`: grupo de entry points del registro.
 - `Reason(str, Enum)`: enum **cerrado** de `reason` con los 19 valores de §12.6 (los 13 motivos base de cuerpo/adjunto más `os_incompatible`, `client_not_running`, `client_unsupported`, `dependency_missing`, `store_not_found` y `schema_unsupported`).
-- `PluginError(reason, hint="", detail="", log_message="")`: excepción del
-  plugin; expone `.reason` (normalizado a `Reason` cuando es válido), `.hint`,
-  `.detail`, `.log_message`. El plugin **nunca** elige `code`/`exit`: un
-  `reason` desconocido se conserva para que el núcleo lo mapee a
-  `E_PLUGIN_FAILED`.
+- `PluginError(reason, hint="", detail="", log_message="", plugin_code=None)`:
+  excepción del plugin; expone `.reason` (normalizado a `Reason` cuando es
+  válido), `.hint`, `.detail`, `.log_message` y `.plugin_code` (código propio
+  opcional que cumple `[A-Z0-9_]{1,64}`; si es inválido se descarta). El plugin
+  **nunca** elige `code`/`exit`: un `reason` desconocido se conserva para que el
+  núcleo lo mapee a `E_PLUGIN_FAILED`.
 - `PluginContext`: dataclass congelado con los servicios y rutas que el núcleo entrega al plugin (`driver`, `home` = `~/.mailquery`, `tmp_dir` = `~/.mailquery/tmp`, `short_id`, `native_ids` = `PluginNativeIds` que se abre en su primera operación y se cierra al terminar, `emit_warning`, `log_event` y `abort_on_timeout`). El plugin no abre la base ni puede elegir otro driver.
 - `short_id(text, length)`: reexportado de `mailquery.native_ids`; cálculo del
   id corto de un `<native_id>`.
@@ -574,7 +576,7 @@ store (RNF-12). `plugins/__init__.py` reexporta `plugins/api.py`:
   `CAPABILITY_KEYS`, `READONLY_MODES`, `ATTACHMENTS_MODES`, `NATIVE_ORDERS`,
   `DRIVER_NAME_PATTERN`, `DRIVER_NAME_MAX_LENGTH`.
 - `DriverMetadata` (`TypedDict`): `driver`, `plugin_api`, `version`,
-  `capabilities`, `internal` (este último lo añade el registro).
+  `capabilities`.
 
 **Tabla: Campos de `Capabilities`**
 
@@ -593,38 +595,40 @@ RNF-15/RNF-21).** El núcleo posee `code`, `exit` y la plantilla de `message`; e
 plugin solo aporta `reason` (cerrado), `hint`, `detail` y `log_message`. Todo
 paso por el módulo usa una única envoltura:
 
-- `call_driver(operation, call, *, driver, internal=None, timeout=None) -> T`:
-  ejecuta la operación, aplica el plazo y traduce los fallos. `operation` es el
-  nombre del método de `MailBackend`. `internal` se deduce de los nombres
-  nativos (`apple_mail`/`outlook`) y un plugin es siempre externo.
+- `call_driver(operation, call, *, driver, internal=None, timeout=None,
+  execution=None) -> T`: ejecuta la operación, aplica el plazo y traduce los
+  fallos. `operation` es el nombre del método de `MailBackend`. `execution`
+  (`worker_thread` por defecto, o `direct`) decide el modo; `internal` es el
+  flag legado que fuerza la ejecución en línea cuando es `true`.
 - `OPTIONAL_OPERATIONS` (`display_native_id`, `printed_messages`) y
   `call_optional_operation(operation, backend, *args, driver, internal=None,
-  timeout=None)`: llaman a un gancho opcional del driver por `call_driver`, con
-  el plazo de metadatos y el protocolo de errores; un driver que no define el
-  gancho no recibe nada y la llamada devuelve `None`. El `display_native_id`
-  de un driver externo debe devolver un `<native_id>` válido; si no,
+  timeout=None, execution=None)`: llaman a un gancho opcional del driver por
+  `call_driver`, con el plazo de metadatos y el protocolo de errores; un driver
+  que no define el gancho no recibe nada y la llamada devuelve `None`. El
+  `display_native_id` de un driver debe devolver un `<native_id>` válido; si no,
   `E_PLUGIN_FAILED`.
-- `wrap_driver(backend, *, driver=None, internal=None, timeout=None)`: proxy
-  transparente que enruta cada operación de `METADATA_OPERATIONS` por
-  `call_driver`; envolver dos veces es no-op. Lo usa el pool de `search.py`.
-  `METADATA_OPERATIONS` incluye `load_headers`, el gancho interno de los
-  backends nativos para leer solo las cabeceras (D-06): el proxy lo envuelve
-  igual que `load_snippet` y en un driver nativo la llamada sigue en línea; no
-  está en la ABC ni en la validación de retornos, y un plugin no lo tiene.
+- `wrap_driver(backend, *, driver=None, internal=None, timeout=None,
+  execution=None)`: proxy transparente que enruta cada operación de
+  `METADATA_OPERATIONS` por `call_driver`; envolver dos veces es no-op. Lo usa
+  el pool de `search.py`. `METADATA_OPERATIONS` incluye `load_headers`, el
+  gancho opcional de un driver para leer solo las cabeceras (D-06): el proxy lo
+  envuelve igual que `load_snippet`; está en la ABC con implementación por
+  defecto `None`, no tiene validador de retornos y no todos los drivers lo
+  implementan.
 - `AttachmentStreamGuard(driver)`: acota la creación y cada bloque de un flujo de
-  adjunto de un plugin externo. El motor de adjuntos lo invoca con la factoría
+  adjunto. El motor de adjuntos lo invoca con la factoría
   del flujo y el instante límite del adjunto (unidades de `time.monotonic`, o
   `None` sin política) y devuelve un iterador que ejecuta en un hilo daemon la
   creación y cada `next()` con el tiempo restante. Al vencer ⇒ `TimeoutError`,
   que el motor convierte en `E_CLIENT_TIMEOUT`; un `PluginError` conserva su
   `reason` para que el motor redacte la plantilla de §12.6 y cualquier otra
   excepción del plugin es `E_PLUGIN_FAILED` (3), nunca `E_INTERNAL`. Una vez
-  gastado el presupuesto no se pide otro bloque. El `close()` del iterador del
-  plugin se intenta siempre y un fallo al cerrar no enmascara el timeout. Los
-  drivers nativos no usan el guard (sus objetos SQLite/COM son afines a su
-  hilo): se comprueban entre bloques y al terminar cada llamada. El proxy de
-  `wrap_driver` no enruta `attachment_stream` por `call_driver` en un driver
-  externo, para que la creación no quede cortada por `METADATA_TIMEOUT_SECONDS`.
+  gastado el presupuesto no se pide otro bloque. El `close()` del iterador se
+  intenta siempre y un fallo al cerrar no enmascara el timeout. La comprobación
+  entre bloques y al terminar cada llamada se hace en el motor para todos los
+  drivers. El proxy de `wrap_driver` no enruta `attachment_stream` por
+  `call_driver` en los modos `direct` y `worker_thread`, para que la creación no
+  quede cortada por `METADATA_TIMEOUT_SECONDS`.
 - `EXTRACTION_TIMEOUT_SECONDS = 60.0`: valor por defecto documentado del tope
   por adjunto; la fuente efectiva es `[commands.attachments].timeout_seconds` de
   `config.py`. `plugins/__init__.py` mantiene su reexportación.
@@ -644,7 +648,8 @@ o no string) ⇒ `E_PLUGIN_FAILED` (3). Un plugin no elige código: un atributo
 excepción no mapeada o un retorno inválido (validadores por operación: filas
 `Mapping`, `native_id` string, adjuntos `{index:int, name:str, ...}`, `BodyRow`
 con `attachments` lista, etc.) ⇒ `E_PLUGIN_FAILED` (3), nunca `E_INTERNAL`; un
-fallo inesperado de un driver nativo se re-lanza y el CLI sigue dando
+fallo inesperado de un driver se mapea a `E_PLUGIN_FAILED` (3). Solo el modo
+legado `internal=True` re-lanza la excepción, que el CLI convierte en
 `E_INTERNAL` (1).
 
 **Contrato de cuerpo de un plugin (RF-53).** El plugin entrega en `body_text` el
@@ -673,13 +678,14 @@ reutiliza como primer paso.
 
 Timeout: `METADATA_TIMEOUT_SECONDS = 30.0` (y `EXTRACTION_TIMEOUT_SECONDS = 60.0`
 para la extracción de adjuntos), leídos en cada llamada para que un test inyecte un plazo corto con
-`mock.patch`/`timeout=` (nunca se duermen 30 s). Un driver **externo** corre en
-un hilo daemon con `Event.wait(deadline)`; al vencer ⇒ `E_CLIENT_TIMEOUT` (3),
-sin reintento y sin resultados parciales (el hilo no se puede matar: riesgo
-aceptado, PRD §23.1). Un driver **nativo** se ejecuta inline y se comprueba
-el plazo al volver: sus conexiones SQLite/COM son thread-affine, así que no se
-mueven a otro hilo; Outlook conserva además su watchdog COM de RF-31. Límite
-conocido: una llamada nativa colgada no se aborta por este mecanismo.
+`mock.patch`/`timeout=` (nunca se duermen 30 s). Un driver con
+`execution: "worker_thread"` (valor por defecto) corre en un hilo daemon con
+`Event.wait(deadline)`; al vencer ⇒ `E_CLIENT_TIMEOUT` (3), sin reintento y sin
+resultados parciales (el hilo no se puede matar: riesgo aceptado, PRD §23.1). Un
+driver con `execution: "direct"` (p. ej. `outlook`) se ejecuta inline y se
+comprueba el plazo al volver: sus conexiones SQLite/COM son thread-affine, así
+que no se mueven a otro hilo; Outlook conserva además su watchdog COM de RF-31.
+Límite conocido: una llamada directa colgada no se aborta por este mecanismo.
 
 Log (RNF-15, §14): el error de plugin lleva `log_message` saneado (o la
 plantilla sin `detail`); el CLI registra ese texto en nivel `error` con `code=`
@@ -696,7 +702,7 @@ parcheable, también usado por `--version`).
 
 | Miembro | Contrato |
 |---------|----------|
-| `entries()` | `list[RawDriver]` (`name`, `value`, `version`, `internal`, `entry_point`): metadatos crudos, sin importar módulos |
+| `entries()` | `list[RawDriver]` (`name`, `value`, `version`, `entry_point`): metadatos crudos, sin importar módulos |
 | `installed()` | `list[str]` ordenada con los nombres del grupo (sin validar ni importar) |
 | `is_installed(driver)` | `bool`; comprobación sin importar el módulo |
 | `declared(drivers)` | `list[DriverMetadata]` validada en el orden pedido; driver no instalado ⇒ `E_DRIVER_UNKNOWN` (2) |
@@ -706,8 +712,8 @@ parcheable, también usado por `--version`).
 | `open_drivers(drivers, *, context=None)` | `dict[driver → instancia]` en el orden pedido; los abre el CLI antes de `event=start` |
 | `versions()` | `list[(driver, version)]` alfabética para `--version`, sin filtro por plataforma (DP-02) |
 
-Validación: `driver` debe cumplir `[a-z0-9_]{1,64}`, ser único (duplicado ⇒
-`E_PLUGIN_INCOMPATIBLE`) y no ser un nombre reservado de un plugin; el objeto
+Validación: `driver` debe cumplir `[a-z0-9_]{1,64}` y ser único (duplicado ⇒
+`E_PLUGIN_INCOMPATIBLE`); el objeto
 cargado debe exponer `driver` (igual al nombre del entry point), `plugin_api = 1`
 y un mapa de capacidades válido, incluido `accepts_uuid_prefix` booleano si está
 presente (si no ⇒ `E_PLUGIN_INCOMPATIBLE`, con `expected 1, found <n>` en el
@@ -724,9 +730,13 @@ clase o una factoría; el núcleo lo invoca con **un** `PluginContext` posiciona
 (nunca con keywords ni con argumentos extra) y espera un
 objeto que implemente `MailBackend`. Un entry point que ya devuelve una
 instancia se usa tal cual.
-Solo se cargan los drivers declarados en `[scope]` (o el nativo cuando
-corresponde); un driver declarado que no importa o no arranca aborta el comando
-con `E_PLUGIN_INCOMPATIBLE` (3) y sin resultados parciales.
+Solo se cargan los drivers declarados en `[scope]`; sin bloques no se abre
+ningún plugin. Un driver declarado que no está instalado ⇒ `E_DRIVER_UNKNOWN`.
+En `search`, `new` y `mailboxes`, un plugin declarado que no importa, no es
+compatible o no arranca se omite con `W_PLUGIN_UNAVAILABLE` si queda al menos
+otro sano; si todos fallan, el comando falla con todos los errores y sin
+resultados parciales. En `show` y `attachment`, un driver fallido es error
+directo.
 
 **El registro no envuelve llamadas:** la envoltura de llamadas (`call_driver`) vive en
 `plugins/api.py` y se aplica al pool de `search.py` (`wrap_driver`, que incluye
@@ -738,10 +748,8 @@ instanciado son `E_PLUGIN_FAILED` o el código mapeado por §12.6.
 ### `backends/base.py`
 
 Protocolo de backend v1. `Uid = str` es el uid de contrato
-(`"<driver>:<native_id>"`, la forma que emite el núcleo); `LegacyUid = int | str`
-es el alias del uid nativo que intercambian los adaptadores internos (un `int` en
-Apple Mail, hex en mayúsculas en Outlook), un alias de transición; la
-prefijación ocurre solo en `search.py`/`cli.py`.
+(`"<driver>:<native_id>"`, la forma que emite el núcleo): los drivers
+intercambian la parte nativa y el núcleo es el único que prefija.
 `MessageRow` incluye `native_order_key: str`
 en toda fila de listado: el núcleo lo compara como entero si la capacidad
 `native_order` es `numeric` (Apple Mail) o como texto si es `text` (Outlook y
@@ -772,11 +780,12 @@ núcleo ignora `quote_segments` y `reply_evidence`, obtiene los segmentos con
 prueba de respuesta.
 
 `HeaderRow` (`TypedDict`) es el resultado del gancho opcional `load_headers(row)`
-de los adaptadores internos: `headers` con los seis valores de `show` (cadenas
+de los drivers que lo implementan: `headers` con los seis valores de `show` (cadenas
 vacías cuando el mensaje no las tiene), `authentication_results` y `reply_to`
 (`None` si la cabecera falta) y `read` (`False` cuando el bloque de cabeceras no
-se pudo leer: archivo ausente, S/MIME o lectura COM fallida). No forma parte del
-protocolo v1: no está en la ABC ni en `plugin_api`.
+se pudo leer: archivo ausente, S/MIME o lectura COM fallida). El gancho es
+opcional: `MailBackend.load_headers` devuelve `None` por defecto y no cambia
+`plugin_api`.
 
 `MailBackend` (ABC; PRD §9.2 y §6.5). Metadatos declarativos
 (propiedades en la ABC, atributos de clase en los adaptadores y plugins):
@@ -797,21 +806,21 @@ protocolo v1: no está en la ABC ni en `plugin_api`.
 | `mailboxes()` | `Sequence[MailboxRow]` (contadores = items buscables, sin borrados) |
 | `resolve_mailbox(account_uuid, ref)` | `MailboxRow` o `None` (nombre, path, URL o alias `INBOX`, sin distinguir mayúsculas) |
 | `query(mailbox_ids, since=None, until=None, unread=False, flagged=False, has_attachments=False, order="desc")` | `list[MessageRow]`; cada fila con `native_order_key`. No debe descartar las filas con `date_received` nula cuando recibe `until` si las conserva cuando recibe `since`: la continuación con `--cursor` vuelve a consultar con `until` y esas filas nunca se entregarían. |
-| `membership(uids)` | `dict[LegacyUid, set]`: carpetas de cada uid (dedupe y `mailbox`) |
+| `membership(uids)` | `dict[Uid, set]`: carpetas de cada uid (dedupe y `mailbox`) |
 | `duplicate_counts(mailbox_ids)` | `dict`: copias por clave global (`duplicate_count`) |
-| `recipients(uids)` | `dict[LegacyUid, Any]`: to/cc por uid |
+| `recipients(uids)` | `dict[Uid, Any]`: to/cc por uid |
 | `attachment_names(uid)` | `list[str]` |
 | `find_message(uid)` | `(MessageRow, MailboxRow o None)` o `None`; uid de un store excluido ⇒ mensaje no encontrado (`E_USAGE`) |
 | `load_body(row)` | `BodyRow`; nunca dispara descargas; S/MIME ⇒ `readable=False` |
-| `parse_uid(text)` | uid legado del backend o `E_USAGE` (de transición; el núcleo no lo usa: parsea el uid prefijado con `mailquery.uid`) |
-| `parse_native_id(native_id)` | valida la parte nativa de un uid prefijado y devuelve el uid legado; puro y sin abrir cliente/store |
+| `parse_native_id(native_id)` | valida la parte nativa de un uid prefijado y la devuelve tipada (`int|str`); puro y sin abrir cliente/store |
 | `attachments(uid)` | `list[AttachmentMetadataRow]` ordenada por `index` 1..N (la implementan los drivers) |
 | `attachment_stream(uid, index)` | iterador de bytes **decodificados** del adjunto `index`; el plugin no escribe en la caché |
 | `doctor_checks()` | `list[dict]`: chequeos propios del plugin, cada uno `{name, ok, detail}`; el `config` del plugin y los chequeos comunes los añade `cli.py` (ver más abajo) |
 | `close()` | libera la conexión SQLite o las referencias COM |
 
-`parse_uid` y `parse_native_id` de los adaptadores son `@staticmethod` puros: el
-núcleo puede validar antes de crear el home, leer la config o abrir el store.
+`parse_native_id` de los drivers es puro y offline (los integrados lo declaran
+`@staticmethod`): el núcleo puede validar antes de crear el home, leer la config
+o abrir el store.
 
 **`doctor_checks()` y la sección `plugins` de `doctor` (RF-79).** Un plugin declarado en
 `[scope."<driver>:…"]` aparece en `doctor --json` dentro de `plugins[]`, con `driver` y `checks[]`
@@ -828,9 +837,11 @@ del chequeo `plugin` conserva el prefijo `E_PLUGIN_FAILED`. El `config` del plug
 `accounts()`, `mailboxes()` y `resolve_mailbox()` a través de `wrap_driver` (cada llamada con su
 propio corte duro) y usa el mismo formato de detalle y de errores que el `config` del plugin.
 Un fallo al abrir el plugin deja `plugin` con `E_PLUGIN_FAILED` y `config` como
-`not evaluated: plugin failed`. El `config` de primer nivel ya no lista los bloques de plugins; si todos
-los bloques son de plugins, informa `0 account block(s) declared for driver <nativo>` con `ok=true`,
-salvo que haya fallado un chequeo del que depende (`not evaluated: <chequeo> failed`, `ok=false`).
+`not evaluated: plugin failed`. El `config` de primer nivel no lista los bloques
+de cada driver: informa la sintaxis del TOML y
+`<N> account block(s) declared for driver(s): <drivers>` con `ok=true` (sin
+bloques, `0 account block(s) declared`); la resolución de cuentas de cada driver
+la evalúa el `config` de su sección en `plugins[]`.
 
 ### `backends/` (paquete)
 El paquete `mailquery.backends` contiene solo `registry.py` y `base.py`; no hay
@@ -882,7 +893,7 @@ núcleo los busca con `getattr` y Apple Mail no los tiene):
 | `recipients_open_items` (atributo) | `search.run_search` | Outlook (`True`): `--to`/`--cc` abren cada item, así que se validan como `--text` (acotamiento y `max_scan`), no acotan y se aplican después de contar los candidatos (RF-15) |
 | `items_opened` (propiedad) | `search.run_search`, `search.run_new` | Outlook: items distintos abiertos por la instancia; `scan.messages_read` = la diferencia durante el comando (en Apple Mail sigue siendo los cuerpos leídos) |
 | `load_snippet(row)` | `search.run_search`, `search.run_new` | Outlook: `load_body` sin nombres de adjuntos, con el cuerpo y las cabeceras de transporte (incluida la primera `Authentication-Results` y `Reply-To`; PRD §19) |
-| `load_headers(row)` | `search.run_search`, `search.run_new`, `search.run_show` | Backends internos: solo las cabeceras de `show`, la primera `Authentication-Results` y `Reply-To`, sin leer el cuerpo (Apple Mail: bloque del `.emlx`; Outlook: `PR_TRANSPORT_MESSAGE_HEADERS`, y S/MIME no se abre) |
+| `load_headers(row)` | `search.run_search`, `search.run_new`, `search.run_show` | Gancho opcional de un driver: solo las cabeceras de `show`, la primera `Authentication-Results` y `Reply-To`, sin leer el cuerpo (Apple Mail: bloque del `.emlx`; Outlook: `PR_TRANSPORT_MESSAGE_HEADERS`, y S/MIME no se abre) |
 | `printed_messages(native_ids)` | `search.run_search`, `search.run_new` | Aviso de RF-82: recibe los `<native_id>` de los mensajes del driver que van en las filas de la respuesta; el núcleo ignora lo que devuelve. Outlook registra en la caché de ids nativos los que aún no tienen fila |
 | `display_native_id(native_id)` | `search.run_show` | Forma nativa de RF-83 para `--show-native-id`: Outlook devuelve el `EntryID` de la parte del uid. Un driver sin el gancho (Apple Mail) muestra el uid sin cambios |
 | `bind_doctor_timeout(finish)` | `cli._run_doctor` | Outlook: al vencer el plazo COM durante `doctor`, el vigilante llama a `finish(backend_checks, detail)` (ver `cli.py`) |
@@ -937,7 +948,7 @@ llamada COM pasa por `com_proxy`. Declara `driver = "outlook"`, `plugin_api = 1`
 native_order="text"`. Cada fila de listado lleva `uid` = la parte del uid (el id
 corto del `EntryID`, con sufijo si lo lleva) y `native_order_key` = el `EntryID`
 permanente en hex mayúsculas, que sigue siendo la clave de orden.
-`parse_uid` y `parse_native_id` validan el id corto (10 caracteres del alfabeto,
+`parse_native_id` valida el id corto (10 caracteres del alfabeto,
 seguidos o no de `-<seq>`) sin abrir COM. Implementa §9.2 con la correspondencia de PRD §11.3 y §15.7:
 
 - Stores (PRD §15.7): el perfil se clasifica una sola vez leyendo solo propiedades
@@ -970,7 +981,6 @@ seguidos o no de `-<seq>`) sin abrir COM. Implementa §9.2 con la correspondenci
   Por comando, cada item se abre una vez mientras siga en caché (los 200
   primeros abiertos y el último) y los destinatarios de cada uid se leen una
   vez; `close()` vacía las cachés.
-- `parse_uid(raw) -> str` (estático): valida el id corto o `E_USAGE`; puro.
 - `parse_native_id(native_id) -> str` (estático): valida la parte nativa de
   un uid prefijado (id corto de 10 caracteres, con sufijo opcional) o
   `E_USAGE`; puro y offline. Un `EntryID` no es un uid.
@@ -1018,7 +1028,7 @@ seguidos o no de `-<seq>`) sin abrir COM. Implementa §9.2 con la correspondenci
   `E_CLIENT_TIMEOUT` por el vigilante COM); el tope de `[commands.attachments].timeout_seconds`
   (60 s por defecto, 10–600) lo aplica el motor de adjuntos mientras consume el stream. No resuelve referencias,
   no descarga y no abre red; `size_bytes` desconocido ⇒ `None`.
-- `load_headers(row) -> HeaderRow` (gancho interno, fuera del protocolo v1): un
+- `load_headers(row) -> HeaderRow` (gancho opcional de la API 1): un
   item S/MIME no se abre y devuelve cabeceras vacías con `read=False`; en los
   demás abre el item (cuenta en `items_opened`, una sola vez por caché) y lee
   solo `PR_TRANSPORT_MESSAGE_HEADERS`, sin tocar `Body`, `HTMLBody` ni
@@ -1029,7 +1039,7 @@ seguidos o no de `-<seq>`) sin abrir COM. Implementa §9.2 con la correspondenci
 - `describe()` conecta y devuelve `{backend: "outlook", version, strategy:
   "com_readonly", schema_ok: True}` para el log.
 - `new`: lo resuelve el núcleo (`search.run_new`) con la interfaz común; el
-  estado guarda los uids prefijados `outlook:<parte del uid>` de `schema: 2`,
+  estado guarda los uids prefijados `outlook:<parte del uid>` de `schema: 3`,
   con uids cortos. Un mensaje movido por el usuario cambia de `EntryID` y, con
   él, de id corto; se reemite una vez con su uid nuevo (PRD §12.3, §18).
 - `doctor_checks() -> list[dict]`: `pywin32`, `outlook`, `stores`,
@@ -1108,17 +1118,15 @@ primer uso. Es dueño del store: `close()` lo cierra. Aloja el SQL y los
 helpers de Apple Mail que antes vivían en `search.py`, con el mismo orden,
 warnings y reintento (`store.run_query`). Extras propios (fuera de la
 interfaz): `store`, `labels`, `connection`, `tables` (propiedades),
-`prepare()` (valida la conexión y detecta las tablas) y dos métodos estáticos:
+`prepare()` (valida la conexión y detecta las tablas) y un método estático:
 `parse_native_id` (un `int`, aceptado por el validador del núcleo). Declara `driver = "apple_mail"`, `plugin_api = 1` y capacidades
 `network=false, readonly="structural", body_local=true, attachments="local",
 native_order="numeric"`; cada fila de listado lleva `native_order_key = str(uid)`.
-Los dos métodos estáticos de parseo:
+Método estático de parseo:
 
-- `parse_uid(raw) -> int`: uid legado de entrada como `int` (`E_USAGE` si no);
-  puro y sin I/O. De transición: el núcleo no lo usa.
 - `parse_native_id(native_id) -> int`: parte nativa de un uid prefijado, un
   `int`; puro y sin I/O. `show` lo usa antes de abrir el store.
-- `load_headers(row) -> HeaderRow` (gancho interno, fuera de la interfaz v1):
+- `load_headers(row) -> HeaderRow` (gancho opcional de la API 1):
   resuelve el `.emlx` de la carpeta física como `load_body` y llama a
   `emlx.parse_emlx_headers`, que lee solo el bloque de cabeceras (256 KiB como
   máximo). Devuelve las seis cabeceras de `show`, la primera
@@ -1126,7 +1134,7 @@ Los dos métodos estáticos de parseo:
   archivo no se resuelve o no se puede leer. `load_body` propaga además
   `hidden_chars`, `authentication_results` y `reply_to` desde `parse_emlx`.
 - `mailboxes_without_counters(account_uuids=None) -> list[MailboxRow]` (gancho
-  interno, fuera de la interfaz v1): las mismas filas que `mailboxes()` con
+  opcional): las mismas filas que `mailboxes()` con
   `total`/`unread` a `None` y sin contar ningún mensaje; con `account_uuids`
   solo las carpetas de esas cuentas. `config.listed_mailboxes` lo usa para todo
   lo que no sean los contadores, así que `search`, `new` y `show` no recontar.
@@ -1237,42 +1245,34 @@ hay escritura ni descarga; `_attachment_names` ya no deduplica (un nombre por
 parte) y `parse_emlx` conserva el comportamiento de 2.0.1 para el cuerpo.
 
 ### `state.py`
-`state.json` **schema 2** (PRD §11.2). Tipos:
-`Cursor(last_date_received, last_uid, lookback_seconds=600)`,
-`LastRun(command, at)`, `AppState(schema=2, updated_at="", last_run=None,
-cursor=None, emitted_uids=())`, `EmittedUid(date_received, driver,
-native_order_key, uid)` y `StateLoadInfo(exists, persisted_schema, migrated,
-pruned_emitted_uids, pruned_drivers)` con `.migration_pending`. `last_uid` y
-`emitted_uids` son strings prefijados `"<driver>:<native_id>"`; la forma se
-valida con `mailquery.uid` y la instalación del driver con `is_installed`.
+`state.json` **schema 3** (PRD §11.2). Tipos:
+`Cursor(last_date_received, last_uid, lookback_seconds=600, emitted_uids=(), updated_at="")`,
+`LastRun(command, at)`, `AppState(schema=3, updated_at="", last_run=None, cursors={})`,
+`EmittedUid(date_received, driver, native_order_key, uid)` y
+`StateLoadInfo(exists, persisted_schema)`. `last_uid` y `emitted_uids` son
+strings prefijados `"<driver>:<native_id>"` del propio driver; la forma se valida
+con `mailquery.uid`, y los cursores de drivers no declarados o no instalados se
+conservan intactos.
 
-- `migrate_uid(value) -> str` (**función pura**, PRD §11.2):
-  determinista por tipo y sin depender del SO. Entero (no `bool`) ≥ 1 ⇒
-  `apple_mail:<n>`; string hexadecimal en mayúsculas (`[0-9A-F]+`, incluido uno
-  solo de dígitos) ⇒ `outlook:<HEX>`; `0`, negativos, `bool`, `None`, listas,
-  minúsculas con letras y demás formatos ⇒ `E_STATE_CORRUPT` (exit 3) con el
-  hint de renombrar el estado.
-- `StateStore(home, is_installed)` con `.home`, `.path`, `.load()`,
-  `.load_info` (metadata del último `load`), `.save(state)` y
-  `.record_new(state, emitted, lookback_seconds, command="new")`.
-  `is_installed(driver) -> bool` es la comprobación del `BackendRegistry`
-  (`register.is_installed`; los dos backends internos figuran instalados en
-  todo SO, así la migración por tipo es platform-neutral). `load`: `schema`
-  requerido (1 o 2; ausente/`bool`/otro ⇒ `E_STATE_CORRUPT`); un schema 1 se
-  **migra en memoria** y devuelve `AppState(schema=2, ...)`; un
-  `cursor.last_uid` de un driver no instalado ⇒ `E_STATE_CORRUPT` con hint de
-  reinstalar/renombrar; los ítems del anillo de drivers no instalados se
-  **podan en silencio** y se informan en `load_info` (conteo + drivers, sin
-  uids). `record_new` **solo calcula** el estado nuevo: `emitted` son
+- `StateStore(home)` con `.home`, `.path`, `.load()`, `.load_info` (metadata del
+  último `load`), `.save(state)` y
+  `.record_new(state, emitted, lookback_seconds, command="new", *, drivers=None)`.
+  `load`: `schema` requerido y solo `3` (ausente, `bool`, otro entero o cadena ⇒
+  `E_STATE_CORRUPT` con hint de renombrar/eliminar); no hay migración de schemas
+  anteriores. `cursors` es un objeto por driver; cada `last_uid` y cada ítem de
+  `emitted_uids` debe ser un uid prefijado de ese driver; los cursores de
+  drivers no declarados o no instalados se mantienen intactos. `record_new`
+  actualiza el cursor de cada driver sano (`drivers` puede nombrar incluso a los
+  que no emiten nada) y **solo calcula** el estado nuevo: `emitted` son
   `EmittedUid` con la clave total `(date_received, driver, native_order_key)`
-  (PRD §11.3); el cursor solo avanza (nunca compara el uid como texto) y
-  el anillo de 1.000 uids queda en orden total, el más reciente al final. **No
-  guarda**: `search.run_new` llama a `save` solo cuando la corrida no es
-  `--peek` y emite al menos un mensaje (un `--peek` migra en memoria y no
-  escribe; la primera corrida de `new` sin `--peek` que emite persiste schema 2
-  con la escritura atómica).
-  `state.json` 0600, `tmp + fsync + os.replace`; corrupción →
-  `E_STATE_CORRUPT`; sin PII. El schema 1 no se vuelve a escribir jamás.
+  (PRD §11.3); cada cursor solo avanza (nunca compara el uid como texto) y el
+  anillo de 1.000 uids queda en orden total, el más reciente al final; el
+  cursor de cualquier otro driver se conserva. **No guarda**: `search.run_new`
+  llama a `save` solo cuando la corrida no es `--peek` y emite al menos un
+  mensaje para algún driver (un `--peek` no escribe; la primera corrida de
+  `new` sin `--peek` que emite persiste schema 3 con la escritura atómica).
+  `state.json` 0600, `tmp + fsync + os.replace`; corrupción ⇒
+  `E_STATE_CORRUPT`; sin PII.
 - `RunLock(home: Path, retry: LockConfig | None = None, *, sleep:
   Callable[[float], None] = time.sleep)`: lock exclusivo de
   `~/.mailquery/locks/mailquery.lock` (`fcntl.flock` en POSIX,
@@ -1346,37 +1346,36 @@ Las únicas tablas raíz válidas son `[scope]`, `[commands]` y `[runtime]`
   (`LOCK_KEYS`): una clave desconocida, un valor de otro tipo o fuera de rango
   ⇒ `E_CONFIG_INVALID` (exit 2) con las claves admitidas o el rango válido en
   el hint. `RunLock` la recibe como `retry`.
-- `ScopeEntry`: `driver` es el prefijo explícito del bloque (`None` = driver
-  nativo del SO) y `account` la referencia dentro de ese driver (`None` en un
-  bloque sin prefijo); `key` conserva la clave escrita y `account_ref` devuelve
-  la referencia en ambas formas.
+- `ScopeEntry`: `driver` es el prefijo explícito y obligatorio del bloque
+  (`[a-z0-9_]{1,64}`) y `account` la referencia dentro de ese driver; `key`
+  conserva la clave escrita y `account_ref` devuelve la referencia.
 - `load_config(home=None, *, registry=None)`: `registry` (un
-  `BackendRegistry`) valida el prefijo de driver; se crea perezosamente y solo
-  si algún bloque declara prefijo. La clave se divide en el **primer** `:`
-  (RF-34): prefijo vacío, con mayúsculas, guion o > 64 ⇒ `E_DRIVER_UNKNOWN`
-  (exit 2); prefijo válido pero no instalado (`is_installed`) ⇒
-  `E_DRIVER_UNKNOWN`; cuenta vacía tras el prefijo ⇒ `E_CONFIG_INVALID`. Una
-  etiqueta de cuenta que contenga `:` debe declararse con el prefijo explícito
-  (limitación documentada); sin prefijo el primer `:` se interpreta como
-  separador de driver.
-- `resolve_scope(config, backend, excluded=None, *, drivers=None, native=None)
-  -> list[ResolvedScope]`: `backend`/`native` son el driver nativo (por
-  defecto `backend.driver`) y `drivers` mapea los demás drivers declarados a su
-  instancia. Un bloque sin prefijo resuelve contra el nativo; uno con prefijo
-  dentro de las `accounts()` de su driver: formas del PRD §15.2 (etiqueta
-  casefold → email único → UUID completo → prefijo de UUID ≥ 8) para los
-  backends internos y `label`, `email` o `uuid` opacos para plugins, en ese orden y sin distinguir mayúsculas (sin prefijo
-  de UUID). Bloques que resuelven a la misma `(driver, cuenta)` se combinan
-  (unión de `mailbox_list`); INBOX va primero; un driver declarado sin backend
-  disponible en la llamada ⇒ `E_DRIVER_UNKNOWN`; una clave que resuelve a un
-  store excluido (fila de `accounts()` con `excluded`) no se lee y se reporta
-  en `excluded` una sola vez (para `W_STORE_EXCLUDED`, PRD §15.3).
+  `BackendRegistry`) valida el prefijo de driver; se crea perezosamente si hay
+  bloques `[scope]`. La clave se divide en el **primer** `:` (RF-34): sin `:`
+  ⇒ `E_CONFIG_INVALID` (exit 2) con hint de `<driver>:<cuenta>`; prefijo
+  inválido (vacío, mayúsculas, guion o > 64) o no instalado (`is_installed`)
+  ⇒ `E_DRIVER_UNKNOWN` (exit 2); cuenta vacía tras el prefijo ⇒
+  `E_CONFIG_INVALID`. Una etiqueta de cuenta que contenga `:` debe declararse
+  con el prefijo explícito.
+- `resolve_scope(config, backend, excluded=None, *, drivers=None,
+  with_mailboxes=True) -> list[ResolvedScope]`: `backend` es el driver de los
+  bloques que se resuelven (puede ser `None` cuando `drivers` trae las
+  instancias) y `drivers` mapea los drivers declarados a su instancia. Cada
+  bloque resuelve dentro de las `accounts()` del driver de su prefijo: formas
+  del PRD §15.2 (etiqueta casefold → email único → UUID completo → prefijo de
+  UUID ≥ 8) para los drivers con `accepts_uuid_prefix` (`apple_mail` y
+  `outlook`) y `label`, `email` o `uuid` opacos para el resto, en ese orden y
+  sin distinguir mayúsculas (sin prefijo de UUID). Bloques que resuelven a la
+  misma `(driver, cuenta)` se combinan (unión de `mailbox_list`); INBOX va
+  primero; un driver declarado sin backend disponible en la llamada ⇒
+  `E_DRIVER_UNKNOWN`; una clave que resuelve a un store excluido (fila de
+  `accounts()` con `excluded_reason`) no se lee y se omite del resultado;
+  `excluded` se acepta por compatibilidad y no recibe entradas porque el plugin
+  informa su `W_STORE_EXCLUDED` (PRD §15.3).
   `listed_mailboxes(backend, account_uuids=None)` y
   `include_mailbox_not_found(ref, account_uuids, backend)` no cambian.
-- `declared_drivers(config, *, native=None) -> tuple[str, ...]`: drivers que
-  declara `[scope]`, en orden de evaluación (el nativo primero si hay bloques
-  sin prefijo; después los prefijos explícitos en orden de declaración, sin
-  duplicados). `driver_in_scope(config, driver, *, native=None)` y
+- `declared_drivers(config) -> tuple[str, ...]`: drivers que declara `[scope]`,
+  en orden de declaración, sin duplicados. `driver_in_scope(config, driver)` y
   `require_driver_in_scope(...)` exponen la comprobación de alcance para
   `show`/`attachment`: un driver instalado sin bloque ⇒
   `E_ACCOUNT_NOT_IN_SCOPE` (exit 2) con el hint de declarar la cuenta, sin
@@ -1443,32 +1442,33 @@ emiten el token de la página. Un token malformado o usado con otros filtros ⇒
 ### `search.py`
 `Filters(...)`, `ScanStats`, `parse_relative_time(value, now=None)`,
 `wildcard_to_regex(pattern)`, `matches(pattern, text)`,
-`run_search(backend, config, filters, *, drivers=None, native=None,
+`run_search(config, filters, *, registry=None,
 url_mode="neutralize", fields=None, group_by=None, count=False,
 keep_quoted=False, include_matches=False, max_bytes=None, compact=False,
 generated_at=None, allow_include_mailbox=False, cursor_token=None,
 raw_cursor=False)`,
-`run_new(backend, config, state_store, *, peek=False, limit=None, clock=None,
-drivers=None, native=None, url_mode="neutralize", fields=None,
-keep_quoted=False, max_bytes=None, compact=False, generated_at=None)`,
-`run_show(backend, config, uid, *, driver=None, drivers=None, native=None,
-url_mode="neutralize", fields=None, show_native_id=False, keep_quoted=False,
-max_bytes=None, compact=False, generated_at=None)` (`show_native_id`
-solo sustituye el uid impreso por la forma nativa que da el gancho opcional
-`display_native_id`),
-`run_mailboxes(backend, config, *, drivers=None, native=None, fields=None)`.
-Solo usan la interfaz `MailBackend`. `backend` es el driver nativo (puede ser
-`None` cuando la config no lo declara); `drivers` es el mapping
-`{driver: instancia}` de los demás drivers declarados que el CLI abrió y
-`native` el nombre del driver nativo. Sin esos kwargs el comportamiento es el
-de un solo driver (2.0.1). **Todo uid emitido** (`search`, `new`, `show`,
-`cursor.previous/current.last_uid` y `state.json`) es el string prefijado
-`format_uid(driver, str(row["uid"]))`; los adaptadores siguen intercambiando el
-uid nativo y el núcleo es el único que prefija. `uid` de `run_show` es el
-uid **nativo** ya validado por `cli` (`parse_native_id` del driver del prefijo,
+`run_new(config, state_store, *, peek=False, limit=None, clock=None,
+registry=None, url_mode="neutralize", fields=None, keep_quoted=False,
+max_bytes=None, compact=False, generated_at=None,
+allow_include_mailbox=False)`,
+`run_show(config, uid, *, driver=None, registry=None, session=None,
+url_mode="neutralize", fields=None, show_native_id=False, keep_quoted=False)`
+(`show_native_id` solo sustituye el uid impreso por la forma nativa que da el
+gancho opcional `display_native_id`),
+`run_mailboxes(config, *, registry=None, fields=None)`.
+Solo usan la interfaz `MailBackend`. Las funciones reciben la `config` (con los
+bloques `[scope]` y el home) y abren los drivers declarados con degradación
+parcial; `registry` permite inyectar el registro en tests. `run_search`,
+`run_new` y `run_mailboxes` usan `search_plugins.open_for_command`; `run_show`
+abre solo el driver del prefijo del uid (o usa la `session` ya abierta por el
+CLI). **Todo uid emitido** (`search`, `new`, `show`,
+`cursors.<driver>.previous/current` y `state.json`) es el string prefijado
+`format_uid(driver, str(row["uid"]))`; los drivers intercambian el uid nativo y
+el núcleo es el único que prefija. `uid` de `run_show` es el uid prefijado ya
+validado por `cli` (`parse_command_uid`/`parse_native_id` del driver del prefijo,
 antes de abrir el store, PRD §12.11); los mensajes de error de `run_show`
 (`E_USAGE`, `E_ACCOUNT_NOT_IN_SCOPE`) muestran el uid prefijado.
-`state_store` es un `StateStore` creado con `is_installed` del registro.
+`state_store` es un `StateStore(home)`.
 `SEARCH_MAX_LIMIT_BODY` (200) es el máximo de `--limit` cuando se leen cuerpos
 (`--text`, `--text-any` o `--fields` con `snippet`, `body` o `all`);
 `SEARCH_MAX_LIMIT_METADATA` (500) es el máximo en una búsqueda de metadatos y
@@ -1500,7 +1500,7 @@ en `show`); los adjuntos solo si `show` entrega `attachments`. `Filters.text_any
 disyunción (`OR`) en la misma pasada que `--text` (`AND`), ignorando valores vacíos o solo invisibles y
 sujeto a `[commands.search].max_scan` (`E_SCAN_TOO_LARGE`). `mailbox` y `duplicate_count` se siguen calculando
 para la deduplicación aunque no se entreguen. Las cabeceras de A6 salen del `BodyRow` cuando el cuerpo se
-leyó y, si no, del gancho `load_headers(row)` de los backends nativos (un plugin no lo tiene); solo cuentan
+leyó y, si no, del gancho opcional `load_headers(row)` del driver (si no lo implementa, devuelve `None`); solo cuentan
 en `scan.messages_read` las lecturas efectivas.
 
 **Procesamiento del contenido (F1, PRD §12.12).** Por mensaje, `_content_fields` sanea
@@ -1544,8 +1544,8 @@ llamadas nuevas al driver. Las filas emitidas son las únicas que se leen (cabec
 cuerpo si la fila lo entrega).
 
 **Motor multi-driver (PRD RF-35, §11.3).** Cada driver
-declarado resuelve sus cuentas con `config.resolve_scope(..., drivers=,
-native=)` y se consulta con los mismos filtros; la deduplicación por
+declarado resuelve sus cuentas con `config.resolve_scope(..., drivers=)` y se
+consulta con los mismos filtros; la deduplicación por
 `message_id` se hace **dentro** de cada driver (RF-06 del PRD, sin dedupe
 cross-driver), y los resultados se fusionan con el orden total
 `(date_received, driver, native_order_key)` — DESC en `search`/`show`, ASC en
@@ -1564,9 +1564,9 @@ en una cuenta con `uuid: ""`, `label: ""`, `email: null` y `declared: false`.
 Sin `total` ni `unread` no se cuenta ningún mensaje: se usa
 `config.listed_mailboxes` (el gancho sin contadores del driver si existe) y, con
 contadores, `driver.mailboxes()`. Un plugin entrega sus filas como hoy y el
-núcleo omite los contadores no pedidos. El driver nativo sin bloques no aporta
-nada y, sin ningún bloque `[scope]`, se conserva el listado 2.0.1 con
-`W_NO_ACCOUNTS`.
+núcleo omite los contadores no pedidos. Sin ningún bloque `[scope]`,
+`run_mailboxes` devuelve `accounts: []` con `W_NO_ACCOUNTS` y no abre ningún
+driver.
 `run_show` lee un uid y despacha por el driver de su prefijo: resuelve solo los
 bloques de ese driver, llama a su `find_message`/`load_body` y a su operación
 `attachments()` (API 1) para componer `messages[].attachments[]` (RF-41/AC-07):
@@ -1580,12 +1580,12 @@ archivo regular existe. Capacidad `attachments: "none"` ⇒ `[]` sin llamar al
 driver. Un driver remoto puede listar nombres (`show` solo calcula caché local,
 que será `null` si no hay archivo). **Convención S/MIME/ilegible:** el
 driver puede propagar el motivo del mensaje lanzando el error de protocolo al
-listar los adjuntos (`PluginError(reason=smime|unreadable)` en un plugin,
-`MailqueryError E_ATTACHMENT_UNREADABLE` en un backend interno); `show` lo
-captura ⇒ `attachments: []`, conserva el `W_BODY_*` de 2.0.1 y **no** añade
-`W_ATTACHMENTS_UNAVAILABLE`. Si un backend interno no implementa
-`attachments()` (`NotImplementedError`), `run_show` usa el fallback 2.0.1: nombres
-MIME del cuerpo legible, nombres del `Envelope Index` con
+listar los adjuntos (`PluginError(reason=smime|unreadable)` que el núcleo mapea
+a `MailqueryError E_ATTACHMENT_UNREADABLE`); `show` lo captura ⇒
+`attachments: []`, conserva el `W_BODY_*` de 2.0.1 y **no** añade
+`W_ATTACHMENTS_UNAVAILABLE`. Si un driver no implementa `attachments()`
+(`NotImplementedError`), `run_show` usa el fallback 2.0.1: nombres MIME del
+cuerpo legible, nombres del driver (`unreadable_attachments()`) con
 `W_ATTACHMENTS_UNAVAILABLE` para un cuerpo ilegible no S/MIME, y `[]` para
 S/MIME.
 
@@ -1594,10 +1594,10 @@ S/MIME.
 `call_driver` con el plazo de metadatos, incluidos los `accounts`/`mailboxes`/
 `resolve_mailbox` de la resolución de alcance (a `config.resolve_scope` se le
 pasa el catálogo ya envuelto). Un fallo de plugin sale con el código/exit de
-§12.6 y nunca `E_INTERNAL`; un fallo inesperado de un driver nativo se propaga
-intacto (el CLI lo convierte en `E_INTERNAL`). El plazo se comprueba tras la
-llamada en los drivers nativos y con un hilo daemon en los externos (límite
-conocido de RNF-21: ver la sección de `plugins/api.py`).
+§12.6 y nunca `E_INTERNAL`; un fallo inesperado de un driver se mapea a
+`E_PLUGIN_FAILED` (3) salvo en el modo legado `internal=True`. El plazo se
+comprueba tras la llamada en los drivers `direct` y con un hilo daemon en los
+`worker_thread` (límite conocido de RNF-21: ver la sección de `plugins/api.py`).
 Devuelven los campos de comando **sin** `ok`/`command`/`generated_at` (los
 añade `cli`); `run_mailboxes` devuelve `accounts` y
 `warnings`. Semántica de fechas: `--since` incluye,
@@ -1612,11 +1612,12 @@ global con prioridad INBOX > carpeta normal > buzón agregado;
 según PRD §12.2/§12.3. `--text` obliga a acotamiento (ver §5) y máximo de
 candidatos (`[commands.search].max_scan`). Los mensajes con fecha nula, ≤ 0 o futura
 (respecto de `clock`) no entran en `new` ni mueven el cursor.
-**Primera corrida de `new`** (PRD §12.3): sin cursor guardado emite, en orden
-ascendente y respetando `--limit`, los mensajes de `[D − lookback, D]` (`D` =
-fecha del más reciente válido del alcance) y añade `W_FIRST_RUN` al final de
-`warnings`; el cursor avanza al último emitido (no hay una primera corrida vacía).
-`[commands.new].lookback` de la config actual aplica de inmediato.
+**Primera corrida de `new`** (PRD §12.3): un driver sin cursor guardado emite, en
+orden ascendente y respetando `--limit`, los mensajes de `[D − lookback, D]` (`D`
+= fecha del más reciente válido del alcance) y añade `W_FIRST_RUN` al final de
+`warnings` nombrando los drivers afectados; el cursor avanza al último emitido
+(no hay una primera corrida vacía) y un driver sano sin mensajes que emitir no
+crea cursor nuevo. `[commands.new].lookback` de la config actual aplica de inmediato.
 **Warnings de alcance** (todas las corridas de `search`, `new`, `show` y
 `mailboxes`), en este orden (PRD §12.3, paso 6): `W_NO_ACCOUNTS` (si no queda
 ninguna cuenta declarada legible; no aplica a `show`), un
@@ -1627,21 +1628,21 @@ corrida y, en `new`, `W_FIRST_RUN` al final. `run_show` convierte
 un store excluido en mensaje no encontrado (`E_USAGE` con `_NOT_FOUND_HINT`).
 
 ### `cli.py`
-`build_parser()`, `main(argv=None, *, home=None, mail_root=None,
-accounts_db=None, backend=None) -> int`. Los kwargs son **solo para tests**
-(no son flags ni variables de entorno del contrato): `mail_root` o
-`accounts_db` ⇒ Apple Mail en cualquier SO; `backend` = instancia ya construida
-(el Outlook falso); sin ellos, el registro abre los drivers declarados.
+`build_parser()`, `main(argv=None, *, home=None) -> int`. `home` permite fijar
+el home en tests (no es flag ni variable de entorno del contrato); sin él se usa
+`~/.mailquery`. Los tests inyectan el registro sustituyendo
+`cli.BackendRegistry` o registrando entry points falsos; sin inyección, el
+registro descubre y abre los drivers declarados.
 `-h/--help` y `-v/--version` en texto y exit 0; `--log-level`
 global; JSON de error en `stdout` + resumen humano en `stderr`; exit codes
 según `errors.CODE_EXIT`; lock automático (los comandos de datos construyen el
 `RunLock` con `retry=config.lock` y reintentan según `[runtime.lock]`; el chequeo
 `lock` de `doctor` lo construye sin `retry` y hace un solo intento); validación del uid de `show` **antes
-de crear el home** (PRD §12.11): `uid.parse_uid` con el driver nativo y
+de crear el home** (PRD §12.11): `uid.parse_uid` con
 `BackendRegistry.is_installed` (un formato inválido ⇒ `E_USAGE`, un driver no
-instalado ⇒ `E_DRIVER_UNKNOWN`), y `backend.parse_native_id` del driver nativo
-(puro y offline, también antes del home; un backend inyectado cuenta como
-disponible). Después de leer `config.toml` y antes de construir el backend,
+instalado ⇒ `E_DRIVER_UNKNOWN`) y `parse_command_uid`/`parse_native_id` del
+driver del prefijo (puro y offline, también antes del home; el parser de un
+driver no declarado no se carga). Después de leer `config.toml` y antes de construir el backend,
 `show` exige que el driver del prefijo aparezca en `[scope]`
 (`driver_in_scope`/`require_driver_in_scope` de `config.py`): un driver
 instalado sin bloque ⇒ `E_ACCOUNT_NOT_IN_SCOPE` sin cargarlo. `--strip-links` es una opción de `search`, `new` y `show` (`store_true`), con la
@@ -1697,27 +1698,27 @@ posteriores no se leen.
 **Ciclo de vida
 multi-driver:** el comando crea **un** `BackendRegistry` y
 lo comparte con `load_config(registry=)`, abre los drivers declarados
-(`config.declared_drivers`, nativo primero) dentro del `RunLock` y antes de
+(`config.declared_drivers`, en orden de declaración) dentro del `RunLock` y antes de
 `event=start`, y los cierra todos en un `finally` (best-effort: un fallo de
-cierre no enmascara el resultado). El nativo solo se abre si la config tiene
-bloques sin prefijo o si no hay ningún bloque `[scope]` (comportamiento 2.0.1);
-un driver declarado que no carga aborta el comando sin resultados parciales.
-`show` abre **solo** el driver del prefijo: si es el nativo pasa `args.uid` ya
-validado; si es otro declarado lo carga con `registry.open_drivers`, valida la
-parte nativa con su `parse_native_id` (`E_USAGE` si no cumple) y lo despacha con
-`run_show(..., driver=, drivers=)`. Ese `parse_native_id` de un plugin
+cierre no enmascara el resultado). Solo se abre un plugin declarado en
+`[scope]`; sin bloques no se abre ninguno. En `search`, `new` y `mailboxes`, un
+plugin declarado que falla se omite con `W_PLUGIN_UNAVAILABLE` si queda otro
+sano; si todos fallan, el comando aborta sin resultados parciales.
+`show` abre **solo** el driver del prefijo, valida la parte nativa con su
+`parse_native_id` (`E_USAGE` si no cumple) y lo despacha con la sesión abierta.
+Ese `parse_native_id` de un plugin
 pasa por `call_driver`: un `reason` `invalid_uid`/`not_found` ⇒ `E_USAGE` (2) y
 un fallo no mapeado ⇒ `E_PLUGIN_FAILED` (3), nunca `E_INTERNAL`. El log de error
 (`_log_error`) registra `error.log_message` en nivel `error` con `code=`; un
 fallo de plugin no lleva traceback (solo `E_INTERNAL` lo lleva) y nunca se
-registran `hint`/`detail`. Un driver interno no nativo declarado (p.
-ej. `outlook:` en macOS) se instancia y falla de forma natural al consultar (el
-registro lo considera instalado; DP-02 solo filtra `--version`). `new` crea
-`StateStore(home, registry.is_installed)`.
-`event=start` registra `command=... backend=<driver nativo> drivers=<lista
-declarada separada por comas>` (el nativo primero; `-` si no hubiera ninguno):
-`backend` es siempre el driver de la plataforma aunque no se abra, y nunca
-incluye uids, `native_id`, cuentas, rutas, asuntos ni términos. El `event=end`
+registran `hint`/`detail`. Un driver declarado incompatible con el SO (p.
+ej. `outlook:` en macOS) falla su `check_compatibility()` al abrirse; en
+`search`, `new` y `mailboxes` se omite con `W_PLUGIN_UNAVAILABLE` si queda otro
+sano y en `show`/`attachment` es error directo. `new` crea `StateStore(home)`.
+`event=start` registra `command=<cmd> drivers=<lista declarada separada por
+comas>` (`-` si no hay ninguno): `drivers` es el conjunto declarado y la línea
+nunca incluye `backend`, uids, `native_id`, cuentas, rutas, asuntos ni
+términos. El `event=end`
 de `attachment` (solo en éxito) registra `exit_code=0 count=<N>
 cached=<M> bytes=<total> duration_ms=<ms>`; el resto de comandos conserva sus
 campos actuales y un fallo registra `event=error` sin `event=end`.
@@ -1756,9 +1757,9 @@ ocho campos por adjunto y `warnings[]` (puede llevar
 `W_ATTACHMENT_ACTIVE_CONTENT`). El presupuesto de extracción es
 `[commands.attachments].timeout_seconds` (60 s por defecto), leído con el seam
 `_attachment_timeout(config)` y pasado al motor como factoría
-`lambda: time.monotonic() + timeout`, una por adjunto. Para un driver externo el
-CLI pasa además `stream_guard=AttachmentStreamGuard(driver)` (véase la sección de
-`plugins/api.py`); en Apple Mail y Outlook pasa `None`. Al vencer ⇒
+`lambda: time.monotonic() + timeout`, una por adjunto. El CLI pasa
+`stream_guard=AttachmentStreamGuard(driver)` para todos los drivers (véase la
+sección de `plugins/api.py`). Al vencer ⇒
 `E_CLIENT_TIMEOUT` (3) con el mensaje y el hint de RF-49, sin reintento, staging
 limpio y sin archivos nuevos. Tras `AttachmentsEngine.recover`, el CLI recorre
 `attachments[]` en orden y añade
@@ -1779,40 +1780,38 @@ en el orden de PRD §12.8 y `.after_timeout(backend, backend_checks, detail)` co
 volver a llamar al cliente de correo.
 `--version`/`-v` conserva el prefijo del PRD §12.9 y añade
 `; drivers: <driver> <versión>, ...` dentro del paréntesis, alfabético: los
-backends internos se filtran por plataforma (DP-02) y los plugins externos se
-listan siempre; la línea usa `BackendRegistry.versions()` (metadata de
+drivers descubiertos se listan siempre (sin filtro por plataforma); la línea usa
+`BackendRegistry.versions()` (metadata de
 distribución, sin importar plugins) y no lee config ni escribe log. El
 chequeo `driver` de `doctor` (orden y detalle) está en `### doctor`.
-`_collect_doctor_checks(home_path, backend, run=None, *, registry=None)` evalúa
-en este orden (`python`, `home`, sintaxis de `config`, `driver`, `state`,
-`lock`, las secciones de los plugins declarados, los chequeos del backend y al
-final la resolución de `config`); `registry` es el `BackendRegistry` del `driver` check, de la
-validación de prefijos de `[scope]` y de `is_installed` del chequeo `state`
-(`_run_doctor` crea uno y lo comparte). El chequeo `state` usa
-`StateStore(home, registry.is_installed)` y el detalle conserva el de 2.0.1 con
-el uid prefijado: sin fichero, el mensaje de primera corrida de siempre; con
-fichero, `schema: 2; cursor last_date_received=<n> last_uid=<prefijado>` (o
-`schema: 1 (migration pending); ...` mientras la migración no se haya
-persistido, y `schema: <n>; no cursor yet` sin cursor); si el anillo podó uids,
-añade `; pruned <N> emitted uid(s) of uninstalled drivers: <drivers>` (sin
-uids). Un cursor de un driver no instalado deja el chequeo `ok=false` con
+`_collect_doctor_checks(home_path, run, registry)` evalúa los chequeos comunes
+(`python`, `home`, sintaxis de `config`, `driver`, `state`, `lock`, `config`) y
+las secciones `plugins` de los drivers declarados; `.ordered()` devuelve los seis
+comunes en el orden `python`, `home`, `driver`, `config`, `state`, `lock`.
+`registry` es el `BackendRegistry` compartido por `driver`, `state`, `config` y
+las secciones de plugins. El chequeo `state` usa `StateStore(home)` y el detalle
+conserva el de 2.0.1 con el uid prefijado: sin fichero, el mensaje de primera
+corrida de siempre; con fichero, `schema: 3; cursors: <driver> last_uid=<prefijado>, ...`
+(o `schema: 3; no cursor yet` sin cursores). Los cursores de drivers no
+instalados o no declarados se conservan intactos; un `state.json` con schema
+distinto de 3 o con cursores mal formados deja el chequeo `ok=false` con
 `E_STATE_CORRUPT`. `doctor` no escribe estado.
-`_record_driver_check` valida el driver nativo (el backend en
-diagnóstico) y cada driver declarado; el detalle y los sufijos son el contrato
-de §12.8 (ver `### doctor`). `_record_config_check` resuelve cada bloque del driver nativo (o `not evaluated: <chequeo> failed` si
-falló su dependencia: primero `driver`, luego `schema` en Apple Mail y `stores` en Outlook; los bloques
-de un driver distinto del nativo los resuelve la sección de ese plugin, y un config con solo bloques
-de plugins informa `0 account block(s) declared for driver <nativo>` con `ok=true` si no falló
-ninguna de sus dependencias) y añade
-`W_STORE_EXCLUDED` al `detail` con `ok=true` (PRD §15.3). `_collect_plugin_sections` y `_plugin_checks`
+`_record_driver_check` valida cada driver declarado en `[scope]`; el detalle y
+los sufijos son el contrato de §12.8 (ver `### doctor`). `_record_config_check`
+comprueba la sintaxis de `config.toml` y resume los bloques declarados
+(`<N> account block(s) declared for driver(s): <drivers>`); sin bloques informa
+`0 account block(s) declared` y distingue config ausente de config presente sin
+`[scope]`. La resolución de cuentas y `mailbox_list` de cada driver la evalúa su
+propio chequeo `config` en la sección `plugins[]` (`_plugin_config_check`).
+`_collect_plugin_sections` y `_plugin_checks`
 calculan cada plugin con `registry.open_drivers([driver], context=...)`,
 `call_driver("doctor_checks", …)` y `_plugin_config_check` (que resuelve sus bloques con
 `wrap_driver`), y cierran el plugin sin enmascarar el resultado; `_valid_doctor_checks` valida la forma
 de retorno y los nombres de los chequeos. `_bind_doctor_timeout` registra en el backend (si tiene
 `bind_doctor_timeout`) un `finish` que escribe el informe con
-`_emit_doctor_report(checks, plugins, json_output, logger, client, failures=...)` (JSON o texto, más la
-línea `event=end` del log), aplica el mismo filtrado de `--failures` y hace `flush` de `stdout`,
-`stderr` y el log y termina con `os._exit(0)`.
+`_emit_doctor_report` (JSON o texto, más la línea `event=end` del log), aplica
+el mismo filtrado de `--failures` y hace `flush` de `stdout`, `stderr` y el log
+y termina con `os._exit(0)`.
 
 **Comandos `init` y `config`.** `mailquery init` y `mailquery config` se
 registran con `register_init_parser` y `register_config_parser` en el mismo
@@ -2040,8 +2039,8 @@ caracteres.
 - `cache_root(home) -> Path` = `<home>/attachments`.
 - `message_dir(home, uid, *, platform=None) -> Path` =
   `<home>/attachments/<driver>/<native_id>`; `uid` es el canónico
-  `"<driver>:<native_id>"` y el uid legado sin prefijo se resuelve con el
-  driver nativo. Si el componente `<native_id>` o la ruta completa (reservando
+  `"<driver>:<native_id>"`; un uid sin prefijo falla con `E_USAGE`. Si el
+  componente `<native_id>` o la ruta completa (reservando
   el presupuesto máximo de `sanitized_name`, 153 bytes) supera el límite, se
   sustituye `<native_id>` por `uid.stable_identifier(uid)` (32 hex en
   minúsculas = primeros 32 de `SHA-256(uid UTF-8)`). La reserva hace que el
@@ -2158,7 +2157,7 @@ class AttachmentsEngine:
         config: AttachmentLimits,          # config.AttachmentsConfig, duck typing
         driver: AttachmentDriver,          # MailBackend cargado, duck typing
         clock: Callable[[], float] | None = None,   # solo inyección de tests
-        stream_guard: StreamGuard | None = None,    # corte duro de drivers externos
+        stream_guard: StreamGuard | None = None,    # corte duro del flujo de adjuntos
     ) -> None: ...
 
     def recover(
@@ -2190,9 +2189,9 @@ class AttachmentsEngine:
   vencer ⇒ `E_CLIENT_TIMEOUT` (exit 3) con el mensaje y el hint de RF-49,
   staging limpio y sin archivos nuevos. El motor **no** fija políticas de tiempo
   por sí solo.
-- `stream_guard` acota el flujo de un driver externo: recibe la factoría del
-  flujo y el instante de `deadline`, y devuelve el iterador acotado. Con
-  `None` (Apple Mail y Outlook) el flujo se abre y se itera en línea.
+- `stream_guard` acota el flujo de un adjunto: recibe la factoría del flujo y el
+  instante de `deadline`, y devuelve el iterador acotado. Con `None` (llamadas
+  directas al motor) el flujo se abre y se itera en línea.
 - Resultado: un registro §12.11 por adjunto solicitado, en orden de índice y
   con `path` absoluto. Un fallo no devuelve registros parciales.
 - `output_dir` del comando `attachment` = `attachments.paths.message_dir(home, uid)`.
@@ -2217,13 +2216,13 @@ class AttachmentsEngine:
 6. `screen_content(rows, misses, open_stream)`: primer bloque decodificado solo
    de los adjuntos que se van a extraer (fila 13/14); bloqueo ⇒
    `E_ATTACHMENT_BLOCKED`; ilegible/no disponible ⇒ su código. Los aciertos no
-   se re-validan por contenido (RF-43, §10.3.1). Cada flujo de un driver
-   externo se abre a través de `stream_guard` con el instante del adjunto; un
+   se re-validan por contenido (RF-43, §10.3.1). Cada flujo se abre a través de
+   `stream_guard` con el instante del adjunto cuando el CLI lo configura; un
    presupuesto agotado no pide otro bloque.
 7. Extracción a staging de los misses: `magic bytes` ya validados, `sha256`
    incremental y corte por límite si el tamaño era desconocido (fila 13/14/15).
    La comprobación entre bloques y al terminar cada llamada se mantiene para
-   los drivers nativos.
+   todos los drivers.
 8. Verificación final de los aciertos: un archivo borrado o cambiado de tamaño
    durante la ejecución se re-extrae **una** vez (RF-51) con nueva pantalla de
    contenido; si la re-extracción falla, se devuelve el error del motivo.
@@ -2380,7 +2379,7 @@ class StagedAttachment:
 | `E_ATTACHMENT_UNREADABLE` | 3 | `corrupt`/`smime`/`unreadable` o error de lectura del stream; antes de publicar. |
 | `E_PERMISSION` | 3 | Permisos del driver o de la caché/staging (`EACCES`). |
 | `E_IO` | 3 | E/S al escribir el staging, publicar o por `tmp/` y `attachments/` en sistemas de archivos distintos (DP-01). |
-| `E_CLIENT_TIMEOUT` | 3 | Vence el `deadline` inyectado por el comando `attachment`, o el `stream_guard` de un plugin externo agota el presupuesto: mensaje `attachment <i> ('<nombre>') of message <uid> did not respond within the timeout` y hint `raise [commands.attachments].timeout_seconds in ~/.mailquery/config.toml if the driver is slow; run "mailquery doctor" and do not retry in a loop`. |
+| `E_CLIENT_TIMEOUT` | 3 | Vence el `deadline` inyectado por el comando `attachment`, o el `stream_guard` de un adjunto agota el presupuesto: mensaje `attachment <i> ('<nombre>') of message <uid> did not respond within the timeout` y hint `raise [commands.attachments].timeout_seconds in ~/.mailquery/config.toml if the driver is slow; run "mailquery doctor" and do not retry in a loop`. |
 | `E_CLIENT_BUSY` | 5 | `reason=busy` del driver (reintentable). |
 | `E_PLUGIN_FAILED` | 3 | `reason` desconocido o metadatos inválidos del driver; nunca `E_INTERNAL` en la frontera de plugin. |
 | `E_USAGE` | 2 | Índice solicitado fuera de rango o uid inválido (defensivo; el comando valida antes). |
@@ -2394,8 +2393,9 @@ class StagedAttachment:
 ## 4. Contrato JSON
 
 Contrato final (PRD §12.5). Todo `uid` emitido es
-el string prefijado `"<driver>:<native_id>"`; `state.json` usa `schema: 2` y
-migra desde `schema: 1`; `show.messages[].attachments[]` es
+el string prefijado `"<driver>:<native_id>"`; `state.json` usa `schema: 3` con
+`cursors` por driver y rechaza cualquier otro `schema`;
+`show.messages[].attachments[]` es
 `{index, name, cached_path}` y el comando `attachment` devuelve el payload de
 §12.11. El error se mantiene cerrado en `{code, message, hint}`. `native_order_key`
 es interno (viaja en la fila del backend y no se emite), y el log añade
@@ -2482,9 +2482,10 @@ admite con `--fields`, `--group-by`, `--limit`, `--max-bytes` ni `--matches`. Co
 ### `new`
 Igual que `search` más:
 ```json
-{"cursor": {"previous": {"last_date_received": 0, "last_uid": "apple_mail:0", "lookback_seconds": 600}, "current": {"...": "apple_mail:1"}}}
+{"cursors": {"apple_mail": {"previous": null, "current": "2026-11-13T09:15:00-04:00"}}}
 ```
-`previous`/`current` pueden ser `null`.
+`cursors` es un objeto por driver sano con `previous` y `current` en ISO-8601
+(o `null`).
 
 ### `show`
 ```json
@@ -2579,59 +2580,60 @@ que fallan y, si hay alguno sin evaluar, la línea `not evaluated: <nombres>`; u
 no se muestra y, si no falla nada, bajo `Checks:` sale `all checks passed`. El exit sigue siendo 0 y
 `ok` no cambia.
 
-Chequeos comunes (los añade `cli.py`): `python`, `home`, `driver`, `config`, `state`, `lock`. Los del
-backend (`MailBackend.doctor_checks()`) en Apple Mail son `store`, `envelope_index`, `schema`,
-`readonly_strategy`, `accounts_db`; en Outlook, `pywin32`, `outlook`, `stores`, `readonly_strategy` y
-`object_model_guard` (PRD §12.8; con Outlook cerrado, `outlook` falla con `E_CLIENT_NOT_RUNNING` y su
-hint, sus dependientes salen `not evaluated` y el exit sigue siendo 0). Orden de la lista (PRD §12.8):
+Chequeos comunes (los añade `cli.py`, en `checks[]`): `python`, `home`, `driver`,
+`config`, `state`, `lock`, en ese orden. Los chequeos de cada plugin
+(`MailBackend.doctor_checks()`) se reportan en `plugins[]`, no en `checks[]`: en
+`apple_mail` son `store`, `envelope_index`, `schema`, `readonly_strategy` y
+`accounts_db`; en `outlook`, `pywin32`, `outlook`, `stores`, `readonly_strategy`
+y `object_model_guard` (PRD §12.8; con Outlook cerrado, `outlook` falla con
+`E_CLIENT_NOT_RUNNING` y su hint, sus dependientes salen `not evaluated` y el
+exit sigue siendo 0).
 
-- macOS: `python`, `home`, `driver`, `store`, `envelope_index`, `schema`, `readonly_strategy`,
-  `accounts_db`, `config`, `state`, `lock`.
-- Windows: `python`, `home`, `driver`, `pywin32`, `outlook`, `stores`, `readonly_strategy`,
-  `object_model_guard`, `config`, `state`, `lock`.
+El chequeo `driver` (común y con nombre estable) valida que todo driver declarado
+en `[scope."<driver>:<cuenta>"]` esté instalado, declare `driver` válido/único,
+`plugin_api = 1` y capacidades válidas. Es la única comprobación que lista la
+metadata de los drivers. `detail`: por cada driver, en orden de declaración,
+`<driver> (api=<1>; pkg <versión>; network=<true|false>;
+readonly=<structural|promise>; body_local=<true|false>;
+attachments=<local|remote|none>; native_order=<numeric|text>)`, unidos por `; `;
+la versión es la de la distribución (`package_version()`). Sufijos: sin
+`config.toml` o sin ningún bloque `[scope]` ⇒ `; no declared drivers`; config que
+no parsea o no supera la validación ⇒ `; declared drivers: unknown (config
+failed)` (el error lo reporta `config` y `plugins` es `[]`); un driver que no
+valida añade `; <driver>: <CODE>: <message> (hint: <hint>)` y `driver` queda
+`ok=false` (exit 0 siempre).
 
-El chequeo `driver` (común y con nombre estable) valida que todo driver declarado en
-`[scope."<driver>:<cuenta>"]` (más el nativo cuando hay bloques sin prefijo) esté instalado, declare
-`driver` válido/único y `plugin_api = 1` y tenga capacidades válidas. Es la única comprobación que
-lista la metadata de los drivers; `config` depende primero de ella (`not evaluated: driver failed`) y
-después de `schema` (macOS) / `stores` (Windows) como hasta ahora. `detail`: por cada driver, en orden
-de declaración (nativo primero si hay bloques sin prefijo),
-`<driver> (api=<1>; pkg <versión>; network=<true|false>; readonly=<structural|promise>;
-body_local=<true|false>; attachments=<local|remote|none>; native_order=<numeric|text>)`, unidos por
-`; `; la versión es la de la distribución (`package_version()`) y el nativo se
-obtiene del backend seleccionado (así el fake de Outlook sobre `platform="win32"` reporta `outlook` en
-cualquier host). Sufijos: sin `config.toml` o sin ningún bloque `[scope]` ⇒ `; no declared drivers`
-(valida solo el nativo); config que no parsea o no supera la validación (también `E_DRIVER_UNKNOWN` por un
-driver declarado no instalado) ⇒ `; declared drivers: unknown (config failed)` (valida solo el
-nativo, el error lo reporta `config` y `plugins` es `[]`); un driver que no valida añade
-`; <driver>: <CODE>: <message> (hint: <hint>)` y `driver` queda `ok=false` (exit 0 siempre).
+La sección `plugins` se calcula antes que los chequeos de los plugins (cada
+llamada al plugin tiene su propio corte de 30 s); el orden de la salida es
+`checks` y después `plugins`. Un elemento por cada driver declarado en
+`[scope."<driver>:…"]`, en el orden de su primer bloque, con `driver` y
+`checks[]`: primero los chequeos que devuelve su `doctor_checks()` sin cambios
+(cada uno `{name, ok, detail}` con `name` único dentro del plugin y distinto de
+`config` y `plugin`, `ok` booleano y `detail` de una línea) y después `config`,
+que el núcleo calcula resolviendo los bloques `[scope]` y la `mailbox_list` de
+ese driver con `accounts()` y `resolve_mailbox()` del plugin envuelto, con el
+formato (`<clave> → <etiqueta> (<uuid>): INBOX, …` o
+`<clave>: <código>: <mensaje> (hint: …)`). Si el plugin no pasa el chequeo
+`driver`, no se carga ni se llama a `doctor_checks()` y sus `checks` son
+`plugin` con `ok: false` y `config` con `not evaluated: driver failed`; si no se
+puede abrir, `plugin` sale con `ok: false` y `E_PLUGIN_FAILED: …` y `config` con
+`not evaluated: plugin failed`; si `doctor_checks()` lanza o devuelve algo
+inválido, `plugin` sale con `ok: false` y `E_PLUGIN_FAILED: …`; al vencer el
+corte, `plugin` sale con `ok: false` y `timeout after 30 s: plugin '<driver>'
+did not respond`. El plugin se cierra al terminar sin enmascarar el resultado.
+En texto, después de `Checks:` sale `Plugins:` con el nombre de cada driver y
+sus filas debajo, con el formato de `Checks:`; sin plugins declarados no se
+muestra. `Result:` cuenta todos los chequeos, también los de los plugins. Cada
+plugin fallido o incompatible añade `W_PLUGIN_UNAVAILABLE` a `warnings`.
 
-La sección `plugins` se calcula antes que los chequeos de los plugins (cada llamada al plugin
-tiene su propio corte de 30 s); el orden de la salida es `checks` y después `plugins`. Un elemento por
-cada driver externo declarado en `[scope."<driver>:…"]`, en el orden de su primer bloque, con `driver`
-y `checks[]`: primero los chequeos que devuelve su `doctor_checks()` sin cambios (cada uno
-`{name, ok, detail}` con `name` único dentro del plugin y distinto de `config` y `plugin`, `ok`
-booleano y `detail` de una línea) y después `config`, que el núcleo calcula resolviendo los bloques
-`[scope]` y la `mailbox_list` de ese driver con `accounts()` y `resolve_mailbox()` del plugin envuelto,
-con el mismo formato de detalle y de errores que el `config` nativo
-(`<clave> → <etiqueta> (<uuid>): INBOX, …` o `<clave>: <código>: <mensaje> (hint: …)`). Si el plugin
-no pasa el chequeo `driver`, no se carga ni se llama a `doctor_checks()` y sus `checks` son solo
-`config` con `not evaluated: driver failed`; si no se puede abrir, `plugin` sale con `ok: false` y
-`E_PLUGIN_FAILED: …` y `config` con `not evaluated: plugin failed`; si `doctor_checks()` lanza o
-devuelve algo inválido, `plugin` sale con `ok: false` y `E_PLUGIN_FAILED: …`; al vencer el corte,
-`plugin` sale con `ok: false` y `timeout after 30 s: plugin '<driver>' did not respond`. El plugin se
-cierra al terminar sin enmascarar el resultado. En texto, después de `Checks:` sale `Plugins:` con el
-nombre de cada driver y sus filas debajo, con el formato de `Checks:`; sin plugins declarados no se
-muestra. `Result:` cuenta todos los chequeos, también los de los plugins.
-
-El chequeo `config` valida el TOML y **la resolución de cada bloque `[scope]` y su `mailbox_list`**
-del driver nativo contra el store y las etiquetas de cuenta (por entrada, con el `code`/`hint` de cada
-error); los bloques de otro driver declarado los resuelve la sección de ese plugin y no se listan
-aquí. Si todos los bloques son de plugins, el detalle es
-`0 account block(s) declared for driver <nativo>` con `ok=true`, salvo que haya fallado una de sus
-dependencias (`not evaluated: <chequeo> failed`, `ok=false`). Distingue config ausente de config
-presente sin `[scope]` y, cuando no hay cuentas declaradas, lista las disponibles con el formato
-`0 account block(s) declared; available: <label>, ...` sin activarlas.
+El chequeo `config` común valida la sintaxis de `config.toml` y resume los
+bloques declarados: con bloques,
+`<N> account block(s) declared for driver(s): <drivers>`; sin bloques,
+`config.toml exists but declares no [scope.*] blocks; 0 account block(s)
+declared (commands return W_NO_ACCOUNTS)` o `no config.toml (optional); 0
+account block(s) declared (commands return W_NO_ACCOUNTS)`. La resolución de
+cuentas y `mailbox_list` de cada driver ocurre en el chequeo `config` de su
+sección en `plugins[]`.
 
 ### `mcp install` y `skill install` (salida informativa)
 

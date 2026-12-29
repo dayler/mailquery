@@ -72,10 +72,10 @@ sharing them across harnesses); Claude Code only reads `~/.claude/skills` and
   in a development clone; see the main README).
 - macOS: Full Disk Access for the app that runs the harness.
 - Windows: classic Outlook open with the same user; otherwise
-  `E_OUTLOOK_NOT_RUNNING` (exit 6).
+  `E_CLIENT_NOT_RUNNING` (exit 6).
 - At least one account declared in `~/.mailquery/config.toml`
   (`%USERPROFILE%\.mailquery\config.toml` on Windows), as a
-  `[scope."<driver>:<account>"]` block (the prefix may be omitted for the native driver).
+  `[scope."<driver>:<account>"]` block.
 - External backend plugins are installed explicitly into the same pipx environment:
   `pipx inject mailquery <plugin-package>`. The skill then sees their drivers through
   `mailquery -v` and `mailquery doctor`, and `show`/`attachment` route the `uid` by its

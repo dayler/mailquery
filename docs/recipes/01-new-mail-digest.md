@@ -77,18 +77,19 @@ Notas:
 
 - El comando es idéntico en ambas plataformas. Usa el alcance configurado en
   `~/.mailquery/config.toml`: solo cuentas declaradas, INBOX siempre y las
-  carpetas de `mailbox_list`. No acepta `--include-mailbox` ni filtros: el
-  cursor es global.
+  carpetas de `mailbox_list`. No acepta `--include-mailbox` ni filtros: cada
+  driver mantiene su propio cursor.
 - Sin `~/.mailquery/config.toml` válido no hay cuentas declaradas:
   `count: 0` + `W_NO_ACCOUNTS` (exit 0). En ese caso no hay resumen que dar.
-- **Primera corrida** (no hay cursor guardado: es la primera vez, o se borró
-  `~/.mailquery/state.json`): `new` no emite el histórico, pero tampoco una
-  lista vacía. Emite, en orden ascendente, los mensajes recibidos en los
-  `[commands.new].lookback` (default `10min`) anteriores al mensaje más reciente del
-  alcance (al menos ese) y añade `W_FIRST_RUN` al final de `warnings`. Esos
-  mensajes cuentan como entregados: la siguiente corrida solo emite lo que llegue
-  después. Con `--peek` no se escribe estado, así que la corrida sigue siendo
-  "primera".
+- **Primera corrida** de un driver (no hay cursor guardado para él: es la
+  primera vez, se añadió ese driver o se borró `~/.mailquery/state.json`): `new`
+  no emite el histórico de ese driver, pero tampoco una lista vacía. Emite, en
+  orden ascendente, los mensajes recibidos en los `[commands.new].lookback`
+  (default `10min`) anteriores al mensaje más reciente del alcance (al menos ese)
+  y añade `W_FIRST_RUN` al final de `warnings` indicando los drivers afectados.
+  Esos mensajes cuentan como entregados: la siguiente corrida solo emite lo que
+  llegue después. Con `--peek` no se escribe estado, así que la corrida sigue
+  siendo "primera".
 - `new` no emite el histórico de una cuenta o carpeta añadida después a la
   config; para eso se usa `search` (receta 02).
 - `stdout` es un único objeto JSON. No parsear `stderr` para datos; solo
@@ -111,7 +112,7 @@ De la salida de `new` (estructura completa: PRD §12.5):
 | `messages[].is_read` | Si seguía sin leer en el momento de la consulta. |
 | `messages[].has_attachments` | Si tiene adjuntos (solo indicador; no se descargan). |
 | `warnings[]` | Códigos `W_*` a tener en cuenta (ver abajo). |
-| `cursor` | Informativo: `previous`/`current`; no usarlo para deduplicar por fuera. |
+| `cursors` | Informativo: `{driver: {previous, current}}`; no usarlo para deduplicar por fuera. |
 | `scan` | Informativo: `mode` (`metadata`), `candidates`, `messages_read`, `duration_ms`. |
 
 **`uid` opaco.** Es siempre un string `"<driver>:<native_id>"` (por ejemplo
@@ -254,12 +255,14 @@ datos de prueba); en macOS la forma es la misma, con `uid` `apple_mail:<n>`:
     }
   ],
   "scan": {"mode": "metadata", "candidates": 1, "messages_read": 1, "duration_ms": 4},
-  "cursor": {
-    "previous": null,
-    "current": {"last_date_received": 1793627649, "last_uid": "00000000D70D…", "lookback_seconds": 600}
+  "cursors": {
+    "outlook": {
+      "previous": null,
+      "current": "2026-11-02T09:54:09-04:00"
+    }
   },
   "warnings": [
-    "W_FIRST_RUN: first run: emitted the messages received in the last 10min before the newest message"
+    "W_FIRST_RUN: first run for outlook: emitted the messages received in the last 10min before the newest message"
   ]
 }
 ```

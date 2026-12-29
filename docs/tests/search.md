@@ -168,7 +168,7 @@ Requisitos: RF-06 · Archivo: `tests/test_search.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | Duplicado en una carpeta normal y un buzón agregado ⇒ canónico la carpeta normal. |
-| .02 | B | `global_message_id` 0 ⇒ único, `duplicate_count: 1`. |
+| .02 | B | `dedupe_key` 0 ⇒ único, `duplicate_count: 1`. |
 
 #### UT-SR-16 — Referencias de carpeta entre cuentas
 

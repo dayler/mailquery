@@ -20,8 +20,8 @@ Requisitos: AC-03 · Archivo: `tests/test_config.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Backend interno (`apple_mail`): label, email único y UUID completo/prefijo ≥ 8 dentro del driver; una cuenta presente solo en la base de etiquetas es visible sin carpetas. |
-| .02 | P | Plugin: `label`/`uuid` opacos, incluido label corto (< 8) que en un backend interno sería ambiguo. |
+| .01 | P | Driver `apple_mail`: label, email único y UUID completo/prefijo ≥ 8 dentro del driver; una cuenta presente solo en la base de etiquetas es visible sin carpetas. |
+| .02 | P | Plugin: `label`/`uuid` opacos, incluido un label corto (< 8) que se resuelve exacto; el prefijo de UUID no se resuelve. |
 | .03 | N | Cuenta inexistente ⇒ `E_CONFIG_ACCOUNT_UNKNOWN`; ambigua ⇒ `E_ACCOUNT_AMBIGUOUS`. |
 | .04 | N | Cuenta con `excluded_reason` se omite sin abortar; el `W_STORE_EXCLUDED` lo emite el plugin por `context.emit_warning` (sin lista `excluded` en `resolve_scope`). |
 
@@ -57,7 +57,7 @@ Requisitos: AC-02, AC-18 · Archivo: `tests/test_cli.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .02 | P | `detail` por driver con `graph (api=1; pkg …; network=…; readonly=…; body_local=…; attachments=…; native_order=…)`. |
-| .05 | P | Sin config o sin bloques ⇒ `driver` valida el nativo con `no declared drivers`. |
+| .05 | P | Sin config o sin bloques ⇒ `driver` no valida ningún plugin y detalla `no declared drivers`. |
 
 
 #### UT-PL-01 — Registro de drivers
@@ -156,7 +156,7 @@ Requisitos: RF-82, RF-83, RF-36, AC-65, AC-70 · Archivo: `tests/test_plugins.py
 | .07 | P | Con dos plugins declarados, cada uno recibe solo los `<native_id>` de sus filas. |
 | .08 | N | La llamada del núcleo a `display_native_id`: sin gancho no llama a nada; con gancho devuelve su valor; un valor que no cumple las reglas de un `<native_id>` (vacío, con `/`, con `..`, con espacio) ⇒ `E_PLUGIN_FAILED` (exit 3). |
 
-Test sin ID en `tests/test_cli.py`: un backend inyectado como driver nativo (interno) cuyo `find_message` lanza `MessageNotFound("<hint>")` hace que `show` y `attachment` respondan con su error de "no encontrado" actual (código, mensaje y exit) y ese hint; sin la excepción, los textos no cambian.
+Test sin ID en `tests/test_cli.py`: un backend inyectado vía entry point como driver `apple_mail` cuyo `find_message` lanza `MessageNotFound("<hint>")` hace que `show` y `attachment` respondan con su error de "no encontrado" actual (código, mensaje y exit) y ese hint; sin la excepción, los textos no cambian.
 
 #### UT-PL-07 — Superficie pública ampliada y ejecución declarativa
 
@@ -166,8 +166,8 @@ Requisitos: RF-116, RF-118, AC-181, AC-187 · Archivo: `tests/test_plugins_v1.py
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `mailquery.plugins` reexporta `MailBackend`, tipos de fila, `Uid`, `MessageNotFound`, `Capabilities`, `DriverMetadata`, `PluginContext`, `PluginError`, `Reason`, `short_id` y `SHORT_ID_ALPHABET`; `mailquery.plugins.api` reexporta el protocolo de `runtime`; `RESERVED_DRIVER_NAMES` queda fuera de `__all__`. `PluginContext` entrega `driver`, `home`, `tmp_dir`, `native_ids`, `short_id`, `emit_warning`, `log_event` y `abort_on_timeout`, con valores por defecto seguros. |
-| .02 | P | Modelo común limpio: `BodySource.location`, `MessageRow.dedupe_key` sin `global_message_id` ni `message_class`, `AccountRow.excluded_reason` sin `store_index`/`labelled`/`excluded`, `BodyRow.body_html`/`reply_evidence` opcionales; `MailBackend.check_compatibility()` no-op sobrescribible, `load_headers()` por defecto `None`, sin `labels_available`/`excluded_stores`/`parse_uid`, con `ExcludedStoreError` y `MessageNotFound` operativos; `METADATA_OPERATIONS` sin operaciones de cliente retiradas. |
+| .01 | P | `mailquery.plugins` reexporta `MailBackend`, tipos de fila, `Uid`, `MessageNotFound`, `Capabilities`, `DriverMetadata`, `PluginContext`, `PluginError`, `Reason`, `short_id` y `SHORT_ID_ALPHABET`; `mailquery.plugins.api` reexporta el protocolo de `runtime`; `RESERVED_DRIVER_NAMES` está retirado (no existe en el módulo ni en `__all__`). `PluginContext` entrega `driver`, `home`, `tmp_dir`, `native_ids`, `short_id`, `emit_warning`, `log_event` y `abort_on_timeout`, con valores por defecto seguros. |
+| .02 | P | Modelo común limpio: `BodySource.location`, `MessageRow.dedupe_key` sin `global_message_id` ni `message_class`, `AccountRow.excluded_reason` sin `store_index`/`labelled`/`excluded`, `BodyRow.body_html`/`reply_evidence` opcionales; `MailBackend.check_compatibility()` no-op sobrescribible, `load_headers()` por defecto `None`, sin `labels_available`/`excluded_stores`/`parse_uid`, con `ExcludedStoreError` retirado y `MessageNotFound` operativo; `METADATA_OPERATIONS` sin operaciones de cliente retiradas. |
 | .03 | P | `Capabilities.execution`: `worker_thread` por defecto ejecuta en hilo `mailquery-driver-call`; `direct` ejecuta en el hilo llamador, mapea `PluginError` con `plugin_code`, convierte fallos no mapeados y resultados inválidos en `E_PLUGIN_FAILED`, comprueba el plazo al volver ⇒ `E_CLIENT_TIMEOUT`, y conserva el paso inline legado de `internal=True`; `call_driver`/`call_optional_operation` aceptan `execution` explícito e `internal` legado; `wrap_driver` es idempotente y deja crudos los streams de plugins; `display_native_id` valida nativos de plugins y no de drivers legados; `printed_messages` se ejecuta por el protocolo. |
 
 #### UT-PL-08 — Registro dinámico de entry points y migración a `_platform.py`
@@ -208,7 +208,7 @@ Requisitos: RF-113, RF-116, RF-118, AC-187 · Archivo: `tests/test_apple_mail_pl
 | .01 | N | `check_compatibility()` en no-macOS lanza `PluginError` con `Reason.OS_INCOMPATIBLE` y `plugin_code="E_APPLE_MAIL_UNSUPPORTED_OS"`. |
 | .02 | P | `W_ACCOUNT_LABELS_UNAVAILABLE` se emite vía `PluginContext.emit_warning` y llega a `warnings` de la operación, sin `labels_available` ni `E_ACCOUNT_LABELS_UNAVAILABLE`. |
 | .03 | P | `BodySource.location` lleva la ruta del `.emlx` del mensaje (y `None` cuando no hay), en lugar de `emlx_path`. |
-| .04 | P | `MessageRow.dedupe_key` transporta el `global_message_id` del mensaje en las filas de Apple Mail. |
+| .04 | P | `MessageRow.dedupe_key` transporta el identificador global del mensaje en las filas de Apple Mail. |
 | .05 | N | Los fallos de store `BUSY`, `STORE_NOT_FOUND`, `SCHEMA_UNSUPPORTED` y `PERMISSION` del backend lanzan `PluginError` con su `Reason` y un `plugin_code` del plugin. |
 
 #### UT-PL-10 — `OutlookBackend` como plugin

@@ -56,7 +56,7 @@ Requisitos: AC-17, RNF-21 · Archivo: `tests/test_multidriver.py`, `tests/test_p
 | .01 | N | Una operación de metadatos de plugin que supera 30 s (plazo inyectado) ⇒ `E_CLIENT_TIMEOUT` (3), sin reintento automático. |
 | .02 | N | El timeout no deja resultados parciales ni estado escrito. |
 | .03 | P | Una operación por debajo del plazo no se interrumpe. |
-| .04 | N | Una operación de metadatos del backend nativo también está envuelta: con plazo inyectado superado ⇒ `E_CLIENT_TIMEOUT` (3), sin tocar el watchdog COM de Outlook. |
+| .04 | N | Una operación de metadatos con ejecución directa (`internal=True` legado) también está envuelta: con plazo inyectado superado ⇒ `E_CLIENT_TIMEOUT` (3), sin tocar el watchdog COM de Outlook. |
 | .05 | N | El timeout de una operación durante el merge cierra los drivers abiertos y no emite `messages[]` parcial. |
 
 #### UT-ERR-05 — Catálogo extensible de razones y códigos de plugin
@@ -94,7 +94,7 @@ Requisitos: AC-04 · Archivo: `tests/test_multidriver.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Solo se cargan los drivers declarados (más el nativo si hay bloques sin prefijo); los no declarados no se importan. |
+| .01 | P | Solo se cargan los drivers declarados en `[scope]`; los no declarados no se importan. |
 | .02 | N | Fallo total de un plugin declarado que no carga (config con solo ese plugin) ⇒ sobre plano (`ok: false`, `code: E_PLUGIN_INCOMPATIBLE`, `errors[]`, `hint`) y sin resultados parciales; la degradación parcial con otro plugin sano está en UT-MD-15 y AC-182. |
 | .03 | N | Un driver falla en runtime a mitad del merge ⇒ el comando falla con el código mapeado; no hay `messages[]` parcial. |
 | .04 | P | Todos los drivers se cierran aunque el comando falle. |
@@ -262,7 +262,7 @@ Requisitos: RF-95, AC-117 · Archivo: `tests/test_multidriver.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `search --not-from` y `--not-subject` descartan filas entregadas por un plugin `plugin_api = 1` sin capacidad nueva. |
-| .02 | P | En consulta multi-driver (driver nativo y plugin), las exclusiones filtran las filas de ambos drivers antes de merge, `count`, `--group-by` y `--limit`. |
+| .02 | P | En consulta multi-driver (`apple_mail` y plugin), las exclusiones filtran las filas de ambos drivers antes de merge, `count`, `--group-by` y `--limit`. |
 
 #### UT-MD-14 — Paridad de un plugin externo
 
