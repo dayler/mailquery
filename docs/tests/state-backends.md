@@ -49,7 +49,7 @@ Requisitos: RF-68, AC-82, AC-84 · Archivo: `tests/test_backends.py`
 
 #### UT-BE-06 — Frontera arquitectónica del núcleo y los plugins (AST)
 
-Requisitos: RF-112, RF-113, AC-179, AC-180 · Archivo: `tests/test_architecture.py`
+Requisitos: RF-112, RF-113, AC-179, AC-180, AC-191, AC-196 · Archivo: `tests/test_architecture.py`
 
 **Tabla: Casos de UT-BE-06**
 
@@ -59,6 +59,8 @@ Requisitos: RF-112, RF-113, AC-179, AC-180 · Archivo: `tests/test_architecture.
 | .02 | N | Los plugins (`src/mailquery_plugins`) solo importan `mailquery.plugins`, nunca otros módulos internos de `mailquery`. |
 | .03 | N | `sys.platform`/`platform.system` solo aparecen en `_platform.py`, `init_wizard.py` y `_version_line` de `cli.py`. |
 | .04 | N | Sin constantes ni comparaciones de control por nombre de cliente en `src/mailquery`. |
+| .05 | N | `telemetry.py` y `telemetry_hooks.py` no importan `mailquery_plugins`, no consultan la plataforma ni nombran clientes; `telemetry_hooks.py` no importa módulos `mailquery` en nivel superior (frontera perezosa, AST). |
+| .06 | P | `__version__` sigue en `3.0.0a9`; `telemetry.py` y `telemetry_hooks.py` cumplen ≤ 800 líneas, ≤ 120 columnas y anidamiento ≤ 4. |
 
 #### UT-ST-01 — Lock
 

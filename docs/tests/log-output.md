@@ -74,6 +74,24 @@ Requisitos: RF-88, AC-75, AC-77 · Archivo: `tests/test_cli.py`, `tests/test_out
 | .02 | P | Los `hint` de Outlook de un error COM interno y de un miembro bloqueado por el proxy de solo lectura nombran el archivo del formato activo. |
 | .03 | P | La ayuda raíz nombra `mailquery.log` y `mailquery.jsonl`. |
 
+#### UT-LOG-07 — Telemetría local de desarrollo (`queries.jsonl` / `queries.csv`)
+
+Requisitos: RF-119, RF-120, RNF-24, AC-191…AC-196 · Archivo: `tests/test_telemetry.py`
+
+**Tabla: Casos de UT-LOG-07**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01–.18 | P/N | JSONL: 11 claves exactas, `ts` ISO local con ms y desfase, `run_id` de logging, `version` y `source` (`mcp`/`cli` `MAILQUERY_CALLER`), `args`/`drivers`, tamaños UTF-8 exactos, `result` con `errors`/`warnings` estructurados y métricas de los 6 comandos; errores y warnings crudos deduplicados sin pérdida de plugins degradados; sin `ok`, `backend` ni `parsed_args`. |
+| .20–.23 | P | CSV RFC 4180 con cabecera de 11 columnas, `args` con `shlex.join`, `drivers` por `,`, `result` JSON compacto en una columna, `\n` final, cabecera en nuevo/vacío/rotado y aislamiento entre formatos. |
+| .30–.33 | P | Rotación al superar `max_size_mb * 1_048_576` (estrictamente mayor) con 5 respaldos `.1`..`.5`, sin rotar archivo vacío. |
+| .40–.44 | N/P | Permisos `0600`/`0700`, `OSError` de escritura/rotación/tamaño/home ignorado y fallback de formato. |
+| .50 | P | `enabled = false`: sin importar `mailquery.telemetry` en los 6 comandos (subproceso limpio), sin leer `MAILQUERY_CALLER` y sin crear `queries.*`. |
+| .51 | P | JSONL e2e de los 6 comandos: 11 claves, `stdout` exacto, `drivers`, métricas, `warnings` crudos con 2+ plugins degradados. |
+| .52 | P | Errores post-config (`E_TIME_OUT_OF_RANGE`, `E_INCLUDE_MAILBOX_DISABLED`, `E_LOCKED`, `E_INTERNAL`) y `E_PLUGIN_INCOMPATIBLE` agregado con 2 warnings crudos. |
+| .53 | P | CSV e2e RFC 4180, `source: "mcp"` con `MAILQUERY_CALLER=mcp` sin duplicar y `MAILQUERY_CALLER=mcp` en el entorno hijo de `SubprocessToolRunner`. |
+| .54 | P | Exclusiones (`config`, `skill`, `mcp install`, `init`, fallos pre-config, `mcp serve` padre y carga inválida) y ausencia de exposición en CLI, MCP, `SKILL.md`, `config.example.toml` y READMEs. |
+
 #### UT-OUT-01 — JSON formateado
 
 Requisitos: RF-16 · Archivo: `tests/test_output.py`
