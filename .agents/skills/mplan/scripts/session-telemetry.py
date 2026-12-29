@@ -244,6 +244,110 @@ def print_summary(summary: dict) -> None:
         )
 
 
+def _evaluate_orchestrator_health(
+    rows: list[dict],
+    adapter_name: str,
+    compaction_limit: int,
+    read_limit: int,
+    cursor_path: str | None,
+    as_json: bool,
+    fail_on_alert: bool,
+) -> int:
+    by_id = {r["id"]: r for r in rows}
+    leads = [r for r in rows if not r.get("parent") or r["parent"] == r["id"] or r["parent"] not in by_id]
+    candidates = leads or rows
+    if not candidates:
+        if as_json:
+            print(json.dumps({"harness": adapter_name, "supported": False, "reason": "no matching session"}))
+        else:
+            print("orchestrator health: no matching session")
+        return 0
+
+    candidates.sort(key=lambda r: r.get("last_ts") or r.get("first_ts") or 0, reverse=True)
+    lead = candidates[0]
+    if "compactions" not in lead or "reads" not in lead:
+        payload = {
+            "harness": adapter_name,
+            "id": lead["id"],
+            "supported": False,
+            "reason": f"unsupported by adapter {adapter_name}",
+        }
+        if as_json:
+            print(json.dumps(payload))
+        else:
+            print(f"orchestrator: {lead['id'][:12]} | health: n/a (unsupported by adapter {adapter_name})")
+        return 0
+
+    prev = {"compactions": 0, "reads": 0, "grep_glob": 0, "read_chars": 0}
+    if cursor_path and os.path.isfile(cursor_path):
+        try:
+            with open(cursor_path, encoding="utf-8") as fh:
+                saved = json.load(fh)
+            if saved.get("id") == lead["id"]:
+                prev = saved
+        except (OSError, json.JSONDecodeError):
+            pass
+
+    delta_comp = max(0, lead["compactions"] - int(prev.get("compactions", 0)))
+    delta_reads = max(0, lead["reads"] - int(prev.get("reads", 0)))
+    delta_grep = max(0, lead.get("grep_glob", 0) - int(prev.get("grep_glob", 0)))
+    delta_chars = max(0, lead.get("read_chars", 0) - int(prev.get("read_chars", 0)))
+
+    if cursor_path:
+        os.makedirs(os.path.dirname(os.path.abspath(cursor_path)), exist_ok=True)
+        with open(cursor_path, "w", encoding="utf-8") as fh:
+            json.dump({
+                "id": lead["id"],
+                "compactions": lead["compactions"],
+                "reads": lead["reads"],
+                "grep_glob": lead.get("grep_glob", 0),
+                "read_chars": lead.get("read_chars", 0),
+            }, fh)
+
+    comp_alert = delta_comp > compaction_limit
+    read_alert = delta_reads > read_limit
+    has_alert = comp_alert or read_alert
+    payload = {
+        "harness": adapter_name,
+        "supported": True,
+        "id": lead["id"],
+        "llm_calls": lead["calls"],
+        "tool_calls": lead.get("tool_calls", 0),
+        "peak_context": lead["peak_context"],
+        "cache_read_tokens": lead["cache_read_tokens"],
+        "cursor_used": bool(cursor_path),
+        "delta": {
+            "compactions": delta_comp,
+            "reads": delta_reads,
+            "grep_glob": delta_grep,
+            "read_chars": delta_chars,
+        },
+        "limits": {"compactions": compaction_limit, "reads": read_limit},
+        "alerts": {
+            "compactions": comp_alert,
+            "reads": read_alert,
+        },
+        "flag": "ALERT" if has_alert else "ok",
+    }
+    if as_json:
+        print(json.dumps(payload))
+    else:
+        c_tag = " [ALERT]" if comp_alert else ""
+        r_tag = " [ALERT]" if read_alert else ""
+        scope = "delta (since cursor)" if cursor_path else "cumulative"
+        print(
+            f"orchestrator: {lead['id'][:12]} | llm_calls={lead['calls']} | "
+            f"tool_calls={lead.get('tool_calls', 0)} | peak={lead['peak_context']/1e3:.0f}k | "
+            f"cacheRead={lead['cache_read_tokens']/1e6:.2f}M"
+        )
+        print(
+            f"{scope}: compactions={delta_comp} (limit {compaction_limit}){c_tag} | "
+            f"reads={delta_reads} (limit {read_limit}){r_tag} | "
+            f"grep_glob={delta_grep} | read_chars={delta_chars/1e3:.1f}k"
+        )
+    return 1 if (fail_on_alert and has_alert) else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     default_harness = (os.environ.get("AGENT_TELEMETRY_HARNESS") or "auto").strip().lower()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -262,6 +366,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--tree", action="store_true", help="print hierarchy with models, cache split, and totals")
     ap.add_argument("--summary", action="store_true", help="print aggregated lead/subagents/total summary")
     ap.add_argument("--fail-on-alert", action="store_true", help="exit 1 if any reported session is flagged ALERT")
+    ap.add_argument(
+        "--orchestrator-health",
+        action="store_true",
+        help="report root-session compaction and read health (informative unless --fail-on-alert)",
+    )
+    ap.add_argument("--cursor", default=None, help="cursor JSON file for per-batch/wave orchestrator deltas")
+    ap.add_argument("--compaction-limit", type=int, default=3, help="max orchestrator compactions before ALERT")
+    ap.add_argument("--read-limit", type=int, default=8, help="max orchestrator reads before ALERT")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     args = ap.parse_args(argv)
 
@@ -286,6 +398,16 @@ def main(argv: list[str] | None = None) -> int:
     adapter = ADAPTERS[adapter_name]
     rows = [r for r in (adapter.summarize(p) for p in session_paths) if r]
     rows = filter_rows(rows, args.session, args.parent)
+    if args.orchestrator_health:
+        return _evaluate_orchestrator_health(
+            rows,
+            adapter_name,
+            args.compaction_limit,
+            args.read_limit,
+            args.cursor,
+            args.json,
+            args.fail_on_alert,
+        )
     for r in rows:
         r["flag"] = "ALERT" if (r["calls"] > args.call_limit
                                 or r["peak_context"] > args.context_limit) else "ok"
