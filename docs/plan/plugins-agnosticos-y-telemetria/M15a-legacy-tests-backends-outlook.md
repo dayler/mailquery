@@ -30,6 +30,8 @@ Migrar de forma exclusivamente mecánica (0 cambios en `src/`) los 5 módulos le
 - `tests/test_backends.py`
 - `tests/test_body_sources.py`
 - `tests/test_uid.py`
+- `tests/fakes/run_cli.py`
+- `tests/fixtures/outlook_cli_harness.py` (nuevo)
 - `docs/plan/plugins-agnosticos-y-telemetria/M15a-legacy-tests-backends-outlook.md`
 - `docs/plan/plugins-agnosticos-y-telemetria/evidencia/M15a.md`
 - `docs/plan/plugins-agnosticos-y-telemetria/work/M15a-handoff.md`
@@ -63,8 +65,8 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Migrar `test_uid.py`, `test_backends.py`, `test_body_sources.py` y `test_plugins.py` | ⚪ |
-| 2 | Migrar `test_outlook.py` sin crecer | ⚪ |
+| 1 | Migrar `test_uid.py`, `test_backends.py`, `test_body_sources.py` y `test_plugins.py` (4/5; bugs apple_mail preexistentes → M16, sin enmascarar) | ✅ |
+| 2 | M15a-2: reescritura estructural de `test_outlook.py` sin crecer + `tests/fakes/run_cli.py` + nuevo `tests/fixtures/outlook_cli_harness.py`; receta en `work/M15a-handoff.md` | 🟡 |
 | 3 | Ejecutar los 5 módulos con `tests.one`, verificar límites y escribir evidencia | ⚪ |
 
 ## Pruebas
