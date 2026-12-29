@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/arquitectura-plugins-agnostica.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 10 / 4. **Rama de lote:** `feature/plugins-agnosticos-y-telemetria-batch-4`. **Rama de milestone:** `feature/plugins-agnosticos-y-telemetria-m15d`, creada desde la punta de la rama de lote.
-- **Commit base:** `9935d6e` (punta de `batch-4` tras M14b + nota BITACORA). **Línea base de suite:** los 4 módulos legados están rojos en la base por imports/símbolos retirados (R-01); el implementador captura la línea base exacta (fallos/skips) ejecutando la puerta ANTES de editar y la registra en `evidencia/M15d.md`.
+- **Commit base:** `9935d6e` (punta de `batch-4` tras M14b + nota BITACORA). **Línea base de suite:** los 3 módulos legados con imports retirados (`test_remote_attachments.py`, `test_warnings_search.py`, `test_warnings_integration.py`) están rojos en la base por R-01; `test_attachments.py` ya está verde (0 símbolos retirados). El implementador captura la línea base exacta (fallos/skips) ejecutando la puerta ANTES de editar y la registra en `evidencia/M15d.md`.
 - **Depende de:** M13 (`cli.py` unificado y shims eliminados). **Usado por:** M16.
 - **ACs:** AC-186, AC-188 (migración mecánica de tests legados de adjuntos y warnings).
 
@@ -45,7 +45,7 @@ Rangos de `docs/changes/arquitectura-plugins-agnostica.md` (461 líneas, sin cam
 
 Medidos en `9935d6e` (puntos de símbolo retirado por archivo; localizar con grep acotado y leer solo los rangos ≤200 pertinentes, NO los archivos enteros):
 
-- `test_attachments.py` (2130): imports viejos×3 (resto 0) — migración muy ligera, casi solo imports.
+- `test_attachments.py` (2130): 0 imports/símbolos retirados (ya agnóstico; 81 tests OK en la base) — sin cambios, sin crecer.
 - `test_remote_attachments.py` (988): `mail_root=`×1, `accounts_db=`×1, `["error"]["code"]`×2, `backend=`×1, imports×2.
 - `test_warnings_search.py` (560): `get_backend`×2, `["error"]["code"]`×1, imports×1.
 - `test_warnings_integration.py` (763): `excluded_stores`×3, imports×1.
