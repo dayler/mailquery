@@ -25,7 +25,7 @@ ENTRY_HEADINGS = {
     "puntos de entrada en codigo",
 }
 BACKTICK_RE = re.compile(r"`([^`]+)`")
-PATH_EXTS = (".py", ".md", ".toml", ".json", ".ps1", ".sh", ".yml", ".yaml", ".txt")
+TOP_LEVEL_FILES = {"pyproject.toml", "README.md", "README.es.md", "AGENTS.md", "CHANGELOG.md"}
 MAX_OUTPUT_LINES = 25
 
 
@@ -71,7 +71,7 @@ def _looks_like_path(token: str) -> bool:
     clean = token.split("::", 1)[0].split("#", 1)[0].strip()
     if not clean or " " in clean or "*" in clean:
         return False
-    return "/" in clean or clean.endswith(PATH_EXTS)
+    return "/" in clean or clean in TOP_LEVEL_FILES
 
 
 def _collect_python_symbols(source: str) -> set[str]:
