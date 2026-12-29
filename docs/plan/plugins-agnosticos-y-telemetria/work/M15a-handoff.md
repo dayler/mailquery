@@ -2,7 +2,7 @@
 
 - **Estado:** COMPLETO (M15a-2) — aserciones mecánicas terminadas en `test_outlook.py` (7767 líneas, sin crecer); 0 cambios en `src/`. Quedan solo known failures de núcleo/apple enrutados a M16, sin enmascarar.
 - **Rama/worktree:** `feature/plugins-agnosticos-y-telemetria-m15a`, `.worktrees/m15a`.
-- **Tool calls usados:** ~35 (dentro del presupuesto de 100).
+- **Tool calls usados:** ~55 (dentro del presupuesto de 100).
 
 ## Hecho (M15a-2)
 
@@ -13,7 +13,7 @@
 
 ## Gate y fallos abiertos
 
-- `one` (5 módulos): `Ran 456 tests in 326.679s; FAILED (failures=82, skipped=1)` — log `/tmp/mplan-plugins-agnosticos-y-telemetria/m15a2-r1-gate.log`. Todos los fallos son known failures de D-05; 1 skip preexistente de host.
+- `one` (5 módulos): `Ran 456 tests in 331.458s; FAILED (failures=82, skipped=1)` — log `/tmp/mplan-plugins-agnosticos-y-telemetria/m15a2-r1-gate-final.log`. Todos los fallos son known failures de D-05; 1 skip preexistente de host.
 - Known failures de núcleo (M16): watchdog timeout (~10), `MessageNotFound` swallow (`OL-35.*`, `OL-34.04`, `OL-31.06`, `OL-40.01/05`), `parse_native_id` no llamado en show (`OL-32.01/02/04–06`, `OL-36.02/03`), `com_call_failed`→`E_PLUGIN_FAILED` (`OL-03.04`, `OL-35.11`, `OL-40.05`, `test_com_internal_error_*`), goldens `TC-09.03/09.04` (fuera de write scope).
 - apple_mail preexistentes (fase 1): `parse_native_id` int|str (UT-UID-03.01, 18 UT-AM, `OL-31.05` attachment) y fallback `HTMLBody`→`Body` (UT-BOD-02.06).
 - `verify-milestone.py` ejecutado en el commit de cierre; evidencia actualizada.

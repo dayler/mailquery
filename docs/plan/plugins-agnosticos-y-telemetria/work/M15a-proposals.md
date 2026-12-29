@@ -60,7 +60,7 @@ M15a no ejecuta `cov`: no hay módulos `src/` tocados y el brief no la incluye; 
 
 **Destino:** `BITACORA.md`, brief M15a (fase 2 ✅), `work/M16-proposals.md`.
 
-- Gate final de los 5 módulos: `Ran 456 tests in 326.679s; FAILED (failures=82, skipped=1)`, todos los fallos en los known failures de §6 y bugs apple preexistentes; 0 `errors`; 1 skip preexistente de host. `test_outlook.py` queda en 7767 líneas (sin crecer) y 0 cambios en `src/`.
+- Gate final de los 5 módulos: `Ran 456 tests in 331.458s; FAILED (failures=82, skipped=1)`, todos los fallos en los known failures de §6 y bugs apple preexistentes; 0 `errors`; 1 skip preexistente de host. `test_outlook.py` queda en 7767 líneas (sin crecer) y 0 cambios en `src/`.
 - Manifestaciones adicionales del `MessageNotFound` swallow (mismo fix de §6.2): `OL-34.04` y `OL-31.06` (show/attachment con uid prefijado válido sin fila crean cache pero devuelven exit 3 `E_PLUGIN_FAILED`; con el fix volverán a exit 2 `E_USAGE` not-found).
 - `OL-31.05` (comparación Apple) queda fallando por el bug preexistente de `apple_mail` `parse_native_id` int|str (§3.1), no por claves JSON: el uid `apple_mail:2714` ya se rechaza/valida por el núcleo y el show pasa; falla `attachment`.
 - `test_com_internal_error_is_logged_with_traceback` cae por el mismo `com_call_failed` sin mapa de §6.4.
