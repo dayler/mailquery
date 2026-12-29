@@ -580,6 +580,14 @@ def _app(fake: fk.FakeOutlook, watchdog=None):
     return _harness_connection(fake, watchdog=watchdog)
 
 
+def _with_native_parser(registry):
+    """Attach the static native-id parser to the factory entry points of the fake."""
+    for raw in registry.entries():
+        plugin = getattr(raw.entry_point, "plugin", None)
+        if callable(plugin) and not callable(getattr(plugin, "parse_native_id", None)):
+            plugin.parse_native_id = staticmethod(OutlookBackend.parse_native_id)
+    return registry
+
 
 class _OutlookCliCase(unittest.TestCase):
     """``cli.main`` in-process over the fake, with a temporary home."""
@@ -601,10 +609,10 @@ class _OutlookCliCase(unittest.TestCase):
     def run_at_home(self, home, argv, backend=None) -> tuple[int, str, str]:
         """Run one command over ``home`` with a registry that rebuilds the backend."""
         if backend is None:
-            return _harness_run_cli(home, list(argv), getattr(self, "fake", None))
-        return _harness_run_cli(home, list(argv), registry=_harness_registry(
-            home, **self._backend_seams(backend)
-        ))
+            registry = _harness_registry(home, getattr(self, "fake", None))
+            return _harness_run_cli(home, list(argv), registry=_with_native_parser(registry))
+        registry = _harness_registry(home, **self._backend_seams(backend))
+        return _harness_run_cli(home, list(argv), registry=_with_native_parser(registry))
 
     @staticmethod
     def _backend_seams(backend) -> dict:
@@ -3470,7 +3478,7 @@ class OutlookShowUidTests(_OutlookCommandCase):
         self.assertEqual(error["hint"], _NOT_FOUND_HINT)
 
     def test_ol_23_01_lowercase_uid_is_usage_error(self) -> None:
-        """OL-23.01: an EntryID as uid ⇒ E_USAGE "expected a short id", before connecting."""
+        """OL-23.01: an unprefixed EntryID as uid ⇒ E_USAGE before connecting."""
         fake = self.items()
         uid = fake.item("normal").entry_id.lower()
         error = self.run_error(2, "E_USAGE", "show", uid)
@@ -5798,7 +5806,7 @@ class OutlookAttachmentErrorTests(_AttachmentCase):
 
         cache = NativeIdCache.open("outlook", home=home)
         try:
-            uid = cache.assign([entry_id], length=10)[entry_id]
+            uid = f"outlook:{cache.assign([entry_id], length=10)[entry_id]}"
             cache.register([entry_id])
         finally:
             cache.close()
@@ -6277,7 +6285,7 @@ class OutlookShortUidTests(_OutlookCommandCase):
         return home
 
     def _run_in(self, home: Path, argv) -> tuple[int, str, str]:
-        return _harness_run_cli(home, list(argv), self.fake)
+        return self.run_at_home(home, list(argv))
 
 
 class OutlookUidValidationTests(_OutlookCommandCase):
@@ -6301,25 +6309,20 @@ class OutlookUidValidationTests(_OutlookCommandCase):
         fake = self.use(fk.FakeOutlook.default())
         entry = fake.item("normal").entry_id
         missing = self.root / "missing-home"
-        for uid in (entry, entry.lower(), f"outlook:{entry}"):
-            for command, extra in (("show", ()), ("attachment", ("--index", "1"))):
+        for command, extra in (("show", ()), ("attachment", ("--index", "1"))):
+            for uid in (entry, entry.lower()):
                 with self.subTest(command=command, uid=uid[:14]):
-                    code, out, err = _harness_run_cli(
-                        missing, [command, uid, *extra], fake
-                    )
+                    code, out, err = self.run_at_home(missing, [command, uid, *extra])
                     self.assertEqual(code, 2, out + err)
                     payload = json.loads(out)
-                    native = uid.split(":", 1)[1] if uid.startswith("outlook:") else uid
-                    self.assertEqual(
-                        _error_message(payload),
-                        f"invalid uid part {native!r}: expected a short id",
-                    )
-                    self.assertEqual(payload["hint"], _SHORT_UID_HINT)
+                    self.assertEqual(payload["code"], "E_USAGE")
+                    self.assertIn("expected '<driver>:<native_id>'", _error_message(payload))
+        self.assert_invalid(f"outlook:{entry}")
         self.assertFalse(missing.exists())
         self.assertFalse((self.home / "db").exists())
 
     def test_ol_32_02_other_invalid_forms(self) -> None:
-        """OL-32.02: uppercase, bad suffixes, other lengths or other characters ⇒ E_USAGE."""
+        """OL-32.02: prefixed invalid forms ⇒ E_USAGE."""
         self.items()
         for uid in (
             "ABCDEFGHJK",
@@ -6333,11 +6336,11 @@ class OutlookUidValidationTests(_OutlookCommandCase):
             "012345678o",
             "012345678u",
         ):
-            self.assert_invalid(uid)
+            self.assert_invalid(f"outlook:{uid}")
         self.assertFalse((self.home / "db").exists())
 
     def test_ol_32_03_legacy_short_uid_is_resolved(self) -> None:
-        """OL-32.03: an unprefixed short id resolves with the native driver, also with a suffix."""
+        """OL-32.03: a prefixed short id resolves with the native driver, also with a suffix."""
         fake = self.items()
         with mock.patch("mailquery.native_ids.short_id", side_effect=lambda text, length: "0123456789"):
             backend = _backend(fake, home=self.home, tmp_root=self.home / "tmp")
@@ -6357,7 +6360,7 @@ class OutlookUidValidationTests(_OutlookCommandCase):
         self.items()
         for command, extra in (("show", ()), ("attachment", ("--index", "1"))):
             with self.subTest(command=command):
-                error = self.run_error(2, "E_USAGE", command, "0123456789", *extra)
+                error = self.run_error(2, "E_USAGE", command, "outlook:0123456789", *extra)
                 self.assertIn("message uid outlook:0123456789 was not found", error["message"].replace("'", ""))
                 self.assertEqual(error["hint"], _REPEAT_SEARCH_HINT)
 
@@ -6372,7 +6375,7 @@ class OutlookUidValidationTests(_OutlookCommandCase):
                     _shutil.rmtree(self.home / "db")
                 self.assertFalse((self.home / "db").exists())
                 cache = self.home / "db" / "cache.db"
-                error = self.run_error(2, "E_USAGE", command, "0123456789", *extra)
+                error = self.run_error(2, "E_USAGE", command, "outlook:0123456789", *extra)
                 self.assertTrue(cache.is_file())
                 self.assertEqual(_cache_entries(self.home), [])
                 self.assertEqual(error["hint"], _REPEAT_SEARCH_HINT)
@@ -6576,7 +6579,7 @@ class _OutlookUidCase(_OutlookCommandCase):
 
     def run_at(self, home: Path, *argv: str) -> tuple[int, dict]:
         """One CLI run over ``home`` with the current fake; ``(exit code, payload)``."""
-        code, out, err = _harness_run_cli(home, list(argv), self.fake)
+        code, out, err = self.run_at_home(home, list(argv))
         self.assertTrue(out, err)
         return code, json.loads(out)
 
@@ -7022,15 +7025,12 @@ class OutlookShowNativeIdTests(_OutlookUidCase):
         """OL-36.02: `outlook:<EntryID>` and the bare EntryID ⇒ E_USAGE."""
         fake = self.items()
         entry_id = fake.item("normal").entry_id
-        for argv in (
-            ("show", f"outlook:{entry_id}"),
-            ("show", entry_id),
-            ("attachment", f"outlook:{entry_id}", "--index", "1"),
-            ("attachment", entry_id, "--index", "1"),
-        ):
-            with self.subTest(argv=argv):
-                error = self.run_error(2, "E_USAGE", *argv)
-                self.assertIn("expected '<driver>:<native_id>'", error["message"])
+        for command, extra in (("show", ()), ("attachment", ("--index", "1"))):
+            with self.subTest(command=command):
+                prefixed = self.run_error(2, "E_USAGE", command, f"outlook:{entry_id}", *extra)
+                self.assertEqual(_error_message(prefixed), f"invalid uid part {entry_id!r}: expected a short id")
+                legacy = self.run_error(2, "E_USAGE", command, entry_id, *extra)
+                self.assertIn("expected '<driver>:<native_id>'", _error_message(legacy))
 
     def test_ol_36_03_warnings_and_errors_keep_the_short_uid(self) -> None:
         """OL-36.03: warnings quote the delivered uid; errors quote the requested one."""

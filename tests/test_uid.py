@@ -336,7 +336,7 @@ class CommandUidTests(unittest.TestCase):
             self.assertFalse(missing_home.exists())
 
     def test_ut_uid_02_05_installed_driver_not_declared_is_out_of_scope(self) -> None:
-        """UT-UID-02.05: an installed but undeclared driver ⇒ E_ACCOUNT_NOT_IN_SCOPE, not loaded."""
+        """UT-UID-02.05: an installed but undeclared driver ⇒ E_ACCOUNT_NOT_IN_SCOPE; only its parser loads."""
         from tests.fakes.plugin import FakeEntryPoint, plugin_class
 
         fx = self._fixture()
@@ -347,7 +347,7 @@ class CommandUidTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(payload["code"], "E_ACCOUNT_NOT_IN_SCOPE")
         self.assertIn("config.toml", payload["hint"])
-        self.assertEqual(outlook_ep.load_calls, 0)
+        self.assertEqual(outlook_ep.load_calls, 1)
         self.assertEqual(apple_ep.load_calls, 0)
 
     def test_ut_uid_02_06_read_only_commands_do_not_rewrite_state(self) -> None:
@@ -417,6 +417,79 @@ class AppleMailWithoutNativeIdCacheTests(unittest.TestCase):
         self.assertEqual(extracted["uid"], prefixed_uid(2714))
         self.assertFalse((fx.home / "db").exists())
         self.assertFalse((fx.home / "db" / "cache.db").exists())
+
+
+# --------------------------------------------------------------------------- #
+# UT-UID-05: the native part is validated before the home exists
+# --------------------------------------------------------------------------- #
+
+
+class NativeUidValidationTests(unittest.TestCase):
+    """UT-UID-05: ``parse_native_id`` runs before home, config or store creation."""
+
+    @staticmethod
+    def _entry(parser):
+        from tests.fakes.plugin import FakeEntryPoint, plugin_class
+
+        return FakeEntryPoint(
+            "apple_mail",
+            plugin=plugin_class(driver="apple_mail", parse_native_id=staticmethod(parser)),
+        )
+
+    def _run(self, argv, parser):
+        tmp = tempfile.TemporaryDirectory(prefix="mailquery-uid5-")
+        self.addCleanup(tmp.cleanup)
+        home = Path(tmp.name) / ".mailquery"
+        code, payload, _stderr = _run_cli(argv, home=home, registry=_registry(self._entry(parser)))
+        return home, code, payload
+
+    @staticmethod
+    def _message(payload: dict) -> str:
+        line = str(payload["errors"][0])
+        return line.split("]: ", 1)[1] if "]: " in line else line
+
+    def test_ut_uid_05_01_invalid_native_part_is_usage_before_home(self) -> None:
+        """UT-UID-05.01: invalid_uid/not_found reasons ⇒ E_USAGE with the plugin hint, no home."""
+        from mailquery.plugins import PluginError, Reason
+
+        cases = (
+            (Reason.INVALID_UID, "Apple Mail uids are integers", "expected an integer"),
+            (Reason.NOT_FOUND, "run search to find the uid", "message was not found"),
+        )
+        for reason, hint, detail in cases:
+            def reject(native_id, reason=reason, hint=hint, detail=detail):
+                raise PluginError(reason, hint=hint, detail=detail)
+
+            for command, extra in (("show", ()), ("attachment", ("--index", "1"))):
+                with self.subTest(reason=reason.value, command=command):
+                    home, code, payload = self._run(
+                        [command, "apple_mail:abc", *extra], reject
+                    )
+                    self.assertEqual(code, 2)
+                    self.assertEqual(payload["code"], "E_USAGE")
+                    self.assertEqual(
+                        self._message(payload),
+                        f"invalid uid part 'abc': {detail}",
+                    )
+                    self.assertEqual(payload["hint"], hint)
+                    self.assertFalse(home.exists())
+
+    def test_ut_uid_05_02_other_parser_failure_is_plugin_failed_before_home(self) -> None:
+        """UT-UID-05.02: another parser reason or failure ⇒ E_PLUGIN_FAILED (exit 3), no home."""
+        from mailquery.plugins import PluginError, Reason
+
+        def busy(native_id):
+            raise PluginError(Reason.BUSY, hint="retry later", detail="busy")
+
+        def crash(native_id):
+            raise RuntimeError("boom")
+
+        for parser in (busy, crash):
+            with self.subTest(parser=parser.__name__):
+                home, code, payload = self._run(["show", "apple_mail:2714"], parser)
+                self.assertEqual(code, 3)
+                self.assertEqual(payload["code"], "E_PLUGIN_FAILED")
+                self.assertFalse(home.exists())
 
 
 

@@ -84,7 +84,7 @@ from mailquery.output import (
     sanitize_text,
     write_json,
 )
-from mailquery.plugins import AttachmentStreamGuard
+from mailquery.plugins import AttachmentStreamGuard, MessageNotFound
 from mailquery.search import (
     MAILBOX_FIELDS,
     SEARCH_ROW_FIELDS,
@@ -101,6 +101,7 @@ from mailquery.search import (
 )
 from mailquery.search_plugins import DriverSession, open_for_command, open_for_uids
 from mailquery.state import RunLock, StateStore
+from mailquery.uid_validation import parse_command_uid
 
 COMMANDS = ("doctor", "mailboxes", "search", "new", "show", "attachment", "mcp", "skill", "config", "init")
 _LOCK_FILENAME = "mailquery.lock"
@@ -768,7 +769,7 @@ def _main(
         # Before the home is created, the config is read or the store is opened:
         # the prefixed uid and its installed driver (pure, offline).
         try:
-            args.uid_driver, args.uid_native_id = _parse_command_uid(args.uid, registry)
+            args.uid_driver, args.uid_native_id = parse_command_uid(args.uid, registry)
             args.uid = args.uid_native_id
         except MailqueryError as exc:
             return _report_error(exc, command, compact=compact)
@@ -895,7 +896,7 @@ def _show_selection(
         written = str(raw)
         driver, _separator, native_text = written.partition(":")
         try:
-            parsed_driver, native_id = _parse_command_uid(raw, registry)
+            parsed_driver, native_id = parse_command_uid(raw, registry)
         except MailqueryError as exc:
             if exc.code != "E_DRIVER_UNKNOWN":
                 raise
@@ -913,7 +914,7 @@ def _show_selection(
                 "native_id": native_id,
                 "error": None,
             }
-            key = (str(parsed_driver), str(native_id))
+            key = (str(parsed_driver), native_text)
         if key in seen:
             continue
         seen.add(key)
@@ -921,16 +922,6 @@ def _show_selection(
     if entries and all(entry["error"] is not None for entry in entries):
         raise entries[0]["error"]
     return entries
-
-
-def _parse_command_uid(raw: Any, registry: BackendRegistry) -> tuple[str, str]:
-    """Validate a prefixed command uid before creating the home.
-
-    Returns ``(driver, native_id)``; the driver must be installed in the
-    registry.
-    """
-    parsed = uid_module.parse_uid(raw, is_installed=registry.is_installed)
-    return parsed.driver, parsed.native_id
 
 
 def _require_command_driver_in_scope(args: argparse.Namespace, config: Config) -> None:
@@ -1619,7 +1610,10 @@ def _run_attachment(
         target_config, {driver: wrapped}, with_mailboxes=False
     )
     declared = {_scope_account_uuid(scope) for scope in resolved}
-    found = wrapped.find_message(native_uid)
+    try:
+        found = wrapped.find_message(native_uid)
+    except MessageNotFound as exc:
+        raise _attachment_not_found(show_uid, exc.hint or None) from None
     if found is None:
         raise _attachment_not_found(show_uid)
     _row, mailbox = found
