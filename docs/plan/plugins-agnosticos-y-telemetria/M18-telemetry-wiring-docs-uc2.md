@@ -61,7 +61,7 @@ Rangos de `docs/changes/telemetria-desarrollo.md` en `3b5b5f2`:
 Verificados por explorer-b5 en la punta del lote 5 (reubicar por nombre si cambió):
 
 - `src/mailquery/output.py`: `write_json` L1907 (hoy `-> None`; debe pasar a `-> str` devolviendo la línea exacta escrita).
-- `src/mailquery/mcp_server.py`: `SubprocessToolRunner.run` L98 (`env` L108).
+- `src/mailquery/mcp_server.py`: `SubprocessToolRunner.run` L98; el env del subproceso hijo se construye en L108.
 - `src/mailquery/cli.py`: `_run_command` L1164, `_report_error` L1835.
 - `src/mailquery/cli_doctor.py`: `run_doctor` L110 (llamado desde `cli.py:805`).
 
