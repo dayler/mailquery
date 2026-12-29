@@ -131,9 +131,8 @@ def _fake_mailboxes() -> tuple[Mailbox, ...]:
 class _FakeBackend:
     """Fake ``MailBackend``: the protocol v1 methods that ``resolve_scope`` uses."""
 
-    driver = "apple_mail"
+    driver, capabilities = "apple_mail", {"accepts_uuid_prefix": True}
     plugin_api = 1
-    capabilities = {"accepts_uuid_prefix": True}
 
     def __init__(
         self,

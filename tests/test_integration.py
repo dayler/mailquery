@@ -1151,8 +1151,7 @@ class AppleMailAttachmentTest(_AttachmentFixtureCase):
                 "body_local": True,
                 "attachments": "local",
                 "native_order": "numeric",
-                "execution": "worker_thread",
-                "accepts_uuid_prefix": True,
+                "execution": "worker_thread", "accepts_uuid_prefix": True,
             },
         )
         payload = self.run_ok("doctor", "--json")
