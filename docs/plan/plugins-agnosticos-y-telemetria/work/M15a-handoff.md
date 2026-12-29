@@ -1,21 +1,22 @@
 # Handoff M15a
 
-- **Estado:** INCOMPLETO — M15a-2 con migración estructural de `test_outlook.py` (7767 líneas, ≤7769), `tests/fakes/run_cli.py` y `tests/fixtures/outlook_cli_harness.py`; 0 cambios en `src/`.
+- **Estado:** COMPLETO (M15a-2) — aserciones mecánicas terminadas en `test_outlook.py` (7767 líneas, sin crecer); 0 cambios en `src/`. Quedan solo known failures de núcleo/apple enrutados a M16, sin enmascarar.
 - **Rama/worktree:** `feature/plugins-agnosticos-y-telemetria-m15a`, `.worktrees/m15a`.
-- **Tool calls usados:** ~100 (presupuesto agotado; no iniciar más trabajo de migración).
+- **Tool calls usados:** ~35 (dentro del presupuesto de 100).
 
 ## Hecho (M15a-2)
 
 - `test_outlook.py`: imports a `mailquery_plugins.outlook`/`BackendRegistry`/harness; `_OutlookCliCase` y `_OutlookCommandCase` inyectan registro con `BackendRegistry` fake (factory reconstruye `OutlookBackend` sobre el `PluginContext` del núcleo); `_backend`/`_app`/`_oc` migrados; scopes `outlook:`; errores planos; `W_STORE_EXCLUDED`/`excluded_reason`; doctor dividido (`checks` núcleo + `plugins[].checks`); schema 3/cursors; `quote_segments` vía `body_from_row`; helpers extraídos al harness para no crecer.
 - `tests/fakes/run_cli.py`: inyecta `registry_for(home, fake)` y parchea `mailboxes.get_drive_type`; ya no usa `cli.main(..., backend=...)`.
 - `tests/fixtures/outlook_cli_harness.py`: `context_for`, `outlook_backend`, `entry_for`, `registry_for`, `run_cli`, `run_with_backend`, `error_message`, `assert_internal`, `uid_of_entry`, `scope_toml`, helpers de fixtures.
+- Relanzamiento #1: cerradas las aserciones mecánicas restantes: warnings `W_STORE_EXCLUDED` en candidates/default/body/new (`_matrix_store_warning`/`_SHARED`; stores excluidos solo en `warnings`, no en `accounts`); `OutlookDoctorTests` (`__core__`/`__plugins__`/`__warnings__`, detalle `E_OUTLOOK_COM_UNAVAILABLE`, texto `8/12`); logs OL-29 (`drivers=outlook`, 1 línea de conexión, `code=E_USAGE`); OL-20 `location`; OL-37 comprueba `READONLY_MEMBERS`; OL-25 warnings; OL-31.05 uid `apple_mail:`; `run_new`, `TABLE_CHUNK_ROWS` (`outlook.messages`), `Session` en errores COM, warning S/MIME sin doble prefijo, quote plain con `plain_text_quotes`, boundary con `body_html`, OL-32.03 cache en home del test.
 
-## Pendiente
+## Gate y fallos abiertos
 
-1. Completar aserciones mecánicas restantes en `test_outlook.py` (ver fallos del último log filtrado): warnings esperados `W_STORE_EXCLUDED` en tests de candidates/default (`_SHARED`/`_matrix_store_warning`), `OutlookDoctorTests` (helpers ya devuelven `__core__`/`__plugins__`/`__warnings__` pero faltan expectativas), logs OL-29 (`drivers=outlook`, línea de conexión ya no aparece 6 veces), `OL-20` clave `location`/source, `OL-37` test de fuente com_proxy, `OL-25` warnings, `OL-31.05` comparación Apple (golden/Apple bug), `OL-32/35/36/40` ya en known failures de núcleo.
-2. **Known failures de núcleo (D-05, no enmascarar)** registrados en `evidencia/M15a.md` y brief: watchdog timeout Outlook (~10 tests, hang ~60s), `MessageNotFound` swallow (~15), `parse_native_id` no llamado en show (~20), `com_call_failed`→`E_PLUGIN_FAILED` (OL-03.04/35.11/40.05), goldens de error TC-09.03/04 (fuera de write scope). Propuestas M16 en `work/M15a-proposals.md` §6.
-3. **Gate:** no re-ejecutado completo tras el último pase; último filtrado (303 no-hang) en `/tmp/mplan-plugins-agnosticos-y-telemetria/m15a2-final-filtered.log` (`Ran 303 tests in 12.965s; FAILED (failures=80, errors=4, skipped=1)`). Ejecutar `python3 scripts/run-test.py one tests/test_outlook.py tests/test_plugins.py tests/test_backends.py tests/test_body_sources.py tests/test_uid.py` (los timeout tardan ~60s cada uno y fallan known) y `verify-milestone.py ...`.
-4. Bugs apple_mail preexistentes (fase 1) siguen enrutados a M16.
+- `one` (5 módulos): `Ran 456 tests in 326.679s; FAILED (failures=82, skipped=1)` — log `/tmp/mplan-plugins-agnosticos-y-telemetria/m15a2-r1-gate.log`. Todos los fallos son known failures de D-05; 1 skip preexistente de host.
+- Known failures de núcleo (M16): watchdog timeout (~10), `MessageNotFound` swallow (`OL-35.*`, `OL-34.04`, `OL-31.06`, `OL-40.01/05`), `parse_native_id` no llamado en show (`OL-32.01/02/04–06`, `OL-36.02/03`), `com_call_failed`→`E_PLUGIN_FAILED` (`OL-03.04`, `OL-35.11`, `OL-40.05`, `test_com_internal_error_*`), goldens `TC-09.03/09.04` (fuera de write scope).
+- apple_mail preexistentes (fase 1): `parse_native_id` int|str (UT-UID-03.01, 18 UT-AM, `OL-31.05` attachment) y fallback `HTMLBody`→`Body` (UT-BOD-02.06).
+- `verify-milestone.py` ejecutado en el commit de cierre; evidencia actualizada.
 
 ## Próximo comando
 

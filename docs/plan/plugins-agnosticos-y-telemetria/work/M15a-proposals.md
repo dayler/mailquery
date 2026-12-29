@@ -55,3 +55,12 @@ M15a no ejecuta `cov`: no hay módulos `src/` tocados y el brief no la incluye; 
 3. **`run_show` no valida `parse_native_id`.** `src/mailquery/search.py` solo llama `find_message`; `parse_native_id` solo se invoca en `attachments/engine.py`. Fix: validar la parte nativa del uid con `driver.parse_native_id` en `show` (y mapear `invalid_uid` a `E_USAGE`).
 4. **Razón `com_call_failed` sin mapa.** `com_proxy.UNEXPECTED_COM_REASON = "com_call_failed"` no está en `_BASE_REASON_CODES`; `map_plugin_error` lo colapsa a `E_PLUGIN_FAILED` (exit 3) en vez de `E_INTERNAL` (exit 1). Fix: mapear la razón o usar `Reason` compatible.
 5. **Goldens de error TC-09.03/09.04** conservan `payload["error"]`; actualizar goldens al sobre plano (fuera del write scope de M15a).
+
+## 7. Cierre M15a-2 (relanzamiento #1)
+
+**Destino:** `BITACORA.md`, brief M15a (fase 2 ✅), `work/M16-proposals.md`.
+
+- Gate final de los 5 módulos: `Ran 456 tests in 326.679s; FAILED (failures=82, skipped=1)`, todos los fallos en los known failures de §6 y bugs apple preexistentes; 0 `errors`; 1 skip preexistente de host. `test_outlook.py` queda en 7767 líneas (sin crecer) y 0 cambios en `src/`.
+- Manifestaciones adicionales del `MessageNotFound` swallow (mismo fix de §6.2): `OL-34.04` y `OL-31.06` (show/attachment con uid prefijado válido sin fila crean cache pero devuelven exit 3 `E_PLUGIN_FAILED`; con el fix volverán a exit 2 `E_USAGE` not-found).
+- `OL-31.05` (comparación Apple) queda fallando por el bug preexistente de `apple_mail` `parse_native_id` int|str (§3.1), no por claves JSON: el uid `apple_mail:2714` ya se rechaza/valida por el núcleo y el show pasa; falla `attachment`.
+- `test_com_internal_error_is_logged_with_traceback` cae por el mismo `com_call_failed` sin mapa de §6.4.
