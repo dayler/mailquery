@@ -10,7 +10,7 @@
 
 ## Shared documents
 
-Written only by the orchestrator; the subagent proposes changes in `work/M<NN>-proposals.md`:
+Written only by the orchestrator (or `scribe`); the subagent proposes changes in `work/M<NN>-proposals.md` and never modifies `work/execution-log.jsonl` (or `work/bitacora.jsonl`):
 
 - <master plan, this file, traceability, decisions, log>
 - `<SPEC>`
@@ -36,15 +36,7 @@ Written only by the orchestrator; the subagent proposes changes in `work/M<NN>-p
 
 ## Evidence
 
-Written and committed by the subagent in `evidence/M<NN>.md` (and indexed in its ≤ `final-message-lines` final message), with shared-doc proposals in `work/M<NN>-proposals.md`:
-
-- Command and summary line of the full suite, with the commit.
-- Command and summary line of each milestone group run alone.
-- Goldens created or changed and why, or "none".
-- New tests with their ID and the AC they cover.
-- Output of `git diff --check` and `git diff --stat` against the batch base.
-- Coverage of the touched modules.
-- Risks, accepted debt, decisions applied and pending items.
+Written and committed by the subagent in `evidence/M<NN>.md` (`<= evidence-max-lines`, default 35 lines; indexed in its `<= final-message-lines` final message), with shared-doc proposals in `work/M<NN>-proposals.md`. Follow the compact skeleton in `assets/companions.md` (`Git`, `one`, `cov` or `deferred (<reason>)`, `suite`, `ACs -> tests`, `Goldens`, `Risks / debt / decisions / pending`). Never include `git diff --stat` tables, per-file line-count tables, prose per test method, or repeated standard commands. Verify before closing with `verify-milestone.py --evidence evidence/M<NN>.md --proposals work/M<NN>-proposals.md` (and optionally `--emit-evidence` beforehand to scaffold objective fields).
 
 ## Redaction
 
