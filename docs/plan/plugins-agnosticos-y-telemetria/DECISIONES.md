@@ -42,6 +42,12 @@ Ninguna. Todas las preguntas de diseño quedaron resueltas en ambas UCs aprobada
 
 - **D-11. Guard de importación de `cli` en `tests/test_packaging.py` (transitorio, reparación en M13).** M11 retiró de `search.py` los símbolos `_excluded_store_error`, `_config_for_driver`, `_resolved_scope` y `_store_excluded_warning`, que `cli.py` (L95–110) aún importa; hasta que M13 migre `cli.py` a `search_plugins.open_for_uids(..., command=...)`, `import mailquery.cli` lanza `ImportError`. Para no romper la puerta de packaging, `tests/test_packaging.py` añadió un guard `try/except ImportError` (L31–34) que deja `cli = None`, y `@unittest.skipIf(cli is None, ...)` (L393/L833) sobre DOC-17.03 (def L394) y DOC-28.01 (def L834). En el checkout principal la puerta de packaging da 38 OK, `skipped=2`. Regresión transitoria BY DESIGN bajo R-01; M13 retira el guard y los `skipIf`, y DOC-17.03/28.01 se reanudan solos. PKG-01.02 (entry points) SÍ corrió. Aceptado bajo R-01/D-05.
 
+## Desviaciones aceptadas en el lote 4
+
+- **D-12. Known-failure UT-RMT-05.05 (M15d) = regresión de núcleo.** `attachments/engine.py::_reason_error` pierde `hint`/`detail` con `PluginError(Reason.TIMEOUT)`; registrado sin enmascarar, fix enrutado a M16 (`work/M15d-proposals.md` §1).
+- **D-13. Known-failures de núcleo M15a/M15c/M15e enrutados a M16.** Watchdog Outlook, `MessageNotFound` swallow (`runtime._execute`), `parse_native_id` en show, `com_call_failed`, apple_mail int/str (`recipients`/`parse_native_id`), goldens TC-09.03/04; sin skip ni aserciones debilitadas (`work/M15a-proposals.md` §6/§7, M15c, M15e §2).
+- **D-14. Split de M16 (aprobado por el dueño 2026-12-28).** El brief de M16 solo cubría AST+versión+docs UC1, pero D-05/MASTER-PLAN exigen suite 100% verde al cerrar lote 4. Se divide en partes secuenciales: M16-1 fixes de núcleo (src; sub-split por área si ≥4 archivos) y M16-2 AST+versión 3.0.0a9+docs UC1+suite/cov verde. Un explorer consolida las propuestas M14b/M15a–e en `work/M16-core-fixes-spec.md`; el orquestador revisa los briefs. Mantiene 23 milestones (partes, no milestones nuevos).
+
 ## Riesgos
 
 - **R-01. Regresiones temporales entre M01 y M15e.** Mitigación: D-05 y D-06 (shims temporales hasta M13, gates unitarios no-CLI en M01–M12, migración dedicada en paralelo de tests CLI legados en M15a–M15e, primer push al PR solo al cerrar M16 con suite 100 % verde).
