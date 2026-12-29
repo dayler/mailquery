@@ -7,7 +7,7 @@ Requisitos: AC-03 · Archivo: `tests/test_config.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `[scope."apple_mail:you@icloud.com"]` ⇒ driver `apple_mail`, cuenta resuelta dentro de sus cuentas. |
-| .02 | P | `[scope."you@icloud.com"]` ⇒ driver nativo del SO. |
+| .02 | N | Bloque `[scope."<cuenta>"]` sin `<driver>:` ⇒ `E_CONFIG_INVALID` (exit 2); la resolución prefijada `<driver>:<cuenta>` se cubre en `test_ut_drv_01_02_prefixed_fixture_config_resolves_the_native_driver`. |
 | .03 | P | Etiqueta con `:` declarada con prefijo explícito funciona; sin prefijo ⇒ `E_DRIVER_UNKNOWN` (limitación documentada). |
 | .04 | N | Driver con mayúsculas, guion, vacío o > 64 ⇒ `E_DRIVER_UNKNOWN`. |
 | .05 | N | Driver bien formado pero no instalado ⇒ `E_DRIVER_UNKNOWN`; todos los comandos de datos fallan (no se ignora). |
@@ -20,10 +20,10 @@ Requisitos: AC-03 · Archivo: `tests/test_config.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Backend interno: label, email único y UUID completo/prefijo ≥ 8 dentro del driver. |
+| .01 | P | Backend interno (`apple_mail`): label, email único y UUID completo/prefijo ≥ 8 dentro del driver; una cuenta presente solo en la base de etiquetas es visible sin carpetas. |
 | .02 | P | Plugin: `label`/`uuid` opacos, incluido label corto (< 8) que en un backend interno sería ambiguo. |
 | .03 | N | Cuenta inexistente ⇒ `E_CONFIG_ACCOUNT_UNKNOWN`; ambigua ⇒ `E_ACCOUNT_AMBIGUOUS`. |
-| .04 | N | Store excluido de Outlook declarado ⇒ `W_STORE_EXCLUDED` con la etiqueta/ruta, sin abortar. |
+| .04 | N | Cuenta con `excluded_reason` se omite sin abortar; el `W_STORE_EXCLUDED` lo emite el plugin por `context.emit_warning` (sin lista `excluded` en `resolve_scope`). |
 
 
 #### UT-DRV-03 — Driver instalado no declarado
@@ -56,14 +56,8 @@ Requisitos: AC-02, AC-18 · Archivo: `tests/test_cli.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Orden de chequeos de macOS y de Windows con `driver` tras `home`. |
-| .02 | P | `detail` por driver con `api`, `pkg`, `network`, `readonly`, `body_local`, `attachments` y `native_order`. |
-| .03 | N | Un driver declarado incompatible ⇒ `driver` `ok=false` con motivo/hint; `config` `not evaluated: driver failed`; exit 0. |
-| .04 | N | `config.toml` inválido ⇒ `driver` valida solo el nativo con `declared drivers: unknown (config failed)`; el error lo reporta `config`. |
+| .02 | P | `detail` por driver con `graph (api=1; pkg …; network=…; readonly=…; body_local=…; attachments=…; native_order=…)`. |
 | .05 | P | Sin config o sin bloques ⇒ `driver` valida el nativo con `no declared drivers`. |
-| .06 | N | Varios drivers declarados (nativo + plugin) ⇒ `detail` los lista todos; si uno falla, `driver` falla y `config` no se evalúa; la sección del plugin resuelve sus propios bloques. |
-| .07 | N | `driver` y `schema`/`stores` fallan a la vez ⇒ `config` informa `not evaluated: driver failed` (el driver se evalúa primero); `schema`/`stores` conservan su dependencia del backend nativo. |
-| .08 | P | `driver` aparece exactamente en la posición 3 de la lista ordenada, tanto en macOS como en Windows (plataforma parcheada). |
 
 
 #### UT-PL-01 — Registro de drivers
@@ -200,7 +194,6 @@ Requisitos: RF-112, RF-114, RF-117, AC-179, AC-182, AC-188, AC-189 · Archivo: `
 | .14 | N | `PluginError` del constructor se mapea con `plugin_code`; fallo genérico del constructor ⇒ `E_PLUGIN_INCOMPATIBLE`; `MailqueryError` del constructor se propaga; la carga del entry point se cachea. |
 | .15 | N | Fallos de importación: `ImportError` y excepción genérica ⇒ `E_PLUGIN_INCOMPATIBLE`; `PluginError` ⇒ código mapeado con `plugin_code`; `MailqueryError` se propaga. |
 | .16 | N | `registry.py` sin `INTERNAL_TARGETS`, `INTERNAL_CAPABILITIES`, `_internal_available`, `RESERVED_DRIVER_NAMES`, `sys.platform`, `platform.system` ni imports de `mailquery.backends`; `paths.py` y `cli_style.py` sin `sys.platform`/`platform.system`. |
-| .17 | N | Shim `backends/__init__.py` solo importa `__future__` y `typing` a nivel de módulo (AST); sus stubs `get_backend`/`backend_class` lanzan `RuntimeError`. |
 | .18 | P/N | `paths.py`: `path_limits()` delega en `_platform`; layout `cache_root`/`message_dir`/`attachment_path`; fallback a `stable_identifier` por componente y por ruta; validación de `sanitized_name`; rechazo de uid vacío/sin driver/sin nativo/no prefijado (`E_USAGE`). |
 | .19 | P | `cli_style.py`: `supports_color` delega en `_platform`; variantes de `TerminalStyle` (colores, glifos ASCII/Unicode, reglas, pasos, `for_stream`). |
 
@@ -246,3 +239,15 @@ Requisitos: RF-115, RF-118, AC-185, AC-187 · Archivo: `tests/test_config_reorg.
 | .02 | P | Bloque prefijado conserva `driver`/`account`. |
 | .03 | P | `excluded_reason` omite la cuenta declarada sin `E_CONFIG_ACCOUNT_UNKNOWN` ni entrada en `excluded` (sin doble `W_STORE_EXCLUDED`). |
 | .04 | N | Etiqueta no legible ⇒ `E_CONFIG_ACCOUNT_UNKNOWN` y el UUID resuelve. |
+
+#### UT-PL-12 — Store de Apple Mail entre hilos, eco de claves y `parse_native_id`
+
+Requisitos: RF-50, RF-118, AC-181, AC-186 · Archivo: `tests/test_apple_mail_plugin.py`
+
+**Tabla: Casos de UT-PL-12**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Store real de Apple Mail bajo `execution="worker_thread"`: `call_driver` con `mailboxes` y `query` sobre el fixture comparten la conexión SQLite sin fallo de afinidad de hilo. |
+| .02 | P | `recipients()` devuelve claves en la misma representación pedida (`int`/`str`), consultando con `int`, y el mismo contenido `to`/`cc`. |
+| .03 | P | `parse_native_id` devuelve `int` y es aceptado por el validador del núcleo. |

@@ -82,12 +82,8 @@ mailquery/                          # raíz del repo (https://github.com/dayler/
 │   │   ├── __init__.py             # reexporta la API 1 (estable)
 │   │   └── api.py                  # PLUGIN_API, Reason, PluginError, PluginContext, PluginNativeIds, capacidades
 │   └── backends/
-│       ├── __init__.py             # get_backend(...), backend_class(...), BackendRegistry
 │       ├── registry.py             # descubrimiento/validación/carga perezosa de drivers
-│       ├── base.py                 # MailBackend (protocolo v1), filas TypedDict, ExcludedStoreError, MessageNotFound
-│       ├── apple_mail.py           # AppleMailBackend (SQL + helpers de Apple Mail)
-│       ├── outlook.py              # OutlookBackend: stores, carpetas, items y cuerpos (sin win32com)
-│       └── outlook_com.py          # único módulo que importa win32com: detección, proxy, vigilante
+│       └── base.py                 # MailBackend (protocolo v1), filas TypedDict, MessageNotFound
 └── tests/
     ├── __init__.py                 # añade src/ a sys.path
     ├── fixtures/
@@ -106,7 +102,7 @@ mailquery/                          # raíz del repo (https://github.com/dayler/
     ├── test_uid.py                 # UT-UID-01..03: formato y parseo del uid prefijado
     ├── test_native_ids.py          # UT-NID: ids cortos, caché, concurrencia y errores
     ├── test_show_native_id.py      # UT-SNI: --show-native-id en show
-    ├── test_backends.py            # contrato de MailBackend, get_backend, AppleMailBackend
+    ├── test_backends.py            # contrato de MailBackend y AppleMailBackend
     ├── test_outlook.py             # backend Outlook sobre el fake (casos OL-*)
     ├── test_config.py
     ├── test_store.py
@@ -124,6 +120,8 @@ mailquery/                          # raíz del repo (https://github.com/dayler/
     ├── test_packaging.py           # pyproject.toml, versión y entry points (TC-06, PKG-01/02)
     └── test_smoke.py               # SMOKE contra el cliente real, solo lectura; se salta donde no aplica
 ```
+
+Los plugins `apple_mail` y `outlook` viven en `src/mailquery_plugins/` (hermano de `src/mailquery/`): `apple_mail/` (store, emlx, accounts, backend) y `outlook/` (COM, cuerpos, adjuntos, backend).
 
 Los dos adaptadores internos (`apple_mail`, `outlook`) implementan el protocolo
 v1 completo, incluidos `parse_native_id` y las operaciones de adjuntos, y se
@@ -157,7 +155,7 @@ Reglas globales:
 - Solo **biblioteca estándar** de Python ≥ 3.11, con dos excepciones: `css-inline`,
   que **únicamente** puede importar `src/mailquery/output.py`, y `pywin32` (solo
   Windows), que **únicamente** puede importar
-  `src/mailquery/backends/outlook_com.py`. Sin red, sin AppleScript/osascript,
+  `src/mailquery_plugins/outlook/com_client.py`. Sin red, sin AppleScript/osascript,
   sin escribir nada en `~/Library/Mail` ni en el cliente de correo. Invariante
   I-1 (PRD §4).
 - Pruebas: ver §8 (comandos, convención de nombres, fixtures, goldens y CI).
@@ -177,14 +175,14 @@ Reglas globales:
 ```text
 errors  logging_setup  output          (base, sin imports internos)
    ↑          ↑           ↑
-   │       backends/base (solo stdlib: MailBackend, ExcludedStoreError, MessageNotFound,
-   │       │             Uid/LegacyUid, filas TypedDict; importa plugins/api)
+   │       backends/base (solo stdlib: MailBackend, MessageNotFound, Uid/LegacyUid,
+   │       │             filas TypedDict; importa plugins/api)
    │       ↑
 plugins/api, plugins/__init__ (SQL/CLIENTE ajenos al núcleo: PLUGIN_API, Reason,
    │       PluginError, PluginContext y tipos de capacidades; stdlib y native_ids)
    │       ↑
    │    backends/registry (→ plugins/api, errors; importlib.metadata; sin importar
-   │       │               implementaciones de backend, store ni cli)
+   │       │               implementaciones de plugin, store ni cli)
    │       ↑
    │    backends/base
    │       ↑
@@ -192,22 +190,17 @@ plugins/api, plugins/__init__ (SQL/CLIENTE ajenos al núcleo: PLUGIN_API, Reason
    │       │                                   MailBackend solo perezosos/TYPE_CHECKING)
    │          ↑                                   ↑
    │          │                                   │
-accounts, store, emlx   (Apple Mail; → errors, logging_setup, output)
+src/mailquery_plugins/apple_mail (accounts, store, emlx, backend; → errors,
+        logging_setup, output, plugins)
+src/mailquery_plugins/outlook (com_client/com_proxy/cuerpos/backend; → errors,
+        logging_setup, output, native_ids, plugins; win32com perezoso)
         ↑
-backends/apple_mail (→ base, emlx, accounts, store, errors)
-backends/outlook_com (→ errors, logging_setup; win32com/pythoncom/pywintypes perezosos;
-                      config y cli solo dentro de funciones)
-backends/outlook (→ base, outlook_com, output, errors, native_ids, plugins)
-        ↑
-backends/__init__ ──→ apple_mail | outlook (import perezoso solo en win32)
-        ↑
-       cli ──→ backends, config, errors, logging_setup, native_ids, output, search, state
+       cli ──→ backends/registry, config, errors, logging_setup, native_ids, output, search, state
         │
         └──→ mcp_server ──→ errors, logging_setup, output
                           └─→ cli.build_parser (import perezoso)
 
-search (→ config, output, errors, state, backends/base [ExcludedStoreError];
-        MailBackend solo en TYPE_CHECKING)
+search (→ config, output, errors, state, backends/base; MailBackend solo en TYPE_CHECKING)
    ↑
   cli
 ```
@@ -215,26 +208,22 @@ search (→ config, output, errors, state, backends/base [ExcludedStoreError];
 Reglas:
 
 - `search.py` y `config.py` solo conocen la interfaz `MailBackend`
-  (`backends/base.py`): no importan `store`, `emlx`, `accounts`, `apple_mail`
-  ni `outlook*`, y no usan `sqlite3`.
+  (`backends/base.py`): no importan `mailquery_plugins` ni implementaciones de
+  plugin, y no usan `sqlite3`.
 - `config.py` importa `uid` (validación de nombres de driver) y usa
   `BackendRegistry.is_installed` para validar el prefijo de `[scope]`: importa
   `backends/registry.py` perezosamente (dentro de `load_config`) y solo cuando
   un bloque declara prefijo, así que un `config.toml` sin prefijos no crea el
-  registro. No importa implementaciones de backend ni abre el store.
-- `store.py`, `emlx.py` y `accounts.py` (Apple Mail) solo los importa
-  `backends/apple_mail.py`.
+  registro. No importa implementaciones de plugin ni abre el store.
+- `store`, `emlx` y `accounts` de Apple Mail viven en `mailquery_plugins/apple_mail/` y solo los importa el backend de ese plugin.
 - `state.py` importa `mailquery.uid` y `errors` (no `backends.base`) y recibe
   la comprobación de drivers instalados como argumento (`is_installed`, la del
   `BackendRegistry`); no importa ningún backend concreto.
-- `backends/__init__.py` elige el backend por plataforma e **importa
-  `outlook` solo en `win32`** (import perezoso dentro de la función): ninguna
-  otra plataforma importa jamás `win32com`.
-- **Solo `backends/outlook_com.py` puede importar `win32com`**; `outlook.py` y
-  el resto del paquete no.
+- `mailquery.backends` no selecciona driver por plataforma: el registro descubre los entry points y `apple_mail`/`outlook` son plugins normales; `win32com` solo se importa dentro de `mailquery_plugins/outlook/com_client.py` y nunca en otras plataformas.
+- **Solo `mailquery_plugins/outlook/com_client.py` puede importar `win32com`**; el resto de módulos no.
 - `cli` es el único que escribe `stdout`/`stderr` (salvo el protocolo MCP, que
   `mcp_server.py` escribe en el `stdout` que recibe), el único que decide exit
-  codes y el único que construye el backend (`get_backend`) y lo cierra.
+  codes y el único que abre los drivers con el registro y los cierra.
 - `mcp_server.py` no importa drivers, plugins, `config`, `search`, `state` ni
   `backends`: solo `errors`, `logging_setup`, `output` y `__version__`, más
   `cli.build_parser` de forma perezosa (dentro de `_default_parser`). `cli` lo
@@ -248,9 +237,9 @@ Reglas:
   sin imports internos), y `search.py` importa el helper `plugins.wrap_driver`
   (envoltura de llamadas, no una implementación de backend).
 - `backends/registry.py` no importa `apple_mail` ni `outlook`: la carga es
-  perezosa y solo importa el driver que se pide (`load`). El registro usa una
-  tabla estática de metadata para los backends internos, de modo que listarlos
-  (y `--version`) no importa sus módulos.
+  perezosa y solo importa el driver que se pide (`load`). El registro lee solo
+  metadata de entry points, de modo que listarlos (y `--version`) no importa sus
+  módulos.
 - `uid.py` importa solo `errors` y stdlib: se puede validar un `uid` antes de
   crear el home, leer `config.toml` o abrir el store.
 - `native_ids.py` importa solo `errors`, `uid` y stdlib (`hashlib`, `sqlite3`),
@@ -535,29 +524,33 @@ store (RNF-12). `plugins/__init__.py` reexporta `plugins/api.py`:
 
 - `PLUGIN_API = 1`: versión cerrada del contrato (`plugin_api`).
 - `ENTRY_POINT_GROUP = "mailquery.backends"`: grupo de entry points del registro.
-- `Reason(str, Enum)`: enum **cerrado** de `reason` con los valores de §12.6:
-  `invalid_uid`, `not_found`, `not_local`, `not_downloaded`, `unsupported`,
-  `corrupt`, `smime`, `unreadable`, `network`, `permission`, `auth`, `busy`,
-  `timeout`.
+- `Reason(str, Enum)`: enum **cerrado** de `reason` con los 19 valores de §12.6 (los 13 motivos base de cuerpo/adjunto más `os_incompatible`, `client_not_running`, `client_unsupported`, `dependency_missing`, `store_not_found` y `schema_unsupported`).
 - `PluginError(reason, hint="", detail="", log_message="")`: excepción del
   plugin; expone `.reason` (normalizado a `Reason` cuando es válido), `.hint`,
   `.detail`, `.log_message`. El plugin **nunca** elige `code`/`exit`: un
   `reason` desconocido se conserva para que el núcleo lo mapee a
   `E_PLUGIN_FAILED`.
-- `PluginContext(home, tmp_dir, native_ids=None)`: dataclass congelado con las
-  rutas que el núcleo entrega al plugin (`home` = `~/.mailquery`, `tmp_dir` =
-  `~/.mailquery/tmp`) y el acceso a la caché de ids nativos, que se abre en su primera operación, para el driver del
-  plugin (`PluginNativeIds`), que el núcleo cierra al terminar; `None` cuando
-  no se ofrece, como en los chequeos de `doctor`. El plugin no abre la base ni
-  puede elegir otro driver.
+- `PluginContext`: dataclass congelado con los servicios y rutas que el núcleo entrega al plugin (`driver`, `home` = `~/.mailquery`, `tmp_dir` = `~/.mailquery/tmp`, `short_id`, `native_ids` = `PluginNativeIds` que se abre en su primera operación y se cierra al terminar, `emit_warning`, `log_event` y `abort_on_timeout`). El plugin no abre la base ni puede elegir otro driver.
 - `short_id(text, length)`: reexportado de `mailquery.native_ids`; cálculo del
   id corto de un `<native_id>`.
 - Tipos de capacidades: `Capabilities` (`TypedDict`) y los alias
   `ReadOnlyMode`, `AttachmentsMode`, `NativeOrder`; constantes
   `CAPABILITY_KEYS`, `READONLY_MODES`, `ATTACHMENTS_MODES`, `NATIVE_ORDERS`,
-  `RESERVED_DRIVER_NAMES`, `DRIVER_NAME_PATTERN`, `DRIVER_NAME_MAX_LENGTH`.
+  `DRIVER_NAME_PATTERN`, `DRIVER_NAME_MAX_LENGTH`.
 - `DriverMetadata` (`TypedDict`): `driver`, `plugin_api`, `version`,
   `capabilities`, `internal` (este último lo añade el registro).
+
+**Tabla: Campos de `Capabilities`**
+
+| Campo | Tipo | Valores / default |
+|---|---|---|
+| `network` | `bool` | acceso a red del plugin |
+| `readonly` | `structural` \| `promise` | estrategia de solo lectura declarada |
+| `body_local` | `bool` | el cuerpo está disponible en local |
+| `attachments` | `local` \| `remote` \| `none` | materialización de adjuntos |
+| `native_order` | `numeric` \| `text` | tipo de `native_order_key` |
+| `execution` | `worker_thread` \| `direct` | opcional; ausente ⇒ `worker_thread` |
+| `accepts_uuid_prefix` | `bool` | opcional; ausente ⇒ `False` (cuenta opaca, prefijo de UUID no resuelto); `True` ⇒ prefijo ≥ 8 caracteres resuelto |
 
 **Protocolo de errores de plugin y timeout de metadatos (§12.6, RF-50,
 RNF-15/RNF-21).** El núcleo posee `code`, `exit` y la plantilla de `message`; el
@@ -659,10 +652,9 @@ y nunca `hint`/`detail`, sin traceback (el traceback queda solo para
 
 ### `backends/registry.py`
 
-`BackendRegistry(*, platform=None, entry_points=None)`: descubrimiento,
+`BackendRegistry(*, entry_points=None)`: descubrimiento,
 validación y carga perezosa de los drivers (AC-01/AC-02). Descubre el grupo
-`mailquery.backends` con `importlib.metadata` y fusiona un **fallback estático**
-de `apple_mail`/`outlook` para desarrollo/CI sin `pip install`. `entry_points`
+`mailquery.backends` con `importlib.metadata`, sin fallback estático. `entry_points`
 es la inyección de tests; con `None` usa `installed_entry_points()` (seam
 parcheable, también usado por `--version`).
 
@@ -674,28 +666,28 @@ parcheable, también usado por `--version`).
 | `declared(drivers)` | `list[DriverMetadata]` validada en el orden pedido; driver no instalado ⇒ `E_DRIVER_UNKNOWN` (2) |
 | `info(driver)` | `DriverMetadata` validada de un driver; importa solo ese plugin y una única vez |
 | `load(driver)` | objeto del entry point (clase o factoría) de **un** driver; import fallido ⇒ `E_PLUGIN_INCOMPATIBLE` (3) |
-| `open(driver, *, context=None)` | instancia del driver ya cargado: el entry point externo se invoca con un `PluginContext` posicional; los internos, sin argumentos; un fallo del constructor ⇒ `E_PLUGIN_INCOMPATIBLE` (3) |
+| `open(driver, *, context=None)` | instancia del driver ya cargado: el entry point se invoca con un `PluginContext` posicional; un fallo del constructor ⇒ `E_PLUGIN_INCOMPATIBLE` (3) |
 | `open_drivers(drivers, *, context=None)` | `dict[driver → instancia]` en el orden pedido; los abre el CLI antes de `event=start` |
-| `versions(platform=None)` | `list[(driver, version)]` alfabética para `--version`; filtra los internos por plataforma (DP-02) |
+| `versions()` | `list[(driver, version)]` alfabética para `--version`, sin filtro por plataforma (DP-02) |
 
 Validación: `driver` debe cumplir `[a-z0-9_]{1,64}`, ser único (duplicado ⇒
 `E_PLUGIN_INCOMPATIBLE`) y no ser un nombre reservado de un plugin; el objeto
 cargado debe exponer `driver` (igual al nombre del entry point), `plugin_api = 1`
-y un mapa de capacidades válido (si no ⇒ `E_PLUGIN_INCOMPATIBLE`, con
-`expected 1, found <n>` en el hint). Metadata estática: `INTERNAL_TARGETS` y
-`INTERNAL_CAPABILITIES`; versión con `package_version()` (metadata de la
+y un mapa de capacidades válido, incluido `accepts_uuid_prefix` booleano si está
+presente (si no ⇒ `E_PLUGIN_INCOMPATIBLE`, con `expected 1, found <n>` en el
+hint). Versión con `package_version()` (metadata de la
 distribución, o `mailquery.__version__` en desarrollo). `--version` usa
 `versions()` y **no importa ningún módulo de plugin**. El grupo se declara en
 `pyproject.toml` (`[project.entry-points."mailquery.backends"]`: `apple_mail =
-"mailquery.backends.apple_mail:AppleMailBackend"` y `outlook =
-"mailquery.backends.outlook:OutlookBackend"`); un plugin externo se registra en
+"mailquery_plugins.apple_mail:AppleMailBackend"` y `outlook =
+"mailquery_plugins.outlook:OutlookBackend"`); un plugin externo se registra en
 el mismo grupo con `"<nombre> = <paquete>.<módulo>:<clase>"`.
 
 **Convención de instanciación (API 1):** el objeto del entry point es una
-clase o una factoría; el núcleo lo invoca con **un** `PluginContext(home,
-tmp_dir)` posicional (nunca con keywords ni con argumentos extra) y espera un
+clase o una factoría; el núcleo lo invoca con **un** `PluginContext` posicional
+(nunca con keywords ni con argumentos extra) y espera un
 objeto que implemente `MailBackend`. Un entry point que ya devuelve una
-instancia se usa tal cual; los drivers internos se instancian sin argumentos.
+instancia se usa tal cual.
 Solo se cargan los drivers declarados en `[scope]` (o el nativo cuando
 corresponde); un driver declarado que no importa o no arranca aborta el comando
 con `E_PLUGIN_INCOMPATIBLE` (3) y sin resultados parciales.
@@ -724,11 +716,12 @@ sin el prefijo del driver; un driver que no la aporta la omite o la deja en
 mantiene para `BodyRow`; `AttachmentMetadataRow(index, name, size_bytes,
 native_order_key, unavailable_reason)` es la lista ordenada de adjuntos.
 No hay `StateUidError` (el estado valida sus uids en `state.py`);
-`ExcludedStoreError(entry)` (subclase de `LookupError`) sigue igual.
+`ExcludedStoreError` se retiró: la exclusión se informa con `W_STORE_EXCLUDED`.
 `MessageNotFound(hint="")` (subclase de `LookupError`): la lanza `find_message`
 cuando el driver sabe que el mensaje no existe; `hint` es el texto que el comando
 muestra con su error de "no encontrado", y el núcleo conserva el código
-`E_USAGE` y el mensaje. Lanzada por un plugin se informa como `E_PLUGIN_FAILED`.
+`E_USAGE` y el mensaje. Lanzada por un plugin se propaga igual, sin convertirse
+en `E_PLUGIN_FAILED`.
 
 `BodyRow` lleva además cinco claves **opcionales** (`NotRequired`): `hidden_chars`
 (caracteres que omitieron los elementos ocultos del HTML del cuerpo),
@@ -761,7 +754,7 @@ protocolo v1: no está en la ABC ni en `plugin_api`.
 |---------|----------|
 | `driver` (propiedad) | `"apple_mail"`, `"outlook"` o el nombre del plugin |
 | `plugin_api` (propiedad) | `1` (API 1) |
-| `capabilities` (propiedad) | `{network, readonly, body_local, attachments, native_order}` |
+| `capabilities` (propiedad) | `{network, readonly, body_local, attachments, native_order}` más los opcionales `execution` y `accepts_uuid_prefix` |
 | `native_order` (propiedad) | `capabilities["native_order"]`, `numeric` o `text` |
 | `describe()` | dict de versión para el log y `doctor` |
 | `accounts()` | `list[AccountRow]`: cuentas candidatas, base de `[scope]` |
@@ -772,11 +765,11 @@ protocolo v1: no está en la ABC ni en `plugin_api`.
 | `duplicate_counts(mailbox_ids)` | `dict`: copias por clave global (`duplicate_count`) |
 | `recipients(uids)` | `dict[LegacyUid, Any]`: to/cc por uid |
 | `attachment_names(uid)` | `list[str]` |
-| `find_message(uid)` | `(MessageRow, MailboxRow o None)` o `None`; uid de un store excluido ⇒ `ExcludedStoreError` |
+| `find_message(uid)` | `(MessageRow, MailboxRow o None)` o `None`; uid de un store excluido ⇒ mensaje no encontrado (`E_USAGE`) |
 | `load_body(row)` | `BodyRow`; nunca dispara descargas; S/MIME ⇒ `readable=False` |
 | `parse_uid(text)` | uid legado del backend o `E_USAGE` (de transición; el núcleo no lo usa: parsea el uid prefijado con `mailquery.uid`) |
 | `parse_native_id(native_id)` | valida la parte nativa de un uid prefijado y devuelve el uid legado; puro y sin abrir cliente/store |
-| `attachments(uid)` | `list[AttachmentMetadataRow]` ordenada por `index` 1..N (la implementan los backends internos; los plugins deben) |
+| `attachments(uid)` | `list[AttachmentMetadataRow]` ordenada por `index` 1..N (la implementan los drivers) |
 | `attachment_stream(uid, index)` | iterador de bytes **decodificados** del adjunto `index`; el plugin no escribe en la caché |
 | `doctor_checks()` | `list[dict]`: chequeos propios del plugin, cada uno `{name, ok, detail}`; el `config` del plugin y los chequeos comunes los añade `cli.py` (ver más abajo) |
 | `close()` | libera la conexión SQLite o las referencias COM |
@@ -803,27 +796,13 @@ Un fallo al abrir el plugin deja `plugin` con `E_PLUGIN_FAILED` y `config` como
 los bloques son de plugins, informa `0 account block(s) declared for driver <nativo>` con `ok=true`,
 salvo que haya fallado un chequeo del que depende (`not evaluated: <chequeo> failed`, `ok=false`).
 
-### `backends/__init__.py`
-`get_backend(*, platform=None, outlook_app=None, registry=None,
-security_center=None, pywin32=None, store=None, labels=None, mail_root=None,
-accounts_db=None, tmp_root=None) -> MailBackend`: `win32` ⇒ `OutlookBackend`,
-cualquier otra plataforma ⇒ `AppleMailBackend` (RF-24). `outlook_app`,
-`registry`, `security_center` y `pywin32` son puntos de inyección de **solo
-tests** para Outlook; `store`, `labels`, `mail_root`, `accounts_db` y
-`tmp_root` son de Apple Mail.
-`backend_class(*, platform=None) -> type[MailBackend]`: la clase que
-construiría `get_backend`, sin instanciar ni abrir nada (permite usar
-`parse_uid` antes de tocar el cliente de correo, PRD §12.4).
-`tmp_root` (`<home>/tmp`) sirve a ambos: copias temporales de Apple Mail y
-caché de `pywin32` de Outlook (`<tmp_root>/gen_py`). `cli` siempre lo pasa.
-`outlook_app` es un *conector* (cualquier objeto con
-`GetActiveObject(prog_id)`), que sustituye a `win32com.client` **por debajo**
-del proxy de producción; `pywin32` (`True`/`False`) fija el resultado del
-import (por defecto `True` si hay `outlook_app`, si no se intenta el import
-real).
-Reexporta el registro: `BackendRegistry`, `DriverMetadata` y
-`package_version` (también en `backends/registry.py`). Importar
-`mailquery.backends` no importa ningún backend ni plugin.
+### `backends/` (paquete)
+El paquete `mailquery.backends` contiene solo `registry.py` y `base.py`; no hay
+`__init__.py`, `get_backend` ni `backend_class`: los drivers se descubren por
+entry points y se abren con `BackendRegistry.open(driver, context=...)`. El
+`tmp_root` (`<home>/tmp`) lo entrega el núcleo en el `PluginContext` para
+copias temporales de Apple Mail y la caché de `pywin32` de Outlook
+(`<tmp_root>/gen_py`).
 
 ### `uid.py`
 Formato y parseo del uid prefijado (AC-05). Puro y sin efectos: puede
@@ -843,8 +822,7 @@ validar antes de crear el home, leer `config.toml` o abrir el store.
   sin validar (`"a:b:c"` ⇒ `("a", "b:c")`).
 - `format_uid(driver, native_id) -> str`: construye y valida el uid.
 - `is_valid_driver(value) -> bool`, `is_valid_native_id(value) -> bool`,
-  `platform_native_driver(platform=None) -> str`, `driver_unknown(driver) ->
-  MailqueryError`.
+  `driver_unknown(driver) -> MailqueryError`.
 - `stable_identifier(uid) -> str`: 32 hex en minúsculas = primeros 32
   caracteres de `SHA-256(uid UTF-8)`; determinista entre plataformas. Las rutas
   de caché de adjuntos lo usan cuando `<native_id>` o la ruta de caché exceden el límite del sistema
@@ -913,12 +891,12 @@ plugin y cierra al terminar el comando. No guarda contenido de correos.
   mayor ya asignado en la ejecución; al borrarse la fila con el mayor `seq`,
   ese número queda libre.
 
-### `backends/outlook.py`
+### `mailquery_plugins/outlook` (`backend.py`)
 `OutlookBackend(*, outlook_app=None, registry=None, security_center=None,
-pywin32=None, tmp_root=None, watchdog=None)`: lo construye `get_backend` en
-`win32` (`watchdog` sustituye al vigilante global `outlook_com.WATCHDOG`; solo
-tests). No abre nada hasta el primer uso; toda llamada COM pasa por
-`outlook_com`. Declara `driver = "outlook"`, `plugin_api = 1` y capacidades
+pywin32=None, tmp_root=None, watchdog=None)`: lo abre `BackendRegistry.open`
+con un `PluginContext` (`watchdog` sustituye al vigilante global
+`com_proxy.WATCHDOG`; solo tests). No abre nada hasta el primer uso; toda
+llamada COM pasa por `com_proxy`. Declara `driver = "outlook"`, `plugin_api = 1` y capacidades
 `network=false, readonly="structural", body_local=true, attachments="local",
 native_order="text"`. Cada fila de listado lleva `uid` = la parte del uid (el id
 corto del `EntryID`, con sufijo si lo lleva) y `native_order_key` = el `EntryID`
@@ -1039,7 +1017,7 @@ seguidos o no de `-<seq>`) sin abrir COM. Implementa §9.2 con la correspondenci
   `None` si no había ningún chequeo del backend en curso (el plazo venció en la
   resolución de `config`).
 
-### `backends/outlook_com.py`
+### `mailquery_plugins/outlook/com_client.py`
 Único módulo que importa `win32com`/`pythoncom`/`pywintypes`, siempre dentro
 de funciones (importarlo en Linux o macOS no toca `pywin32`).
 
@@ -1086,7 +1064,7 @@ de funciones (importarlo en Linux o macOS no toca `pywin32`).
   `pywin32_gen_path() -> str | None` (`win32com.__gen_path__` si `pywin32` ya
   está importado; nunca lo importa).
 
-### `backends/apple_mail.py`
+### `mailquery_plugins/apple_mail/backend.py`
 `AppleMailBackend(store=None, labels=None, *, mail_root=None,
 accounts_db=None, tmp_root=None)`. Con `store`/`labels` ya abiertos los usa; con
 las rutas abre el `EnvelopeStore` y las `AccountLabels` de forma perezosa en el
@@ -1095,7 +1073,7 @@ helpers de Apple Mail que antes vivían en `search.py`, con el mismo orden,
 warnings y reintento (`store.run_query`). Extras propios (fuera de la
 interfaz): `store`, `labels`, `connection`, `tables` (propiedades),
 `prepare()` (valida la conexión y detecta las tablas) y dos métodos estáticos:
-`parse_uid` (uid legado de entrada, de transición) y `parse_native_id` (un `int`). Declara `driver = "apple_mail"`, `plugin_api = 1` y capacidades
+`parse_native_id` (un `int`, aceptado por el validador del núcleo). Declara `driver = "apple_mail"`, `plugin_api = 1` y capacidades
 `network=false, readonly="structural", body_local=true, attachments="local",
 native_order="numeric"`; cada fila de listado lleva `native_order_key = str(uid)`.
 Los dos métodos estáticos de parseo:
@@ -1601,15 +1579,15 @@ ninguna cuenta declarada legible; no aplica a `show`), un
 ` at <ruta>` si `path` es `null`) por cada cuenta declarada que es un store
 excluido (PRD §15.3) y `W_ACCOUNT_LABELS_UNAVAILABLE`; después los de la
 corrida y, en `new`, `W_FIRST_RUN` al final. `run_show` convierte
-`ExcludedStoreError` en `E_ACCOUNT_NOT_IN_SCOPE` con el motivo.
+un store excluido en mensaje no encontrado (`E_USAGE` con `_NOT_FOUND_HINT`).
 
 ### `cli.py`
 `build_parser()`, `main(argv=None, *, home=None, mail_root=None,
-accounts_db=None, backend=None) -> int`. Los 4 kwargs son **solo para tests**
+accounts_db=None, backend=None) -> int`. Los kwargs son **solo para tests**
 (no son flags ni variables de entorno del contrato): `mail_root` o
 `accounts_db` ⇒ Apple Mail en cualquier SO; `backend` = instancia ya construida
-(el Outlook falso); sin ellos, el backend de la plataforma
-(`get_backend`). `-h/--help` y `-v/--version` en texto y exit 0; `--log-level`
+(el Outlook falso); sin ellos, el registro abre los drivers declarados.
+`-h/--help` y `-v/--version` en texto y exit 0; `--log-level`
 global; JSON de error en `stdout` + resumen humano en `stderr`; exit codes
 según `errors.CODE_EXIT`; lock automático (los comandos de datos construyen el
 `RunLock` con `retry=config.lock` y reintentan según `[runtime.lock]`; el chequeo
@@ -2886,8 +2864,8 @@ python -B -m coverage report      # falla por debajo del 85 % total
 - Los instaladores tienen sus propias pruebas
   (`tests/test_install_scripts.py`: sintaxis de `sh`, `--help`, `--dry-run`,
   plantilla de config y reglas de no sobrescritura).
-- `tests/test_backends.py` cubre el contrato de `MailBackend`, `get_backend`,
-  `backend_class` y `AppleMailBackend`; `tests/test_output.py` y
+- `tests/test_backends.py` cubre el contrato de `MailBackend` y
+  `AppleMailBackend`; `tests/test_output.py` y
   `tests/test_logging.py` cubren `output.py` y `logging_setup.py`.
 
 ### 8.3 Store sintético
@@ -2955,7 +2933,7 @@ obsoletas y coherencia entre READMEs, recetas, SKILL, config y ayudas).
 `tests/fakes/outlook.py` implementa en memoria exactamente los miembros del
 OOM de la lista blanca (`OOM_MEMBERS` == `outlook_com.READONLY_MEMBERS`); lo
 demás da `AttributeError` y queda en el log. `FakeOutlook` es el conector que
-se pasa como `get_backend(outlook_app=…)`, con `registry`, `security_center`,
+se inyecta como `outlook_app=…` en `OutlookBackend`, con `registry`, `security_center`,
 `zone` y `drive_type` como otros puntos de inyección. Observabilidad:
 `call_log` (`CallLog`: cada miembro leído o invocado, con tipo, acción y
 argumentos) y `mutations` (asignaciones y miembros prohibidos; deben quedar en

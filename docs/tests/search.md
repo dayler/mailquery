@@ -64,8 +64,8 @@ Requisitos: PRD §15.2 · Archivo: `tests/test_search.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `search` ⇒ `W_ACCOUNT_LABELS_UNAVAILABLE`. |
-| .02 | P | `show` ⇒ ídem. |
+| .01 | P | `search` ⇒ `W_ACCOUNT_LABELS_UNAVAILABLE` con el detalle del plugin (comprobado por código). |
+| .02 | P | `show` ⇒ ídem con el detalle del plugin. |
 | .03 | P | Primera corrida de `new` ⇒ `W_ACCOUNT_LABELS_UNAVAILABLE` y `W_FIRST_RUN` al final. |
 
 #### UT-SR-07 — Primera corrida de `new`
@@ -79,9 +79,9 @@ Requisitos: RF-01, RF-02 · Archivo: `tests/test_search.py`
 | .03 | B | Alcance con un solo mensaje ⇒ lo emite. |
 | .04 | B | `--limit` menor que la ventana ⇒ los `--limit` más recientes, en orden ascendente. |
 | .05 | N | `--peek` ⇒ emite y no escribe estado. |
-| .06 | P | Sin `--peek` ⇒ cursor en el último emitido y uids en el anillo. |
+| .06 | P | Sin `--peek` ⇒ `cursors[driver].current` en el último emitido y `emitted_uids` en el anillo del driver; sin `last_uid` en la salida. |
 | .07 | B | Cuentas declaradas sin mensajes ⇒ `count: 0`, `W_FIRST_RUN`, sin estado. |
-| .08 | B | Sin cuentas declaradas ⇒ `W_NO_ACCOUNTS` y `W_FIRST_RUN`, en ese orden, sin estado. |
+| .08 | B | Sin cuentas declaradas ⇒ solo `W_NO_ACCOUNTS` (sin `W_FIRST_RUN`), sin estado. |
 | .09 | P | `lookback = "1h"` ⇒ `W_FIRST_RUN` con `1h`. |
 
 #### UT-SR-08 — Lookback
@@ -90,7 +90,7 @@ Requisitos: RF-01 · Archivo: `tests/test_search.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Cada corrida usa `[commands.new].lookback` de la config actual, aunque el estado guarde otro, y lo guarda en `cursor.lookback_seconds`. |
+| .01 | P | Cada corrida usa `[commands.new].lookback` de la config actual, aunque el estado guarde otro, y lo guarda en `cursors[driver].lookback_seconds`. |
 
 #### UT-SR-09 — Fechas inválidas
 
@@ -149,8 +149,8 @@ Requisitos: PRD §17 · Archivo: `tests/test_search.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | B | Consulta de `search.py` bloqueada una vez ⇒ éxito tras un reintento a los 100 ms. |
-| .02 | N | Bloqueo persistente ⇒ `E_DB_BUSY`, exit 5, hint no vacío. |
-| .03 | N | Catálogo de carpetas bloqueado (`store.py:572-580`) ⇒ `E_DB_BUSY`. |
+| .02 | N | Bloqueo persistente ⇒ `E_CLIENT_BUSY`, exit 5, hint no vacío. |
+| .03 | N | Catálogo de carpetas bloqueado (`store.py:572-580`) ⇒ `E_CLIENT_BUSY`. |
 
 #### UT-SR-14 — INBOX
 
@@ -218,7 +218,7 @@ Requisitos: RF-91, AC-93, AC-96, AC-97, AC-99, AC-101, AC-102 · Archivo: `tests
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `show` de una respuesta HTML con `divRplyFwdMsg` devuelve `Yes. [quoted text omitted: N chars]` y `quoted_chars: N`; con `--keep-quoted`, el cuerpo completo y `quoted_chars: 0`. |
-| .02 | P | `search --fields snippet,body` y `new --fields snippet,body` calculan el `snippet` sobre el cuerpo cortado y entregan `body.quoted_chars`; con `--keep-quoted`, el cuerpo completo y `0`; el cursor de `new` avanza igual. |
+| .02 | P | `search --fields snippet,body` y `new --fields snippet,body` calculan el `snippet` sobre el cuerpo cortado y entregan `body.quoted_chars`; con `--keep-quoted`, el cuerpo completo y `0`; el cursor de `new` (`cursors[driver]`) avanza igual. |
 | .03 | P | Cuatro respuestas con 100 caracteres propios y 30.000 citados caben las cuatro en `show` con `body_truncated: false`; con `--keep-quoted` entrega tres con `body_truncated: true` y la cuarta va a `not_delivered[]`. |
 | .04 | B | Un cuerpo no disponible o no legible da `quoted_chars: 0`, y un cuerpo que solo es cita sale completo con `quoted_chars: 0`. |
 | .05 | B | Un cuerpo con 19.990 caracteres propios, una cita y más texto propio da un `body_text` que termina antes del marcador, `body_truncated: true` y `quoted_chars` igual a la longitud de la cita. |

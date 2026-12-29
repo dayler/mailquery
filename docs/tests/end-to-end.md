@@ -111,8 +111,8 @@ Requisitos: AC-07, AC-10, AC-12, AC-15 · Archivo: `tests/test_outlook.py`
 |---|---|---|
 | .01 | P | `attachment_saved.json` (`cached:false`, ruta/tamaño/hash). |
 | .02 | P | `attachment_cached.json` (`cached:true`; primera corrida documentada que siembra la caché). |
-| .03 | N | `attachment_unavailable.json` (`not_downloaded`, exit 3). |
-| .04 | N | `attachment_blocked.json` (contenido ejecutable, exit 4). |
+| .03 | N | `attachment_unavailable.json` (`not_downloaded`, exit 3) con el sobre plano `code`/`errors`/`hint`. |
+| .04 | N | `attachment_blocked.json` (contenido ejecutable, exit 4) con el sobre plano `code`/`errors`/`hint`. |
 | .05 | P | Los goldens `outlook/show*.json` tienen la forma `attachments[{index, name, cached_path}]`. |
 
 #### TC-10 — Goldens multi-driver

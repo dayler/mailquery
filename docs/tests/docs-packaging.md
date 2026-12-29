@@ -192,7 +192,7 @@ Requisitos: RF-87, AC-75 · Archivo: `tests/test_packaging.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `README.md` y `README.es.md` contienen `claude mcp add --scope user mailquery -- mailquery mcp serve`, la entrada `mcpServers` con `"command": "mailquery"` y `"args": ["mcp", "serve"]`, las seis herramientas, la equivalencia de un parámetro con su opción (`include_mailbox` y `--include-mailbox`) y los permisos de la app que lanza el servidor (Acceso total al disco en macOS; misma sesión y nivel de integridad que Outlook en Windows). |
-| .02 | P | `skills/mailquery/SKILL.md` dice que usa las herramientas MCP de `mailquery` si están disponibles y la CLI si no, con las mismas recetas y reglas, y que con MCP el código de salida se deduce de `error.code`. |
+| .02 | P | `skills/mailquery/SKILL.md` dice que usa las herramientas MCP de `mailquery` si están disponibles y la CLI si no, con las mismas recetas y reglas, y que con MCP el código de salida se deduce de `code` y los errores del sobre plano incluyen `errors`. |
 | .03 | N | `README.md`, `README.es.md`, `SKILL.md`, `skills/README.md` y las ayudas no contienen "six commands" ni "seis comandos". |
 
 
@@ -386,7 +386,7 @@ Requisitos: RF-108, RF-109, RF-110, RF-111, AC-178 · Archivo: `tests/test_docs_
 | .03 | P | `README.md` y `README.es.md` documentan `--cursor`, `next_cursor`, `--raw-cursor`, los límites `500`/`200`/`100`, `commands.mcp.max_bytes`, las 3 raíces y ejemplos de `mailquery config`. |
 | .04 | P | Cero textos obsoletos en `README*`, `SKILL.md`, `docs/INTERFACES.md`, `docs/recipes/*`, `docs/security/threat-model.md` y `scripts/install.*`. |
 | .05 | P | Las ayudas `--help` (raíz, `search`, `mcp`, `mcp serve`, `init`, `config`) reflejan los nuevos límites, `--cursor`, `--raw-cursor`, `commands.mcp.max_bytes = 40000` y las rutas de 3 raíces. |
-| .06 | P | `mailquery.__version__` es la pre-release alpha vigente, visible en `mailquery --version`, en `serverInfo.version` de `initialize` de `mcp serve` y en la clave `version` de `doctor --json` (con y sin `--failures`, y también cuando el doctor de Outlook agota su tiempo); el número de esa pre-release no aparece en `README*`, `SKILL.md`, `INTERFACES.md` ni `docs/prd/`. |
+| .06 | P | `mailquery.__version__` es la pre-release alpha vigente (`3.0.0a9`), visible en `mailquery --version`, en `serverInfo.version` de `initialize` de `mcp serve` y en la clave `version` de `doctor --json` (con y sin `--failures`, y también cuando el doctor de Outlook agota su tiempo); el número de esa pre-release no aparece en `README*`, `SKILL.md`, `INTERFACES.md` ni `docs/prd/`. |
 | .07 | P | Todos los comandos `mailquery search` de ejemplo en `README*` y `SKILL.md` siguen incluyendo `--since` y usan sintaxis válida. |
 | .08 | P | `sh -n scripts/install.sh` (y `shellcheck` si está instalado) pasa sin errores tras la actualización. |
 | .09 | P | `mailquery attachment --help` indica que el comando depende de `[commands.attachments].enabled` y está limitado por los límites de la sección `[commands.attachments]` en `~/.mailquery/config.toml`. |

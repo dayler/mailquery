@@ -47,6 +47,19 @@ Requisitos: RF-68, AC-82, AC-84 · Archivo: `tests/test_backends.py`
 | .02 | B | `NULL`, `0` y `-1` en `messages.conversation_id` dan `None` en `query()` y `find_message()`. |
 | .03 | N | Un `Envelope Index` cuya tabla `messages` no tiene la columna `conversation_id` abre sin `E_SCHEMA_UNSUPPORTED` y devuelve `conversation_id: null` en `query()` y `find_message()`. |
 
+#### UT-BE-06 — Frontera arquitectónica del núcleo y los plugins (AST)
+
+Requisitos: RF-112, RF-113, AC-179, AC-180 · Archivo: `tests/test_architecture.py`
+
+**Tabla: Casos de UT-BE-06**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | N | El núcleo (`src/mailquery`) no importa `mailquery_plugins` (AST). |
+| .02 | N | Los plugins (`src/mailquery_plugins`) solo importan `mailquery.plugins`, nunca otros módulos internos de `mailquery`. |
+| .03 | N | `sys.platform`/`platform.system` solo aparecen en `_platform.py`, `init_wizard.py` y `_version_line` de `cli.py`. |
+| .04 | N | Sin constantes ni comparaciones de control por nombre de cliente en `src/mailquery`. |
+
 #### UT-ST-01 — Lock
 
 Requisitos: RF-20 · Archivo: `tests/test_state.py`
@@ -243,7 +256,7 @@ Requisitos: AC-05 · Archivo: `tests/test_uid.py`
 | .01 | P | `search`, `new` y `show` emiten `uid` string con el prefijo del driver nativo; `new` emite `cursor.previous/current.last_uid` igual. |
 | .02 | P | Orden de `search`/`show` por `(date_received DESC, driver ASC, native_order_key DESC)` y de `new` ASC; con Apple Mail el orden numérico no cambia respecto de 2.0.1. `native_order_key` se toma de la fila del backend, nunca del texto del uid. |
 | .04 | N | `show` sin prefijo o malformado ⇒ `E_USAGE`; driver desconocido ⇒ `E_DRIVER_UNKNOWN`; ambos antes de crear el home, leer config o abrir el store, sin escribir estado ni caché. |
-| .05 | N | `show` con prefijo de un driver instalado pero no declarado ⇒ `E_ACCOUNT_NOT_IN_SCOPE` sin cargar el driver. |
+| .05 | N | `show` con prefijo de un driver instalado pero no declarado ⇒ `E_ACCOUNT_NOT_IN_SCOPE`; el parser del driver no declarado no se carga (`load_calls == 0`) y no se abre el backend; la validación con `parse_native_id` solo corre para drivers declarados en `[scope]`. |
 
 #### UT-UID-03 — Apple Mail sin caché de ids nativos
 
@@ -269,3 +282,14 @@ Requisitos: RF-112, RF-115, AC-179, AC-185 · Archivo: `tests/test_state_v3.py`
 | .04 | N | Un driver válido pero no instalado ⇒ `E_DRIVER_UNKNOWN` (exit 2). |
 | .05 | N | Driver inválido o nativo inválido (`/`, espacio, `:`, `..`, > 1024, > 64) ⇒ `E_USAGE`. |
 | .06 | P/N | `platform_native_driver` retirado de `uid.py` y de `__all__`; `is_valid_driver`, `is_valid_native_id`, `driver_unknown` y `stable_identifier`; ausencia de `apple_mail`, `outlook`, `native_driver` y `sys.platform` en `uid.py`. |
+
+#### UT-UID-05 — Validación temprana de la parte nativa en `show`/`attachment`
+
+Requisitos: RF-50, AC-05, AC-186, AC-189 · Archivo: `tests/test_uid.py`
+
+**Tabla: Casos de UT-UID-05**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | N | Con el driver declarado en `[scope]` y `parse_native_id` lanzando `PluginError(INVALID_UID/NOT_FOUND)` ⇒ `E_USAGE` (exit 2) con `invalid uid part '<native>': <detail>` y el hint del plugin, sin crear home, store ni caché. |
+| .02 | N | Otro `PluginError` (p. ej. `BUSY`) o excepción arbitraria del parser ⇒ `E_PLUGIN_FAILED` (exit 3), sin crear home, store ni caché. |
