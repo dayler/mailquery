@@ -32,7 +32,7 @@ _SECTION_ORDER = (
 )
 _SCOPE_SECTION = "scope"
 _COMMAND_TABLES = ("search", "new", "attachments", "mcp")
-_RUNTIME_TABLES = ("logging", "lock")
+_RUNTIME_TABLES = ("logging", "lock", "telemetry")
 _TABLE_CHILDREN = {"commands": _COMMAND_TABLES, "runtime": _RUNTIME_TABLES}
 _BODY_KEYS = {
     "commands": ("url_display",),
@@ -43,6 +43,7 @@ _BODY_KEYS = {
     "runtime": (),
     "runtime.logging": _config.LOG_KEYS,
     "runtime.lock": _config.LOCK_KEYS,
+    "runtime.telemetry": _config.TELEMETRY_KEYS,
     "logging": _config.LOG_KEYS,
     "search": _config.SEARCH_KEYS,
     "new": _config.NEW_KEYS,
