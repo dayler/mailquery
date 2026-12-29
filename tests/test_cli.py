@@ -2232,10 +2232,7 @@ class AttachmentShowTests(AttachmentTestBase):
     def test_ut_atc_01_06_smime_returns_empty_and_keeps_the_body_warning(self) -> None:
         """UT-ATC-01.06: S/MIME ⇒ [] without W_ATTACHMENTS_UNAVAILABLE, keeping W_BODY_*."""
         backend = self.attachment_backend(
-            attachments_error=MailqueryError(
-                "E_ATTACHMENT_UNREADABLE",
-                "attachments of message apple_mail:83143 are S/MIME protected",
-            ),
+            attachments_error=PluginError(Reason.SMIME),
             body_readable=False,
             body_warnings=[
                 "W_BODY_UNREADABLE: S/MIME encrypted content is not supported"
@@ -2545,9 +2542,7 @@ class AttachmentArgumentTests(AttachmentTestBase):
         )
         # Row 8 (S/MIME) before row 10 (index range).
         backend = self.attachment_backend(
-            attachments_error=MailqueryError(
-                "E_ATTACHMENT_UNREADABLE", "message is S/MIME protected"
-            )
+            attachments_error=PluginError(Reason.SMIME)
         )
         self.assert_error(
             3,
@@ -2623,10 +2618,8 @@ class AttachmentValidationTests(AttachmentTestBase):
 
     def test_ut_atc_03_03_smime_before_the_empty_list_check(self) -> None:
         """UT-ATC-03.03: an S/MIME/unreadable signal wins over "0 attachments" (exit 3)."""
-        for error in (
-            MailqueryError("E_ATTACHMENT_UNREADABLE", "message is S/MIME protected"),
-        ):
-            with self.subTest(error=error.message):
+        for error in (PluginError(Reason.SMIME),):
+            with self.subTest(error=str(error)):
                 backend = self.attachment_backend(
                     attachments=[], attachments_error=error
                 )
@@ -2982,9 +2975,7 @@ class AttachmentReasonTests(AttachmentTestBase):
         # Message-level signal: attachments() raises the protocol error.
         backend = self.attachment_backend(
             attachments=[],
-            attachments_error=MailqueryError(
-                "E_ATTACHMENT_UNREADABLE", "message is S/MIME protected"
-            ),
+            attachments_error=PluginError(Reason.SMIME),
         )
         self.assert_error(
             3,

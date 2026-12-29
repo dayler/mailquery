@@ -1441,7 +1441,7 @@ class PluginErrorFallbackTests(_ReasonMappingCase):
         cases = (
             ("query", lambda: ["not a row"]),
             ("query", lambda: {"rows": []}),
-            ("parse_native_id", lambda: 123),
+            ("parse_native_id", lambda: True),
             ("attachments", lambda: [{"index": 1}]),
             ("attachments", lambda: "not a list"),
             ("load_body", lambda: {"attachments": "not a list"}),

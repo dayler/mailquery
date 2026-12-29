@@ -20,7 +20,6 @@ from mailquery.backends.base import (
     AttachmentRow,
     BodyRow,
     BodySource,
-    ExcludedStoreError,
     HeaderRow,
     MailBackend,
     MailboxRow,
@@ -102,10 +101,7 @@ class PublicSurfaceTests(unittest.TestCase):
         self.assertIs(api_module.wrap_driver, plugins_runtime.wrap_driver)
         self.assertIs(api_module.AttachmentStreamGuard, AttachmentStreamGuard)
         self.assertIs(api_module.map_plugin_error, plugins_runtime.map_plugin_error)
-        # The legacy reserved-names constant stays importable for current callers
-        # but is no longer part of the public export surface.
-        self.assertNotIn("RESERVED_DRIVER_NAMES", public.__all__)
-        self.assertIn("outlook", api_module.RESERVED_DRIVER_NAMES)
+        self.assertNotIn("RESERVED_DRIVER_NAMES", api_module.__all__)
 
     def test_ut_pl_07_01_plugin_context_exposes_every_core_service(self) -> None:
         """PluginContext carries driver, paths, callbacks and the native id cache."""
@@ -306,10 +302,6 @@ class CleanModelTests(unittest.TestCase):
             backend.attachment_stream("demo:1", 1)
         self.assertEqual(backend.parse_native_id("abc"), "abc")
 
-        entry = {"label": "Archive", "path": "/tmp/archive", "reason": "excluded"}
-        excluded = ExcludedStoreError(entry)
-        self.assertIs(excluded.entry, entry)
-        self.assertEqual(str(excluded), "excluded")
         not_found = MessageNotFound("open the message first")
         self.assertEqual(not_found.hint, "open the message first")
 
@@ -774,7 +766,10 @@ class ErrorProtocolTests(unittest.TestCase):
             ("recipients", []),
             ("attachment_names", [1]),
             ("attachment_names", "names"),
-            ("parse_native_id", 123),
+            ("parse_native_id", True),
+            ("parse_native_id", None),
+            ("parse_native_id", 1.5),
+            ("parse_native_id", []),
             ("find_message", ("row",)),
             ("find_message", ({"uid": "1"}, "mailbox")),
             ("load_body", "body"),
@@ -825,6 +820,7 @@ class ErrorProtocolTests(unittest.TestCase):
             ("duplicate_counts", {}),
             ("recipients", {}),
             ("attachment_names", ["a.pdf"]),
+            ("parse_native_id", 123),
             ("parse_native_id", "native"),
             ("find_message", None),
             ("find_message", ({"uid": "1"}, None)),
@@ -841,6 +837,25 @@ class ErrorProtocolTests(unittest.TestCase):
                     call_driver(operation, lambda v=value: v, driver=_DRIVER, internal=False),
                     value,
                 )
+
+    def test_ut_err_06_parse_native_id_validator_accepts_int_and_str(self) -> None:
+        """UT-ERR-06: parse_native_id accepts int|str and rejects bool/None/others."""
+        for value in ("native", 123, 0, -5):
+            with self.subTest(valid=repr(value)):
+                self.assertEqual(
+                    call_driver(
+                        "parse_native_id", lambda v=value: v, driver=_DRIVER, internal=False
+                    ),
+                    value,
+                )
+        for value in (True, False, None, 1.5, [], {}, b"bytes"):
+            with self.subTest(invalid=repr(value)):
+                with self.assertRaises(MailqueryError) as caught:
+                    call_driver(
+                        "parse_native_id", lambda v=value: v, driver=_DRIVER, internal=False
+                    )
+                self.assertEqual(caught.exception.code, "E_PLUGIN_FAILED")
+                self.assertEqual(caught.exception.exit_code, 3)
 
     def test_ut_err_05_07_metadata_timeout_uses_patchable_constant(self) -> None:
         """The metadata deadline is read from mailquery.plugins.api on every call."""

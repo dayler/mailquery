@@ -49,11 +49,6 @@ ENTRY_POINT_GROUP: Final[str] = "mailquery.backends"
 DRIVER_NAME_PATTERN: Final[re.Pattern[str]] = re.compile(r"[a-z0-9_]{1,64}")
 DRIVER_NAME_MAX_LENGTH: Final[int] = 64
 
-#: Legacy built-in driver names kept for modules that still identify them by name.
-#: Execution policy is declared through ``Capabilities.execution``; this set is
-#: only a compatibility alias and fallback for legacy drivers that declare none.
-RESERVED_DRIVER_NAMES: Final[frozenset[str]] = frozenset({"apple_mail", "outlook"})
-
 #: Alphabet of the short-id encoding.
 SHORT_ID_ALPHABET: Final[str] = ALPHABET
 
@@ -159,6 +154,8 @@ class Capabilities(TypedDict):
     native_order: NativeOrder
     #: Execution policy of the driver calls: ``worker_thread`` (default) or ``direct``.
     execution: NotRequired[ExecutionMode]
+    #: Whether account identifiers accept a unique UUID prefix of at least eight characters.
+    accepts_uuid_prefix: NotRequired[bool]
 
 
 class DriverMetadata(TypedDict):

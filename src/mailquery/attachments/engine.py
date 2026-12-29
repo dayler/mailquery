@@ -75,6 +75,11 @@ from mailquery.attachments.screening import (
     screen_content,
     screen_names,
 )
+from mailquery.attachment_errors import (
+    TIMEOUT_HINT as _TIMEOUT_HINT,
+    reason_timeout_error,
+    timeout_error as _timeout_error,
+)
 from mailquery.errors import MailqueryError
 from mailquery.uid import parse_uid
 
@@ -89,11 +94,6 @@ _BLOCKED_HINT: Final[str] = (
 #: Hint pointing to the attachment indexes.
 _INDEX_HINT: Final[str] = (
     "run `mailquery show <uid>` to list the attachment indexes"
-)
-#: Hint of ``E_CLIENT_TIMEOUT``.
-_TIMEOUT_HINT: Final[str] = (
-    "raise [commands.attachments].timeout_seconds in ~/.mailquery/config.toml if the "
-    'driver is slow; run "mailquery doctor" and do not retry in a loop'
 )
 #: Generic, PII-free log line for an attachment that could not be recovered.
 _ATTACHMENT_ERROR_LOG: Final[str] = "attachment could not be recovered"
@@ -670,7 +670,7 @@ class AttachmentsEngine:
             return _timeout_error(uid, index, name)
         reason = _reason_of(exc)
         if reason is not None:
-            return _reason_error(uid, self._driver_name, index, name, reason)
+            return _reason_error(uid, self._driver_name, index, name, reason, exc)
         if isinstance(exc, TimeoutError):
             return _timeout_error(uid, index, name)
         if isinstance(exc, PermissionError):
@@ -853,7 +853,12 @@ def _reason_error(
     index: int | None,
     name: str,
     reason: str,
+    exc: Exception | None = None,
 ) -> MailqueryError:
+    if reason == "timeout" and exc is not None:
+        preserved = reason_timeout_error(uid, index, name, exc)
+        if preserved is not None:
+            return preserved
     rule = _REASON_RULES.get(reason)
     if index is None:
         stem = f"attachments of message {uid}"
@@ -935,22 +940,6 @@ def _max_count_error(uid: str, count: int, limit: int) -> MailqueryError:
         "recover attachments one by one with --index, or raise max_count in "
         "~/.mailquery/config.toml",
         f"message exceeds max_count={limit}",
-    )
-
-
-def _timeout_error(uid: str, index: int | None, name: str) -> MailqueryError:
-    if index is None:
-        message = f"attachments of message {uid} did not respond within the timeout"
-    else:
-        message = (
-            f"attachment {index} ('{display_name(name)}') of message {uid} "
-            "did not respond within the timeout"
-        )
-    return MailqueryError(
-        "E_CLIENT_TIMEOUT",
-        message,
-        _TIMEOUT_HINT,
-        "attachment did not respond within the timeout",
     )
 
 

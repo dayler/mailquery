@@ -32,7 +32,7 @@ from mailquery.errors import MailqueryError, config_error, usage_error
 from mailquery.native_ids import PluginNativeIds
 from mailquery.output import build_success_envelope, now_iso, write_json
 from mailquery.plugins import PluginContext
-from mailquery.plugins.api import DETAIL_MAX_BYTES, RESERVED_DRIVER_NAMES
+from mailquery.plugins.api import DETAIL_MAX_BYTES
 from mailquery.plugins.runtime import sanitize_error_field
 from mailquery.uid import driver_unknown, is_valid_driver
 from mailquery.warnings import is_valid_warning_code
@@ -413,10 +413,10 @@ def _run_add(
 ) -> int:
     account_arg = str(args.account)
     driver, ref = _split_account(account_arg, registry)
-    opaque = driver not in RESERVED_DRIVER_NAMES
     warnings: list[str] = []
     with _open_driver(driver, home_path=home_path, registry=registry, warnings=warnings) as instance:
         accounts = list(instance.accounts())
+        opaque = not config_mod.accepts_uuid_prefix(instance)
         account = config_mod._resolve_account(ref, accounts, opaque=opaque)
         reason = account.get("excluded_reason")
         if reason is not None:

@@ -47,6 +47,7 @@ from mailquery.search_filters import (
 )
 from mailquery.search_plugins import LoadedBody as _LoadedBody
 from mailquery.state import EmittedUid
+from mailquery.uid_validation import show_target
 from mailquery.warnings import assemble_search_warnings, scope_expanded_warning
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -1042,7 +1043,7 @@ def run_show(
     URLs, ``keep_quoted`` keeps the quoted text and ``show_native_id`` renders
     the driver's optional native display form.
     """
-    target, native_uid = _show_target(uid, driver)
+    target, native_uid = show_target(uid, driver)
     owns = session is None
     if session is None:
         registry = registry if registry is not None else BackendRegistry()
@@ -1057,19 +1058,6 @@ def run_show(
     finally:
         if owns:
             session.close()
-
-
-def _show_target(uid: Any, driver: str | None) -> tuple[str, str]:
-    """Driver and native id of a ``show`` uid, bare or already prefixed."""
-    text = str(uid)
-    if ":" in text:
-        parsed = uid_module.parse_uid(text)
-        return parsed.driver, parsed.native_id
-    target = str(driver or "")
-    if not target:
-        parsed = uid_module.parse_uid(text)
-        return parsed.driver, parsed.native_id
-    return target, text
 
 
 def _show_command(
@@ -1102,9 +1090,10 @@ def _show_command(
     accounts = _accounts_by_uuid(target_backend)
     declared = {_scope_account_uuid(scope) for scope in resolved}
     show_uid = uid_module.format_uid(target, str(uid))
+    native_uid = target_backend.parse_native_id(str(uid))
 
     try:
-        found = target_backend.find_message(uid)
+        found = target_backend.find_message(native_uid)
     except MessageNotFound as exc:
         raise _message_not_found(show_uid, exc.hint) from None
     # A backend may word the not-found hint itself.
@@ -1125,8 +1114,8 @@ def _show_command(
             "the message belongs to an account that is not declared",
         )
     if "to" in delivered_set or "cc" in delivered_set or needs_headers:
-        recipients = target_backend.recipients([uid])
-        to_list, cc_list = _recipient_lists(recipients, uid)
+        recipients = target_backend.recipients([native_uid])
+        to_list, cc_list = _recipient_lists(recipients, native_uid)
     else:
         to_list, cc_list = [], []
 
@@ -1161,7 +1150,7 @@ def _show_command(
             target_backend,
             config,
             show_uid,
-            uid,
+            native_uid,
             target,
             row,
             body,

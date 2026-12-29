@@ -12,19 +12,19 @@
 # The valid root tables are [scope], [commands] and [runtime].
 #
 # An account is read ONLY if you declare it with an
-# [scope."<driver>:<account>"] block; without the driver prefix the native
-# driver of the OS is used (`apple_mail` on macOS, `outlook` on Windows).
+# [scope."<driver>:<account>"] block; the driver prefix is always required
+# (`apple_mail` on macOS, `outlook` on Windows, or any installed plugin).
 # Identify the account with the label shown by `mailquery mailboxes` (its
-# unique email, or the account UUID / a unique prefix of at least 8 characters,
-# also work).
+# unique email or the account UUID; a unique prefix of at least 8 characters
+# also works for drivers that declare the `accepts_uuid_prefix` capability).
 # Inside every declared account, INBOX is always included; `mailbox_list` only
 # adds extra folders. Unknown keys => E_CONFIG_INVALID (exit 2).
 #
 # The `scope` namespace is required in the keys, but you do not need to write
 # [scope] separately: [scope."..."] creates the parent table implicitly.
 #
-# Every machine has its own config.toml: only the accounts of that machine's
-# backend resolve (an account from the other backend => E_CONFIG_ACCOUNT_UNKNOWN).
+# Every machine has its own config.toml: only the accounts of the declared
+# drivers resolve (an account from another driver => E_CONFIG_ACCOUNT_UNKNOWN).
 #
 # After editing it, validate with:  mailquery doctor && mailquery mailboxes
 # ============================================================================
@@ -81,43 +81,34 @@
 # backoff_factor = 2             # 1..10, integer or decimal
 
 # --- Observed accounts: macOS (Apple Mail) ----------------------------------
-# A block without a driver prefix uses the native driver of the OS
-# (`apple_mail` on macOS, `outlook` on Windows). Write the prefix explicitly to
-# pin a driver: [scope."<driver>:<account>"]. An account label that contains
-# ":" must be declared with the explicit prefix, because the first ":" is the
-# driver separator.
+# Every block names its driver with the `<driver>:` prefix; a block without it
+# fails with E_CONFIG_INVALID (exit 2). The first ":" separates the driver, so
+# an account label that contains ":" keeps the same rule.
 # Uncomment and adjust to your accounts.
-# [scope."iCloud (you@email.com)"]
-# mailbox_list = ["Invoices", "Archive"]
-
-# [scope."Gmail (you@gmail.com)"]
-# mailbox_list = ["[Gmail]/Important"]
-
-# [scope."On My Device"]
-
-# Explicit driver prefix (same account as the block above; the native driver
-# can also be written explicitly). Two blocks that resolve to the same driver
-# and account are merged.
 # [scope."apple_mail:iCloud (you@email.com)"]
 # mailbox_list = ["Invoices", "Archive"]
+
+# [scope."apple_mail:Gmail (you@gmail.com)"]
+# mailbox_list = ["[Gmail]/Important"]
+
+# [scope."apple_mail:On My Device"]
 
 # --- Observed accounts: Windows (classic Outlook) ---------------------------
 # Exchange account in cached mode: INBOX (the inbox, whatever the Outlook
 # display language) + one subfolder of the inbox + one top-level folder.
-# [scope."Exchange (you@company.com)"]
+# [scope."outlook:Exchange (you@company.com)"]
 # mailbox_list = ["INBOX/Invoices", "Archive"]
 
 # Second account of the profile, INBOX only.
-# [scope."Exchange (other@company.com)"]
+# [scope."outlook:Exchange (other@company.com)"]
 
 # PST data file on the local disk (it has no email: declare it by its label).
-# [scope."PST (Archive 2025)"]
+# [scope."outlook:PST (Archive 2025)"]
 # mailbox_list = ["Projects/2025"]
 
 # A declared account that resolves to an excluded store (shared mailbox,
 # public folders, online mode, network path...) is not read and produces
-# W_STORE_EXCLUDED with its reason; `mailquery mailboxes` lists them under
-# `excluded_stores`.
+# W_STORE_EXCLUDED with its reason in `warnings`.
 
 # An installed backend plugin is declared with its own driver prefix and the
 # label/uuid it exposes (opaque identifiers, resolved by the plugin):
@@ -128,9 +119,9 @@
 # Alternative ways to identify the SAME account (use ONE per block; if blocks
 # repeat for the same account, their lists are merged):
 #
-#   [scope."you@gmail.com"]                           # by unique email
-#   [scope."<account uuid>"]                          # by full UUID (`mailboxes` shows it)
-#   [scope."<first 8+ chars of the uuid>"]            # by unique prefix (>= 8)
+#   [scope."<driver>:you@gmail.com"]                  # by unique email
+#   [scope."<driver>:<account uuid>"]                 # by full UUID (`mailboxes` shows it)
+#   [scope."<driver>:<first 8+ chars of the uuid>"]   # by unique prefix (>= 8)
 #
 # Each mailbox_list item is the path shown by `mailquery mailboxes`; the name
 # or the URL shown by `mailquery mailboxes --fields name,url` also work. It

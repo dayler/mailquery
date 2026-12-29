@@ -8,6 +8,7 @@ to plugin errors, and feature-detects the required schema columns.
 from __future__ import annotations
 
 import sqlite3
+import threading
 import time
 from pathlib import Path
 from typing import Any, Sequence
@@ -46,6 +47,9 @@ STRATEGY_LIVE = "live_ro"
 STRATEGY_COPY = "copy_ro"
 
 _RETRY_DELAY_SECONDS = 0.1
+
+# Serializes the statements issued on connections shared by worker threads.
+_QUERY_LOCK = threading.RLock()
 
 # Plugin-owned codes appended to the mapped core error.
 _PLUGIN_CODE_PERMISSION = "E_APPLE_MAIL_STORE_PERMISSION"
@@ -174,7 +178,9 @@ def _temporary_dir_inside_store_error(tmp_dir: Path) -> PluginError:
 def _connect_readonly(path: Path) -> sqlite3.Connection:
     """Open ``path`` in SQLite read-only URI mode with ``query_only`` set."""
     uri = Path(path).expanduser().resolve().as_uri() + "?mode=ro"
-    connection = sqlite3.connect(uri, uri=True)
+    # The connection is read-only and every statement is serialized by
+    # _QUERY_LOCK, so it may be used from each worker thread of the runtime.
+    connection = sqlite3.connect(uri, uri=True, check_same_thread=False)
     try:
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA query_only=ON")
@@ -203,17 +209,18 @@ def run_query(
     persists raises ``PluginError`` with ``Reason.BUSY``; any other
     ``sqlite3`` error propagates.
     """
-    for attempt in (1, 2):
-        try:
-            cursor = connection.execute(sql, params)
-            return cursor.fetchone() if first else cursor.fetchall()
-        except sqlite3.OperationalError as exc:
-            if not _is_busy(exc):
-                raise
-            if attempt == 1:
-                time.sleep(_RETRY_DELAY_SECONDS)
-                continue
-            raise _busy_error("the Envelope Index is locked by another process") from exc
+    with _QUERY_LOCK:
+        for attempt in (1, 2):
+            try:
+                cursor = connection.execute(sql, params)
+                return cursor.fetchone() if first else cursor.fetchall()
+            except sqlite3.OperationalError as exc:
+                if not _is_busy(exc):
+                    raise
+                if attempt == 1:
+                    time.sleep(_RETRY_DELAY_SECONDS)
+                    continue
+                raise _busy_error("the Envelope Index is locked by another process") from exc
     raise _internal_error(  # pragma: no cover - the loop always returns/raises
         "the Envelope Index query failed", "retry the command"
     )
@@ -261,10 +268,11 @@ def _connect_with_retry(path: Path) -> sqlite3.Connection:
 
 def _table_columns(connection: sqlite3.Connection, table: str) -> set[str]:
     quoted = table.replace('"', '""')
-    try:
-        rows = connection.execute(f'PRAGMA table_info("{quoted}")').fetchall()
-    except sqlite3.Error:
-        return set()
+    with _QUERY_LOCK:
+        try:
+            rows = connection.execute(f'PRAGMA table_info("{quoted}")').fetchall()
+        except sqlite3.Error:
+            return set()
     return {str(row[1]) for row in rows}  # column name is field 1
 
 

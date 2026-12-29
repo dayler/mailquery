@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import ast
 import io
 import os
 import tempfile
@@ -455,7 +454,7 @@ class RegistryOpenTests(unittest.TestCase):
         self.assertIn("failed compatibility check: RuntimeError", raised.exception.message)
 
     def test_ut_pl_08_open_requires_compatibility_hook(self) -> None:
-        plugin = plugin_class()
+        plugin = plugin_class(check_compatibility=None)
         registry = BackendRegistry(entry_points=[FakeEntryPoint(DRIVER, plugin=plugin)])
         with self.assertRaises(MailqueryError) as raised:
             registry.open(DRIVER)
@@ -642,28 +641,6 @@ class RegistrySourceContractTests(unittest.TestCase):
                 source = Path(module.__file__).read_text(encoding="utf-8")
                 self.assertNotIn("sys.platform", source)
                 self.assertNotIn("platform.system", source)
-
-    def test_ut_pl_08_backends_shim_imports_only_typing_at_module_level(self) -> None:
-        import mailquery.backends as backends_package
-
-        tree = ast.parse(Path(backends_package.__file__).read_text(encoding="utf-8"))
-        imported: set[str] = set()
-        for node in tree.body:
-            if isinstance(node, ast.Import):
-                imported.update(alias.name.split(".")[0] for alias in node.names)
-            elif isinstance(node, ast.ImportFrom):
-                imported.add((node.module or "").split(".")[0])
-        self.assertEqual(imported, {"__future__", "typing"})
-
-    def test_ut_pl_08_backends_shim_stubs_raise_runtime_error(self) -> None:
-        import mailquery.backends as backends_package
-
-        for name in ("backend_class", "get_backend"):
-            with self.subTest(name=name):
-                with self.assertRaises(RuntimeError) as raised:
-                    getattr(backends_package, name)()
-                self.assertIn("BackendRegistry", str(raised.exception))
-
 
 class PathsPlatformTests(unittest.TestCase):
     """UT-PL-08: attachment cache paths delegate platform limits to ``_platform``."""

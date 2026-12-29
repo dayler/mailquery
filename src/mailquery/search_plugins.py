@@ -18,12 +18,15 @@ windows use the same rules as the normalized native bodies.
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import logging
+import os
+import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from mailquery import config as config_module
 from mailquery import logging_setup, output
@@ -31,7 +34,12 @@ from mailquery.backends.registry import BackendRegistry
 from mailquery.errors import MailqueryError, build_error_payload, format_error_line
 from mailquery.matches import build_matches
 from mailquery.native_ids import PluginNativeIds
-from mailquery.plugins import PluginContext, wrap_driver
+from mailquery.plugins import (
+    DETAIL_MAX_BYTES,
+    PluginContext,
+    sanitize_error_field,
+    wrap_driver,
+)
 from mailquery.state import Cursor
 from mailquery.uid import driver_unknown
 from mailquery.warnings import is_valid_warning_code, plugin_unavailable_warning
@@ -44,6 +52,12 @@ FIRST_RUN_WARNING_TEMPLATE = (
     "W_FIRST_RUN: first run for {drivers}: emitted the messages received in the last "
     "{lookback} before the newest message"
 )
+
+#: Command words that end the global options in a raw argument list.
+_COMMAND_WORDS = frozenset({
+    "attachment", "config", "doctor", "init", "mailboxes", "mcp", "new", "search",
+    "show", "skill",
+})
 
 
 @dataclass(frozen=True)
@@ -163,8 +177,66 @@ def _plugin_log_event(event: str, **fields: Any) -> None:
         return
 
 
+def _compact_requested() -> bool:
+    """Whether the process arguments request the single-line JSON output."""
+    argv = list(sys.argv[1:])
+    if "--" in argv:
+        argv = argv[argv.index("--") + 1:]
+    for token in argv:
+        if token == "--compact":
+            return True
+        if token in _COMMAND_WORDS:
+            return False
+    return False
+
+
+def _log_timeout(command: str, error: MailqueryError) -> None:
+    """Record a timeout error with its sanitized log text."""
+    try:
+        logger = logging_setup.get_logger("mailquery.cli")
+        logging_setup.log_event(
+            logger,
+            logging.ERROR,
+            (
+                ("command", command),
+                ("code", error.code),
+                ("message", error.log_message or error.code),
+            ),
+            text="event=error",
+        )
+    except Exception:  # noqa: BLE001 - logging never blocks the abort
+        return
+
+
+def _abort_on_timeout(command: str, seconds: float, detail: str = "") -> NoReturn:
+    """Report ``E_CLIENT_TIMEOUT``, flush every output and end the process with exit 3."""
+    text = sanitize_error_field(detail, DETAIL_MAX_BYTES)
+    message = "did not respond within the timeout"
+    if text:
+        message = f"{message}: {text}"
+    error = MailqueryError(
+        "E_CLIENT_TIMEOUT",
+        message,
+        'run "mailquery doctor" and check the driver; do not retry in a loop',
+        f"driver call did not respond within {float(seconds):g} s",
+    )
+    payload = error.to_payload(command)
+    output.write_json(payload, _compact_requested())
+    for line in payload["errors"]:
+        sys.stderr.write(f"mailquery: {line}\n")
+    if payload.get("hint"):
+        sys.stderr.write(f"mailquery: hint: {payload['hint']}\n")
+    sys.stderr.flush()
+    _log_timeout(command, error)
+    for stream in (sys.stdout, sys.stderr, *logging.getLogger("mailquery").handlers):
+        with contextlib.suppress(Exception):
+            stream.flush()
+    os._exit(error.exit_code)
+
+
 def _context(home: Path, driver: str, session: DriverSession) -> PluginContext:
     """Build the plugin context of one driver with its warning sink and logger."""
+    command = session.command
     return PluginContext(
         home=home,
         tmp_dir=home / "tmp" / f"plugin-{driver}",
@@ -172,6 +244,9 @@ def _context(home: Path, driver: str, session: DriverSession) -> PluginContext:
         driver=driver,
         emit_warning=lambda code, detail="": _append_warning(session, code, detail),
         log_event=_plugin_log_event,
+        abort_on_timeout=lambda seconds, detail="": _abort_on_timeout(
+            command, seconds, detail
+        ),
     )
 
 

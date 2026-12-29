@@ -376,8 +376,8 @@ def _collect_doctor_checks(
     _record_driver_check(run, registry)
     _record_state_check(run, home_path, registry)
     _record_lock_check(run, home_path)
-    run.plugins = _collect_plugin_sections(run, registry)
     _record_config_check(run)
+    run.plugins = _collect_plugin_sections(run, registry)
     return run.ordered()
 
 
@@ -638,6 +638,9 @@ def _plugin_checks(
         return checks
     try:
         _bind_plugin_timeout(instance, run, driver, checks)
+        bind = getattr(instance, "bind_command", None)
+        if callable(bind):
+            bind("doctor")
         try:
             returned = call_driver(
                 "doctor_checks", lambda: instance.doctor_checks(), driver=driver

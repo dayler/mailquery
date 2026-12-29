@@ -103,7 +103,6 @@ from mailquery.config_schema import (  # noqa: F401 - re-exported public API
     parse_duration,
 )
 from mailquery.errors import MailqueryError, config_error
-from mailquery.plugins.api import RESERVED_DRIVER_NAMES
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from mailquery.backends.base import AccountRow, MailBackend, MailboxRow
@@ -318,7 +317,7 @@ def resolve_scope(
         account = _resolve_account(
             entry.account_ref,
             accounts,
-            opaque=not _is_internal_driver(driver_name),
+            opaque=not accepts_uuid_prefix(driver_backend),
         )
         if account.get("excluded_reason") is not None:
             continue
@@ -384,9 +383,12 @@ def resolve_scope(
     return resolved
 
 
-def _is_internal_driver(driver: str) -> bool:
-    """Whether the driver is one of the reserved built-in adapter names."""
-    return driver in RESERVED_DRIVER_NAMES
+def accepts_uuid_prefix(backend: Any) -> bool:
+    """Whether the driver's account identifiers accept a unique UUID prefix."""
+    capabilities = getattr(backend, "capabilities", None)
+    if not isinstance(capabilities, Mapping):
+        return False
+    return capabilities.get("accepts_uuid_prefix") is True
 
 
 def _backend_driver(backend: "MailBackend") -> str:
