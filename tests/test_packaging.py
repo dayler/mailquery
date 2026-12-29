@@ -28,10 +28,7 @@ from mailquery.backends.registry import BackendRegistry, package_version
 from tests.fakes.plugin import FakeEntryPoint
 from tests.test_smoke import version_line_regex
 
-try:
-    from mailquery import cli
-except ImportError:  # the command parser imports the configuration CLI module
-    cli = None
+from mailquery import cli
 
 ROOT = Path(__file__).resolve().parent.parent
 ENTRY_POINT_GROUP = "mailquery.backends"
@@ -409,7 +406,6 @@ class McpDocumentationTests(unittest.TestCase):
         self.assertIn("`errors`", flat)
         self.assertIn("mcp serve", flat)
 
-    @unittest.skipIf(cli is None, "the CLI command parser is unavailable")
     def test_doc_17_03_no_six_command_wording(self) -> None:
         """DOC-17.03: READMEs, skill, skills README and helps say no 'six commands'."""
         documents = [
@@ -849,7 +845,6 @@ class SearchMatchesDocumentationTests(unittest.TestCase):
         """Text with every run of whitespace collapsed to one space."""
         return " ".join(text.split())
 
-    @unittest.skipIf(cli is None, "the CLI command parser is unavailable")
     def test_doc_28_01_search_help_documents_the_flag(self) -> None:
         """DOC-28.01: search --help carries the literal --matches contract text."""
         stdout = io.StringIO()
