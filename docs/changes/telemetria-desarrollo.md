@@ -103,7 +103,7 @@ La telemetría de desarrollo se implementa íntegramente en el núcleo (`src/mai
 
 ```mermaid
 flowchart LR
-    CLI[cli.py<br/>_run_command / _run_doctor] -->|ejecución normal| PLG[Plugins vía registry<br/>sin cambios ni conocimiento]
+    CLI[cli.py<br/>_run_command / run_doctor] -->|ejecución normal| PLG[Plugins vía registry<br/>sin cambios ni conocimiento]
     CLI -->|serializa una sola vez| OUT[output.py<br/>write_json -> str]
     CLI -->|if config.telemetry.enabled| TEL[mailquery.telemetry<br/>import lazy]
     TEL -->|mide bytes/chars y arma evento| LOG["~/.mailquery/logs/<br/>queries.jsonl o queries.csv<br/>(0600, rotación × 5)"]
@@ -115,7 +115,7 @@ flowchart LR
 - `src/mailquery/output.py`: `write_json(payload: dict, compact: bool = False) -> str` devuelve la línea serializada (con `\n` final) que escribió a `stdout` (sin trabajo adicional).
 - `src/mailquery/mcp_server.py`: `SubprocessToolRunner.run()` añade `MAILQUERY_CALLER=mcp` en `env` del subproceso hijo (marca solo informativa; jamás habilita telemetría y solo se consulta cuando `config.telemetry.enabled` es `True`).
 - `src/mailquery/telemetry.py`: módulo autocontenido con `record_query(...) -> None` (construcción del evento de 11 claves, extracción genérica de códigos de `errors` y warnings crudos antes de `group_warnings`, escritura y rotación best-effort `0600` para `jsonl` y `csv` usando las primitivas de portabilidad de `_platform.py`).
-- `src/mailquery/cli.py`: guard `if config.telemetry.enabled:` al cerrar `_run_command` y `_run_doctor` (éxito y cualquier error post-config, reutilizando el `str` devuelto por `_report_error()` / `write_json()` y restableciendo `_current_run_id = "-"` al cerrar handlers para evitar fugas entre ejecuciones en proceso), que importa y llama a `record_query(...)`.
+- `src/mailquery/cli.py` y `src/mailquery/cli_doctor.py`: guard `if config.telemetry.enabled:` al cerrar `_run_command` (cli.py) y `run_doctor` (cli_doctor.py) (éxito y cualquier error post-config, reutilizando el `str` devuelto por `_report_error()` / `write_json()` y restableciendo `_current_run_id = "-"` al cerrar handlers para evitar fugas entre ejecuciones en proceso), que importa y llama a `record_query(...)`.
 
 **Tabla: Esquema unificado del registro de telemetría**
 
