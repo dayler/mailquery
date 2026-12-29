@@ -17,8 +17,15 @@
 - **`BITACORA.md`:** regenerada solo tabla con `plan-log.py render` (64 filas, sin narrativa).
 - **Documentos consumidores:** `docs/INTERFACES.md` y `docs/security/threat-model.md` ya actualizados por M18; no faltaba nada. `SKILL.md`, `config.example.toml` y READMEs sin tocar (AC-192).
 
+## Tarea extendida — transiciones `implementado` (autorizada por el orquestador, 2026-12-29)
+
+- **Alcance:** solo `docs/changes/*` y esta nota; sin `docs/prd/*`, sin `src/`, `tests/` ni `scripts/`. No es conciliación PRD.
+- **UC 1 `arquitectura-plugins-agnostica.md`** (estado ya `implementado`): RC-01…RC-38 `pendiente`→`implementado` (38 filas, verificadas contra M16-2/evidencia, catálogos y sync scribe-b4); 12 documentos consumidores `pendiente`→`actualizado`; `Capabilities.accepts_uuid_prefix` añadido a "Qué cambia" de RC-06 y anotado en "Desviaciones aprobadas" (aprobado por el dueño 2026-12-29).
+- **UC 2 `telemetria-desarrollo.md`** (de `aprobado` a `implementado`): RC-01…RC-11 `pendiente`→`implementado` (11 filas, cotejadas con proposals M17/M18; no faltaba ninguna fila ni había contradicción); `docs/INTERFACES.md`, `docs/security/threat-model.md` y `docs/tests/` `pendiente`→`actualizado`; `README.md`, `README.es.md`, `skills/mailquery/SKILL.md` y `docs/config.example.toml` se mantienen `sin cambio` (AC-192). Checklist sin tocar (sigue pendiente para la conciliación PRD).
+- **Verificación:** `PYTHONPATH=src python3 -B -m unittest discover -s tests -t . -k doc_15` → `Ran 13 tests`, `OK` (exit 0); log `/tmp/mplan-plugins-agnosticos-y-telemetria/scribe-uc-doc15.log`. Los 2 known-failures (`test_doc_15_08`/`test_doc_15_10`) quedan resueltos.
+- **Observaciones residuales (no bloquean doc_15; deuda documental previa detectada al verificar consumidores):** README.md/README.es.md, `docs/recipes/01-new-mail-digest.md` y `docs/INTERFACES.md` aún muestran un ejemplo de `new` con `"cursor"` singular; `docs/INTERFACES.md` muestra `source.emlx_path` y `docs/tests/content-wiring.md` (UT-CW-01.04) cita `source.emlx_path`; `docs/tests/outlook-runtime.md` (OL-02.05) y `docs/tests/smoke.md` (SMOKE-MCP.05) citan `E_OUTLOOK_NOT_RUNNING`. El código y los tests usan `cursors` por driver, `source.location` y `E_CLIENT_NOT_RUNNING`.
+
 ## Pendiente / notas
 
-- `docs/changes/*` no tocado: el estado `implementado` de UC 2 y las tablas RC-01…RC-11 (M18) / RC-01, RC-04…RC-07 (M17) los registra el orquestador.
-- Known-failures `test_doc_15_08`/`test_doc_15_10` (UC 1 en `implementado` con RC/docs `pendiente`) los resuelve reconcile-uc1.
+- Las transiciones `implementado` de ambas UCs quedan registradas; la conciliación PRD (`conciliado`) y los checks manuales los ejecuta el orquestador (no se tocó `docs/prd/*`).
 - Suites/cobertura: no ejecutadas por el scribe (no es su rol).
