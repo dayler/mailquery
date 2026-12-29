@@ -45,3 +45,13 @@ Sin cambios propuestos: no hay IDs nuevos (M15a es migración mecánica de casos
 **Destino:** decisión del orquestador / M16.
 
 M15a no ejecuta `cov`: no hay módulos `src/` tocados y el brief no la incluye; D-05 difiere la cobertura global a M16/M18. Si el orquestador quiere cobertura de los módulos ejercitados por los 4 módulos migrados, el comando está en `evidencia/M15a.md`; conviene ejecutarlo tras M15a-2 o en M16 para evitar un falso rojo por `fail_under`.
+
+## 6. Regresiones de núcleo descubiertas en M15a-2 (routing M16, D-05)
+
+**Destino:** `work/M16-proposals.md`, `evidencia/M15a.md`. No tocadas en M15a (0 `src/`).
+
+1. **Watchdog timeout Outlook no termina el proceso.** `src/mailquery_plugins/outlook/com_proxy.py::default_on_expire` llama `context.abort_on_timeout`; `src/mailquery/plugins/api.py` default lanza `MailqueryError` en el hilo watchdog (swallowed) y `src/mailquery/search_plugins.py::_context` no inyecta callback de salida. El `outlook_com.default_on_expire` anterior escribía el JSON `E_CLIENT_TIMEOUT` y hacía `os._exit(3)`. Fix: inyectar en `_context` un `abort_on_timeout` que reporte `E_CLIENT_TIMEOUT`, haga flush de streams/log y `os._exit(3)` (o restaurar el comportamiento en el plugin).
+2. **`MessageNotFound` de plugin se convierte en `E_PLUGIN_FAILED`.** `src/mailquery/plugins/runtime.py::_execute` captura `Exception` antes de dejar pasar `MessageNotFound` (LookupError), por lo que `find_message` de un plugin que lanza `MessageNotFound` pierde el `hint` y el `E_USAGE` not-found. Fix: re-lanzar `MessageNotFound` antes del `except Exception` (y actualizar el docstring de `backends/base.py`).
+3. **`run_show` no valida `parse_native_id`.** `src/mailquery/search.py` solo llama `find_message`; `parse_native_id` solo se invoca en `attachments/engine.py`. Fix: validar la parte nativa del uid con `driver.parse_native_id` en `show` (y mapear `invalid_uid` a `E_USAGE`).
+4. **Razón `com_call_failed` sin mapa.** `com_proxy.UNEXPECTED_COM_REASON = "com_call_failed"` no está en `_BASE_REASON_CODES`; `map_plugin_error` lo colapsa a `E_PLUGIN_FAILED` (exit 3) en vez de `E_INTERNAL` (exit 1). Fix: mapear la razón o usar `Reason` compatible.
+5. **Goldens de error TC-09.03/09.04** conservan `payload["error"]`; actualizar goldens al sobre plano (fuera del write scope de M15a).

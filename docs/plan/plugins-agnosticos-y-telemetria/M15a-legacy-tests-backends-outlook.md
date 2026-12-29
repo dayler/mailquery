@@ -59,6 +59,15 @@ Ninguno.
 - **No enmascarar (lección M14b):** si tras migrar los imports un test falla por un bug preexistente de `apple_mail` (`parse_native_id` str-only en `runtime.py:591` vs `base.py:277` int|str; `recipients()` uid str vs índice int; SQLite afinidad de hilo), NO debilitar la aserción ni añadir `skipIf` sobre la ruta del bug: registrar el fallo como conocido en `evidencia/M15a.md` y proponer el fix en `work/M15a-proposals.md` enrutado a M16 (D-05). Los skips por plataforma/config de host (Outlook en macOS) son preexistentes y se registran, no enmascaran bugs.
 - **IDs de test:** comentarios en `tests/` pueden citar RF/AC del PRD y UT/TC del catálogo; NUNCA milestones ni IDs de plan. M15a no propone IDs nuevos (migración mecánica); `UT-PL-12` sigue libre.
 
+## Known failures (D-05, NO-ENMASCARAR; enrutados a M16)
+
+- **Watchdog timeout Outlook (regresión de núcleo):** `default_on_expire` → `context.abort_on_timeout` lanza en el hilo watchdog (swallowed); `search_plugins._context` no inyecta callback de salida. IDs: OL-04.01–06, UT-DR-10.01/02, UT-OL-ATT-03.03, OL-35.12. Los tests corren y fallan (sin skip).
+- **`MessageNotFound` swallow en `plugins/runtime.py::_execute`:** `find_message` que lanza `MessageNotFound` se reporta `E_PLUGIN_FAILED` (exit 3) en vez de `E_USAGE` not-found con hint. IDs: OL-23.*, OL-35.* (absent/moved), OL-40.01/05.
+- **`run_show` no llama `parse_native_id`:** `outlook:<short id malformado>` no se rechaza con `E_USAGE "expected a short id"`; cae a `E_PLUGIN_FAILED`. IDs: OL-32.01/02/04–06, OL-36.02/03.
+- **`com_call_failed` sin mapa de razón en runtime:** errores COM inesperados salen `E_PLUGIN_FAILED` (exit 3) en vez de `E_INTERNAL` (exit 1). IDs: OL-03.04, OL-35.11, OL-40.05.
+- **Goldens de error TC-09.03/09.04:** sobre antiguo `payload["error"]`; pendientes de actualizar (fuera del ámbito de escritura).
+- **apple_mail preexistentes (fase 1):** `parse_native_id` int|str (UT-UID-03.01 + 18 UT-AM) y fallback `HTMLBody`→`Body` (UT-BOD-02.06).
+
 ## Fases
 
 **Tabla: Fases de M15a**
@@ -66,7 +75,7 @@ Ninguno.
 | Fase | Tareas | Estado |
 |---|---|---|
 | 1 | Migrar `test_uid.py`, `test_backends.py`, `test_body_sources.py` y `test_plugins.py` (4/5; bugs apple_mail preexistentes → M16, sin enmascarar) | ✅ |
-| 2 | M15a-2: reescritura estructural de `test_outlook.py` sin crecer + `tests/fakes/run_cli.py` + nuevo `tests/fixtures/outlook_cli_harness.py`; receta en `work/M15a-handoff.md` | 🟡 |
+| 2 | M15a-2: reescritura estructural de `test_outlook.py` sin crecer + `tests/fakes/run_cli.py` + nuevo `tests/fixtures/outlook_cli_harness.py`; receta en `work/M15a-handoff.md` | 🟡 (INCOMPLETO: known failures de núcleo + aserciones mecánicas restantes) |
 | 3 | Ejecutar los 5 módulos con `tests.one`, verificar límites y escribir evidencia | ⚪ |
 
 ## Pruebas
