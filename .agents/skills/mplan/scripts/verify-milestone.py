@@ -24,7 +24,11 @@ from typing import Any
 RAN_RE = re.compile(r"^Ran \d+ tests? in ")
 STATUS_RE = re.compile(r"^(OK|FAILED)(\s+\(.*\))?$")
 FAIL_RE = re.compile(r"^(FAIL|ERROR): .+")
+COV_TOTAL_RE = re.compile(r"^TOTAL\s+.*?(\d+(?:\.\d+)?%)\s*$")
+HANDOFF_REF_RE = re.compile(r"work/M[0-9]+[a-z]?-handoff\.md")
+DIFF_STAT_TABLE_RE = re.compile(r"^\|\s*[^\n|]+\s*\|\s*\d+\s+[+-]+\s*\|")
 MAX_PLAIN_LINES = 40
+DEFAULT_EVIDENCE_MAX_LINES = 35
 
 CONTROL_NODES = (
     ast.If,
@@ -336,6 +340,19 @@ def format_plain(payload: dict[str, Any]) -> str:
                 f"telemetry: {telem['flag']} calls={telem['calls']} "
                 f"peak={telem['peak_context']} prompt={telem['prompt_tokens']}"
             )
+    ev = payload.get("evidence")
+    if ev is not None:
+        ev_status = "PASS" if ev["ok"] else "FAIL"
+        lines.append(
+            f"evidence: {ev_status} ({ev['path']}, lines={ev['lines']}/{ev['max_lines']}, "
+            f"cov={ev['coverage']}, handoff_ref={ev['handoff_ref']})"
+        )
+    prop = payload.get("proposals")
+    if prop is not None:
+        if prop["present"]:
+            lines.append(f"proposals: present ({prop['path']}, lines={prop['lines']})")
+        else:
+            lines.append(f"proposals: none ({prop['path']})")
     for warn in payload.get("warnings") or []:
         lines.append(f"WARN: {warn}")
     for alert in payload.get("alerts") or []:
@@ -343,6 +360,145 @@ def format_plain(payload: dict[str, Any]) -> str:
     if len(lines) > MAX_PLAIN_LINES:
         lines = lines[: MAX_PLAIN_LINES - 1] + ["... (output truncated)"]
     return "\n".join(lines)
+
+
+def _resolve_in_worktree(worktree: str, rel_or_abs: str) -> str:
+    if os.path.isabs(rel_or_abs):
+        return rel_or_abs
+    return os.path.join(worktree, rel_or_abs)
+
+
+def _touched_src_files(worktree: str, base: str) -> list[str]:
+    proc = run_cmd(["git", "-C", worktree, "diff", "--name-only", f"{base}...HEAD"])
+    return [line.strip() for line in proc.stdout.splitlines() if line.strip().startswith("src/")]
+
+
+def check_evidence_file(
+    worktree: str,
+    base: str,
+    evidence_arg: str,
+    max_lines: int,
+) -> tuple[dict[str, Any], list[str]]:
+    full_path = _resolve_in_worktree(worktree, evidence_arg)
+    rel_display = evidence_arg.replace("\\", "/")
+    alerts: list[str] = []
+    if not os.path.isfile(full_path):
+        alerts.append(f"evidence file missing: {rel_display}")
+        return {
+            "ok": False,
+            "path": rel_display,
+            "lines": 0,
+            "max_lines": max_lines,
+            "coverage": "missing",
+            "handoff_ref": "ok",
+        }, alerts
+
+    with open(full_path, encoding="utf-8") as fh:
+        raw_lines = fh.read().splitlines()
+    line_count = len(raw_lines)
+    text = "\n".join(raw_lines)
+    if line_count == 0:
+        alerts.append(f"evidence file is empty: {rel_display}")
+    if line_count > max_lines:
+        alerts.append(f"evidence file exceeds {max_lines} lines: {rel_display} has {line_count} lines")
+
+    low = text.lower()
+    required_checks = [
+        ("Git", ("**git:**", "- git:")),
+        ("ACs -> tests", ("**acs", "ac-")),
+        ("Goldens", ("**goldens:**", "- goldens:")),
+        ("Risks/Riesgos", ("**risks", "**riesgos")),
+    ]
+    for label, markers in required_checks:
+        if not any(m in low for m in markers):
+            alerts.append(f"evidence missing required field {label!r}: {rel_display}")
+
+    has_src = bool(_touched_src_files(worktree, base))
+    cov_line = next((ln for ln in raw_lines if "**cov:**" in ln.lower() or ln.lower().startswith("- cov:")), "")
+    cov_status = "none"
+    if cov_line:
+        if "%" in cov_line:
+            cov_status = "yes"
+        elif "deferred" in cov_line.lower() or "diferida" in cov_line.lower():
+            cov_status = "deferred"
+        else:
+            cov_status = "unparsed"
+    if has_src and cov_status not in ("yes", "deferred"):
+        alerts.append(f"evidence missing coverage (or explicit deferred reason) for src/ changes: {rel_display}")
+
+    if any(DIFF_STAT_TABLE_RE.match(ln) for ln in raw_lines):
+        alerts.append(f"evidence contains forbidden diff --stat table: {rel_display}")
+
+    handoff_status = "ok"
+    plan_root = os.path.dirname(os.path.dirname(os.path.abspath(full_path)))
+    for ref in set(HANDOFF_REF_RE.findall(text)):
+        if not os.path.isfile(os.path.join(plan_root, ref)):
+            handoff_status = "missing"
+            alerts.append(f"evidence references nonexistent handoff file: {ref}")
+
+    return {
+        "ok": len(alerts) == 0,
+        "path": rel_display,
+        "lines": line_count,
+        "max_lines": max_lines,
+        "coverage": cov_status,
+        "handoff_ref": handoff_status,
+    }, alerts
+
+
+def check_proposals_file(worktree: str, proposals_arg: str) -> dict[str, Any]:
+    full_path = _resolve_in_worktree(worktree, proposals_arg)
+    rel_display = proposals_arg.replace("\\", "/")
+    if not os.path.isfile(full_path):
+        return {"present": False, "path": rel_display, "lines": 0}
+    with open(full_path, encoding="utf-8") as fh:
+        count = sum(1 for _ in fh)
+    return {"present": True, "path": rel_display, "lines": count}
+
+
+def _parse_cov_log(cov_log_path: str) -> str:
+    if not os.path.isfile(cov_log_path):
+        return "<X>% total (`<mod>` <Y>%)"
+    with open(cov_log_path, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            match = COV_TOTAL_RE.match(line.strip())
+            if match:
+                return f"{match.group(1)} total"
+    return "<X>% total (`<mod>` <Y>%)"
+
+
+def emit_evidence_scaffold(
+    worktree: str,
+    base: str,
+    evidence_arg: str,
+    suite_info: dict[str, Any] | None,
+    cov_log: str | None,
+) -> str:
+    full_path = _resolve_in_worktree(worktree, evidence_arg)
+    branch = run_cmd(["git", "-C", worktree, "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip() or "HEAD"
+    base_sha = run_cmd(["git", "-C", worktree, "rev-parse", "--short", base]).stdout.strip() or base
+    stem = os.path.splitext(os.path.basename(full_path))[0]
+    cov_val = _parse_cov_log(cov_log) if cov_log else "<X>% total (`<mod>` <Y>%) | or deferred (<reason>)"
+    if suite_info is not None:
+        suite_val = f"{'OK' if suite_info['ok'] else 'FAIL'} ({suite_info.get('ran') or 'no summary'})"
+    else:
+        suite_val = "not run (fill if milestone runs full suite)"
+
+    lines = [
+        f"# Evidence — {stem}",
+        f"- **Git:** `{branch}` | base `{base_sha}`",
+        "- **one:** <N> tests OK (<duration>) — `<test modules>`",
+        f"- **cov:** {cov_val}",
+        f"- **suite:** {suite_val}",
+        "- **ACs -> tests:**",
+        "  - AC-<N>: `<ID range>` (`<test module>`)",
+        "- **Goldens:** none",
+        "- **Risks / debt / decisions / pending:** none",
+    ]
+    os.makedirs(os.path.dirname(os.path.abspath(full_path)), exist_ok=True)
+    with open(full_path, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines) + "\n")
+    return full_path
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -381,6 +537,20 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Report telemetry alerts as warnings without failing the exit code.",
     )
+    parser.add_argument("--evidence", default=None, help="Optional milestone evidence file path to validate.")
+    parser.add_argument(
+        "--evidence-max-lines",
+        type=int,
+        default=DEFAULT_EVIDENCE_MAX_LINES,
+        help=f"Maximum allowed lines in the evidence file (default: {DEFAULT_EVIDENCE_MAX_LINES}).",
+    )
+    parser.add_argument("--proposals", default=None, help="Optional milestone proposals file path to inspect.")
+    parser.add_argument(
+        "--emit-evidence",
+        default=None,
+        help="Emit a compact objective evidence scaffold at this path (ignores it in the clean check).",
+    )
+    parser.add_argument("--cov-log", default=None, help="Optional coverage log file parsed by --emit-evidence.")
     parser.add_argument("--json", action="store_true", dest="as_json", help="Emit structured JSON output.")
     return parser
 
@@ -417,6 +587,9 @@ def main(argv: list[str] | None = None) -> int:
 
     status_proc = run_cmd(["git", "-C", worktree, "status", "--short"])
     dirty_lines = [line for line in status_proc.stdout.splitlines() if line.strip()]
+    if args.emit_evidence:
+        emit_rel = os.path.relpath(_resolve_in_worktree(worktree, args.emit_evidence), worktree).replace("\\", "/")
+        dirty_lines = [ln for ln in dirty_lines if not ln.replace("\\", "/").endswith(emit_rel)]
     clean = len(dirty_lines) == 0
     if not clean:
         functional_alerts.append(f"dirty working tree ({len(dirty_lines)} item(s))")
@@ -445,6 +618,20 @@ def main(argv: list[str] | None = None) -> int:
     if args.suite_log:
         suite_info, suite_alerts = check_suite_log(args.suite_log)
         functional_alerts.extend(suite_alerts)
+
+    if args.emit_evidence:
+        emit_evidence_scaffold(worktree, args.base, args.emit_evidence, suite_info, args.cov_log)
+
+    evidence_info = None
+    if args.evidence:
+        evidence_info, ev_alerts = check_evidence_file(
+            worktree, args.base, args.evidence, args.evidence_max_lines,
+        )
+        functional_alerts.extend(ev_alerts)
+
+    proposals_info = None
+    if args.proposals:
+        proposals_info = check_proposals_file(worktree, args.proposals)
 
     telemetry_info = None
     telemetry_status = "none"
@@ -486,6 +673,8 @@ def main(argv: list[str] | None = None) -> int:
         "python_files": python_files,
         "suite": suite_info,
         "telemetry": telemetry_info,
+        "evidence": evidence_info,
+        "proposals": proposals_info,
         "warnings": warnings,
         "alerts": alerts,
     }

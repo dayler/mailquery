@@ -30,7 +30,9 @@ Ranges of `<SPEC>` at commit `<reference commit>` (heading and lines):
 
 ## Code entry points
 
-<file, function and line at commit `<reference commit>`; if the line moved, find it by name>
+List one entry per bullet with backtick-quoted file paths (and optional `::symbol` or `func()` for `plan-preflight.py` verification):
+
+- `` `path/to/file.py` `` (`symbol_a`, `ClassB.method`) — lines `<start>-<end>` at `<reference commit>`
 
 ## Prior refactors
 
