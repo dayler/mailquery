@@ -154,6 +154,25 @@ Revisado sin hueco: los *tag characters* (`U+E0000..U+E007F`, *ASCII smuggling*)
 
 ---
 
+### 4.4 Telemetría local de desarrollo (opt-in manual)
+
+Con `[runtime.telemetry].enabled = true`, editado a mano en
+`~/.mailquery/config.toml` y fuera de `mailquery config`, flags, MCP,
+`SKILL.md` y la API de plugins, el núcleo añade un registro best-effort por
+ejecución post-config de `search`, `new`, `show`, `attachment`, `mailboxes` y
+`doctor` en `~/.mailquery/logs/queries.jsonl` o `queries.csv` (`0600`,
+directorio `0700`, rotación de 5 respaldos). **Riesgo aceptado:** esos
+archivos guardan los argumentos de la consulta (`args`: términos de búsqueda,
+direcciones, uids) y los metadatos de entrega, nunca cuerpos, respuestas ni
+adjuntos. Mitigaciones: deshabilitada por defecto (`enabled = false`),
+activación solo manual, evaluación perezosa estricta (con `enabled = false` no
+se importa el módulo de telemetría, no se calculan métricas ni se crean
+archivos), permisos `0600`/`0700`, escritura best-effort y cero acoplamiento
+con plugins. La telemetría es exclusivamente local: no abre red ni envía
+analytics externos.
+
+---
+
 ## 5. Catálogo de amenazas
 
 **Tabla: Catálogo de amenazas**

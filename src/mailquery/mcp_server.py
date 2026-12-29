@@ -105,7 +105,7 @@ class SubprocessToolRunner:
             "text": True,
             "encoding": "utf-8",
             "cwd": os.getcwd(),
-            "env": dict(os.environ),
+            "env": {**os.environ, "MAILQUERY_CALLER": "mcp"},
             "check": False,
         }
         kwargs.update(_platform.subprocess_window_kwargs())

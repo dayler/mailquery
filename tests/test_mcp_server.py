@@ -571,7 +571,7 @@ class ResultTests(_ServerCase):
         self.assertIs(kwargs["stdout"], subprocess.PIPE)
         self.assertIs(kwargs["stderr"], subprocess.DEVNULL)
         self.assertEqual(kwargs["cwd"], os.getcwd())
-        self.assertEqual(kwargs["env"], dict(os.environ))
+        self.assertEqual(kwargs["env"], {**os.environ, "MAILQUERY_CALLER": "mcp"})
         self.assertEqual(outcome.exit_code, 0)
 
 

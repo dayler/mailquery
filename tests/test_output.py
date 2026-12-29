@@ -27,8 +27,9 @@ class FormattedJsonTests(unittest.TestCase):
         payload = {"ok": True, "subject": "Año á \U0001f600", "items": [1, 2]}
         buffer = io.StringIO()
         with redirect_stdout(buffer):
-            write_json(payload)
+            line = write_json(payload)
         text = buffer.getvalue()
+        self.assertEqual(line, text)
         self.assertNotIn("\\u", text)
         self.assertIn("Año á \U0001f600", text)
         self.assertEqual(
@@ -93,8 +94,9 @@ class CompactJsonTests(unittest.TestCase):
         self.assertNotIn(", ", text)
         buffer = io.StringIO()
         with redirect_stdout(buffer):
-            write_json(payload, compact=True)
+            line = write_json(payload, compact=True)
         self.assertEqual(buffer.getvalue(), expected + "\n")
+        self.assertEqual(line, buffer.getvalue())
 
     def test_ut_out_04_02_without_compact_the_indent_is_kept(self) -> None:
         """UT-OUT-04.02: the default output keeps two spaces and means the same object."""
@@ -105,5 +107,6 @@ class CompactJsonTests(unittest.TestCase):
         self.assertEqual(json.loads(dumps_json(payload, compact=True)), payload)
         buffer = io.StringIO()
         with redirect_stdout(buffer):
-            write_json(payload)
+            line = write_json(payload)
         self.assertEqual(buffer.getvalue(), text + "\n")
+        self.assertEqual(line, buffer.getvalue())
