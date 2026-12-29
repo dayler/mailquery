@@ -46,7 +46,7 @@ Ninguna.
 | [M15c — Migración de tests legados de búsqueda, `group_count` y multidriver](M15c-legacy-tests-search.md) | — (UC 1) | 🟢 | M13 | AC-185, AC-186, AC-188 | 10 | 4 |
 | [M15d — Migración de tests legados de adjuntos y warnings](M15d-legacy-tests-attachments-warnings.md) | — (UC 1) | 🟢 | M13 | AC-186, AC-188 | 10 | 4 |
 | [M15e — Migración de tests legados de CLI, `logging` y `state`](M15e-legacy-tests-cli-logging-state.md) | — (UC 1) | 🟢 | M13 | AC-179, AC-185, AC-186, AC-188 | 10 | 4 |
-| [M16 — Test AST arquitectónico, `3.0.0a9`, documentos consumidores y scripts (UC 1)](M16-ast-version-docs-uc1.md) | `arquitectura-plugins-agnostica` | 🟡 | M14a, M14b, M15a–M15e | AC-179, AC-180, AC-190 | 11 | 4 |
+| [M16 — Test AST arquitectónico, `3.0.0a9`, documentos consumidores y scripts (UC 1)](M16-ast-version-docs-uc1.md) | `arquitectura-plugins-agnostica` | 🟢 | M14a, M14b, M15a–M15e | AC-179, AC-180, AC-190 | 11 | 4 |
 | [M17 — Configuración `[runtime.telemetry]` y módulo `src/mailquery/telemetry.py`](M17-telemetry-config-core.md) | — (UC 2) | ⚪ | M16 | AC-192, AC-193, AC-194 | 12 | 5 |
 | [M18 — Cableado perezoso en CLI/MCP, AST y documentos de telemetría (UC 2)](M18-telemetry-wiring-docs-uc2.md) | `telemetria-desarrollo` | ⚪ | M17 | AC-191, AC-192, AC-193, AC-194, AC-195, AC-196 | 13 | 5 |
 
