@@ -62,7 +62,6 @@ def _row(
 
 def _registry(plugin: object) -> object:
     return cli_mod.BackendRegistry(
-        platform=sys.platform,
         entry_points=[
             *internal_entry_points(),
             FakeEntryPoint(DRIVER, plugin=plugin),
@@ -79,7 +78,7 @@ class _Case(unittest.TestCase):
         self.root = Path(tmp.name)
         self.home = self.root / "app"
         self.home.mkdir()
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
         write_config(self.home, '[commands.search]\nmax_age = "none"\n\n' + PLUGIN_CONFIG)
 
     def plugin(self, rows=()) -> FakePluginBackend:
@@ -111,7 +110,7 @@ class _Case(unittest.TestCase):
         self.assertEqual(code, 2, f"{argv}: {payload} {stderr}")
         assert payload is not None
         self.assertIs(payload.get("ok"), False)
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
+        self.assertEqual(payload["code"], "E_USAGE")
         return payload
 
     def metadata_rows(self, count: int) -> list[dict]:
@@ -151,9 +150,9 @@ class SearchMetadataLimitTests(_Case):
             )
         self.assertEqual(code, 2, stderr.getvalue())
         payload = json.loads(stdout.getvalue())
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
-        self.assertIn("(max 500)", payload["error"]["message"])
-        self.assertIn("1..500", payload["error"]["hint"])
+        self.assertEqual(payload["code"], "E_USAGE")
+        self.assertIn("(max 500)", payload["errors"][0])
+        self.assertIn("1..500", payload["hint"])
         self.assertFalse(fresh.exists())
 
     def test_ut_sr_31_03_text_limit_of_200(self) -> None:
@@ -163,16 +162,16 @@ class SearchMetadataLimitTests(_Case):
         payload = self.run_ok(plugin, "--text", "foo", "--limit", "200")
         self.assertGreaterEqual(len(payload["messages"]), 1)
         error = self.run_usage_error(plugin, "--text", "foo", "--limit", "201")
-        self.assertIn("(max 200)", error["error"]["message"])
-        self.assertIn("1..200", error["error"]["hint"])
+        self.assertIn("(max 200)", error["errors"][0])
+        self.assertIn("1..200", error["hint"])
 
     def test_ut_sr_31_04_text_any_limit_201_is_rejected(self) -> None:
         """UT-SR-31.04: ``--text-any`` rejects 201 naming 200."""
         error = self.run_usage_error(
             self.plugin(), "--text-any", "a,b", "--limit", "201"
         )
-        self.assertIn("(max 200)", error["error"]["message"])
-        self.assertIn("1..200", error["error"]["hint"])
+        self.assertIn("(max 200)", error["errors"][0])
+        self.assertIn("1..200", error["hint"])
 
     def test_ut_sr_31_05_body_fields_limit_of_200(self) -> None:
         """UT-SR-31.05: ``snippet``, ``body`` and ``all`` accept 200 and reject 201."""
@@ -186,8 +185,8 @@ class SearchMetadataLimitTests(_Case):
                 error = self.run_usage_error(
                     self.plugin(rows), "--fields", field, "--limit", "201"
                 )
-                self.assertIn("(max 200)", error["error"]["message"])
-                self.assertIn("1..200", error["error"]["hint"])
+                self.assertIn("(max 200)", error["errors"][0])
+                self.assertIn("1..200", error["hint"])
 
     def test_ut_sr_31_06_invisible_text_keeps_the_metadata_limit(self) -> None:
         """UT-SR-31.06: empty or invisible patterns accept ``--limit 500``."""
@@ -210,8 +209,8 @@ class SearchMetadataLimitTests(_Case):
         code, payload, stderr = self._run(self.plugin(self.metadata_rows(1)), [])
         self.assertEqual(code, 2, stderr)
         assert payload is not None
-        self.assertEqual(payload["error"]["code"], "E_CONFIG_INVALID")
-        self.assertIn("1..200", payload["error"]["hint"])
+        self.assertEqual(payload["code"], "E_CONFIG_INVALID")
+        self.assertIn("1..200", payload["hint"])
 
 
 class SearchGroupLimitTests(_Case):
@@ -246,7 +245,7 @@ class SearchGroupLimitTests(_Case):
         error = self.run_usage_error(
             plugin, "--group-by", "from", "--limit", "51"
         )
-        self.assertIn("expected 0 to 50", error["error"]["message"])
+        self.assertIn("expected 0 to 50", error["errors"][0])
 
     def test_ut_grp_14_04_max_bytes_counts_every_omitted_group(self) -> None:
         """UT-GRP-14.04: the byte warning counts the groups above the cap too."""

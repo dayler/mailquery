@@ -24,15 +24,17 @@ from unittest import mock
 from mailquery import cli as cli_mod
 from mailquery import matches as matches_mod
 from mailquery import search
-from mailquery.accounts import AccountLabels
-from mailquery.backends import get_backend
-from mailquery.backends.apple_mail import AppleMailBackend
+from mailquery import search_plugins
+from mailquery.backends.registry import BackendRegistry
 from mailquery.config import ScopeEntry, load_config
-from mailquery.store import open_store
+from mailquery.plugins import PLUGIN_API, PluginContext
+from mailquery_plugins.apple_mail import AppleMailBackend
+from mailquery_plugins.outlook import OutlookBackend
 from tests.fakes import outlook as fk
 from tests.fakes.plugin import (
     ACCOUNT_LABEL as PLUGIN_ACCOUNT_LABEL,
     DRIVER as PLUGIN_DRIVER,
+    FakeEntryPoint,
     FakePluginBackend,
 )
 from tests.fixtures import make_fixtures
@@ -43,8 +45,24 @@ from tests.fixtures.make_fixtures import (
     prefixed_uid,
     write_config,
 )
+from tests.fixtures.plugin_harness import apple_mail_spy_entry
 
-OUTLOOK_SCOPE = '[scope."ana.perez@example.com"]\n'
+OUTLOOK_SCOPE = '[scope."outlook:ana.perez@example.com"]\n'
+
+
+def _outlook_spy_entry(backend: object) -> FakeEntryPoint:
+    """Entry point that returns the prepared Outlook backend instance."""
+    capabilities = dict(backend.capabilities)
+
+    def factory(context: object) -> object:
+        return backend
+
+    factory.driver = "outlook"
+    factory.plugin_api = PLUGIN_API
+    factory.capabilities = capabilities
+    factory.native_order = capabilities["native_order"]
+    factory.check_compatibility = staticmethod(lambda: None)
+    return FakeEntryPoint("outlook", plugin=factory, version="3.0.0")
 
 #: A reply whose quoted block carries a URL, used for the quoted-text cases.
 REPLY_WITH_URL = (
@@ -86,17 +104,30 @@ class _MatchesCase(unittest.TestCase):
     def setUp(self) -> None:
         self.fx = build_store(body_samples=True)
         self.addCleanup(self.fx.cleanup)
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
         write_config(self.fx.home, DEFAULT_CONFIG)
-        self.store = open_store(
-            mail_root=self.fx.mail_root, tmp_root=self.fx.home / "tmp"
-        )
-        self.addCleanup(self.store.close)
         self.backend = AppleMailBackend(
-            self.store,
-            AccountLabels(self.fx.accounts_db, tmp_dir=self.fx.home / "tmp"),
+            None,
+            mail_root=self.fx.mail_root,
+            accounts_db=self.fx.accounts_db,
+            tmp_root=self.fx.home / "tmp",
         )
-        self.config = load_config(self.fx.home)
+        self.backend.capabilities = {
+            **AppleMailBackend.capabilities,
+            "execution": "direct",
+        }
+        self.addCleanup(AppleMailBackend.close, self.backend)
+        self.backend.close = lambda: None
+        self.config = load_config(self.fx.home, registry=self.registry())
+
+    def registry(self) -> BackendRegistry:
+        return BackendRegistry(entry_points=[apple_mail_spy_entry(self.backend)])
+
+    @staticmethod
+    def plugin_registry(plugin: FakePluginBackend) -> BackendRegistry:
+        return BackendRegistry(
+            entry_points=[FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin)]
+        )
 
     @property
     def since(self) -> float:
@@ -116,9 +147,9 @@ class _MatchesCase(unittest.TestCase):
     ) -> dict:
         """Run ``search`` over the fixture with the given body patterns."""
         return search.run_search(
-            self.backend,
             self.config,
             search.Filters(since=self.since, text=tuple(patterns), **filters),
+            registry=self.registry(),
             fields=fields,
             group_by=group_by,
             keep_quoted=keep_quoted,
@@ -129,13 +160,16 @@ class _MatchesCase(unittest.TestCase):
 
     def run_cli(self, argv: list[str], home: Path | None = None) -> tuple:
         """Run ``cli.main`` over the fixture store and decode its JSON output."""
+        registry = self.registry()
         stdout, stderr = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        with (
+            mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
             code = cli_mod.main(
                 list(argv),
                 home=self.fx.home if home is None else home,
-                mail_root=self.fx.mail_root,
-                accounts_db=self.fx.accounts_db,
             )
         raw = stdout.getvalue()
         if not raw.strip() or not raw.lstrip().startswith("{"):
@@ -232,19 +266,20 @@ class MatchesContractTests(_MatchesCase):
         self.addCleanup(temporary.cleanup)
         home = Path(temporary.name)
         write_config(home, OUTLOOK_SCOPE)
-        backend = get_backend(
-            platform="win32",
+        backend = OutlookBackend(
+            PluginContext(home=home, tmp_dir=home / "tmp"),
             outlook_app=fake,
             registry=fake.registry,
             security_center=fake.security_center,
-            pywin32=None,
+            pywin32=True,
             tmp_root=home / "tmp",
         )
         self.addCleanup(backend.close)
+        registry = BackendRegistry(entry_points=[_outlook_spy_entry(backend)])
         payload = search.run_search(
-            backend,
-            load_config(home),
+            load_config(home, registry=registry),
             search.Filters(since=search.parse_relative_time("1y"), text=("factura",)),
+            registry=registry,
             fields=("all",),
             include_matches=True,
         )
@@ -291,11 +326,9 @@ class MatchesPatternTests(_MatchesCase):
         )
         config = dataclasses.replace(self.config, scopes=(scope,))
         payload = search.run_search(
-            None,
             config,
             search.Filters(since=search.parse_relative_time("7d"), text=("factura",)),
-            drivers={PLUGIN_DRIVER: plugin},
-            native="apple_mail",
+            registry=self.plugin_registry(plugin),
             fields=("all",),
             include_matches=True,
         )
@@ -374,13 +407,11 @@ class MatchesPatternTests(_MatchesCase):
         )
         config = dataclasses.replace(self.config, scopes=(scope,))
         folded = search.run_search(
-            None,
             config,
             search.Filters(
                 since=search.parse_relative_time("7d"), text=("strasse", "final")
             ),
-            drivers={PLUGIN_DRIVER: plugin},
-            native="apple_mail",
+            registry=self.plugin_registry(plugin),
             fields=("all",),
             include_matches=True,
         )
@@ -408,7 +439,7 @@ class MatchesQuoteTests(_MatchesCase):
         self.assertEqual(len(counter.uids), len(set(counter.uids)))
         limited = None
         with mock.patch.object(
-            search, "build_matches", wraps=matches_mod.build_matches
+            search_plugins, "build_matches", wraps=matches_mod.build_matches
         ) as builder:
             limited = self.run_search(("factura",), limit=1)
         self.assertEqual(limited["count"], 1)
@@ -448,14 +479,12 @@ class MatchesQuoteTests(_MatchesCase):
         )
         config = dataclasses.replace(self.config, scopes=(scope,))
         forwarded = search.run_search(
-            None,
             config,
             search.Filters(
                 since=search.parse_relative_time("7d"),
                 text=("old conversation",),
             ),
-            drivers={PLUGIN_DRIVER: plugin},
-            native="apple_mail",
+            registry=self.plugin_registry(plugin),
             fields=("all",),
             include_matches=True,
         )
@@ -587,17 +616,16 @@ class MatchesOutputTests(_MatchesCase):
         )
         config = dataclasses.replace(self.config, scopes=(scope,))
         options = dict(
-            drivers={PLUGIN_DRIVER: plugin},
-            native="apple_mail",
+            registry=self.plugin_registry(plugin),
             fields=("all",),
             max_bytes=4096,
         )
         filters = search.Filters(
             since=search.parse_relative_time("7d"), text=("factura",), limit=50
         )
-        plain = search.run_search(None, config, filters, include_matches=False, **options)
+        plain = search.run_search(config, filters, include_matches=False, **options)
         with_matches = search.run_search(
-            None, config, filters, include_matches=True, **options
+            config, filters, include_matches=True, **options
         )
         self.assertTrue(plain["truncated"])
         self.assertTrue(with_matches["truncated"])
@@ -619,7 +647,7 @@ class MatchesUsageTests(_MatchesCase):
         self.assertEqual(code, 2, f"{argv}: {payload} {stderr}")
         assert payload is not None
         self.assertIs(payload.get("ok"), False)
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
+        self.assertEqual(payload["code"], "E_USAGE")
         return payload
 
     def test_ut_sr_29_01_matches_requires_a_usage_error_before_the_home(self) -> None:
@@ -645,8 +673,8 @@ class MatchesUsageTests(_MatchesCase):
             ["search", "--since", "1w", "--text", "factura", "--matches", "--count"],
             home,
         )
-        self.assertIn("--matches", payload["error"]["message"])
-        self.assertIn("--count", payload["error"]["message"])
+        self.assertIn("--matches", payload["errors"][0])
+        self.assertIn("--count", payload["errors"][0])
         self.assertFalse(home.exists())
 
     def test_ut_sr_29_04_only_search_accepts_matches(self) -> None:

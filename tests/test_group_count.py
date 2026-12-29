@@ -17,7 +17,6 @@ import dataclasses
 import io
 import json
 import sqlite3
-import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -25,11 +24,12 @@ from pathlib import Path
 from unittest import mock
 
 from mailquery import cli as cli_mod
-from mailquery import emlx
 from mailquery import output
 from mailquery import search
-from mailquery.backends import get_backend
+from mailquery.backends.registry import BackendRegistry
 from mailquery.config import load_config
+from mailquery_plugins.apple_mail import AppleMailBackend
+from mailquery_plugins.outlook import OutlookBackend
 from mailquery.search import (
     DEFAULT_ROW_FIELDS,
     GROUP_MAX_GROUPS,
@@ -43,14 +43,14 @@ from tests.fakes.plugin import (
     DRIVER,
     FakeEntryPoint,
     FakePluginBackend,
+    PLUGIN_API,
+    PluginContext,
     internal_entry_points,
 )
 from tests.fixtures.make_fixtures import (
     ACCOUNT_ICLOUD,
     DEFAULT_CONFIG,
     MAILBOX_GMAIL_ALL_MAIL,
-    MAILBOX_ICLOUD_ARCHIVO,
-    MAILBOX_ICLOUD_FACTURAS,
     MAILBOX_ICLOUD_INBOX,
     MAILBOX_URLS,
     GMAIL_LABEL,
@@ -61,6 +61,7 @@ from tests.fixtures.make_fixtures import (
     prefixed_uid,
     write_config,
 )
+from tests.fixtures.plugin_harness import apple_mail_spy_entry, outlook_entry
 
 _ROOT = Path(__file__).resolve().parents[1]
 #: Injected local zone of the date-key cases (UTC-4).
@@ -68,7 +69,7 @@ _UTC_MINUS_4 = timezone(timedelta(hours=-4))
 #: Fixed clock of the plugin rows: their dates are relative values of this.
 BASE = datetime(2026, 11, 10, 12, 0, tzinfo=timezone.utc)
 
-TWO_ACCOUNT_CONFIG = f'[scope."{ICLOUD_LABEL}"]\n\n[scope."{GMAIL_LABEL}"]\n'
+TWO_ACCOUNT_CONFIG = f'[scope."apple_mail:{ICLOUD_LABEL}"]\n\n[scope."apple_mail:{GMAIL_LABEL}"]\n'
 PLUGIN_CONFIG = f'[scope."{DRIVER}:{ACCOUNT_LABEL}"]\n'
 
 
@@ -84,13 +85,24 @@ def _warning_codes(warnings) -> list[str]:
 
 
 def _plugin_registry(plugin: object) -> object:
-    return cli_mod.BackendRegistry(
-        platform=sys.platform,
+    return BackendRegistry(
         entry_points=[
             *internal_entry_points(),
             FakeEntryPoint(DRIVER, plugin=plugin),
         ],
     )
+
+
+def _outlook_spy_entry(backend: object) -> FakeEntryPoint:
+    """Entry point that returns the prepared Outlook backend instance."""
+    def factory(context: object) -> object:
+        return backend
+
+    factory.driver, factory.plugin_api = "outlook", PLUGIN_API
+    factory.capabilities = dict(backend.capabilities)
+    factory.native_order = backend.capabilities["native_order"]
+    factory.check_compatibility = staticmethod(lambda: None)
+    return FakeEntryPoint("outlook", plugin=factory, version="3.0.0")
 
 
 def _plugin_cli(home: Path, argv, plugin: object):
@@ -153,36 +165,34 @@ class _HomeCase(unittest.TestCase):
         self.root = Path(tmp.name)
         self.home = self.root / "home"
         self.home.mkdir()
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
 
-    def run_cli(self, *argv: str, backend: object = None):
+    def run_cli(self, *argv: str):
         stdout, stderr = io.StringIO(), io.StringIO()
         with (
             contextlib.redirect_stdout(stdout),
             contextlib.redirect_stderr(stderr),
         ):
-            code = cli_mod.main(list(argv), home=self.home, backend=backend)
+            code = cli_mod.main(list(argv), home=self.home)
         raw = stdout.getvalue()
         return code, (json.loads(raw) if raw.strip() else None), stderr.getvalue()
 
-    def run_ok(self, *argv: str, backend: object = None) -> dict:
-        code, payload, stderr = self.run_cli(*argv, backend=backend)
+    def run_ok(self, *argv: str) -> dict:
+        code, payload, stderr = self.run_cli(*argv)
         self.assertEqual(code, 0, f"{argv}: {payload} {stderr}")
         assert payload is not None
         self.assertIs(payload.get("ok"), True)
         return payload
 
     def outlook_backend(self, fake: fk.FakeOutlook):
-        backend = get_backend(
-            platform="win32",
-            outlook_app=fake,
-            registry=fake.registry,
-            security_center=fake.security_center,
-            pywin32=None,
+        context = PluginContext(home=self.home, tmp_dir=self.home / "tmp")
+        backend = OutlookBackend(
+            context, outlook_app=fake, registry=fake.registry,
+            security_center=fake.security_center, pywin32=True,
             tmp_root=self.home / "tmp",
         )
         self.addCleanup(backend.close)
-        return backend
+        return backend, BackendRegistry(entry_points=[_outlook_spy_entry(backend)])
 
 
 class _AppleCase(_HomeCase):
@@ -192,11 +202,23 @@ class _AppleCase(_HomeCase):
     extended = False
 
     def setUp(self) -> None:
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
         self.fx = build_store(body_samples=self.body_samples, extended=self.extended)
         self.addCleanup(self.fx.cleanup)
         self.root = self.fx.root
         self.home = self.fx.home
+        self.backend = AppleMailBackend(
+            None,
+            mail_root=self.fx.mail_root,
+            accounts_db=self.fx.accounts_db,
+            tmp_root=self.fx.home / "tmp",
+        )
+        self.backend.capabilities = {
+            **AppleMailBackend.capabilities,
+            "execution": "direct",
+        }
+        self.addCleanup(AppleMailBackend.close, self.backend)
+        self.backend.close = lambda: None
         # The full-store cases search every fixture message (including the
         # 2-year-old one), so the 1y default of [commands.search].max_age is disabled.
         write_config(self.home, '[commands.search]\nmax_age = "none"\n\n' + DEFAULT_CONFIG)
@@ -204,18 +226,15 @@ class _AppleCase(_HomeCase):
     def configure(self, content: str) -> None:
         write_config(self.home, content)
 
-    def run_cli(self, *argv: str, backend: object = None):
+    def run_cli(self, *argv: str):
         stdout, stderr = io.StringIO(), io.StringIO()
+        registry = BackendRegistry(entry_points=[apple_mail_spy_entry(self.backend)])
         with (
+            mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
             contextlib.redirect_stdout(stdout),
             contextlib.redirect_stderr(stderr),
         ):
-            code = cli_mod.main(
-                list(argv),
-                home=self.home,
-                mail_root=self.fx.mail_root,
-                accounts_db=self.fx.accounts_db,
-            )
+            code = cli_mod.main(list(argv), home=self.home)
         raw = stdout.getvalue()
         return code, (json.loads(raw) if raw.strip() else None), stderr.getvalue()
 
@@ -224,7 +243,7 @@ class _AppleCase(_HomeCase):
         self.assertEqual(actual, exit_code, f"{argv}: {payload} {stderr}")
         assert payload is not None
         self.assertIs(payload.get("ok"), False)
-        self.assertEqual(payload["error"]["code"], code)
+        self.assertEqual(payload["code"], code)
         return payload
 
 
@@ -262,11 +281,9 @@ class _PluginCase(_HomeCase):
     ) -> dict:
         """``search.run_search`` over the plugin double (no CLI)."""
         return search.run_search(
-            None,
             config if config is not None else self.config(plugin),
             search.Filters(**filters),
-            drivers={DRIVER: plugin},
-            native="apple_mail",
+            registry=_plugin_registry(plugin),
             group_by=group_by,
             count=count,
         )
@@ -406,9 +423,9 @@ class GroupByFromAppleTests(_AppleCase):
         """UT-GRP-01.05: the Gmail/INBOX duplicate of the synthetic store counts once."""
         self.configure(
             '[commands.search]\nmax_age = "none"\n\n'
-            f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["Facturas", "Archivo"]\n\n'
-            f'[scope."{GMAIL_LABEL}"]\nmailbox_list = ["All Mail"]\n\n'
-            f'[scope."{LOCAL_LABEL}"]\n'
+            f'[scope."apple_mail:{ICLOUD_LABEL}"]\nmailbox_list = ["Facturas", "Archivo"]\n\n'
+            f'[scope."apple_mail:{GMAIL_LABEL}"]\nmailbox_list = ["All Mail"]\n\n'
+            f'[scope."apple_mail:{LOCAL_LABEL}"]\n'
         )
         payload = self.run_ok("search", "--since", "2000-01-01", "--group-by", "from", "--fields", "all")
         self.assertEqual(payload["count"], 12)
@@ -670,7 +687,7 @@ class GroupByErrorTests(_HomeCase):
         self.assertEqual(code, 2, f"{argv}: {payload} {stderr}")
         assert payload is not None
         self.assertIs(payload.get("ok"), False)
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
+        self.assertEqual(payload["code"], "E_USAGE")
         return payload
 
     def test_ut_grp_03_01_key_errors_are_literal(self) -> None:
@@ -683,9 +700,9 @@ class GroupByErrorTests(_HomeCase):
         for value, message in cases.items():
             with self.subTest(value=value):
                 payload = self.run_error("search", "--since", "1y", "--group-by", value)
-                self.assertEqual(payload["error"]["message"], message)
+                self.assertIn(message, payload["errors"][0])
                 self.assertEqual(
-                    payload["error"]["hint"],
+                    payload["hint"],
                     "valid keys: from, domain, mailbox, account, day, week, month, thread; "
                     "at most two",
                 )
@@ -697,12 +714,12 @@ class GroupByErrorTests(_HomeCase):
                 payload = self.run_error(
                     "search", "--since", "1y", "--group-by", "from", "--limit", str(value)
                 )
-                self.assertEqual(
-                    payload["error"]["message"],
+                self.assertIn(
                     f"invalid --limit {value} with --group-by: expected 0 to 50",
+                    payload["errors"][0],
                 )
                 self.assertEqual(
-                    payload["error"]["hint"],
+                    payload["hint"],
                     "use --limit between 0 and 50 messages per group",
                 )
 
@@ -714,7 +731,8 @@ class GroupByErrorTests(_HomeCase):
                 cli_mod, "ensure_app_home", side_effect=AssertionError("home")
             ),
             mock.patch(
-                "mailquery.store.open_store", side_effect=AssertionError("store")
+                "mailquery_plugins.apple_mail.backend.open_store",
+                side_effect=AssertionError("store"),
             ),
         ):
             stdout, stderr = io.StringIO(), io.StringIO()
@@ -728,7 +746,7 @@ class GroupByErrorTests(_HomeCase):
         self.assertEqual(code, 2, stderr.getvalue())
         self.assertFalse(unused_home.exists())
         payload = json.loads(stdout.getvalue())
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
+        self.assertEqual(payload["code"], "E_USAGE")
 
 
 class GroupByValidLimitTests(_AppleCase):
@@ -748,9 +766,9 @@ class GroupByValidLimitTests(_AppleCase):
                 payload = self.run_error(
                     "search", "--since", "1y", "--group-by", value, exit_code=2, code="E_USAGE"
                 )
-                self.assertEqual(
-                    payload["error"]["message"],
+                self.assertIn(
                     f"unknown key '{key}' in --group-by",
+                    payload["errors"][0],
                 )
         spaced = self.run_ok("search", "--since", "1y", "--group-by", "from, month")
         plain = self.run_ok("search", "--since", "1y", "--group-by", "from,month")
@@ -842,7 +860,7 @@ class CountTests(_AppleCase):
         self.assertEqual(payload["hint"], _no_results(4, 3))
 
     def test_ut_grp_05_04_count_combination_errors_are_literal(self) -> None:
-        """UT-GRP-05.04: ``--count`` with ``--fields``, ``--group-by``, ``--limit`` or ``--max-bytes`` is ``E_USAGE``."""
+        """UT-GRP-05.04: ``--count`` rejects ``--fields``, ``--group-by``, ``--limit`` or ``--max-bytes``."""
         for extra in (
             ("--fields", "snippet"),
             ("--group-by", "from"),
@@ -853,13 +871,13 @@ class CountTests(_AppleCase):
                 payload = self.run_error(
                     "search", "--since", "1y", "--count", *extra, exit_code=2, code="E_USAGE"
                 )
-                self.assertEqual(
-                    payload["error"]["message"],
+                self.assertIn(
                     "--count cannot be combined with --fields, --group-by, --limit or "
                     "--max-bytes",
+                    payload["errors"][0],
                 )
                 self.assertEqual(
-                    payload["error"]["hint"],
+                    payload["hint"],
                     "use --count alone, or drop it to list the messages",
                 )
 
@@ -874,7 +892,7 @@ class CountTests(_AppleCase):
             exit_code=2,
             code="E_USAGE",
         )
-        self.assertIn("--since", payload["error"]["message"])
+        self.assertIn("--since", payload["errors"][0])
 
 
 class CountPluginTests(_PluginCase):
@@ -886,8 +904,8 @@ class CountPluginTests(_PluginCase):
             _row(f"row-{index:03d}", received=_ago(index)) for index in range(249)
         ]
         rows += [
-            _row("dup-a", received=_ago(300), global_message_id=900),
-            _row("dup-b", received=_ago(301), global_message_id=900),
+            _row("dup-a", received=_ago(300), dedupe_key=900),
+            _row("dup-b", received=_ago(301), dedupe_key=900),
         ]
         payload = self.run_plugin(self.plugin(rows), "--count")
         self.assertEqual(payload["count"], 250)
@@ -904,7 +922,7 @@ class CountPluginTests(_PluginCase):
         )
         self.assertEqual(code, 4, f"{payload} {stderr}")
         assert payload is not None
-        self.assertEqual(payload["error"]["code"], "E_SCAN_TOO_LARGE")
+        self.assertEqual(payload["code"], "E_SCAN_TOO_LARGE")
 
 
 # --------------------------------------------------------------------------- #
@@ -923,7 +941,7 @@ class NewRejectionTests(_HomeCase):
                 self.assertEqual(code, 2, f"{payload} {stderr}")
                 assert payload is not None
                 self.assertIs(payload.get("ok"), False)
-                self.assertEqual(payload["error"]["code"], "E_USAGE")
+                self.assertEqual(payload["code"], "E_USAGE")
                 self.assertFalse((self.home / "state.json").exists())
 
         state = self.home / "state.json"
@@ -931,7 +949,7 @@ class NewRejectionTests(_HomeCase):
         code, payload, _stderr = self.run_cli("new", "--count")
         self.assertEqual(code, 2)
         assert payload is not None
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
+        self.assertEqual(payload["code"], "E_USAGE")
         self.assertEqual(state.read_text(encoding="utf-8"), '{"schema": 2}')
 
 
@@ -946,7 +964,7 @@ class GroupReadTests(_AppleCase):
     def test_ut_grp_07_01_group_by_reads_no_bodies(self) -> None:
         """UT-GRP-07.01: without ``--text`` no body is extracted; only emitted rows read headers."""
         with mock.patch.object(
-            emlx, "_extract_body_text", wraps=emlx._extract_body_text
+            self.backend, "load_body", wraps=self.backend.load_body
         ) as spy:
             payload = self.run_ok("search", "--since", "2000-01-01", "--group-by", "from", "--limit", "1")
         self.assertEqual(spy.call_count, 0)
@@ -959,7 +977,7 @@ class GroupReadTests(_AppleCase):
         )
 
         with mock.patch.object(
-            emlx, "_extract_body_text", wraps=emlx._extract_body_text
+            self.backend, "load_body", wraps=self.backend.load_body
         ) as spy:
             empty = self.run_ok("search", "--since", "1y", "--group-by", "account", "--limit", "0")
         self.assertEqual(spy.call_count, 0)
@@ -969,7 +987,7 @@ class GroupReadTests(_AppleCase):
     def test_ut_grp_07_03_text_filters_before_grouping(self) -> None:
         """UT-GRP-07.03: ``--text`` reads the body and the groups keep only matching messages."""
         with mock.patch.object(
-            emlx, "_extract_body_text", wraps=emlx._extract_body_text
+            self.backend, "load_body", wraps=self.backend.load_body
         ) as spy:
             payload = self.run_ok(
                 "search",
@@ -995,7 +1013,7 @@ class CountReadTests(_AppleCase):
     def test_ut_grp_07_02_count_reads_no_bodies_or_headers(self) -> None:
         """UT-GRP-07.02: ``--count`` reads nothing; the Outlook double opens no item."""
         with mock.patch.object(
-            emlx, "_extract_body_text", side_effect=AssertionError("body")
+            self.backend, "load_body", side_effect=AssertionError("body")
         ):
             payload = self.run_ok("search", "--since", "2000-01-01", "--count")
         self.assertEqual(payload["count"], 12)
@@ -1004,10 +1022,10 @@ class CountReadTests(_AppleCase):
         fake = fk.FakeOutlook.item_matrix(
             datetime(2026, 11, 4, 12, 0, tzinfo=timezone.utc)
         )
-        backend = self.outlook_backend(fake)
-        write_config(self.home, '[scope."ana@example.com"]\n')
+        backend, registry = self.outlook_backend(fake)
+        write_config(self.home, '[scope."outlook:ana@example.com"]\n')
         payload = search.run_search(
-            backend, load_config(self.home), search.Filters(), count=True
+            load_config(self.home, registry=registry), search.Filters(), registry=registry, count=True
         )
         self.assertGreater(payload["count"], 0)
         self.assertEqual(payload["scan"]["messages_read"], 0)
@@ -1038,19 +1056,19 @@ class NoResultsHintTests(_AppleCase):
         fake = fk.FakeOutlook()
         fake.add_exchange_account("exchange", "ana@example.com")
         fake.add_imap_account("imap", "bea@example.com")
-        backend = self.outlook_backend(fake)
+        backend, registry = self.outlook_backend(fake)
         write_config(
-            self.home, '[scope."ana@example.com"]\n[scope."bea@example.com"]\n'
+            self.home, '[scope."outlook:ana@example.com"]\n[scope."outlook:bea@example.com"]\n'
         )
         payload = search.run_search(
-            backend, load_config(self.home), search.Filters()
+            load_config(self.home, registry=registry), search.Filters(), registry=registry
         )
         self.assertEqual(payload["count"], 0)
         self.assertEqual(payload["hint"], _no_results(2, 2))
 
     def test_ut_grp_08_02_counts_inbox_mailbox_list_and_include(self) -> None:
         """UT-GRP-08.02: INBOX, ``mailbox_list`` and ``--include-mailbox`` count; also grouped and counted."""
-        cfg = f'[commands.search]\nallow_include_mailbox = true\n\n[scope."{ICLOUD_LABEL}"]\n'
+        cfg = f'[commands.search]\nallow_include_mailbox = true\n\n[scope."apple_mail:{ICLOUD_LABEL}"]\n'
         self.configure(f'{cfg}mailbox_list = ["Facturas"]\n')
         expected = _no_results(3, 1, allow_include_mailbox=True)
         for extra in ((), ("--group-by", "from"), ("--count",)):
@@ -1067,24 +1085,24 @@ class NoResultsHintTests(_AppleCase):
                 self.assertEqual(payload["hint"], expected)
 
         # A declared account without any folder is still a read account, with 0 folders.
-        backend = self.outlook_backend(fk.FakeOutlook.store_matrix())
-        write_config(self.home, '[scope."PST (Notas)"]\n')
+        backend, registry = self.outlook_backend(fk.FakeOutlook.store_matrix())
+        write_config(self.home, '[scope."outlook:PST (Notas)"]\n')
         payload = search.run_search(
-            backend, load_config(self.home), search.Filters(subject=("zzz",))
+            load_config(self.home, registry=registry), search.Filters(subject=("zzz",)), registry=registry
         )
         self.assertEqual(payload["hint"], _no_results(0, 1))
 
     def test_ut_grp_08_03_excluded_store_is_not_counted(self) -> None:
         """UT-GRP-08.03: a declared excluded store is not counted in accounts or folders."""
         fake = fk.FakeOutlook.default()
-        backend = self.outlook_backend(fake)
+        registry = BackendRegistry(entry_points=[outlook_entry(self.home, fake)])
         write_config(
             self.home,
-            '[scope."Exchange (ana.perez@example.com)"]\n'
-            '[scope."Exchange shared (Soporte)"]\n',
+            '[scope."outlook:Exchange (ana.perez@example.com)"]\n'
+            '[scope."outlook:Exchange shared (Soporte)"]\n',
         )
         payload = search.run_search(
-            backend, load_config(self.home), search.Filters(subject=("zzz",))
+            load_config(self.home, registry=registry), search.Filters(subject=("zzz",)), registry=registry
         )
         self.assertEqual(payload["count"], 0)
         self.assertEqual(payload["hint"], _no_results(1, 1))
@@ -1099,10 +1117,10 @@ class NoResultsHintTests(_AppleCase):
         self.assertIn("W_NO_ACCOUNTS", " ".join(payload["warnings"]))
 
         fake = fk.FakeOutlook.default()
-        backend = self.outlook_backend(fake)
-        write_config(self.home, '[scope."Exchange shared (Soporte)"]\n')
+        backend, registry = self.outlook_backend(fake)
+        write_config(self.home, '[scope."outlook:Exchange shared (Soporte)"]\n')
         payload = search.run_search(
-            backend, load_config(self.home), search.Filters()
+            load_config(self.home, registry=registry), search.Filters(), registry=registry
         )
         self.assertIsNone(payload["hint"])
         self.assertIn("W_NO_ACCOUNTS", " ".join(payload["warnings"]))
@@ -1121,7 +1139,7 @@ class NoResultsHintTests(_AppleCase):
         """UT-GRP-08.07: INBOX and a folder repeated in ``mailbox_list``/``--include-mailbox`` count once."""
         self.configure(
             f'[commands.search]\nallow_include_mailbox = true\n\n'
-            f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["INBOX", "Facturas"]\n'
+            f'[scope."apple_mail:{ICLOUD_LABEL}"]\nmailbox_list = ["INBOX", "Facturas"]\n'
         )
         payload = self.run_ok(
             "search", "--since", "1y", "--subject", "zzz-nothing", "--include-mailbox", "Facturas"
@@ -1139,15 +1157,10 @@ class NoResultsHintPluginTests(_PluginCase):
         ]
         self.mailboxes = [
             {
-                "id": "a-inbox",
-                "account_uuid": "graph-a",
-                "name": "INBOX",
-                "path": "INBOX",
-                "url": "graph://graph-a/INBOX",
-                "is_inbox": True,
-                "is_aggregate": False,
-                "total": 0,
-                "unread": 0,
+                "id": "a-inbox", "account_uuid": "graph-a",
+                "name": "INBOX", "path": "INBOX",
+                "url": "graph://graph-a/INBOX", "is_inbox": True,
+                "is_aggregate": False, "total": 0, "unread": 0,
             },
             {
                 "id": "b-inbox",
@@ -1191,20 +1204,20 @@ class NoResultsHintOutlookTests(_AppleCase):
     def test_ut_grp_08_06_hint_adds_no_com_call(self) -> None:
         """UT-GRP-08.06: a plain search and a counted one make the same COM calls."""
         fake = fk.FakeOutlook.default()
-        write_config(self.home, '[scope."ana.perez@example.com"]\n')
-        config = load_config(self.home)
-        plain_backend = self.outlook_backend(fake)
+        write_config(self.home, '[scope."outlook:ana.perez@example.com"]\n')
+        plain_backend, plain_registry = self.outlook_backend(fake)
+        config = load_config(self.home, registry=plain_registry)
         fake.call_log.clear()
         plain = search.run_search(
-            plain_backend, config, search.Filters(subject=("zzz",))
+            config, search.Filters(subject=("zzz",)), registry=plain_registry
         )
         plain_calls = [
             (entry.kind, entry.member, entry.action) for entry in fake.call_log
         ]
-        counted_backend = self.outlook_backend(fake)
+        counted_backend, counted_registry = self.outlook_backend(fake)
         fake.call_log.clear()
         counted = search.run_search(
-            counted_backend, config, search.Filters(subject=("zzz",)), count=True
+            config, search.Filters(subject=("zzz",)), registry=counted_registry, count=True
         )
         counted_calls = [
             (entry.kind, entry.member, entry.action) for entry in fake.call_log
@@ -1384,7 +1397,8 @@ class GroupByThreadTests(_AppleCase):
         self.assertEqual(len(group["messages"]), 2)
         received = [message["date_received"] for message in group["messages"]]
         self.assertEqual(received, sorted(received, reverse=True))
-        newest = [max(message["date_received"] for message in g["messages"]) for g in payload["groups"] if g["thread"] is not None]
+        newest = [max(message["date_received"] for message in g["messages"])
+                  for g in payload["groups"] if g["thread"] is not None]
         self.assertEqual(newest, sorted(newest, reverse=True))
         limited = self.run_ok(
             "search", "--since", "1y", "--group-by", "thread", "--limit", "1"
@@ -1484,7 +1498,7 @@ class GroupByThreadTests(_AppleCase):
                 (990_102, 9, now - 3600, 991_001),
             ],
         )
-        self.configure(f'[commands.search]\nallow_include_mailbox = true\n\n[scope."{ICLOUD_LABEL}"]\n')
+        self.configure(f'[commands.search]\nallow_include_mailbox = true\n\n[scope."apple_mail:{ICLOUD_LABEL}"]\n')
         payload = self.run_ok(
             "search", "--since", "1y", "--include-mailbox", "Sent",
             "--group-by", "thread", "--limit", "2",
@@ -1604,26 +1618,16 @@ class GroupMailboxTieTests(_PluginCase):
 
     mailboxes = [
         {
-            "id": "tie-inbox",
-            "account_uuid": ACCOUNT_UUID,
-            "name": "INBOX",
-            "path": "INBOX",
-            "url": "graph://tie/INBOX",
-            "is_inbox": True,
-            "is_aggregate": False,
-            "total": 1,
-            "unread": 1,
+            "id": "tie-inbox", "account_uuid": ACCOUNT_UUID,
+            "name": "INBOX", "path": "INBOX",
+            "url": "graph://tie/INBOX", "is_inbox": True,
+            "is_aggregate": False, "total": 1, "unread": 1,
         },
         {
-            "id": "tie-archivo",
-            "account_uuid": ACCOUNT_UUID,
-            "name": "Archivo",
-            "path": "Archivo",
-            "url": "graph://tie/Archivo",
-            "is_inbox": False,
-            "is_aggregate": False,
-            "total": 1,
-            "unread": 1,
+            "id": "tie-archivo", "account_uuid": ACCOUNT_UUID,
+            "name": "Archivo", "path": "Archivo",
+            "url": "graph://tie/Archivo", "is_inbox": False,
+            "is_aggregate": False, "total": 1, "unread": 1,
         },
     ]
 
@@ -1661,15 +1665,10 @@ class GroupMailboxUnsanitizedTests(_PluginCase):
         ]
         mailboxes = [
             {
-                "id": "raw-folder",
-                "account_uuid": ACCOUNT_UUID,
-                "name": self.NAME,
-                "path": self.PATH,
-                "url": self.URL,
-                "is_inbox": True,
-                "is_aggregate": False,
-                "total": 1,
-                "unread": 1,
+                "id": "raw-folder", "account_uuid": ACCOUNT_UUID,
+                "name": self.NAME, "path": self.PATH,
+                "url": self.URL, "is_inbox": True,
+                "is_aggregate": False, "total": 1, "unread": 1,
             }
         ]
         rows = [_row("one", received=_ago(10), mailbox_id="raw-folder")]

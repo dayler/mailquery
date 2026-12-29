@@ -13,7 +13,6 @@ import io
 import json
 import math
 import os
-import sys
 import tempfile
 import time
 import unittest
@@ -93,11 +92,10 @@ class CursorCase(unittest.TestCase):
         self.home = self.root / "home"
         self.home.mkdir()
         write_config(self.home, _CONFIG)
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
 
     def registry(self, plugins: dict) -> cli_mod.BackendRegistry:
         return cli_mod.BackendRegistry(
-            platform=sys.platform,
             entry_points=[
                 *internal_entry_points(),
                 *[FakeEntryPoint(name, plugin=plugin) for name, plugin in plugins.items()],
@@ -131,11 +129,9 @@ class CursorCase(unittest.TestCase):
     def core(self, plugins: dict, filters: search.Filters | None = None, **kwargs):
         config = load_config(self.home, registry=self.registry(plugins))
         return search.run_search(
-            None,
             config,
             filters or search.Filters(),
-            drivers=dict(plugins),
-            native="apple_mail",
+            registry=self.registry(plugins),
             **kwargs,
         )
 
@@ -208,12 +204,12 @@ class NextCursorContractTests(CursorCase):
                 ["search", "--since", "7d", *extra, "--cursor", token], plugins
             )
             self.assertEqual(code, 2)
-            self.assertEqual(payload["error"]["code"], "E_USAGE")
+            self.assertEqual(payload["code"], "E_USAGE")
             code, payload = self.error(
                 ["search", "--since", "7d", *extra, "--raw-cursor"], plugins
             )
             self.assertEqual(code, 2)
-            self.assertEqual(payload["error"]["code"], "E_USAGE")
+            self.assertEqual(payload["code"], "E_USAGE")
         _raw, counted = self.ok(["search", "--since", "7d", "--count"], plugins)
         self.assertNotIn("next_cursor", counted)
         rows = [_row(f"g{index:03d}", seconds_ago=60 + index) for index in range(101)]
@@ -371,7 +367,7 @@ class AnchorCutTests(CursorCase):
             plugins,
         )
         self.assertEqual(code, 2)
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
+        self.assertEqual(payload["code"], "E_USAGE")
 
     def test_ut_sr_32_09_null_dates_burst_pages_in_multiple_pages(self) -> None:
         """UT-SR-32.09 (AC-171): more than five rows without a date paginate once each."""
@@ -459,7 +455,7 @@ class CursorValidationTests(CursorCase):
         for extra in cases:
             code, payload = self.error(["search", "--since", "7d", *extra], plugins)
             self.assertEqual(code, 2, extra)
-            self.assertEqual(payload["error"]["code"], "E_USAGE", extra)
+            self.assertEqual(payload["code"], "E_USAGE", extra)
 
         _raw, first = self.ok(["search", "--since", "7d", "--subject", "Message", "--limit", "2"], plugins)
         code, payload = self.error(
@@ -468,7 +464,7 @@ class CursorValidationTests(CursorCase):
             plugins,
         )
         self.assertEqual(code, 2)
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
+        self.assertEqual(payload["code"], "E_USAGE")
 
         hashes = set()
         variants = [
@@ -544,7 +540,7 @@ class CursorValidationTests(CursorCase):
                 ["search", "--since", "7d", "--cursor", stale], plugins
             )
         self.assertEqual(code, 4)
-        self.assertEqual(payload["error"]["code"], "E_TIME_OUT_OF_RANGE")
+        self.assertEqual(payload["code"], "E_TIME_OUT_OF_RANGE")
 
 
 class MaxBytesBuildTests(CursorCase):
