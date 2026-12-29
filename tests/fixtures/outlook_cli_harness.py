@@ -9,8 +9,8 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-import tempfile
 import threading
+import weakref
 from mailquery import cli as cli_mod
 from mailquery.backends.registry import BackendRegistry, installed_entry_points
 from mailquery.native_ids import PluginNativeIds
@@ -114,6 +114,19 @@ def outlook_backend(fake, home: Path | None = None, context: PluginContext | Non
     instance = OutlookBackend(context, **options)
     if temp is not None:
         instance._test_tempdir = temp  # type: ignore[attr-defined]
+        cleanup = weakref.finalize(instance, temp.cleanup)
+        cls_close = type(instance).close
+        ref = weakref.ref(instance)
+
+        def _close() -> None:
+            try:
+                target = ref()
+                if target is not None:
+                    cls_close(target)
+            finally:
+                cleanup()
+
+        instance.close = _close  # type: ignore[method-assign]
     return instance
 
 

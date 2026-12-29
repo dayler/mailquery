@@ -366,20 +366,29 @@ class PlatformPrimitivesTests(unittest.TestCase):
             platform_module.path_limits("/anywhere", platform="win32"), (255, 240)
         )
         with tempfile.TemporaryDirectory() as tmp:
-            component, path_max = platform_module.path_limits(tmp)
+            component, path_max = platform_module.path_limits(tmp, platform="linux")
             self.assertGreater(component, 0)
             self.assertGreater(path_max, component)
+            host_component, host_path_max = platform_module.path_limits(tmp)
+            if sys.platform == "win32":
+                self.assertEqual((host_component, host_path_max), (255, 240))
+            else:
+                self.assertGreater(host_component, 0)
+                self.assertGreater(host_path_max, host_component)
         missing = Path("/nonexistent-mailquery-anchor/sub/dir")
-        component, path_max = platform_module.path_limits(missing)
+        component, path_max = platform_module.path_limits(missing, platform="darwin")
         self.assertGreater(component, 0)
-        self.assertGreater(path_max, 0)
+        self.assertGreater(path_max, component)
 
     def test_ut_out_07_08_path_limits_fallbacks_when_pathconf_unavailable(self) -> None:
         with mock.patch.object(
-            platform_module.os, "pathconf", side_effect=OSError("not supported")
+            platform_module.os,
+            "pathconf",
+            side_effect=OSError("not supported"),
+            create=True,
         ):
             self.assertEqual(
-                platform_module.path_limits("/tmp"),
+                platform_module.path_limits("/tmp", platform="linux"),
                 (
                     platform_module.POSIX_COMPONENT_MAX_FALLBACK,
                     platform_module.POSIX_PATH_MAX_FALLBACK,
@@ -460,26 +469,32 @@ class PlatformPrimitivesTests(unittest.TestCase):
         expected = sum(len(part.encode("utf-8")) + 1 for part in command)
         expected += len(b"A") + len(b"b") + 2
         self.assertEqual(
-            platform_module.command_line_length(command, env=env), expected
+            platform_module.command_line_length(command, platform="linux", env=env),
+            expected,
         )
         self.assertEqual(
             platform_module.command_line_length(command, platform="win32"),
             len(platform_module.subprocess.list2cmdline(command)),
         )
-        self.assertTrue(platform_module.command_line_fits(command, env=env))
+        self.assertTrue(
+            platform_module.command_line_fits(command, platform="linux", env=env)
+        )
         self.assertTrue(platform_module.command_line_fits(["x"], platform="win32"))
         self.assertFalse(
             platform_module.command_line_fits(["x" * 40_000], platform="win32")
         )
-        oversized = ["x" * (platform_module.command_line_limit() + 1)]
+        oversized = ["x" * (platform_module.command_line_limit("darwin") + 1)]
         self.assertFalse(
             platform_module.command_line_fits(oversized, platform="darwin", env={})
         )
         with mock.patch.object(
-            platform_module.os, "sysconf", side_effect=OSError("unavailable")
+            platform_module.os,
+            "sysconf",
+            side_effect=OSError("unavailable"),
+            create=True,
         ):
             self.assertEqual(
-                platform_module.command_line_limit(),
+                platform_module.command_line_limit("linux"),
                 platform_module.DEFAULT_ARG_MAX,
             )
 
@@ -519,7 +534,12 @@ class PlatformPrimitivesTests(unittest.TestCase):
             )
 
     def test_ut_out_07_13_subprocess_window_kwargs(self) -> None:
-        self.assertEqual(platform_module.subprocess_window_kwargs(), {})
+        self.assertEqual(
+            platform_module.subprocess_window_kwargs(platform="linux"), {}
+        )
+        self.assertEqual(
+            platform_module.subprocess_window_kwargs(platform="darwin"), {}
+        )
         windows = platform_module.subprocess_window_kwargs(platform="win32")
         self.assertEqual(
             windows,
@@ -536,6 +556,59 @@ class PlatformPrimitivesTests(unittest.TestCase):
                 platform_module.subprocess_window_kwargs(platform="win32"),
                 {"creationflags": 0x08000000},
             )
+
+    def test_platform_primitives_win32_and_posix_branches_under_simulated_hosts(
+        self,
+    ) -> None:
+        command = ["mailquery", "show", "driver:1"]
+        env = {"A": "b"}
+        posix_expected = (
+            sum(len(part.encode("utf-8")) + 1 for part in command)
+            + len(b"A")
+            + len(b"b")
+            + 2
+        )
+        win32_expected = len(platform_module.subprocess.list2cmdline(command))
+
+        with mock.patch.object(platform_module.sys, "platform", "win32"):
+            self.assertEqual(platform_module.path_limits("/tmp"), (255, 240))
+            self.assertEqual(platform_module.command_line_limit(), 32_767)
+            self.assertEqual(
+                platform_module.command_line_length(command, env=env), win32_expected
+            )
+            self.assertIn("creationflags", platform_module.subprocess_window_kwargs())
+            with mock.patch.object(
+                platform_module.os,
+                "pathconf",
+                side_effect=AttributeError("no pathconf"),
+                create=True,
+            ):
+                self.assertEqual(
+                    platform_module.path_limits("/tmp", platform="linux"),
+                    (
+                        platform_module.POSIX_COMPONENT_MAX_FALLBACK,
+                        platform_module.POSIX_PATH_MAX_FALLBACK,
+                    ),
+                )
+            with mock.patch.object(
+                platform_module.os,
+                "sysconf",
+                side_effect=AttributeError("no sysconf"),
+                create=True,
+            ):
+                self.assertEqual(
+                    platform_module.command_line_limit("darwin"),
+                    platform_module.DEFAULT_ARG_MAX,
+                )
+
+        with mock.patch.object(platform_module.sys, "platform", "linux"):
+            component, path_max = platform_module.path_limits("/tmp")
+            self.assertGreater(component, 0)
+            self.assertGreater(path_max, component)
+            self.assertEqual(
+                platform_module.command_line_length(command, env=env), posix_expected
+            )
+            self.assertEqual(platform_module.subprocess_window_kwargs(), {})
 
     def test_ut_out_07_13_stream_isatty(self) -> None:
         class _BrokenStream:

@@ -11,7 +11,12 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS_DIR = os.path.join(REPO_ROOT, ".agents", "skills", "mplan", "scripts")
 
 
-def _run_script(script_name: str, args: list[str], cwd: str | None = None) -> subprocess.CompletedProcess[str]:
+def _run_script(
+    script_name: str,
+    args: list[str],
+    cwd: str | None = None,
+    env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
     script_path = os.path.join(SCRIPTS_DIR, script_name)
     return subprocess.run(
         [sys.executable, script_path, *args],
@@ -19,6 +24,9 @@ def _run_script(script_name: str, args: list[str], cwd: str | None = None) -> su
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
     )
 
 
@@ -85,6 +93,27 @@ class TestPlanLog(unittest.TestCase):
                 es_text = fh.read()
             self.assertIn("**Tabla: Bitácora de ejecución**", es_text)
 
+    def test_cp1252_stdout_handles_unicode_transitions(self) -> None:
+        cp1252_env = {**os.environ, "PYTHONIOENCODING": "cp1252"}
+        with tempfile.TemporaryDirectory() as tmp:
+            plan_dir = os.path.join(tmp, "cp1252-plan")
+            os.makedirs(plan_dir)
+
+            r_add = _run_script(
+                "plan-log.py",
+                [
+                    "add", "--plan-dir", plan_dir, "--event", "milestone_close", "--item", "M01",
+                    "--transition", "🟡→✅", "--date", "2026-12-29",
+                ],
+                env=cp1252_env,
+            )
+            self.assertEqual(r_add.returncode, 0, r_add.stderr)
+            self.assertIn("🟡→✅", r_add.stdout)
+
+            r_tail = _run_script("plan-log.py", ["tail", "--plan-dir", plan_dir, "--n", "1"], env=cp1252_env)
+            self.assertEqual(r_tail.returncode, 0, r_tail.stderr)
+            self.assertIn("🟡→✅", r_tail.stdout)
+
 
 class TestPlanState(unittest.TestCase):
     def test_status_range_expansion_and_updates(self) -> None:
@@ -124,6 +153,32 @@ class TestPlanState(unittest.TestCase):
             with open(mp, encoding="utf-8") as fh:
                 content = fh.read()
             self.assertIn("| 0 Prep | base | 🟢 |", content)
+
+    def test_cp1252_stdout_handles_unicode_status_updates(self) -> None:
+        cp1252_env = {**os.environ, "PYTHONIOENCODING": "cp1252"}
+        with tempfile.TemporaryDirectory() as tmp:
+            mp = os.path.join(tmp, "MASTER-PLAN.md")
+            with open(mp, "w", encoding="utf-8") as fh:
+                fh.write(
+                    "# Plan\n\n"
+                    "| Milestone | Status | Depends on | Wave | Batch |\n"
+                    "|---|---|---|---|---|\n"
+                    "| M01 | ⚪ | — | 1 | 1 |\n\n"
+                    "| Phase | Content | Status |\n"
+                    "|---|---|---|\n"
+                    "| 0 Prep | base | ⚪ |\n"
+                )
+
+            r_ms = _run_script("plan-state.py", ["set-status", tmp, "M01", "✅"], env=cp1252_env)
+            self.assertEqual(r_ms.returncode, 0, r_ms.stderr)
+            self.assertIn("M01 ⚪ -> ✅", r_ms.stdout)
+
+            r_ph = _run_script("plan-state.py", ["set-phase", tmp, "0", "🟢"], env=cp1252_env)
+            self.assertEqual(r_ph.returncode, 0, r_ph.stderr)
+            self.assertIn("phase 0 ⚪ -> 🟢", r_ph.stdout)
+
+            r_help = _run_script("plan-state.py", ["set-status", "--help"], env=cp1252_env)
+            self.assertEqual(r_help.returncode, 0, r_help.stderr)
 
 
 class TestPrepareScribeBrief(unittest.TestCase):

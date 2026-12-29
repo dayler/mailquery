@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import atexit
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -35,6 +36,8 @@ GOOD_VERSION = (
     f"mailquery {mailquery.__version__} (Python 3.14.0; "
     f"Windows 10.0.26200 AMD64; drivers: outlook {mailquery.__version__})"
 )
+#: Malformed ``mailquery -v`` line lacking the ``drivers:`` segment.
+BAD_VERSION = f"mailquery {mailquery.__version__} (Python 3.14.0)"
 #: A ``major.minor.patch`` version with an optional PEP 440 pre-release (``3.0.0a3``).
 _VERSION = r"\d+\.\d+\.\d+(?:(?:a|b|rc)\d+)?"
 #: ``3.0.0`` as the final release (the ``3.0.0a3`` pre-release is not published 3.0.0).
@@ -268,6 +271,7 @@ class InstallPs1FinalCheckTest(unittest.TestCase):
     """UT-INS-01: final check of install.ps1 with fake pipx and mailquery shims."""
 
     GOOD_VERSION = GOOD_VERSION
+    BAD_VERSION = BAD_VERSION
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -352,7 +356,7 @@ class InstallPs1FinalCheckTest(unittest.TestCase):
         """UT-INS-01.02: mailquery -v fails or lacks 'drivers:' => hint and exit != 0."""
         wrong, _home, _calls = self._run(
             win32com_ok=True,
-            version=f"mailquery {mailquery.__version__} (Python 3.14.0; drivers: none)",
+            version=self.BAD_VERSION,
         )
         wrong_output = wrong.stdout + wrong.stderr
         self.assertNotEqual(wrong.returncode, 0, wrong_output)
@@ -417,6 +421,16 @@ class InstallerVersionTest(unittest.TestCase):
             rf"^mailquery {_VERSION} \(Python \d+\.\d+\.\d+; .+; "
             rf"drivers: outlook {_VERSION}\)$",
         )
+
+    def test_install_ps1_version_check_accepts_good_and_rejects_bad_sample(self) -> None:
+        """The install.ps1 version regex matches GOOD_VERSION and rejects BAD_VERSION."""
+        ps1_text = INSTALL_PS1.read_text(encoding="utf-8")
+        match = re.search(r'\$versionOutput\s+-notmatch\s+"([^"]+)"', ps1_text)
+        self.assertIsNotNone(match, "install.ps1 must check $versionOutput with -notmatch")
+        assert match is not None
+        pattern = match.group(1)
+        self.assertIsNotNone(re.search(pattern, GOOD_VERSION, re.IGNORECASE))
+        self.assertIsNone(re.search(pattern, BAD_VERSION, re.IGNORECASE))
 
 
 # --------------------------------------------------------------------------- #

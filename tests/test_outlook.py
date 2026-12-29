@@ -1341,7 +1341,7 @@ class OutlookPywin32CacheTests(unittest.TestCase):
             "import sys\n"
             "from pathlib import Path\n"
             "from mailquery.errors import MailqueryError\n"
-            "from mailquery.plugins import PluginContext\n"
+            "from mailquery.plugins import PluginContext, PluginError\n"
             "from mailquery_plugins.outlook import OutlookBackend\n"
             "home = Path(sys.argv[1])\n"
             "context = PluginContext(home=home, tmp_dir=home / 'tmp', driver='outlook')\n"
@@ -1350,6 +1350,8 @@ class OutlookPywin32CacheTests(unittest.TestCase):
             "    print('connected' if backend.describe().get('version') else 'no-version')\n"
             "except MailqueryError as exc:\n"
             "    print(exc.code)\n"
+            "except PluginError as exc:\n"
+            "    print(getattr(exc.reason, 'value', exc.reason))\n"
             "finally:\n"
             "    backend.close()\n"
         )
@@ -1375,18 +1377,15 @@ class OutlookPywin32CacheTests(unittest.TestCase):
             )
             result = subprocess.run(
                 [sys.executable, "-B", "-c", script, str(home)],
-                capture_output=True,
-                env=env,
-                cwd=str(root),
-                timeout=120,
-                encoding="utf-8",
+                capture_output=True, env=env, cwd=str(root), timeout=120, encoding="utf-8",
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn(
                 result.stdout.strip(),
                 {
-                    "connected", "E_DEPENDENCY_MISSING", "E_CLIENT_UNSUPPORTED",
-                    "E_CLIENT_NOT_RUNNING", "E_PERMISSION", "E_CLIENT_BUSY",
+                    "connected", "E_DEPENDENCY_MISSING", "E_CLIENT_UNSUPPORTED", "E_CLIENT_NOT_RUNNING",
+                    "E_PERMISSION", "E_CLIENT_BUSY", "dependency_missing", "client_unsupported",
+                    "client_not_running", "permission", "client_busy",
                 },
                 result.stderr,
             )
