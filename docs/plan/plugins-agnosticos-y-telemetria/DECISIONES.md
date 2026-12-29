@@ -62,3 +62,4 @@ Ninguna. Todas las preguntas de diseño quedaron resueltas en ambas UCs aprobada
 ## Respuestas del dueño
 
 - **2026-12-28:** Confirmado plan unificado para `arquitectura-plugins-agnostica.md` y `telemetria-desarrollo.md`, con ambas UCs comprometidas y subidas a `develop` (`3b5b5f2`, `[skip ci]`) antes de escribir el plan.
+- **2026-12-29 (03:29 America/La_Paz):** Autorización HITL completa del cierre: push de `feature/plugins-agnosticos-y-telemetria`, PR único a `develop`, merge si la matriz de CI queda verde y limpieza de ramas/worktrees, sin nueva consulta. Condiciones: verificación final pre-PR en verde (scope gate acumulativo sin violaciones nuevas, suite completa, cov ≥ 85 %, packaging sin skip). El borrado del plan y de las unidades de cambio NO está autorizado por esta respuesta: sigue requiriendo orden explícita del dueño.
