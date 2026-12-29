@@ -10,7 +10,6 @@ from __future__ import annotations
 import contextlib
 import io
 import json
-import sys
 import tempfile
 import unittest
 from datetime import datetime, timezone
@@ -19,14 +18,16 @@ from unittest import mock
 
 from mailquery import cli as cli_mod
 from mailquery import search
-from mailquery.backends import get_backend
+from mailquery.backends.registry import BackendRegistry
 from mailquery.config import load_config
+from mailquery.plugins import PLUGIN_API
 from mailquery.warnings import (
     COSTLY_SCAN_MIN_DURATION_MS,
     COSTLY_SCAN_MIN_READS,
     W_COSTLY_SCAN,
     warning_code,
 )
+from mailquery_plugins.outlook import OutlookBackend
 from tests.fakes import outlook as fk
 from tests.fakes.plugin import (
     ACCOUNT_LABEL,
@@ -41,7 +42,10 @@ from tests.fixtures.make_fixtures import write_config
 BASE = datetime(2026, 11, 10, 12, 0, tzinfo=timezone.utc)
 PLUGIN_CONFIG = f'[scope."{DRIVER}:{ACCOUNT_LABEL}"]\n'
 SEARCH_CONFIG = '[commands.search]\nmax_age = "none"\n\n' + PLUGIN_CONFIG
-OUTLOOK_CONFIG = '[commands.search]\nmax_age = "none"\n\n[scope."ana.perez@example.com"]\n'
+OUTLOOK_CONFIG = (
+    '[commands.search]\nmax_age = "none"\n\n'
+    '[scope."outlook:ana.perez@example.com"]\n'
+)
 PLUGIN_UID = f"{DRIVER}:B"
 
 
@@ -114,11 +118,10 @@ class _PluginCase(unittest.TestCase):
         self.home = self.root / "home"
         self.home.mkdir()
         write_config(self.home, SEARCH_CONFIG)
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
 
     def registry(self, plugin: FakePluginBackend):
         return cli_mod.BackendRegistry(
-            platform=sys.platform,
             entry_points=[
                 *internal_entry_points(),
                 FakeEntryPoint(DRIVER, plugin=plugin),
@@ -144,11 +147,9 @@ class _PluginCase(unittest.TestCase):
         **filters,
     ) -> dict:
         return search.run_search(
-            None,
             self.config(plugin) if config is None else config,
             search.Filters(**filters),
-            drivers={DRIVER: plugin},
-            native="apple_mail",
+            registry=self.registry(plugin),
             fields=fields,
             group_by=group_by,
             count=count,
@@ -279,27 +280,39 @@ class _OutlookCase(unittest.TestCase):
         self.home = Path(tmp.name) / "home"
         self.home.mkdir()
         write_config(self.home, OUTLOOK_CONFIG + self.extra_scope)
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
 
-    def backend(self, fake: fk.FakeOutlook):
-        backend = get_backend(
-            platform="win32",
-            outlook_app=fake,
-            registry=fake.registry,
-            security_center=fake.security_center,
-            pywin32=None,
-            tmp_root=self.home / "tmp",
-        )
-        self.addCleanup(backend.close)
-        return backend
+    def outlook_entry(self, fake: fk.FakeOutlook) -> FakeEntryPoint:
+        """Entry point of the real Outlook plugin over the in-memory fake."""
+        created: list[OutlookBackend] = []
+
+        def factory(context):
+            backend = OutlookBackend(
+                context,
+                outlook_app=fake,
+                registry=fake.registry,
+                security_center=fake.security_center,
+                pywin32=True,
+                tmp_root=self.home / "tmp",
+            )
+            created.append(backend)
+            return backend
+
+        factory.driver, factory.plugin_api = "outlook", PLUGIN_API
+        factory.capabilities = dict(OutlookBackend.capabilities)
+        factory.native_order = "text"
+        factory.check_compatibility = staticmethod(lambda: None)
+        self.addCleanup(lambda: [backend.close() for backend in created])
+        return FakeEntryPoint("outlook", plugin=factory, version="3.0.0")
 
     def run_search(
         self, fake: fk.FakeOutlook, *, fields=None, max_bytes=None, **filters
     ) -> dict:
+        registry = BackendRegistry(entry_points=[self.outlook_entry(fake)])
         return search.run_search(
-            self.backend(fake),
-            load_config(self.home),
+            load_config(self.home, registry=registry),
             search.Filters(**filters),
+            registry=registry,
             fields=fields,
             max_bytes=max_bytes,
         )
@@ -320,7 +333,7 @@ class _OutlookCase(unittest.TestCase):
 class WarningOrderTests(_OutlookCase):
     """UT-SR-30.04: scope, truncation, costly scan and body warnings, in order."""
 
-    extra_scope = '[scope."Exchange shared (Soporte)"]\n'
+    extra_scope = '[scope."outlook:Exchange shared (Soporte)"]\n'
 
     def test_ut_sr_30_04_warning_order(self) -> None:
         """UT-SR-30.04: the costly scan follows scope and truncation; omitted rows warn nothing."""
@@ -546,7 +559,7 @@ class ConfigKeyTests(unittest.TestCase):
         self.home = Path(tmp.name) / "home"
         self.home.mkdir()
         write_config(self.home, "[search.hints]\n")
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
 
     def test_ut_sr_30_10_search_hints_table_is_rejected(self) -> None:
         """UT-SR-30.10: the unknown table fails with ``E_CONFIG_INVALID`` and exit 2."""
@@ -558,4 +571,4 @@ class ConfigKeyTests(unittest.TestCase):
         self.assertEqual(code, 2)
         payload = json.loads(stdout.getvalue())
         self.assertIs(payload["ok"], False)
-        self.assertEqual(payload["error"]["code"], "E_CONFIG_INVALID")
+        self.assertEqual(payload["code"], "E_CONFIG_INVALID")
