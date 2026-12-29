@@ -75,8 +75,8 @@ Ninguno.
 | Fase | Tareas | Estado |
 |---|---|---|
 | 1 | Migrar `test_uid.py`, `test_backends.py`, `test_body_sources.py` y `test_plugins.py` (4/5; bugs apple_mail preexistentes → M16, sin enmascarar) | ✅ |
-| 2 | M15a-2: reescritura estructural de `test_outlook.py` sin crecer + `tests/fakes/run_cli.py` + nuevo `tests/fixtures/outlook_cli_harness.py`; receta en `work/M15a-handoff.md` | 🟡 (INCOMPLETO: known failures de núcleo + aserciones mecánicas restantes) |
-| 3 | Ejecutar los 5 módulos con `tests.one`, verificar límites y escribir evidencia | ⚪ |
+| 2 | M15a-2: reescritura estructural de `test_outlook.py` sin crecer + `tests/fakes/run_cli.py` + nuevo `tests/fixtures/outlook_cli_harness.py`; receta en `work/M15a-handoff.md` | ✅ |
+| 3 | Ejecutar los 5 módulos con `tests.one`, verificar límites y escribir evidencia | ✅ |
 
 ## Pruebas
 
@@ -110,3 +110,4 @@ La indicada en `REGLAS.md`, más confirmación de cero cambios en `src/` y cero 
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 2–3 | M15a-2 cerró `test_outlook.py` en 7767 líneas (0 cambios en `src/`); gate de 456 tests con los known-failures de núcleo enrutados a M16; con M16 mergeado (`919ec70`) quedan cerrados y la suite global pasa. |

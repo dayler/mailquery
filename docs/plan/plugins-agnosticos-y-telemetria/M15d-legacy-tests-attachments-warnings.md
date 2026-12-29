@@ -68,9 +68,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Migrar `test_attachments.py` (sin crecer) y `test_remote_attachments.py` | ⚪ |
-| 2 | Migrar `test_warnings_search.py` y `test_warnings_integration.py` | ⚪ |
-| 3 | Ejecutar los 4 módulos con `tests.one`, verificar límites y escribir evidencia | ⚪ |
+| 1 | Migrar `test_attachments.py` (sin crecer) y `test_remote_attachments.py` | ✅ |
+| 2 | Migrar `test_warnings_search.py` y `test_warnings_integration.py` | ✅ |
+| 3 | Ejecutar los 4 módulos con `tests.one`, verificar límites y escribir evidencia | ✅ |
 
 ## Pruebas
 
@@ -104,3 +104,4 @@ La indicada en `REGLAS.md`, más confirmación de cero cambios en `src/` y cero 
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 1–3 | 4 módulos migrados; conocido `UT-RMT-05.05` (timeout pierde `hint`/`detail`) enrutado a M16 y cerrado en `919ec70`. |

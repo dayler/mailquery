@@ -76,9 +76,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Migrar `test_search.py`, `test_group_count.py` y `test_multidriver.py` sin crecer | ⚪ |
-| 2 | Migrar `test_search_matches.py`, `test_show_native_id.py`, `test_search_cursor.py`, `test_search_limits.py` y `test_search_text_any.py` | ⚪ |
-| 3 | Ejecutar los 8 módulos con `tests.one`, verificar límites y escribir evidencia | ⚪ |
+| 1 | Migrar `test_search.py`, `test_group_count.py` y `test_multidriver.py` sin crecer | ✅ |
+| 2 | Migrar `test_search_matches.py`, `test_show_native_id.py`, `test_search_cursor.py`, `test_search_limits.py` y `test_search_text_any.py` | ✅ |
+| 3 | Ejecutar los 8 módulos con `tests.one`, verificar límites y escribir evidencia | ✅ |
 
 ## Pruebas
 
@@ -112,3 +112,4 @@ La indicada en `REGLAS.md`, más confirmación de cero cambios en `src/` y cero 
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 1–3 | 8 módulos migrados sin crecer; conocido `UT-SR-11.01` (`recipients` uid `str`/`int`) y bugs `apple_mail` enrutados a M16 y cerrados en `919ec70`. |
