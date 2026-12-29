@@ -16,20 +16,19 @@ import contextlib
 import io
 import json
 import sqlite3
-import sys
 import unittest
 from pathlib import Path
 from unittest import mock
 
 from mailquery import cli as cli_mod
 from mailquery import search
-from mailquery import store as store_module
-from mailquery.accounts import AccountLabels
-from mailquery.backends import get_backend
-from mailquery.backends.apple_mail import AppleMailBackend
+from mailquery.backends.registry import BackendRegistry
 from mailquery.config import load_config
 from mailquery.state import StateStore
-from mailquery.store import open_store
+from mailquery_plugins.apple_mail import AppleMailBackend
+from mailquery_plugins.apple_mail import store as store_module
+from mailquery_plugins.apple_mail.accounts import AccountLabels
+from mailquery_plugins.apple_mail.store import open_store
 from tests.fakes import outlook as fk
 from tests.fakes.plugin import (
     ACCOUNT_LABEL as PLUGIN_ACCOUNT_LABEL,
@@ -38,7 +37,6 @@ from tests.fakes.plugin import (
     DRIVER as PLUGIN_DRIVER,
     FakeEntryPoint,
     FakePluginBackend,
-    internal_entry_points,
 )
 from tests.fixtures.make_fixtures import (
     ACCOUNT_GMAIL,
@@ -49,14 +47,11 @@ from tests.fixtures.make_fixtures import (
     build_store,
     write_config,
 )
+from tests.fixtures.plugin_harness import apple_mail_entry, outlook_entry
 from tests.show_helpers import run_show_message
 
 _ROOT = Path(__file__).resolve().parents[1]
 _FIELDS_TEXT = "valid fields: name, path, url, total, unread, included"
-
-
-def _all_installed(driver: str) -> bool:
-    return True
 
 
 def _plugin_scope(*labels: str) -> str:
@@ -67,25 +62,22 @@ class _CliCase(unittest.TestCase):
     """In-process ``cli.main`` runs; subclasses set ``self.home``."""
 
     def setUp(self) -> None:
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
 
     def run_cli(
         self,
         *argv: str,
-        backend: object | None = None,
+        registry: BackendRegistry | None = None,
         home: Path | None = None,
-        mail_root: Path | None = None,
-        accounts_db: Path | None = None,
     ):
+        patch = (
+            mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry)
+            if registry is not None
+            else contextlib.nullcontext()
+        )
         out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = cli_mod.main(
-                list(argv),
-                home=self.home if home is None else home,
-                mail_root=mail_root,
-                accounts_db=accounts_db,
-                backend=backend,
-            )
+        with patch, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli_mod.main(list(argv), home=self.home if home is None else home)
         raw = out.getvalue()
         return code, (json.loads(raw) if raw.strip() else None), err.getvalue()
 
@@ -101,41 +93,28 @@ class _CliCase(unittest.TestCase):
         self.assertEqual(actual, exit_code, f"{argv}: {payload} {stderr}")
         assert payload is not None
         self.assertIs(payload.get("ok"), False)
-        self.assertEqual(payload["error"]["code"], code)
+        self.assertEqual(payload["code"], code)
         return payload
 
     def plugin_registry(self, plugin: FakePluginBackend):
-        return cli_mod.BackendRegistry(
-            platform=sys.platform,
+        return BackendRegistry(
             entry_points=[
-                *internal_entry_points(),
+                apple_mail_entry(self.fx),
                 FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin),
             ],
         )
 
-    def outlook_backend(self, fake: fk.FakeOutlook):
-        backend = get_backend(
-            platform="win32",
-            outlook_app=fake,
-            registry=fake.registry,
-            security_center=fake.security_center,
-            pywin32=None,
-            tmp_root=self.home / "tmp",
-        )
-        self.addCleanup(backend.close)
-        return backend
-
     def run_outlook(
         self, fake: fk.FakeOutlook, *argv: str, home: Path | None = None
     ) -> dict:
-        return self.run_ok(*argv, backend=self.outlook_backend(fake), home=home)
+        home = self.home if home is None else home
+        registry = BackendRegistry(entry_points=[outlook_entry(home, fake)])
+        return self.run_ok(*argv, registry=registry, home=home)
 
     def run_plugin(
         self, plugin: FakePluginBackend, *argv: str, home: Path | None = None
     ) -> dict:
-        registry = self.plugin_registry(plugin)
-        with mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry):
-            return self.run_ok(*argv, home=home)
+        return self.run_ok(*argv, registry=self.plugin_registry(plugin), home=home)
 
 
 class _AppleCase(_CliCase):
@@ -149,16 +128,15 @@ class _AppleCase(_CliCase):
         self.root = self.fx.root
         write_config(self.fx.home, DEFAULT_CONFIG)
 
-    def run_cli(self, *argv: str, **kwargs):
-        kwargs.setdefault("mail_root", self.fx.mail_root)
-        kwargs.setdefault("accounts_db", self.fx.accounts_db)
-        return super().run_cli(*argv, **kwargs)
+    def run_cli(self, *argv: str, registry: BackendRegistry | None = None, **kwargs):
+        registry = registry or BackendRegistry(entry_points=[apple_mail_entry(self.fx)])
+        return super().run_cli(*argv, registry=registry, **kwargs)
 
     def backend(self) -> AppleMailBackend:
         store = open_store(mail_root=self.fx.mail_root, tmp_root=self.fx.home / "tmp")
         self.addCleanup(store.close)
         labels = AccountLabels(self.fx.accounts_db, tmp_dir=self.fx.home / "tmp")
-        return AppleMailBackend(store, labels)
+        return AppleMailBackend(store=store, labels=labels)
 
     def config(self):
         return load_config(self.fx.home)
@@ -182,13 +160,12 @@ class DefaultShapeTests(_AppleCase):
             "command",
             "generated_at",
             "accounts",
-            "excluded_stores",
             "warnings",
         ]
         self.assertEqual(list(self.run_ok("mailboxes")), expected)
         outlook_home = self.root / "outlook-home"
         outlook_home.mkdir()
-        write_config(outlook_home, '[scope."ana.perez@example.com"]\n')
+        write_config(outlook_home, '[scope."outlook:ana.perez@example.com"]\n')
         self.assertEqual(
             list(
                 self.run_outlook(
@@ -238,7 +215,7 @@ class DefaultShapeTests(_AppleCase):
         write_config(
             self.home,
             _plugin_scope(PLUGIN_ACCOUNT_LABEL, empty_label)
-            + f'[scope."{ICLOUD_LABEL}"]\n',
+            + f'[scope."apple_mail:{ICLOUD_LABEL}"]\n',
         )
         plugin = FakePluginBackend(
             accounts=[
@@ -270,13 +247,9 @@ class DefaultShapeTests(_AppleCase):
                 },
             ],
         )
-        config = load_config(self.home, registry=self.plugin_registry(plugin))
-        payload = search.run_mailboxes(
-            self.backend(),
-            config,
-            drivers={PLUGIN_DRIVER: plugin},
-            native="apple_mail",
-        )
+        registry = self.plugin_registry(plugin)
+        config = load_config(self.home, registry=registry)
+        payload = search.run_mailboxes(config, registry=registry)
         self.assertEqual(
             [account["uuid"] for account in payload["accounts"]],
             [
@@ -296,7 +269,7 @@ class DefaultShapeTests(_AppleCase):
         self.assertEqual(
             orphan["mailboxes"], [{"path": "Orphan", "included": False}]
         )
-        self.assertEqual(payload["excluded_stores"], [])
+        self.assertNotIn("excluded_stores", payload)
         self.assertEqual(self.account(payload, ACCOUNT_ICLOUD)["mailboxes"][0]["path"], "INBOX")
 
 
@@ -318,7 +291,7 @@ class ReferenceTests(_AppleCase):
         path = self.folder(ACCOUNT_ICLOUD, "Archivo")["path"]
         included = self.run_ok("search", "--since", "1y", "--include-mailbox", path)
         self.assertGreaterEqual(included["count"], 1)
-        write_config(self.home, f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["{path}"]\n')
+        write_config(self.home, f'[scope."apple_mail:{ICLOUD_LABEL}"]\nmailbox_list = ["{path}"]\n')
         configured = self.run_ok("search", "--since", "1y")
         self.assertGreaterEqual(configured["count"], 1)
 
@@ -332,7 +305,7 @@ class ReferenceTests(_AppleCase):
                 self.assertGreaterEqual(payload["count"], 1)
                 write_config(
                     self.home,
-                    f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["{ref}"]\n',
+                    f'[scope."apple_mail:{ICLOUD_LABEL}"]\nmailbox_list = ["{ref}"]\n',
                 )
                 self.assertGreaterEqual(self.run_ok("search", "--since", "1y")["count"], 1)
                 write_config(self.home, DEFAULT_CONFIG)
@@ -393,11 +366,11 @@ class FieldsTests(_AppleCase):
                 execute.assert_not_called()
                 self.assertEqual(code, 2, payload)
                 assert payload is not None
-                self.assertEqual(payload["error"]["code"], "E_USAGE")
-                self.assertEqual(
-                    payload["error"]["message"], f"unknown field '{value}' in --fields"
+                self.assertEqual(payload["code"], "E_USAGE")
+                self.assertIn(
+                    f"unknown field '{value}' in --fields", payload["errors"][0]
                 )
-                self.assertEqual(payload["error"]["hint"], _FIELDS_TEXT)
+                self.assertEqual(payload["hint"], _FIELDS_TEXT)
                 self.assertIn("E_USAGE", stderr)
                 self.assertFalse(missing_home.exists())
 
@@ -417,17 +390,17 @@ class NoCountingTests(_AppleCase):
 
     def test_ut_mbx_04_01_apple_counts_only_when_requested(self) -> None:
         """UT-MBX-04.01: the Apple counter query runs only with ``total`` or ``unread``."""
-        backend = self.backend()
         config = self.config()
+        registry = BackendRegistry(entry_points=[apple_mail_entry(self.fx)])
         with self.counter_spy() as spy:
-            search.run_mailboxes(backend, config)
+            search.run_mailboxes(config, registry=registry)
             self.assertEqual(spy.call_count, 0)
-            search.run_mailboxes(backend, config, fields=("unread",))
+            search.run_mailboxes(config, registry=registry, fields=("unread",))
             self.assertEqual(spy.call_count, 1)
 
     def test_ut_mbx_04_02_outlook_reads_no_folder_tables_without_counters(self) -> None:
         """UT-MBX-04.02: Outlook folder tables are read only when counters are requested."""
-        write_config(self.home, '[scope."ana.perez@example.com"]\n')
+        write_config(self.home, '[scope."outlook:ana.perez@example.com"]\n')
         plain_fake = fk.FakeOutlook.default()
         self.run_outlook(plain_fake, "mailboxes")
         self.assertEqual(plain_fake.call_log.count(kind="Folder", member="GetTable"), 0)
@@ -446,42 +419,47 @@ class NoCountingTests(_AppleCase):
 
     def test_ut_mbx_04_04_search_new_and_show_do_not_count(self) -> None:
         """UT-MBX-04.04: ``search``, ``new`` and ``show`` no longer read the counters."""
-        backend = self.backend()
         config = self.config()
+        registry = BackendRegistry(entry_points=[apple_mail_entry(self.fx)])
         with self.counter_spy() as spy:
-            found = search.run_search(backend, config, search.Filters())
+            found = search.run_search(config, search.Filters(), registry=registry)
             self.assertGreater(found["count"], 0)
             fresh = search.run_new(
-                backend, config, StateStore(self.home, _all_installed), peek=True
+                config, StateStore(self.home), peek=True, registry=registry
             )
             self.assertTrue(fresh["messages"])
-            shown = search.run_show(backend, config, 2714)
+            shown = search.run_show(config, "apple_mail:2714", registry=registry)
             self.assertEqual(run_show_message(shown)["uid"], "apple_mail:2714")
             self.assertEqual(spy.call_count, 0)
 
     def test_ut_mbx_04_05_second_counter_request_reuses_the_count(self) -> None:
         """UT-MBX-04.05: two counter requests in one process count once."""
         backend = self.backend()
-        config = self.config()
         with self.counter_spy() as spy:
-            first = search.run_mailboxes(backend, config, fields=("total",))
-            second = search.run_mailboxes(backend, config, fields=("unread",))
+            first = backend.mailboxes()
+            second = backend.mailboxes()
             self.assertEqual(spy.call_count, 1)
-        first_inbox = self.account(first, ACCOUNT_ICLOUD)["mailboxes"][0]
-        second_inbox = self.account(second, ACCOUNT_ICLOUD)["mailboxes"][0]
+        first_inbox = next(
+            row for row in first
+            if row["account_uuid"] == ACCOUNT_ICLOUD and row["path"] == "INBOX"
+        )
+        second_inbox = next(
+            row for row in second
+            if row["account_uuid"] == ACCOUNT_ICLOUD and row["path"] == "INBOX"
+        )
         self.assertEqual(first_inbox["total"], 8)
         self.assertEqual(second_inbox["unread"], 3)
 
     def test_ut_mbx_04_06_sqlite_error_keeps_the_error_contract(self) -> None:
-        """UT-MBX-04.06: a deferred counter error keeps the code and exit of the old path."""
+        """UT-MBX-04.06: a deferred counter error is a plugin failure with its driver."""
         failure = sqlite3.OperationalError("database disk image is malformed")
         with mock.patch.object(store_module, "_mailbox_counters", side_effect=failure):
             plain = self.run_ok("mailboxes")
             self.assertEqual(len(self.account(plain, ACCOUNT_ICLOUD)["mailboxes"]), 3)
             payload = self.run_error(
-                "mailboxes", "--fields", "total", exit_code=1, code="E_INTERNAL"
+                "mailboxes", "--fields", "total", exit_code=3, code="E_PLUGIN_FAILED"
             )
-            self.assertIn("OperationalError", payload["error"]["message"])
+            self.assertIn("apple_mail", " ".join(payload["errors"]))
 
     def test_ut_mbx_04_07_plugin_without_counters_does_not_fail(self) -> None:
         """UT-MBX-04.07: a plugin row without counters is served with ``null`` counters."""
