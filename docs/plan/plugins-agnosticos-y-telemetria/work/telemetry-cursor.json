@@ -1,1 +1,1 @@
-{"id": "session-b4cc96b0-b8b9-40ae-a38f-57e23c0e6e04", "compactions": 0, "reads": 5, "grep_glob": 16, "read_chars": 20381}
+{"id": "session-b4cc96b0-b8b9-40ae-a38f-57e23c0e6e04", "compactions": 1, "reads": 9, "grep_glob": 18, "read_chars": 66909}
