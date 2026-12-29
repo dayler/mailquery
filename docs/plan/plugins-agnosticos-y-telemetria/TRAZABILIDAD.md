@@ -17,7 +17,7 @@
 | AC-189 | UC 1 | Plugin instalado y no declarado nunca se importa ni instancia | M04, M13, M16 | `UT-PL-08.03`, `UT-PL-08.05`, `UT-UID-05`, `UT-CLI-28`, `UT-DR-11` | ✅ (M16) |
 | AC-190 | UC 1 | `__version__` en `3.0.0a9`, límites de código `AGENTS.md`, documentos consumidores y suite completa | M16 | `PKG-02`, `DOC-01…DOC-32`, `UT-BE-06`, suite completa | ✅ (M16) |
 | AC-191 | UC 2 | Coste cero con `enabled = false` (sin importar `telemetry`, sin `MAILQUERY_CALLER`, sin medir ni crear archivos) | M18 | `UT-LOG-07` | ⚪ |
-| AC-192 | UC 2 | Validación estricta `[runtime.telemetry]`, exclusión de `config`/CLI/MCP/Skill, preservación en `config_writer` | M17, M18 | `UT-CFG-12` | ⚪ |
+| AC-192 | UC 2 | Validación estricta `[runtime.telemetry]`, exclusión de `config`/CLI/MCP/Skill, preservación en `config_writer` | M17, M18 | `UT-CFG-13` | ⚪ |
 | AC-193 | UC 2 | Registro JSONL de 11 claves en éxito y error post-config, `response_bytes`/`chars` exactos, `result` estructurado | M17, M18 | `UT-LOG-07` | ⚪ |
 | AC-194 | UC 2 | Registro CSV RFC 4180 de 11 columnas (`result` JSON compacto en 1 columna), cabecera y rotación 5 respaldos independiente | M17, M18 | `UT-LOG-07` | ⚪ |
 | AC-195 | UC 2 | `source: "mcp"` vs `"cli"` sin duplicar, exclusión de comandos no cubiertos y escritura best-effort | M18 | `UT-LOG-07` | ⚪ |
