@@ -59,6 +59,8 @@ def _iter_records(session_dir: str):
 def summarize(session_dir: str) -> dict | None:
     sid = os.path.basename(session_dir)
     calls = input_toks = cache_read = cache_write = output = peak = turns = 0
+    compactions = tool_calls = reads = grep_glob = read_chars = 0
+    read_call_ids: set[str] = set()
     label = title = parent = origin = None
     depth = 0
     first_ts = last_ts = None
@@ -90,8 +92,26 @@ def summarize(session_dir: str) -> dict | None:
                 models.add(f"{cfg.get('provider', '?')}/{cfg['model']}")
         elif rtype == "turn/start":
             turns += 1
+        elif rtype == "compaction/start":
+            compactions += 1
         elif rtype == "tool/call":
-            tools[data.get("name") or data.get("tool") or "?"] += 1
+            tname = data.get("name") or data.get("tool") or "?"
+            tools[tname] += 1
+            tool_calls += 1
+            if tname == "read":
+                reads += 1
+                cid = data.get("callId")
+                if isinstance(cid, str) and cid:
+                    read_call_ids.add(cid)
+            elif tname in ("grep", "glob"):
+                grep_glob += 1
+        elif rtype == "tool/result":
+            msg = data.get("message") or {}
+            cid = msg.get("toolCallId")
+            if isinstance(cid, str) and cid in read_call_ids:
+                content = msg.get("content") or []
+                if isinstance(content, list):
+                    read_chars += sum(len(c.get("text", "")) for c in content if isinstance(c, dict))
         elif rtype == "assistant/message":
             usage = data.get("usage")
             if not isinstance(usage, dict) or "inputTokens" not in usage:
@@ -118,6 +138,11 @@ def summarize(session_dir: str) -> dict | None:
         "origin": origin,
         "depth": depth,
         "calls": calls,
+        "tool_calls": tool_calls,
+        "compactions": compactions,
+        "reads": reads,
+        "grep_glob": grep_glob,
+        "read_chars": read_chars,
         "turns": turns,
         "prompt_tokens": prompt,
         "input_tokens": input_toks,
