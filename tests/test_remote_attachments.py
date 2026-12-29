@@ -26,18 +26,18 @@ from mailquery import cli as cli_mod
 from mailquery.attachments.cache import MANIFEST_NAME
 from mailquery.attachments.engine import AttachmentsEngine, MIB
 from mailquery.attachments.paths import message_dir
-from mailquery.backends import outlook_com
 from mailquery.backends.registry import BackendRegistry
 from mailquery.config import AttachmentsConfig
 from mailquery.errors import MailqueryError
 from mailquery.plugins import (
     EXTRACTION_TIMEOUT_SECONDS,
-    RESERVED_DRIVER_NAMES,
+    PLUGIN_API,
     PluginError,
     Reason,
     wrap_driver,
 )
 from mailquery.plugins import api as plugins_api
+from mailquery_plugins.outlook import com_proxy as outlook_com
 
 from tests.fakes import attachment_backend as fake_attachment
 from tests.fakes.attachment_backend import FakeAttachmentBackend
@@ -107,7 +107,7 @@ class _RemoteCase(unittest.TestCase):
     def setUp(self) -> None:
         self.fx = build_store()
         self.addCleanup(self.fx.cleanup)
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
 
     def backend(self, **kwargs) -> FakeAttachmentBackend:
         kwargs.setdefault("driver", _DRIVER)
@@ -117,11 +117,28 @@ class _RemoteCase(unittest.TestCase):
         return FakeAttachmentBackend(**kwargs)
 
     def registry(self, backend: object):
-        entry = FakeEntryPoint(str(getattr(backend, "driver", _DRIVER)), plugin=backend)
-        registry = BackendRegistry(
-            entry_points=[*internal_entry_points(), entry]
-        )
+        name = str(getattr(backend, "driver", _DRIVER))
+        internal = [
+            entry for entry in internal_entry_points() if entry.name != name
+        ]
+        entry = FakeEntryPoint(name, plugin=self.entry_target(name, backend))
+        registry = BackendRegistry(entry_points=[*internal, entry])
         return entry, registry
+
+    @staticmethod
+    def entry_target(name: str, backend: object) -> object:
+        """Entry-point target of a fake backend with the metadata the registry validates."""
+        if hasattr(backend, "check_compatibility"):
+            return backend
+
+        def factory(context: object = None):
+            return backend
+
+        factory.driver = name
+        factory.plugin_api = PLUGIN_API
+        factory.capabilities = dict(getattr(backend, "capabilities", {}))
+        factory.check_compatibility = staticmethod(lambda: None)
+        return factory
 
     def run_attachment(
         self,
@@ -135,7 +152,6 @@ class _RemoteCase(unittest.TestCase):
             write_config(self.fx.home, config)
         if registry is None:
             registry = self.registry(backend)[1]
-        native = str(getattr(backend, "driver", "")) in RESERVED_DRIVER_NAMES
         stdout, stderr = io.StringIO(), io.StringIO()
         with (
             mock.patch.object(
@@ -144,13 +160,7 @@ class _RemoteCase(unittest.TestCase):
             redirect_stdout(stdout),
             redirect_stderr(stderr),
         ):
-            code = cli_mod.main(
-                argv,
-                home=self.fx.home,
-                mail_root=self.fx.mail_root,
-                accounts_db=self.fx.accounts_db,
-                backend=backend if native else None,
-            )
+            code = cli_mod.main(argv, home=self.fx.home)
         return code, stdout.getvalue(), stderr.getvalue()
 
     def payload(self, stdout: str) -> dict:
@@ -168,9 +178,13 @@ class _RemoteCase(unittest.TestCase):
         self.assertEqual(exit_code, code)
         payload = self.payload(stdout)
         self.assertFalse(payload["ok"])
-        self.assertEqual(payload["error"]["code"], expected)
+        self.assertEqual(payload["code"], expected)
         self.assertIn(expected, stderr)
         return payload
+
+    def error_message(self, payload: dict) -> str:
+        """Message text of the first flat error line, without its prefix."""
+        return payload["errors"][0].split("]: ", 1)[-1]
 
     def cache_files(self) -> list[Path]:
         root = self.fx.home / "attachments"
@@ -343,7 +357,7 @@ class RemoteExtractionTests(_RemoteCase):
                         driver_argv, backend, config=config
                     )
                     payload = self.assert_error(exit_code, result, error)
-                    self.assertIn("attachment", payload["error"]["message"])
+                    self.assertIn("attachment", self.error_message(payload))
 
     def test_ut_rmt_01_03_cache_hit_asks_no_bytes_and_force_asks_again(self) -> None:
         """UT-RMT-01.03: the second run is ``cached: true`` without stream calls; ``--force`` reasks."""
@@ -416,15 +430,15 @@ class RemoteFailureTests(_RemoteCase):
             "E_ATTACHMENT_UNAVAILABLE",
         )
         self.assertEqual(
-            payload["error"]["message"],
+            self.error_message(payload),
             "attachment 1 ('factura.pdf') of message "
             f"{_UID} could not be retrieved from its origin",
         )
         self.assertEqual(
-            payload["error"]["hint"],
+            payload["hint"],
             "check the network connection and the plugin configuration, then retry",
         )
-        self.assertNotIn("unsupported", payload["error"]["message"].lower())
+        self.assertNotIn("unsupported", self.error_message(payload).lower())
 
     def test_ut_rmt_02_02_not_local_reason_uses_its_template(self) -> None:
         """UT-RMT-02.02: ``reason: not_local`` ⇒ E_ATTACHMENT_UNAVAILABLE with its hint."""
@@ -436,8 +450,8 @@ class RemoteFailureTests(_RemoteCase):
             self.run_attachment(["attachment", _UID, "--index", "1"], backend),
             "E_ATTACHMENT_UNAVAILABLE",
         )
-        self.assertIn("is not available in the local store", payload["error"]["message"])
-        self.assertIn("downloads the attachment", payload["error"]["hint"])
+        self.assertIn("is not available in the local store", self.error_message(payload))
+        self.assertIn("downloads the attachment", payload["hint"])
 
     def test_ut_rmt_02_03_staging_and_cache_stay_clean(self) -> None:
         """UT-RMT-02.03: a failed origin leaves clean staging and no cache file."""
@@ -464,8 +478,8 @@ class RemoteFailureTests(_RemoteCase):
             self.run_attachment(["attachment", _UID, "--all"], backend),
             "E_ATTACHMENT_UNAVAILABLE",
         )
-        self.assertIn("attachment 2", payload["error"]["message"])
-        self.assertNotIn("attachment 3", payload["error"]["message"])
+        self.assertIn("attachment 2", self.error_message(payload))
+        self.assertNotIn("attachment 3", self.error_message(payload))
         self.assert_no_cache()
 
     def test_ut_rmt_02_05_network_in_the_second_block_is_not_a_timeout(self) -> None:
@@ -488,13 +502,13 @@ class RemoteFailureTests(_RemoteCase):
             self.run_attachment(["attachment", _UID, "--index", "1"], backend),
             "E_ATTACHMENT_UNAVAILABLE",
         )
-        self.assertIn("could not be retrieved from its origin", payload["error"]["message"])
+        self.assertIn("could not be retrieved from its origin", self.error_message(payload))
         self.assert_not_timeout(payload)
         self.assert_no_cache()
 
     def assert_not_timeout(self, payload: dict) -> None:
-        self.assertNotEqual(payload["error"]["code"], "E_CLIENT_TIMEOUT")
-        self.assertNotIn("did not respond within the timeout", payload["error"]["message"])
+        self.assertNotEqual(payload["code"], "E_CLIENT_TIMEOUT")
+        self.assertNotIn("did not respond within the timeout", self.error_message(payload))
 
 
 # --------------------------------------------------------------------------- #
@@ -513,8 +527,8 @@ class RemoteCapabilityTests(_RemoteCase):
             self.run_attachment(["attachment", _UID, "--index", "1"], backend),
             "E_ATTACHMENT_UNAVAILABLE",
         )
-        self.assertIn("unsupported", payload["error"]["message"].lower())
-        self.assertEqual(payload["error"]["hint"], _UNSUPPORTED_HINT)
+        self.assertIn("unsupported", self.error_message(payload).lower())
+        self.assertEqual(payload["hint"], _UNSUPPORTED_HINT)
         self.assertNotIn("find_message", backend.calls)
         self.assert_no_cache()
 
@@ -553,11 +567,11 @@ class RemoteHardCutTests(_RemoteCase):
             self.assertLess(elapsed, 5.0)
             payload = self.assert_error(3, result, "E_CLIENT_TIMEOUT")
             self.assertEqual(
-                payload["error"]["message"],
+                self.error_message(payload),
                 "attachment 1 ('factura.pdf') of message "
                 f"{_UID} did not respond within the timeout",
             )
-            self.assertEqual(payload["error"]["hint"], _TIMEOUT_HINT)
+            self.assertEqual(payload["hint"], _TIMEOUT_HINT)
             self.assert_no_cache()
             self.assertEqual(backend.block_requests.get(1), 1)
         finally:
@@ -576,8 +590,8 @@ class RemoteHardCutTests(_RemoteCase):
             )
             self.assertLess(elapsed, 5.0)
             payload = self.assert_error(3, result, "E_CLIENT_TIMEOUT")
-            self.assertIn("did not respond within the timeout", payload["error"]["message"])
-            self.assertEqual(payload["error"]["hint"], _TIMEOUT_HINT)
+            self.assertIn("did not respond within the timeout", self.error_message(payload))
+            self.assertEqual(payload["hint"], _TIMEOUT_HINT)
             self.assert_no_cache()
             self.assertEqual(backend.block_requests.get(1), 3)
         finally:
@@ -595,8 +609,8 @@ class RemoteHardCutTests(_RemoteCase):
                 backend, ["attachment", _UID, "--all"], budget=1.0
             )
             payload = self.assert_error(3, result, "E_CLIENT_TIMEOUT")
-            self.assertIn("attachment 2", payload["error"]["message"])
-            self.assertNotIn("attachment 3", payload["error"]["message"])
+            self.assertIn("attachment 2", self.error_message(payload))
+            self.assertNotIn("attachment 3", self.error_message(payload))
             self.assert_no_cache()
         finally:
             gate_two.set()
@@ -797,10 +811,10 @@ class RemoteBudgetScopeTests(_RemoteCase):
                         "E_CLIENT_TIMEOUT",
                     )
                 self.assertEqual(
-                    payload["error"]["hint"],
+                    payload["hint"],
                     'run "mailquery doctor" and check the driver; do not retry in a loop',
                 )
-                self.assertNotEqual(payload["error"]["hint"], _TIMEOUT_HINT)
+                self.assertNotEqual(payload["hint"], _TIMEOUT_HINT)
 
     def test_ut_rmt_05_02_native_drivers_check_between_blocks_inline(self) -> None:
         """UT-RMT-05.02: Apple Mail and Outlook are checked between blocks in the main thread."""
@@ -942,9 +956,9 @@ class RemoteBudgetScopeTests(_RemoteCase):
                     ),
                     "E_CLIENT_TIMEOUT",
                 )
-        self.assertIn("Outlook did not respond within 0.05 s", payload["error"]["message"])
-        self.assertIn("security prompt", payload["error"]["hint"])
-        self.assertNotEqual(payload["error"]["hint"], _TIMEOUT_HINT)
+        self.assertIn("Outlook did not respond within 0.05 s", self.error_message(payload))
+        self.assertIn("security prompt", payload["hint"])
+        self.assertNotEqual(payload["hint"], _TIMEOUT_HINT)
         self.assert_no_cache()
 
 

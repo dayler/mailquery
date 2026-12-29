@@ -29,6 +29,7 @@ from tests.show_helpers import shown_message
 ROOT = Path(__file__).resolve().parent.parent
 REAL_HOME = Path.home()
 EXE = "mailquery.exe" if sys.platform == "win32" else "mailquery"
+DRIVER = "outlook" if sys.platform == "win32" else "apple_mail"
 RUNS = 20  # runs per command for the p95 budget check (PRD 19)
 SLOW_RUNS = {"mailboxes": 10}  # slower command: fewer runs
 COUNTER_RUNS = 5  # informative only: counters are not part of the budget
@@ -45,17 +46,15 @@ BUDGET = {
 BUDGET_COL = 1 if sys.platform == "win32" else 0
 
 
-def version_line_regex(backend: str) -> str:
+def version_line_regex(driver: str) -> str:
     """Regex of the current ``mailquery -v`` line (derived from ``__version__``).
 
-    The line keeps the base prefix, the native ``backend <driver>`` and the additive
-    ``; drivers: <driver> <version>, ...`` part (PRD §12.9); the expected version
-    is always ``mailquery.__version__`` so the tests never pin a literal.
+    The line keeps the base prefix and ``; drivers: <driver> <version>, ...`` (PRD §12.9).
     """
     version = re.escape(mailquery.__version__)
     return (
-        rf"^mailquery {version} \(backend {backend}; Python \d+\.\d+\.\d+; "
-        rf".+; drivers: .*\b{backend} {version}\)\n?$"
+        rf"^mailquery {version} \(Python \d+\.\d+\.\d+; .+; "
+        rf"drivers: .*\b{driver} {version}\b.*\)\n?$"
     )
 
 
@@ -194,7 +193,7 @@ class SmokeTest(unittest.TestCase):
         for account in json.loads(out)["accounts"]:
             cfg = cls.home / ".mailquery"
             cfg.mkdir(exist_ok=True)
-            label = json.dumps(account["label"], ensure_ascii=False)
+            label = json.dumps(f"{DRIVER}:{account['label']}", ensure_ascii=False)
             (cfg / "config.toml").write_text(f"[scope.{label}]\n", encoding="utf-8")
             rc, out, _, _ = cls._run(["mailboxes"])
             if rc != 0:
@@ -351,7 +350,7 @@ class SmokeTest(unittest.TestCase):
             except ValueError:
                 continue
             entry = shown_message(payload) or {}
-            source = (entry.get("source") or {}).get("emlx_path")
+            source = (entry.get("source") or {}).get("location")
             if not source or not entry.get("body_text"):
                 continue
             try:
@@ -417,7 +416,7 @@ class SmokeTest(unittest.TestCase):
     def test_smoke_new_01_mailboxes_json(self):
         """SMOKE-NEW.01: mailboxes => exit 0 and PRD 12.5 JSON."""
         data = self._json(["mailboxes"], "mailboxes", record="mailboxes")
-        for key in ("ok", "command", "generated_at", "accounts", "excluded_stores", "warnings"):
+        for key in ("ok", "command", "generated_at", "accounts", "warnings"):
             self.assertIn(key, data)
         self.assertNotIn("mailboxes", data)
         self.assertTrue(
@@ -436,9 +435,9 @@ class SmokeTest(unittest.TestCase):
         self._check_full_list_shape(full)
         data = self._json(["new"], "new", record="new")
         self._check_list_shape(data)
-        self.assertIn("cursor", data)
-        self.assertIn("previous", data["cursor"])
-        self.assertIn("current", data["cursor"])
+        self.assertIn("cursors", data)
+        for cursor in data["cursors"].values():
+            self.assertEqual(set(cursor), {"previous", "current"})
 
     def test_smoke_new_03_search_since_1w_json(self):
         """SMOKE-NEW.03: search --since 1w => exit 0 and PRD 12.5 JSON."""
@@ -779,7 +778,7 @@ class SmokeAttOutlook(unittest.TestCase):
         for account in listed["accounts"]:
             config = cls.home / ".mailquery"
             config.mkdir(exist_ok=True)
-            label = json.dumps(account["label"], ensure_ascii=False)
+            label = json.dumps(f"{DRIVER}:{account['label']}", ensure_ascii=False)
             (config / "config.toml").write_text(
                 f"[scope.{label}]\n", encoding="utf-8"
             )
@@ -940,7 +939,7 @@ class SmokeAttAppleMail(unittest.TestCase):
         for candidate in json.loads(out)["accounts"]:
             cfg = cls.home / ".mailquery"
             cfg.mkdir(exist_ok=True)
-            label = json.dumps(candidate["label"], ensure_ascii=False)
+            label = json.dumps(f"{DRIVER}:{candidate['label']}", ensure_ascii=False)
             (cfg / "config.toml").write_text(f"[scope.{label}]\n", encoding="utf-8")
             rc, out, _err = cls._run(["mailboxes"])
             if rc != 0:
@@ -1025,7 +1024,7 @@ class SmokeAttAppleMail(unittest.TestCase):
         """SMOKE-ATT-AM.02: attachment --index 1 ⇒ saved 0600 file; sha256 and store unchanged."""
         source = shown_message(
             self._json(["show", str(self.uid), "--fields", "all"])
-        )["source"]["emlx_path"]
+        )["source"]["location"]
         before = _snapshot(Path(source).parent) if source else None
         payload = self._recover()
         entry = payload["attachments"][0]
@@ -1219,7 +1218,7 @@ class SmokeMcpTest(unittest.TestCase):
         self.skipTest("no message with a recoverable local attachment")
 
     def test_smoke_mcp_05_permission_denied_or_outlook_closed(self) -> None:
-        """SMOKE-MCP.05: E_PERMISSION / E_OUTLOOK_NOT_RUNNING needs an external condition."""
+        """SMOKE-MCP.05: E_PERMISSION / E_CLIENT_NOT_RUNNING needs an external condition."""
         self.skipTest(
             "cannot prepare the missing Full Disk Access or a closed Outlook from the suite"
         )
@@ -1294,7 +1293,7 @@ class SmokeMcpTest(unittest.TestCase):
         reply = client.call("search", {"since": "1w"})
         self.assertTrue(reply.get("result", {}).get("isError"), reply)
         payload = _tool_payload(reply)
-        self.assertEqual(payload["error"]["code"], "E_PLUGIN_FAILED")
+        self.assertEqual(payload["code"], "E_PLUGIN_FAILED")
         client.close()
 
     def test_smoke_mcp_07_unread_counters_do_not_change(self) -> None:

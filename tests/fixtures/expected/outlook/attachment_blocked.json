@@ -1,9 +1,9 @@
 {
   "ok": false,
   "command": "attachment",
-  "error": {
-    "code": "E_ATTACHMENT_BLOCKED",
-    "message": "message outlook:9ef89ph61j was blocked: attachment 1 ('presupuesto.pdf') has executable content",
-    "hint": "notify the user to inspect the message and its attachments in the email client at their own risk; do not retry the same request"
-  }
+  "code": "E_ATTACHMENT_BLOCKED",
+  "errors": [
+    "core [E_ATTACHMENT_BLOCKED]: message outlook:9ef89ph61j was blocked: attachment 1 ('presupuesto.pdf') has executable content"
+  ],
+  "hint": "notify the user to inspect the message and its attachments in the email client at their own risk; do not retry the same request"
 }

@@ -93,27 +93,21 @@ def _import_modules(path: Path) -> list[str]:
 
 
 def _real_platform_text() -> str:
-    if sys.platform == "win32":
-        return f"Windows {platform.version()} {platform.machine()}"
-    if sys.platform == "darwin":
-        return f"macOS {platform.mac_ver()[0]} {platform.machine()}"
-    return f"{platform.system()} {platform.release()} {platform.machine()}"
+    return " ".join(
+        part for part in (platform.system(), platform.release(), platform.machine()) if part
+    )
 
 
-def _expected_drivers(entry_points, platform_name: str) -> str:
-    """``drivers: ...`` body: platform-filtered internals plus every external plugin."""
+def _expected_drivers(entry_points) -> str:
+    """``drivers: ...`` body: every entry point listed alphabetically, unfiltered."""
     versions = {entry.name: entry.version for entry in entry_points}
-    if platform_name == "win32":
-        versions["outlook"] = package_version()
-    else:
-        versions["apple_mail"] = package_version()
     return ", ".join(f"{name} {version}" for name, version in sorted(versions.items()))
 
 
-def _version_line(backend: str, platform_text: str, drivers: str) -> str:
+def _version_line(platform_text: str, drivers: str) -> str:
     return (
-        f"mailquery {mailquery.__version__} (backend {backend}; "
-        f"Python {platform.python_version()}; {platform_text}; drivers: {drivers})\n"
+        f"mailquery {mailquery.__version__} (Python {platform.python_version()}; "
+        f"{platform_text}; drivers: {drivers})\n"
     )
 
 
@@ -128,11 +122,8 @@ def _normalized(payload: dict) -> dict:
 
 
 class _PluginTestCase(unittest.TestCase):
-    def registry(self, entry_points=(), platform_name=None) -> BackendRegistry:
-        return BackendRegistry(
-            entry_points=list(entry_points),
-            platform=platform_name if platform_name is not None else sys.platform,
-        )
+    def registry(self, entry_points=()) -> BackendRegistry:
+        return BackendRegistry(entry_points=list(entry_points))
 
     def assert_plugin_error(self, expected_code: str, call) -> MailqueryError:
         with self.assertRaises(MailqueryError) as context:
@@ -152,64 +143,56 @@ class RegistryTests(_PluginTestCase):
     def test_ut_pl_01_01_builtin_drivers_are_listed_from_metadata_without_imports(self) -> None:
         """UT-PL-01.01: the group exposes apple_mail/outlook; metadata lists them unimported."""
         entries = internal_entry_points()
-        registry = self.registry(entries, platform_name="darwin")
-        with mock.patch.object(
-            registry_mod, "_import_target", side_effect=AssertionError("driver imported")
-        ):
-            listed = registry.declared(["apple_mail", "outlook"])
+        registry = self.registry(entries)
+        self.assertEqual(registry.installed(), ["apple_mail", "outlook"])
+        self.assertEqual(registry.versions(), [("apple_mail", VERSION), ("outlook", VERSION)])
+        self.assertEqual([entry.load_calls for entry in entries], [0, 0])
+        listed = registry.declared(["apple_mail", "outlook"])
         by_driver = {item["driver"]: item for item in listed}
         self.assertEqual(set(by_driver), {"apple_mail", "outlook"})
         for driver, item in by_driver.items():
             self.assertEqual(item["driver"], driver)
             self.assertEqual(item["plugin_api"], PLUGIN_API)
-            self.assertEqual(item["version"], package_version())
-            self.assertTrue(item["internal"])
-        self.assertEqual([entry.load_calls for entry in entries], [0, 0])
-        versions = dict(registry.versions(platform="darwin"))
-        self.assertEqual(versions["apple_mail"], package_version())
+            self.assertEqual(item["version"], VERSION)
+        self.assertEqual([entry.load_calls for entry in entries], [1, 1])
 
-    def test_ut_pl_01_02_development_fallback_resolves_internal_drivers(self) -> None:
-        """UT-PL-01.02: without installed metadata the static fallback exposes both internals."""
-        registry = self.registry([], platform_name="darwin")
-        self.assertEqual(registry.installed(), ["apple_mail", "outlook"])
-        self.assertEqual(
-            sorted(item["driver"] for item in registry.declared(["apple_mail", "outlook"])),
-            ["apple_mail", "outlook"],
-        )
-        self.assertIn("apple_mail", dict(registry.versions(platform="darwin")))
+    def test_ut_pl_01_02_empty_group_has_no_static_fallback(self) -> None:
+        """UT-PL-01.02: without installed metadata no driver is listed or resolved."""
+        registry = self.registry([])
+        self.assertEqual(registry.installed(), [])
+        self.assertEqual(registry.versions(), [])
+        error = self.assert_plugin_error("E_DRIVER_UNKNOWN", lambda: registry.info("apple_mail"))
+        self.assertIn("installed drivers: none", error.hint)
 
     def test_ut_pl_01_03_injected_external_plugin_is_registered_by_the_same_path(self) -> None:
         """UT-PL-01.03: a valid external plugin (injected metadata) is listed with API 1/caps."""
         entry = FakeEntryPoint(DRIVER, plugin=FakePluginBackend, version=VERSION)
-        registry = self.registry([entry], platform_name="darwin")
+        registry = self.registry([entry])
         metadata = registry.info(DRIVER)
         self.assertEqual(metadata["driver"], DRIVER)
         self.assertEqual(metadata["plugin_api"], PLUGIN_API)
         self.assertEqual(metadata["version"], VERSION)
         self.assertEqual(metadata["capabilities"], CAPABILITIES)
-        self.assertFalse(metadata["internal"])
         self.assertEqual(registry.info(DRIVER), metadata)
         self.assertEqual(entry.load_calls, 1, "metadata must be cached after the first load")
         self.assertIn(DRIVER, registry.installed())
-        self.assertIn((DRIVER, VERSION), registry.versions(platform="darwin"))
+        self.assertIn((DRIVER, VERSION), registry.versions())
 
-    def test_ut_pl_01_04_reserved_driver_names_are_rejected(self) -> None:
-        """UT-PL-01.04: a plugin declaring a reserved name ⇒ E_PLUGIN_INCOMPATIBLE."""
-        for reserved in sorted(INTERNAL_TARGETS):
-            with self.subTest(driver=reserved):
-                entry = FakeEntryPoint(reserved, plugin=FakePluginBackend)
-                registry = self.registry([entry], platform_name="darwin")
-                error = self.assert_plugin_error(
-                    "E_PLUGIN_INCOMPATIBLE", lambda: registry.info(reserved)
-                )
-                self.assertIn("reserved", error.message)
+    def test_ut_pl_01_04_builtin_driver_names_are_not_reserved(self) -> None:
+        """UT-PL-01.04: any valid driver name is accepted when there is no duplicate entry."""
+        for name in sorted(INTERNAL_TARGETS):
+            with self.subTest(driver=name):
+                plugin = plugin_class(driver=name, capabilities=dict(CAPABILITIES))
+                entry = FakeEntryPoint(name, plugin=plugin)
+                registry = self.registry([entry])
+                self.assertEqual(registry.info(name)["driver"], name)
 
     def test_ut_pl_01_05_invalid_driver_names_are_rejected(self) -> None:
         """UT-PL-01.05: names outside ``[a-z0-9_]{1,64}`` ⇒ E_PLUGIN_INCOMPATIBLE."""
         for name in ("Apple_Mail", "apple-mail", "", "a" * 65):
             with self.subTest(name=name):
                 entry = FakeEntryPoint(name, plugin=FakePluginBackend)
-                registry = self.registry([entry], platform_name="darwin")
+                registry = self.registry([entry])
                 error = self.assert_plugin_error(
                     "E_PLUGIN_INCOMPATIBLE", lambda: registry.info(name)
                 )
@@ -242,36 +225,32 @@ class RegistryTests(_PluginTestCase):
             "broken", import_error=ImportError("No module named 'missing_dep'")
         )
         graph = FakeEntryPoint(DRIVER, plugin=FakePluginBackend)
-        registry = self.registry([broken, graph], platform_name="darwin")
+        registry = self.registry([broken, graph])
         error = self.assert_plugin_error(
             "E_PLUGIN_INCOMPATIBLE", lambda: registry.declared(["broken"])
         )
         self.assertIn("missing_dep", error.message + error.hint)
-        self.assertEqual(registry.installed(), ["apple_mail", "broken", "graph", "outlook"])
-        self.assertEqual(registry.info("apple_mail")["driver"], "apple_mail")
+        self.assertEqual(registry.installed(), ["broken", "graph"])
         self.assertEqual(registry.info(DRIVER)["driver"], DRIVER)
 
     def test_ut_pl_01_08_loading_is_lazy_and_only_touches_the_requested_driver(self) -> None:
-        """UT-PL-01.08: the native declaration never imports the plugin; loading one driver only."""
+        """UT-PL-01.08: listing metadata never imports; loading one driver only touches it."""
         graph = FakeEntryPoint(DRIVER, plugin=FakePluginBackend)
-        registry = self.registry([graph], platform_name="darwin")
-        registry.declared(["apple_mail"])
-        self.assertEqual(graph.load_calls, 0)
-        with mock.patch.object(registry_mod, "_import_target", return_value=object()) as import_mock:
-            registry.load("apple_mail")
-        self.assertEqual(import_mock.call_args.args[0], INTERNAL_TARGETS["apple_mail"])
-        self.assertEqual(graph.load_calls, 0)
+        other = FakeEntryPoint("other", plugin=plugin_class(driver="other"))
+        registry = self.registry([graph, other])
+        self.assertEqual(registry.installed(), [DRIVER, "other"])
+        self.assertEqual((graph.load_calls, other.load_calls), (0, 0))
+        registry.load("other")
+        self.assertEqual((graph.load_calls, other.load_calls), (0, 1))
 
-    def test_ut_pl_01_09_drivers_are_alphabetical_and_platform_filtered(self) -> None:
-        """UT-PL-01.09: ``drivers:`` is alphabetical; internals are filtered by platform."""
+    def test_ut_pl_01_09_drivers_are_alphabetical_and_not_platform_filtered(self) -> None:
+        """UT-PL-01.09: ``drivers:`` is alphabetical and ignores the platform."""
         graph = FakeEntryPoint(DRIVER, plugin=FakePluginBackend, version=VERSION)
-        registry = self.registry([graph], platform_name="darwin")
-        darwin = ", ".join(f"{name} {ver}" for name, ver in registry.versions(platform="darwin"))
-        self.assertEqual(darwin, f"apple_mail {package_version()}, graph {VERSION}")
-        windows = ", ".join(
-            f"{name} {ver}" for name, ver in registry.versions(platform="win32")
+        registry = self.registry([*internal_entry_points(), graph])
+        self.assertEqual(
+            ", ".join(f"{name} {ver}" for name, ver in registry.versions()),
+            f"apple_mail {VERSION}, graph {VERSION}, outlook {VERSION}",
         )
-        self.assertEqual(windows, f"graph {VERSION}, outlook {package_version()}")
 
     def test_ut_pl_01_10_duplicate_driver_is_rejected(self) -> None:
         """UT-PL-01.10: two plugins (or two internal entries) with the same driver ⇒ incompatible."""
@@ -432,45 +411,36 @@ class VersionTests(_PluginTestCase):
     def test_ut_pl_03_01_version_line_keeps_the_prefix_and_appends_drivers(self) -> None:
         """UT-PL-03.01: installed version prefix plus alphabetical ``; drivers: ...`` in parentheses."""
         entry = FakeEntryPoint(DRIVER, plugin=FakePluginBackend, version=VERSION)
-        platform_name = sys.platform
-        backend = "outlook" if platform_name == "win32" else "apple_mail"
-        expected = _version_line(
-            backend, _real_platform_text(), _expected_drivers([entry], platform_name)
-        )
+        expected = _version_line(_real_platform_text(), _expected_drivers([entry]))
         code, stdout, stderr = self.run_version(entry_points=[entry])
         self.assertEqual(code, 0)
         self.assertEqual(stderr, "")
         self.assertEqual(stdout, expected)
-        self.assertIn(f"drivers: {_expected_drivers([entry], platform_name)})", stdout)
+        self.assertIn(f"drivers: {_expected_drivers([entry])})", stdout)
+        self.assertNotIn("backend ", stdout)
         self.assertEqual(self.run_version(["-v"], entry_points=[entry]), (code, stdout, stderr))
 
-    def test_ut_pl_03_02_internal_drivers_follow_the_platform_and_plugins_always_show(self) -> None:
-        """UT-PL-03.02: macOS lists apple_mail only, Windows outlook only; external plugins always."""
+    def test_ut_pl_03_02_every_driver_is_listed_on_every_platform(self) -> None:
+        """UT-PL-03.02: macOS and Windows list the same drivers alphabetically, unfiltered."""
         entry = FakeEntryPoint(DRIVER, plugin=FakePluginBackend, version=VERSION)
+        entries = [entry, *internal_entry_points()]
+        expected_drivers = f"apple_mail {VERSION}, graph {VERSION}, outlook {VERSION}"
         self.patched(plat="darwin", system="Darwin", mac="14.5", machine="arm64")
-        code, stdout, _ = self.run_version(entry_points=[entry])
+        code, stdout, _ = self.run_version(entry_points=entries)
         self.assertEqual(code, 0)
         self.assertEqual(
-            stdout,
-            _version_line(
-                "apple_mail", "macOS 14.5 arm64", _expected_drivers([entry], "darwin")
-            ),
+            stdout, _version_line("Darwin 6.1 arm64", expected_drivers)
         )
-        self.assertIn(f"drivers: apple_mail {package_version()}, graph {VERSION})", stdout)
-        self.assertNotIn("outlook", stdout)
+        self.assertIn(f"drivers: {expected_drivers})", stdout)
         self.patched(
             plat="win32", system="Windows", release="11", version="10.0.26200", machine="AMD64"
         )
-        code, stdout, _ = self.run_version(entry_points=[entry])
+        code, stdout, _ = self.run_version(entry_points=entries)
         self.assertEqual(code, 0)
         self.assertEqual(
-            stdout,
-            _version_line(
-                "outlook", "Windows 10.0.26200 AMD64", _expected_drivers([entry], "win32")
-            ),
+            stdout, _version_line("Windows 11 AMD64", expected_drivers)
         )
-        self.assertIn(f"drivers: graph {VERSION}, outlook {package_version()})", stdout)
-        self.assertNotIn("apple_mail", stdout)
+        self.assertIn(f"drivers: {expected_drivers})", stdout)
 
     def test_ut_pl_03_03_version_has_no_side_effects(self) -> None:
         """UT-PL-03.03: no home/config/log/lock/store, ``cmd -v`` is E_USAGE and help ordering holds."""
@@ -479,7 +449,6 @@ class VersionTests(_PluginTestCase):
         with (
             mock.patch.object(cli_mod, "ensure_app_home", side_effect=AssertionError),
             mock.patch.object(cli_mod, "load_config", side_effect=AssertionError),
-            mock.patch.object(cli_mod, "get_backend", side_effect=AssertionError),
             mock.patch.object(cli_mod, "RunLock", side_effect=AssertionError),
             mock.patch.object(cli_mod, "setup_logging", side_effect=AssertionError),
         ):
@@ -500,7 +469,7 @@ class VersionTests(_PluginTestCase):
         # ``cmd -v`` stays E_USAGE (the subcommands have no version flag).
         code, stdout, _ = self.run_version(["search", "--since", "2020-01-01", "-v"])
         self.assertEqual(code, 2)
-        self.assertEqual(json.loads(stdout)["error"]["code"], "E_USAGE")
+        self.assertEqual(json.loads(stdout)["code"], "E_USAGE")
         # The first of -v/-h wins; both exit 0.
         code, stdout, _ = self.run_version(["-v", "-h"])
         self.assertEqual(code, 0)
@@ -551,11 +520,9 @@ class VersionTests(_PluginTestCase):
             code, stdout, stderr = self.run_version(entry_points=[])
         self.assertEqual(code, 0)
         self.assertEqual(stderr, "")
-        self.assertTrue(stdout.startswith(f"mailquery {mailquery.__version__} (backend "))
+        self.assertTrue(stdout.startswith(f"mailquery {mailquery.__version__} (Python "))
         self.assertIn("drivers: ", stdout)
-        self.assertIn(f"{mailquery.__version__})", stdout)
-        internal = "outlook" if sys.platform == "win32" else "apple_mail"
-        self.assertIn(f"drivers: {internal} {mailquery.__version__})", stdout)
+        self.assertIn("drivers: none)", stdout)
 
 
 # --------------------------------------------------------------------------- #
@@ -595,9 +562,15 @@ class PluginApiTests(_PluginTestCase):
                 "auth",
                 "busy",
                 "timeout",
+                "os_incompatible",
+                "client_not_running",
+                "client_unsupported",
+                "dependency_missing",
+                "store_not_found",
+                "schema_unsupported",
             },
         )
-        self.assertEqual(len(Reason), 13)
+        self.assertEqual(len(Reason), 19)
         # The double only needs the public package: stdlib + mailquery.plugins.
         allowed = set(sys.stdlib_module_names) | {"mailquery"}
         offenders = []
@@ -613,20 +586,19 @@ class PluginApiTests(_PluginTestCase):
         self.assertEqual(offenders, [])
 
     def run_fixture(self, fx, argv):
+        from tests.fixtures.plugin_harness import apple_mail_entry
+
+        registry = BackendRegistry(entry_points=[apple_mail_entry(fx)])
         stdout, stderr = io.StringIO(), io.StringIO()
         with (
+            mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
             mock.patch.dict(
                 os.environ, {"HOME": str(fx.home), "USERPROFILE": str(fx.home)}
             ),
             redirect_stdout(stdout),
             redirect_stderr(stderr),
         ):
-            code = cli_mod.main(
-                list(argv),
-                home=fx.home,
-                mail_root=fx.mail_root,
-                accounts_db=fx.accounts_db,
-            )
+            code = cli_mod.main(list(argv), home=fx.home)
         return code, stdout.getvalue(), stderr.getvalue()
 
     def test_ut_pl_04_02_core_does_not_read_plugin_config_or_log(self) -> None:
@@ -696,12 +668,9 @@ class PluginApiTests(_PluginTestCase):
             # RNF-12: they must not depend on backend implementations or the store.
             for module in _import_modules(path):
                 if module in {
-                    "mailquery.store",
-                    "mailquery.emlx",
-                    "mailquery.accounts",
                     "mailquery.search",
                     "mailquery.config",
-                }:
+                } or module.startswith("mailquery_plugins"):
                     offenders.append(f"{path.relative_to(SRC_ROOT)} imports {module}")
         self.assertEqual(offenders, [])
 
@@ -845,11 +814,11 @@ class _PluginCommandCase(unittest.TestCase):
         factory.plugin_api = base.plugin_api
         factory.capabilities = base.capabilities
         factory.native_order = base.native_order
+        factory.check_compatibility = base.check_compatibility
         return FakeEntryPoint(driver, plugin=factory)
 
     def registry(self, *entries: FakeEntryPoint) -> BackendRegistry:
         return BackendRegistry(
-            platform=sys.platform,
             entry_points=[*internal_entry_points(), *entries],
         )
 
@@ -861,12 +830,7 @@ class _PluginCommandCase(unittest.TestCase):
             redirect_stdout(stdout),
             redirect_stderr(stderr),
         ):
-            code = cli_mod.main(
-                list(argv),
-                home=self.fx.home,
-                mail_root=self.fx.mail_root,
-                accounts_db=self.fx.accounts_db,
-            )
+            code = cli_mod.main(list(argv), home=self.fx.home)
         raw = stdout.getvalue()
         try:
             payload = json.loads(raw) if raw.strip() else None
@@ -1023,7 +987,7 @@ class NativeIdContextTests(_PluginCommandCase):
                 self.assertFalse((self.fx.home / "db").exists(), f"{argv} created db/")
                 self.assertFalse(cache_db.exists(), f"{argv} created cache.db")
         self.assertEqual(len(self.contexts), 2, "mailboxes and doctor open the plugin")
-        self.assertIsNone(self.contexts[1].native_ids, "doctor checks offer no cache")
+        self.assertIsNone(self.contexts[1].native_ids._cache, "doctor never opens the cache")
 
     def test_ut_pl_05_06_cache_failures_in_the_notice_keep_the_plugin_protocol(self) -> None:
         """UT-PL-05.06: a locked, denied or invalid cache in the notice maps to the protocol."""
@@ -1038,7 +1002,7 @@ class NativeIdContextTests(_PluginCommandCase):
             blocker.execute("BEGIN IMMEDIATE")
             with mock.patch("mailquery.native_ids.BUSY_TIMEOUT_SECONDS", 0.1):
                 code, payload, _ = self.assert_error("search", "--since", "2020-01-01", registry=registry)
-            self.assertEqual((code, payload["error"]["code"]), (5, "E_CLIENT_BUSY"))
+            self.assertEqual((code, payload["code"]), (5, "E_CLIENT_BUSY"))
         finally:
             blocker.execute("ROLLBACK")
             blocker.close()
@@ -1049,12 +1013,12 @@ class NativeIdContextTests(_PluginCommandCase):
                 code, payload, _ = self.assert_error("search", "--since", "2020-01-01", registry=registry)
             finally:
                 cache_db.chmod(0o600)
-            self.assertEqual((code, payload["error"]["code"]), (3, "E_PERMISSION"))
+            self.assertEqual((code, payload["code"]), (3, "E_PERMISSION"))
 
         _drop_cache_files(self.fx.home)
         cache_db.write_bytes(b"not a sqlite database\n" * 64)
         code, payload, _ = self.assert_error("search", "--since", "2020-01-01", registry=registry)
-        self.assertEqual((code, payload["error"]["code"]), (3, "E_PLUGIN_FAILED"))
+        self.assertEqual((code, payload["code"]), (3, "E_PLUGIN_FAILED"))
 
 
 # --------------------------------------------------------------------------- #
@@ -1167,10 +1131,10 @@ class PrintedMessagesTests(_PluginCommandCase):
                 entry = self.plugin_entry(failures={"printed_messages": failure})
                 registry = self.registry(entry)
                 code, payload, _ = self.assert_error("search", "--since", "2020-01-01", registry=registry)
-                self.assertEqual((code, payload["error"]["code"]), (exit_code, expected))
+                self.assertEqual((code, payload["code"]), (exit_code, expected))
                 (self.fx.home / "state.json").unlink(missing_ok=True)
                 code, payload, _ = self.assert_error("new", registry=registry)
-                self.assertEqual((code, payload["error"]["code"]), (exit_code, expected))
+                self.assertEqual((code, payload["code"]), (exit_code, expected))
                 self.assertFalse((self.fx.home / "state.json").exists())
 
     def test_ut_pl_06_06_notice_timeout_is_client_timeout_without_state(self) -> None:
@@ -1179,11 +1143,11 @@ class PrintedMessagesTests(_PluginCommandCase):
         registry = self.registry(self.plugin_entry(delays={"printed_messages": 0.2}))
         with mock.patch("mailquery.plugins.api.METADATA_TIMEOUT_SECONDS", 0.05):
             code, payload, _ = self.assert_error("search", "--since", "2020-01-01", registry=registry)
-        self.assertEqual((code, payload["error"]["code"]), (3, "E_CLIENT_TIMEOUT"))
+        self.assertEqual((code, payload["code"]), (3, "E_CLIENT_TIMEOUT"))
         (self.fx.home / "state.json").unlink(missing_ok=True)
         with mock.patch("mailquery.plugins.api.METADATA_TIMEOUT_SECONDS", 0.05):
             code, payload, _ = self.assert_error("new", registry=registry)
-        self.assertEqual((code, payload["error"]["code"]), (3, "E_CLIENT_TIMEOUT"))
+        self.assertEqual((code, payload["code"]), (3, "E_CLIENT_TIMEOUT"))
         self.assertFalse((self.fx.home / "state.json").exists())
         time.sleep(0.25)
 
@@ -1209,8 +1173,8 @@ class PrintedMessagesTests(_PluginCommandCase):
 #: Config with only the plugin account declared: the native driver is never opened.
 PLUGIN_ONLY_CONFIG = f'[scope."{DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n'
 
-#: Config for the minimal injected native backend (UT-ERR-03.03).
-NATIVE_FAKE_CONFIG = '[scope."Fake"]\n'
+#: Config for the minimal injected backend (UT-ERR-03.03).
+NATIVE_FAKE_CONFIG = '[scope."apple_mail:Fake"]\n'
 
 #: PRD §12.6 mapping in attachment operations: reason -> (code, exit).
 ATTACHMENT_REASON_MAP = (
@@ -1347,13 +1311,14 @@ class PluginErrorMappingTests(_ReasonMappingCase):
         self.assertNotIn("plugin-chosen internal error", forged_context.exception.message)
 
     def test_ut_err_01_05_error_payload_keeps_the_documented_shape(self) -> None:
-        """UT-ERR-01.05: the error payload is {ok, command, error} with no generated_at."""
+        """UT-ERR-01.05: the flat error payload is {ok, command, code, errors, hint}."""
         error = self.mapped(Reason.BUSY)
         payload = error.to_payload("search")
-        self.assertEqual(set(payload), {"ok", "command", "error"})
+        self.assertEqual(set(payload), {"ok", "command", "code", "errors", "hint"})
         self.assertFalse(payload["ok"])
         self.assertEqual(payload["command"], "search")
-        self.assertEqual(set(payload["error"]), {"code", "message", "hint"})
+        self.assertEqual(payload["code"], "E_CLIENT_BUSY")
+        self.assertEqual(payload["errors"], ["core [E_CLIENT_BUSY]: is temporarily unavailable"])
         self.assertNotIn("generated_at", payload)
 
 
@@ -1441,7 +1406,7 @@ class PluginErrorSanitizationTests(_ReasonMappingCase):
         plugin_hint = self.mapped(Reason.BUSY, hint="the plugin says wait")
         self.assertEqual(plugin_hint.hint, "the plugin says wait")
 
-        registry = BackendRegistry(entry_points=[], platform=sys.platform)
+        registry = BackendRegistry(entry_points=[])
         with self.assertRaises(MailqueryError) as unknown_context:
             registry.info("not_installed_driver")
         unknown_driver = unknown_context.exception
@@ -1476,7 +1441,7 @@ class PluginErrorFallbackTests(_ReasonMappingCase):
         cases = (
             ("query", lambda: ["not a row"]),
             ("query", lambda: {"rows": []}),
-            ("parse_native_id", lambda: 123),
+            ("parse_native_id", lambda: True),
             ("attachments", lambda: [{"index": 1}]),
             ("attachments", lambda: "not a list"),
             ("load_body", lambda: {"attachments": "not a list"}),
@@ -1491,26 +1456,24 @@ class PluginErrorFallbackTests(_ReasonMappingCase):
 
 
 class _MinimalNativeBackend:
-    """Injected native backend whose metadata operation raises an unexpected core error."""
+    """Injected backend whose metadata operation raises an unexpected driver error."""
 
     driver = "apple_mail"
     plugin_api = 1
     native_order = "numeric"
-    labels_available = True
     capabilities = {
         "network": False,
         "readonly": "structural",
         "body_local": True,
         "attachments": "local",
         "native_order": "numeric",
+        "execution": "worker_thread",
     }
     ACCOUNT = {
         "uuid": "fake-native-uuid",
         "label": "Fake",
         "email": None,
         "local": True,
-        "store_index": 0,
-        "labelled": True,
     }
     MAILBOX = {
         "id": 1,
@@ -1527,14 +1490,13 @@ class _MinimalNativeBackend:
     def describe(self) -> dict:
         return {}
 
+    check_compatibility = staticmethod(lambda: None)
+
     def accounts(self) -> list:
         return [dict(self.ACCOUNT)]
 
     def mailboxes(self, account_uuids=None) -> list:
         return [dict(self.MAILBOX)]
-
-    def excluded_stores(self) -> list:
-        return []
 
     def resolve_mailbox(self, account_uuid, ref):
         return dict(self.MAILBOX)
@@ -1571,13 +1533,9 @@ class _MinimalNativeBackend:
             "headers": {},
             "body_text": "",
             "attachments": [],
-            "source": {"emlx_path": None, "partial": False},
+            "source": {"location": None, "partial": False},
             "warnings": [],
         }
-
-    @staticmethod
-    def parse_uid(raw):
-        return int(raw)
 
     @staticmethod
     def parse_native_id(native_id):
@@ -1604,10 +1562,17 @@ class PluginErrorRuntimeTests(unittest.TestCase):
 
     def registry(self, plugin) -> BackendRegistry:
         return BackendRegistry(
-            platform=sys.platform,
             entry_points=[
                 *internal_entry_points(),
                 FakeEntryPoint(DRIVER, plugin=plugin),
+            ],
+        )
+
+    def native_registry(self) -> BackendRegistry:
+        return BackendRegistry(
+            entry_points=[
+                FakeEntryPoint("apple_mail", plugin=_MinimalNativeBackend()),
+                FakeEntryPoint(DRIVER, plugin=FakePluginBackend),
             ],
         )
 
@@ -1616,7 +1581,7 @@ class PluginErrorRuntimeTests(unittest.TestCase):
         # age limit, so the wide --since window stays valid.
         write_config(self.home, '[commands.search]\nmax_age = "none"\n\n' + PLUGIN_ONLY_CONFIG)
 
-    def run_cli(self, *argv: str, registry=None, backend=None):
+    def run_cli(self, *argv: str, registry=None):
         registry = registry if registry is not None else self.registry(FakePluginBackend)
         stdout, stderr = io.StringIO(), io.StringIO()
         with (
@@ -1624,7 +1589,7 @@ class PluginErrorRuntimeTests(unittest.TestCase):
             redirect_stdout(stdout),
             redirect_stderr(stderr),
         ):
-            code = cli_mod.main(list(argv), home=self.home, backend=backend)
+            code = cli_mod.main(list(argv), home=self.home)
         raw = stdout.getvalue()
         payload = json.loads(raw) if raw.strip() else None
         return code, payload, stderr.getvalue()
@@ -1649,8 +1614,8 @@ class PluginErrorRuntimeTests(unittest.TestCase):
         )
         self.assertEqual(code, 2)
         assert payload is not None
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
-        self.assertNotEqual(payload["error"]["code"], "E_INTERNAL")
+        self.assertEqual(payload["code"], "E_USAGE")
+        self.assertNotEqual(payload["code"], "E_INTERNAL")
 
     def test_ut_err_02_04_the_log_records_the_sanitized_log_message_only(self) -> None:
         """UT-ERR-02.04: the log gets log_message; hint and detail are never logged."""
@@ -1668,7 +1633,7 @@ class PluginErrorRuntimeTests(unittest.TestCase):
         code, payload, _stderr = self.run_cli("search", "--since", "2020-01-01", registry=self.registry(plugin))
         self.assertEqual(code, 5)
         assert payload is not None
-        self.assertEqual(payload["error"]["code"], "E_CLIENT_BUSY")
+        self.assertEqual(payload["code"], "E_CLIENT_BUSY")
         log = self.log_text()
         self.assertIn("driver is busy (sanitized)", log)
         self.assertNotIn("HINT-SECRET", log)
@@ -1708,17 +1673,17 @@ class PluginErrorRuntimeTests(unittest.TestCase):
 
     # -- UT-ERR-03.03 -------------------------------------------------------- #
 
-    def test_ut_err_03_03_unexpected_core_failure_is_still_internal(self) -> None:
-        """UT-ERR-03.03: a native driver's unexpected exception stays E_INTERNAL (exit 1)."""
+    def test_ut_err_03_03_unexpected_driver_failure_is_plugin_failed(self) -> None:
+        """UT-ERR-03.03: a driver's unexpected exception maps to E_PLUGIN_FAILED (exit 3)."""
         write_config(self.home, '[commands.search]\nmax_age = "none"\n\n' + NATIVE_FAKE_CONFIG)
         code, payload, _stderr = self.run_cli(
-            "search", "--since", "2020-01-01", backend=_MinimalNativeBackend()
+            "search", "--since", "2020-01-01", registry=self.native_registry()
         )
-        self.assertEqual(code, 1)
+        self.assertEqual(code, 3)
         assert payload is not None
-        self.assertEqual(payload["error"]["code"], "E_INTERNAL")
-        self.assertNotEqual(payload["error"]["code"], "E_PLUGIN_FAILED")
-        self.assertIn("Traceback", self.log_text())  # PRD 14: only E_INTERNAL traces
+        self.assertEqual(payload["code"], "E_PLUGIN_FAILED")
+        self.assertNotEqual(payload["code"], "E_INTERNAL")
+        self.assertIn("code=E_PLUGIN_FAILED", self.log_text())
 
     # -- UT-ERR-04.02 -------------------------------------------------------- #
 
@@ -1732,9 +1697,9 @@ class PluginErrorRuntimeTests(unittest.TestCase):
             code, payload, _stderr = self.run_cli("new", registry=self.registry(plugin))
         self.assertEqual(code, 3)
         assert payload is not None
-        self.assertEqual(payload["error"]["code"], "E_CLIENT_TIMEOUT")
+        self.assertEqual(payload["code"], "E_CLIENT_TIMEOUT")
         self.assertNotIn("messages", payload)
-        self.assertNotIn("cursor", payload)
+        self.assertNotIn("cursors", payload)
         self.assertFalse((self.home / "state.json").exists())
 
 

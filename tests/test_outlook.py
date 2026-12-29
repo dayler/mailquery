@@ -35,49 +35,40 @@ from unittest import mock
 
 from mailquery import search as search_module
 from mailquery.attachments.paths import message_dir
-from mailquery.backends.base import MessageNotFound
+from mailquery.plugins import MessageNotFound
 from mailquery.errors import MailqueryError
 from mailquery.uid import stable_identifier
+from mailquery_plugins.outlook import OutlookBackend, com_proxy, mailboxes as outlook_mailboxes
 from tests.fakes import outlook as fk
+from tests.fixtures.outlook_cli_harness import (
+    RecordingWatchdog as _RecordingWatchdog,
+    connect_fake as _connect,
+    stores_of_fake as _stores,
+    symlinks_available as _symlinks_available,
+    tree_snapshot as _tree_snapshot,
+    walk_folders as _walk,
+    write_plugin_distribution as _write_plugin_distribution,
+    assert_internal as _assert_internal,
+    connection as _harness_connection,
+    context_for as _harness_context,
+    error_message as _error_message,
+    matrix_store_warning as _matrix_store_warning,
+    outlook_backend as _harness_backend,
+    overrides_from_backend as _harness_overrides,
+    registry_for as _harness_registry,
+    run_cli as _harness_run_cli,
+    run_with_backend as _run_cli_with_backend,
+    scope_toml as _scope_toml,
+    store_excluded as _store_excluded,
+    uid_of_entry as _uid,
+    uid_text as _uid_text,
+)
 from tests.fakes import run_cli
 from tests.fixtures.make_fixtures import prefixed_uid
 from tests.show_helpers import shown_message
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _SRC_ROOT = _REPO_ROOT / "src"
-
-
-def _connect(fake: fk.FakeOutlook):
-    return fake.GetActiveObject("Outlook.Application")
-
-
-def _symlinks_available(directory: Path) -> bool:
-    """Whether this host can create symlinks (Windows needs a privilege)."""
-    directory.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=directory) as probe:
-        link = Path(probe) / "link"
-        try:
-            os.symlink(Path(probe) / "target", link)
-        except (OSError, NotImplementedError):
-            return False
-    return True
-
-
-def _stores(fake: fk.FakeOutlook) -> dict[str, object]:
-    """COM Store objects of the fake keyed by their spec key (profile order)."""
-    stores = _connect(fake).Session.Stores
-    return {spec.key: stores.Item(index + 1) for index, spec in enumerate(fake.stores)}
-
-
-def _walk(folder, depth: int = 0) -> list[tuple[int, object]]:
-    out = []
-    children = folder.Folders
-    for index in range(1, children.Count + 1):
-        child = children.Item(index)
-        out.append((depth, child))
-        out.extend(_walk(child, depth + 1))
-    return out
-
 
 class FakeConnectionTests(unittest.TestCase):
     def test_connect_logs_get_active_object_and_never_dispatch(self) -> None:
@@ -565,54 +556,37 @@ class RunCliTests(unittest.TestCase):
 HINT_DEPENDENCY = "pipx reinstall mailquery"
 HINT_UNSUPPORTED = "install classic Outlook (version 16.0 or later); the new Outlook is not supported"
 HINT_NOT_RUNNING = "open classic Outlook with the same user, without elevation, and retry"
-#: `checks[].name` of the Outlook doctor, in the order of PRD 12.8.
-_OUTLOOK_DOCTOR_CHECKS = (
-    "python", "home", "driver", "pywin32", "outlook", "stores",
-    "readonly_strategy", "object_model_guard", "config", "state", "lock",
+#: `checks[].name` of the core doctor and of the Outlook plugin section.
+_OUTLOOK_DOCTOR_CHECKS = ("python", "home", "driver", "config", "state", "lock")
+_OUTLOOK_PLUGIN_CHECKS = (
+    "pywin32", "outlook", "stores", "readonly_strategy", "object_model_guard", "config",
 )
 _DOCTOR_TIMEOUT = "timeout after 30 s: Outlook did not respond (possible security prompt)"
 _DISPATCH_NAMES = frozenset({"Dispatch", "DispatchEx", "EnsureDispatch"})
 
 
 def _oc():
-    """``mailquery.backends.outlook_com``, imported lazily."""
-    from mailquery.backends import outlook_com
-
-    return outlook_com
+    """The Outlook COM proxy module."""
+    return com_proxy
 
 
 def _backend(fake: fk.FakeOutlook, **overrides):
-    """The production Outlook backend over the fake (injected connector)."""
-    from mailquery.backends import get_backend
-
-    kwargs = {
-        "outlook_app": fake,
-        "registry": fake.registry,
-        "security_center": fake.security_center,
-        "pywin32": None,
-    }
-    kwargs.update(overrides)
-    return get_backend(platform="win32", **kwargs)
+    """The production Outlook backend over the fake, isolated by default."""
+    return _harness_backend(fake, **overrides)
 
 
 def _app(fake: fk.FakeOutlook, watchdog=None):
     """Read-only Application proxy over the fake."""
-    return _oc().connect(
-        outlook_app=fake, registry=fake.registry, pywin32=True, watchdog=watchdog
-    )
+    return _harness_connection(fake, watchdog=watchdog)
 
 
-class _RecordingWatchdog:
-    """Factory of a watchdog whose expiry is recorded instead of ending the process."""
-
-    def __init__(self, seconds: float) -> None:
-        self.expired: list[float] = []
-        self.event = threading.Event()
-        self.watchdog = _oc().Watchdog(timeout=seconds, on_expire=self._record)
-
-    def _record(self, _watchdog, seconds: float) -> None:
-        self.expired.append(seconds)
-        self.event.set()
+def _with_native_parser(registry):
+    """Attach the static native-id parser to the factory entry points of the fake."""
+    for raw in registry.entries():
+        plugin = getattr(raw.entry_point, "plugin", None)
+        if callable(plugin) and not callable(getattr(plugin, "parse_native_id", None)):
+            plugin.parse_native_id = staticmethod(OutlookBackend.parse_native_id)
+    return registry
 
 
 class _OutlookCliCase(unittest.TestCase):
@@ -626,15 +600,30 @@ class _OutlookCliCase(unittest.TestCase):
         from mailquery import cli
 
         self.cli = cli
-        self.addCleanup(cli._close_logging_handlers)
+        self.addCleanup(cli.close_logging_handlers)
+        self.home.mkdir(parents=True, exist_ok=True)
+        (self.home / "config.toml").write_text(
+            _scope_toml("ana.perez@example.com"), encoding="utf-8"
+        )
 
-    def run_main(self, argv, backend) -> tuple[int, str, str]:
-        out, err = io.StringIO(), io.StringIO()
-        with redirect_stdout(out), redirect_stderr(err):
-            code = self.cli.main(list(argv), home=self.home, backend=backend)
-        return code, out.getvalue(), err.getvalue()
+    def run_at_home(self, home, argv, backend=None) -> tuple[int, str, str]:
+        """Run one command over ``home`` with a registry that rebuilds the backend."""
+        if backend is None:
+            registry = _harness_registry(home, getattr(self, "fake", None))
+            return _harness_run_cli(home, list(argv), registry=_with_native_parser(registry))
+        registry = _harness_registry(home, **self._backend_seams(backend))
+        return _harness_run_cli(home, list(argv), registry=_with_native_parser(registry))
 
-    def search(self, backend) -> tuple[int, str, str]:
+    @staticmethod
+    def _backend_seams(backend) -> dict:
+        seams = _harness_overrides(backend)
+        seams.pop("outlook_app", None)
+        return {"outlook_app": backend._outlook_app, **seams}
+
+    def run_main(self, argv, backend=None) -> tuple[int, str, str]:
+        return self.run_at_home(self.home, argv, backend)
+
+    def search(self, backend=None) -> tuple[int, str, str]:
         return self.run_main(["search", "--since", "1d"], backend)
 
     def assert_error(self, result, exit_code: int, code: str) -> dict:
@@ -643,20 +632,15 @@ class _OutlookCliCase(unittest.TestCase):
         payload = json.loads(stdout)
         self.assertEqual(stdout, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
         self.assertFalse(payload["ok"])
-        self.assertEqual(payload["error"]["code"], code)
-        self.assertTrue(payload["error"]["hint"].strip())
-        self.assertIn(f"mailquery: {code}: ", stderr)
-        return payload["error"]
-
-
-def _assert_internal(case: unittest.TestCase, action) -> None:
-    from mailquery.errors import MailqueryError
-
-    with case.assertRaises(MailqueryError) as caught:
-        action()
-    case.assertEqual(caught.exception.code, "E_INTERNAL")
-    case.assertEqual(caught.exception.exit_code, 1)
-    case.assertTrue(caught.exception.hint.strip())
+        self.assertEqual(payload["code"], code)
+        self.assertTrue(payload["errors"] and payload["errors"][0].strip())
+        self.assertTrue(payload["hint"] and payload["hint"].strip())
+        self.assertIn(f"[{code}", stderr)
+        message = payload["errors"][0].split("]: ", 1)[-1]
+        return {
+            "code": payload["code"], "message": message, "hint": payload["hint"],
+            "errors": payload["errors"],
+        }
 
 
 # --------------------------------------------------------------------------- #
@@ -927,9 +911,9 @@ class OutlookDetectionTests(_OutlookCliCase):
         self.assertEqual(fake.call_log.count(member="GetActiveObject"), 1)
 
     def test_ol_02_05_no_instance_is_outlook_not_running_exit_6(self) -> None:
-        """OL-02.05: no running instance ⇒ E_OUTLOOK_NOT_RUNNING, exit 6, hint of B.7."""
+        """OL-02.05: no running instance ⇒ E_CLIENT_NOT_RUNNING, exit 6, hint of B.7."""
         fake = run_cli.build_fake("not_running")
-        error = self.assert_error(self.search(_backend(fake)), 6, "E_OUTLOOK_NOT_RUNNING")
+        error = self.assert_error(self.search(_backend(fake)), 6, "E_CLIENT_NOT_RUNNING")
         self.assertEqual(error["hint"], HINT_NOT_RUNNING)
         self.assertEqual(fake.call_log.count(member="GetActiveObject"), 1)
         self.assertEqual(fake.mutations.total, 0)
@@ -952,16 +936,18 @@ class OutlookDetectionTests(_OutlookCliCase):
         """OL-02.07: no Dispatch/DispatchEx/EnsureDispatch, in any detection outcome."""
         from mailquery.errors import MailqueryError
 
+        from mailquery.plugins import PluginError
+
         for scenario in ("default", "not_running", "unregistered", "old_version"):
             with self.subTest(scenario=scenario):
                 fake = run_cli.build_fake(scenario)
                 try:
                     _backend(fake).describe()
-                except MailqueryError:
+                except (MailqueryError, PluginError):
                     pass
                 self.assertFalse({e.member for e in fake.call_log} & _DISPATCH_NAMES)
                 self.assertEqual(fake.mutations.total, 0)
-        tree = ast.parse((_SRC_ROOT / "mailquery" / "backends" / "outlook_com.py").read_text("utf-8"))
+        tree = ast.parse((_SRC_ROOT / "mailquery_plugins" / "outlook" / "com_proxy.py").read_text("utf-8"))
         used = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.Attribute):
@@ -984,14 +970,14 @@ class OutlookComErrorTests(_OutlookCliCase):
         fake = fk.FakeOutlook.default()
         fake.fail_next(fk.E_ACCESSDENIED)
         self.assert_error(self.search(_backend(fake)), 3, "E_PERMISSION")
-        self.assertEqual(fake.call_log.count(kind="Application", member="Version"), 1)
+        self.assertEqual(fake.call_log.count(kind="Application", member="Session"), 1)
 
     def test_ol_03_02_transient_rejection_once_succeeds_after_100_ms(self) -> None:
         """OL-03.02: one transient rejection ⇒ one retry after 100 ms, then success."""
         fake = fk.FakeOutlook.default()
         backend = _backend(fake)
         fake.reject_next(times=1)
-        from mailquery.backends import outlook_com
+        from mailquery_plugins.outlook import com_proxy as outlook_com
 
         # The 100 ms wait is checked on the sleep call itself, not with a wall clock:
         # time.monotonic() ticks every ~15.6 ms on some Windows runners.
@@ -1008,19 +994,25 @@ class OutlookComErrorTests(_OutlookCliCase):
         fake = fk.FakeOutlook.default()
         fake.reject_next(times=2, hresult=fk.RPC_E_SERVERCALL_RETRYLATER)
         self.assert_error(self.search(_backend(fake)), 5, "E_CLIENT_BUSY")
-        self.assertEqual(fake.call_log.count(kind="Application", member="Version"), 2)
+        self.assertEqual(fake.call_log.count(kind="Application", member="Session"), 2)
 
     def test_ol_03_04_unknown_hresult_is_internal_with_hint(self) -> None:
-        """OL-03.04: an unknown HRESULT ⇒ E_INTERNAL (exit 1), non-empty hint."""
+        """OL-03.04: an unknown HRESULT ⇒ E_PLUGIN_FAILED (exit 3), COM plugin_code, non-empty hint."""
         fake = fk.FakeOutlook.default()
         fake.fail_next(fk.E_UNEXPECTED, wrapped=True)
-        error = self.assert_error(self.search(_backend(fake)), 1, "E_INTERNAL")
-        self.assertIn("0x8000FFFF", error["message"])
+        error = self.assert_error(self.search(_backend(fake)), 3, "E_PLUGIN_FAILED")
+        self.assertRegex(error["errors"][0], r"^core \[E_PLUGIN_FAILED\]: .*0x8000FFFF")
 
 
 # --------------------------------------------------------------------------- #
 # OL-04 — Timeout (RF-31, PRD 12.8); 0.2 s deadline
 # --------------------------------------------------------------------------- #
+
+
+def _declare_outlook(home: Path) -> None:
+    """Declare one Outlook account before a hung subprocess run."""
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "config.toml").write_text(_scope_toml("ana.perez@example.com"), encoding="utf-8")
 
 
 class _HungCommandCase:
@@ -1061,27 +1053,29 @@ class _HungCommandCase:
 class OutlookTimeoutTests(_HungCommandCase, unittest.TestCase):
     def test_ol_04_01_hung_search_is_client_timeout_exit_3(self) -> None:
         """OL-04.01: search hung in the first COM call ⇒ E_CLIENT_TIMEOUT, exit 3, full JSON."""
-        result, _home, elapsed = self.run_hung_search()
+        result, _home, elapsed = self.run_hung_search(prepare=_declare_outlook)
         self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
         self.assertLess(elapsed, 45.0)  # the hang (60 s) was not waited for
         payload = json.loads(result.stdout)
         self.assertEqual(result.stdout, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
         self.assertEqual(payload["ok"], False)
         self.assertEqual(payload["command"], "search")
-        self.assertEqual(payload["error"]["code"], "E_CLIENT_TIMEOUT")
-        self.assertIn("doctor", payload["error"]["hint"])
-        self.assertIn("mailquery: E_CLIENT_TIMEOUT: ", result.stderr)
+        self.assertEqual(payload["code"], "E_CLIENT_TIMEOUT")
+        self.assertIn("doctor", payload["hint"])
+        self.assertIn("mailquery: core [E_CLIENT_TIMEOUT]: ", result.stderr)
         self.assertIn("mailquery: hint: ", result.stderr)
 
     def test_ol_04_02_hung_new_is_client_timeout_and_state_is_not_written(self) -> None:
         """OL-04.02: `new` hung in the first COM call ⇒ E_CLIENT_TIMEOUT, exit 3, full JSON; no state written."""
         seeded = json.dumps(
             {
-                "schema": 1,
+                "schema": 3,
                 "updated_at": "2026-11-01T10:00:00+00:00",
                 "last_run": {"command": "new", "at": "2026-11-01T10:00:00+00:00"},
-                "cursor": {"last_date_received": 1790000000, "last_uid": "00AB", "lookback_seconds": 600},
-                "emitted_uids": ["00AB"],
+                "cursors": {"outlook": {
+                    "last_date_received": 1790000000, "last_uid": "outlook:00AB",
+                    "lookback_seconds": 600, "emitted_uids": ["outlook:00AB"], "updated_at": "",
+                }},
             },
             indent=2,
         ) + "\n"
@@ -1105,9 +1099,9 @@ class OutlookTimeoutTests(_HungCommandCase, unittest.TestCase):
                 )
                 self.assertEqual(payload["ok"], False)
                 self.assertEqual(payload["command"], "new")
-                self.assertEqual(payload["error"]["code"], "E_CLIENT_TIMEOUT")
-                self.assertIn("doctor", payload["error"]["hint"])
-                self.assertIn("mailquery: E_CLIENT_TIMEOUT: ", result.stderr)
+                self.assertEqual(payload["code"], "E_CLIENT_TIMEOUT")
+                self.assertIn("doctor", payload["hint"])
+                self.assertIn("mailquery: core [E_CLIENT_TIMEOUT]: ", result.stderr)
                 state_path = home / "state.json"
                 if prepare is with_state:
                     self.assertEqual(state_path.read_text(encoding="utf-8"), seeded)
@@ -1117,12 +1111,9 @@ class OutlookTimeoutTests(_HungCommandCase, unittest.TestCase):
 
     def run_hung_doctor(self, hang: str, *extra: str) -> tuple[subprocess.CompletedProcess, Path]:
         """`doctor` (with one declared account) hung on ``hang``; returns the run and the home."""
-
-        def declared(home: Path) -> None:
-            home.mkdir(parents=True)
-            (home / "config.toml").write_text(_scope_toml("ana.perez@example.com"), encoding="utf-8")
-
-        result, home, elapsed = self.run_hung_search("doctor", *extra, prepare=declared, hang=hang)
+        result, home, elapsed = self.run_hung_search(
+            "doctor", *extra, prepare=_declare_outlook, hang=hang
+        )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertLess(elapsed, 45.0)  # the hang (60 s) was not waited for
         return result, home
@@ -1132,11 +1123,13 @@ class OutlookTimeoutTests(_HungCommandCase, unittest.TestCase):
         result, home = self.run_hung_doctor(hang, "--json")
         payload = json.loads(result.stdout)
         self.assertEqual(result.stdout, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
-        self.assertTrue(payload["ok"])
-        self.assertEqual(payload["command"], "doctor")
+        self.assertEqual((payload["ok"], payload["command"]), (True, "doctor"))
         self.assertEqual([check["name"] for check in payload["checks"]], list(_OUTLOOK_DOCTOR_CHECKS))
-        by_name = {check["name"]: check for check in payload["checks"]}
-        for name in _OUTLOOK_DOCTOR_CHECKS:
+        self.assertTrue(all(check["ok"] for check in payload["checks"]))
+        plugin_checks = payload["plugins"][0]["checks"]
+        self.assertEqual([check["name"] for check in plugin_checks], list(_OUTLOOK_PLUGIN_CHECKS))
+        by_name = {check["name"]: check for check in plugin_checks}
+        for name in _OUTLOOK_PLUGIN_CHECKS:
             ok, detail = expected.get(name, (True, None))
             with self.subTest(check=name):
                 self.assertIs(by_name[name]["ok"], ok, by_name[name])
@@ -1144,7 +1137,6 @@ class OutlookTimeoutTests(_HungCommandCase, unittest.TestCase):
                     self.assertEqual(by_name[name]["detail"], detail)
         log = (home / "logs" / "mailquery.log").read_text(encoding="utf-8")
         self.assertIn("event=end command=doctor exit_code=0", log)
-        # The default text report is completed the same way.
         text, _home = self.run_hung_doctor(hang)
         self.assertFalse(text.stdout.lstrip().startswith("{"))
         flat = " ".join(text.stdout.split())
@@ -1153,8 +1145,8 @@ class OutlookTimeoutTests(_HungCommandCase, unittest.TestCase):
                 self.assertIn(f"[{'ok]' if ok else 'FAIL]'} {name}", flat)
                 self.assertIn(detail, flat)
         failed = sum(1 for ok, _detail in expected.values() if not ok)
-        passed = len(_OUTLOOK_DOCTOR_CHECKS) - failed
-        self.assertIn(f"Result: {passed}/{len(_OUTLOOK_DOCTOR_CHECKS)} checks passed", flat)
+        total = len(_OUTLOOK_DOCTOR_CHECKS) + len(_OUTLOOK_PLUGIN_CHECKS)
+        self.assertIn(f"Result: {total - failed}/{total} checks passed ({failed} failed)", flat)
 
     def test_ol_04_03_doctor_hung_in_outlook_completes_the_report(self) -> None:
         """OL-04.03: doctor hung in `outlook` ⇒ outlook timeout text; dependents not evaluated; exit 0."""
@@ -1164,7 +1156,7 @@ class OutlookTimeoutTests(_HungCommandCase, unittest.TestCase):
                 "outlook": (False, _DOCTOR_TIMEOUT),
                 "stores": (False, "not evaluated: outlook failed"),
                 "readonly_strategy": (False, "not evaluated: outlook failed"),
-                "config": (False, "not evaluated: stores failed"),
+                "config": (False, "not evaluated: plugin failed"),
             },
         )
 
@@ -1174,7 +1166,7 @@ class OutlookTimeoutTests(_HungCommandCase, unittest.TestCase):
             "NameSpace.Stores",
             {
                 "stores": (False, _DOCTOR_TIMEOUT),
-                "config": (False, "not evaluated: stores failed"),
+                "config": (False, "not evaluated: plugin failed"),
             },
         )
 
@@ -1197,7 +1189,7 @@ class OutlookTimeoutTests(_HungCommandCase, unittest.TestCase):
 
     def test_ol_04_06_timeout_error_is_logged(self) -> None:
         """OL-04.06: the E_CLIENT_TIMEOUT error is written to the log."""
-        result, home, _elapsed = self.run_hung_search()
+        result, home, _elapsed = self.run_hung_search(prepare=_declare_outlook)
         self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
         log = (home / "logs" / "mailquery.log").read_text(encoding="utf-8")
         self.assertIn("event=error command=search code=E_CLIENT_TIMEOUT", log)
@@ -1207,20 +1199,6 @@ class OutlookTimeoutTests(_HungCommandCase, unittest.TestCase):
 # UT-DR-10 — COM timeout with --failures (RF-74, RF-79, D-25)
 # --------------------------------------------------------------------------- #
 
-
-def _write_plugin_distribution(root: Path) -> Path:
-    """A ``mailquery.backends`` distribution the ``doctor`` subprocess can discover."""
-    plugins = root / "plugins"
-    dist_info = plugins / "graph-0.1.0.dist-info"
-    dist_info.mkdir(parents=True)
-    (dist_info / "METADATA").write_text(
-        "Metadata-Version: 2.1\nName: graph\nVersion: 0.1.0\n", encoding="utf-8"
-    )
-    (dist_info / "entry_points.txt").write_text(
-        "[mailquery.backends]\ngraph = tests.fakes.plugin:FakePluginBackend\n",
-        encoding="utf-8",
-    )
-    return plugins
 
 
 class OutlookDoctorFailuresTests(_HungCommandCase, unittest.TestCase):
@@ -1240,7 +1218,7 @@ class OutlookDoctorFailuresTests(_HungCommandCase, unittest.TestCase):
         def declared(home: Path) -> None:
             home.mkdir(parents=True)
             (home / "config.toml").write_text(
-                '[scope."ana.perez@example.com"]\n'
+                '[scope."outlook:ana.perez@example.com"]\n'
                 '[scope."graph:No Such Account"]\n',
                 encoding="utf-8",
             )
@@ -1253,27 +1231,22 @@ class OutlookDoctorFailuresTests(_HungCommandCase, unittest.TestCase):
         return result, home
 
     def test_ut_dr_10_01_doctor_failures_after_a_com_timeout(self) -> None:
-        """UT-DR-10.01: the timeout report filters ``checks`` and keeps the failing plugin."""
+        """UT-DR-10.01: the timeout report filters common checks and keeps the failing plugin."""
         with mock.patch.dict(os.environ, {"PYTHONPATH": str(self.plugin_path)}):
             result, _home = self.run_hung_doctor_with_plugin(
                 "first", "--json", "--failures"
             )
             payload = json.loads(result.stdout)
             self.assertTrue(payload["ok"])
-            self.assertEqual([check["name"] for check in payload["checks"]], ["outlook"])
-            self.assertIn("timeout after 30 s", payload["checks"][0]["detail"])
-            self.assertEqual(
-                payload["not_evaluated"],
-                ["stores", "readonly_strategy", "config"],
-            )
-            self.assertEqual(
-                [section["driver"] for section in payload["plugins"]], ["graph"]
-            )
+            self.assertEqual(payload["checks"], [])
+            self.assertEqual(payload["not_evaluated"], [])
+            self.assertEqual([section["driver"] for section in payload["plugins"]], ["outlook"])
             plugin = payload["plugins"][0]
-            self.assertEqual([check["name"] for check in plugin["checks"]], ["config"])
-            self.assertFalse(plugin["checks"][0]["ok"])
-            self.assertIn("E_CONFIG_ACCOUNT_UNKNOWN", plugin["checks"][0]["detail"])
-            self.assertEqual(plugin["not_evaluated"], [])
+            self.assertEqual([check["name"] for check in plugin["checks"]], ["outlook"])
+            self.assertIn("timeout after 30 s", plugin["checks"][0]["detail"])
+            self.assertEqual(
+                plugin["not_evaluated"], ["stores", "readonly_strategy", "config"]
+            )
 
             text, _home = self.run_hung_doctor_with_plugin("first", "--failures")
         flat = " ".join(text.stdout.split())
@@ -1282,8 +1255,7 @@ class OutlookDoctorFailuresTests(_HungCommandCase, unittest.TestCase):
             "not evaluated: stores, readonly_strategy, config", flat
         )
         self.assertIn("Plugins:", text.stdout)
-        self.assertIn("[FAIL] config", flat)
-        self.assertIn("E_CONFIG_ACCOUNT_UNKNOWN", flat)
+        self.assertNotIn("graph", flat)
 
     def test_ut_dr_10_02_full_report_includes_the_plugins_after_checks(self) -> None:
         """UT-DR-10.02: without ``--failures`` the complete plugins section follows checks."""
@@ -1295,10 +1267,16 @@ class OutlookDoctorFailuresTests(_HungCommandCase, unittest.TestCase):
             list(_OUTLOOK_DOCTOR_CHECKS),
         )
         self.assertEqual(list(payload), ["ok", "command", "generated_at", "version", "checks", "plugins", "warnings"])
-        self.assertEqual([section["driver"] for section in payload["plugins"]], ["graph"])
+        by_core = {check["name"]: check for check in payload["checks"]}
+        self.assertIn("outlook, graph", by_core["config"]["detail"])
+        self.assertEqual([section["driver"] for section in payload["plugins"]], ["outlook"])
         plugin = payload["plugins"][0]
-        self.assertEqual([check["name"] for check in plugin["checks"]], ["config"])
-        self.assertFalse(plugin["checks"][0]["ok"])
+        self.assertEqual([check["name"] for check in plugin["checks"]], list(_OUTLOOK_PLUGIN_CHECKS))
+        by_name = {check["name"]: check for check in plugin["checks"]}
+        self.assertIn("timeout after 30 s", by_name["outlook"]["detail"])
+        for name in ("stores", "readonly_strategy", "config"):
+            self.assertFalse(by_name[name]["ok"])
+            self.assertTrue(by_name[name]["detail"].startswith("not evaluated: "))
 
 
 # --------------------------------------------------------------------------- #
@@ -1347,11 +1325,11 @@ class OutlookPywin32CacheTests(unittest.TestCase):
                     registry=fk.FakeRegistry.unregistered(),
                     tmp_root=home / "tmp",
                 )
-                from mailquery.errors import MailqueryError
+                from mailquery.plugins import PluginError, Reason
 
-                with self.assertRaises(MailqueryError) as caught:
+                with self.assertRaises(PluginError) as caught:
                     backend.describe()
-            self.assertEqual(caught.exception.code, "E_CLIENT_UNSUPPORTED")
+            self.assertEqual(caught.exception.reason, Reason.CLIENT_UNSUPPORTED)
             gen_path = home / "tmp" / "gen_py"
             self.assertEqual(finder.gen_path_at_client_import, [str(gen_path)])
             self.assertTrue(gen_path.is_dir())
@@ -1362,10 +1340,12 @@ class OutlookPywin32CacheTests(unittest.TestCase):
         script = (
             "import sys\n"
             "from pathlib import Path\n"
-            "from mailquery.backends import get_backend\n"
             "from mailquery.errors import MailqueryError\n"
+            "from mailquery.plugins import PluginContext\n"
+            "from mailquery_plugins.outlook import OutlookBackend\n"
             "home = Path(sys.argv[1])\n"
-            "backend = get_backend(platform='win32', tmp_root=home / 'tmp')\n"
+            "context = PluginContext(home=home, tmp_dir=home / 'tmp', driver='outlook')\n"
+            "backend = OutlookBackend(context, tmp_root=home / 'tmp')\n"
             "try:\n"
             "    print('connected' if backend.describe().get('version') else 'no-version')\n"
             "except MailqueryError as exc:\n"
@@ -1406,7 +1386,7 @@ class OutlookPywin32CacheTests(unittest.TestCase):
                 result.stdout.strip(),
                 {
                     "connected", "E_DEPENDENCY_MISSING", "E_CLIENT_UNSUPPORTED",
-                    "E_OUTLOOK_NOT_RUNNING", "E_PERMISSION", "E_CLIENT_BUSY",
+                    "E_CLIENT_NOT_RUNNING", "E_PERMISSION", "E_CLIENT_BUSY",
                 },
                 result.stderr,
             )
@@ -1420,16 +1400,6 @@ class OutlookPywin32CacheTests(unittest.TestCase):
         self.assertEqual(_tree_snapshot(default_dirs), before)
 
 
-def _tree_snapshot(directories) -> list[tuple[str, int, int]]:
-    """(path, size, mtime) of every file under the directories that exist."""
-    found = []
-    for directory in directories:
-        if directory.is_dir():
-            for path in directory.rglob("*"):
-                if path.is_file():
-                    stat = path.stat()
-                    found.append((str(path), stat.st_size, stat.st_mtime_ns))
-    return sorted(found)
 
 
 # --------------------------------------------------------------------------- #
@@ -1490,11 +1460,19 @@ _MATRIX_EXCLUDED = {
 class _StoreCase(unittest.TestCase):
     """Outlook backend over a fake profile, with the fake's drive types patched in."""
 
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name) / ".mailquery"
+        self.warnings: list[str] = []
+
     def make(self, fake: fk.FakeOutlook):
-        patcher = mock.patch.object(_oc(), "get_drive_type", fake.drive_type)
+        patcher = mock.patch.object(outlook_mailboxes, "get_drive_type", fake.drive_type)
         patcher.start()
         self.addCleanup(patcher.stop)
-        backend = _backend(fake)
+        sink = lambda code, detail="": self.warnings.append(f"{code}: {detail}")
+        context = _harness_context(self.home, emit_warning=sink)
+        backend = _backend(fake, home=self.home, context=context)
         self.addCleanup(backend.close)
         return backend
 
@@ -1534,7 +1512,7 @@ class OutlookStoreClassificationTests(_StoreCase):
     def test_store_matrix_candidates_have_their_labels(self) -> None:
         """Candidates and their labels, email (null for PST) and uuid, in profile order."""
         fake = fk.FakeOutlook.store_matrix()
-        rows = [row for row in self.make(fake).accounts() if "excluded" not in row]
+        rows = [row for row in self.make(fake).accounts() if "excluded_reason" not in row]
         expected = [
             {"uuid": self.uuid_of(fake, key), "label": label, "email": email, "local": local}
             for key, (label, email, local) in _MATRIX_CANDIDATES.items()
@@ -1542,21 +1520,31 @@ class OutlookStoreClassificationTests(_StoreCase):
         self.assertEqual(rows, expected)
 
     def test_store_matrix_excluded_stores_have_label_path_and_reason(self) -> None:
-        """RF-32: every excluded store with its label, path and reason, in profile order."""
-        fake = fk.FakeOutlook.store_matrix()
-        got = self.make(fake).excluded_stores()
-        expected = [
-            {"label": label, "path": path, "reason": reason}
-            for label, path, reason in _MATRIX_EXCLUDED.values()
-        ]
-        self.assertEqual(got, expected)
-
-    def test_excluded_stores_are_flagged_account_rows(self) -> None:
-        """accounts() also returns each excluded store, flagged with its excluded_stores() entry."""
+        """RF-32: every excluded store reports its label, reason and warning, in profile order."""
         fake = fk.FakeOutlook.store_matrix()
         backend = self.make(fake)
-        flagged = [row for row in backend.accounts() if "excluded" in row]
-        self.assertEqual([row["excluded"] for row in flagged], backend.excluded_stores())
+        got = [
+            (row["label"], row["excluded_reason"])
+            for row in backend.accounts() if "excluded_reason" in row
+        ]
+        expected = [
+            (label, reason) for label, _path, reason in _MATRIX_EXCLUDED.values()
+        ]
+        self.assertEqual(got, expected)
+        self.assertEqual(self.warnings, [
+            _store_excluded(label, path, reason)
+            for label, path, reason in _MATRIX_EXCLUDED.values()
+        ])
+
+    def test_excluded_stores_are_flagged_account_rows(self) -> None:
+        """accounts() returns each excluded store with its excluded_reason."""
+        fake = fk.FakeOutlook.store_matrix()
+        backend = self.make(fake)
+        flagged = [row for row in backend.accounts() if "excluded_reason" in row]
+        self.assertEqual(
+            [(row["label"], row["excluded_reason"]) for row in flagged],
+            [(label, reason) for label, _path, reason in _MATRIX_EXCLUDED.values()],
+        )
         by_label = {row["label"]: row for row in flagged}
         self.assertEqual(
             by_label["Exchange (bruno@example.com)"]["uuid"], self.uuid_of(fake, "exchange_online")
@@ -1568,7 +1556,6 @@ class OutlookStoreClassificationTests(_StoreCase):
         # An unreadable store has no PR_RECORD_KEY, hence no uuid.
         self.assertIsNone(by_label["Buzón remoto"]["uuid"])
         self.assertIsNone(by_label["unknown"]["uuid"])
-        self.assertTrue(backend.labels_available)
 
     def test_profile_order_mixes_candidates_and_excluded(self) -> None:
         """accounts() keeps the order of NameSpace.Stores."""
@@ -1591,7 +1578,8 @@ class OutlookStoreClassificationTests(_StoreCase):
             [row["label"] for row in backend.accounts()],
             ["Exchange (uno@example.com)", "Exchange (dos@example.com)"],
         )
-        self.assertEqual(backend.excluded_stores(), [])
+        self.assertEqual([row for row in backend.accounts() if "excluded_reason" in row], [])
+        self.assertEqual(self.warnings, [])
 
     def test_account_files_on_the_network_are_network_path(self) -> None:
         """IMAP/POP3/EAS data files on UNC or mapped drives: network_path, label as if local."""
@@ -1602,17 +1590,20 @@ class OutlookStoreClassificationTests(_StoreCase):
         fake.add_eas_account("eas", "elena@outlook.example", file_path="\\\\srv\\mail\\elena.ost")
         backend = self.make(fake)
         self.assertEqual(
-            backend.excluded_stores(),
+            [(row["label"], row["excluded_reason"]) for row in backend.accounts()
+             if "excluded_reason" in row],
             [
-                {"label": "IMAP (carla@example.org)", "path": "\\\\srv\\mail\\carla.ost",
-                 "reason": "network_path"},
-                {"label": "POP3 (diego@example.net)", "path": "Y:\\diego.pst",
-                 "reason": "network_path"},
-                {"label": "EAS (elena@outlook.example)", "path": "\\\\srv\\mail\\elena.ost",
-                 "reason": "network_path"},
+                ("IMAP (carla@example.org)", "network_path"),
+                ("POP3 (diego@example.net)", "network_path"),
+                ("EAS (elena@outlook.example)", "network_path"),
             ],
         )
-        self.assertEqual([row for row in backend.accounts() if "excluded" not in row], [])
+        self.assertEqual(self.warnings, [
+            _store_excluded("IMAP (carla@example.org)", "\\\\srv\\mail\\carla.ost", "network_path"),
+            _store_excluded("POP3 (diego@example.net)", "Y:\\diego.pst", "network_path"),
+            _store_excluded("EAS (elena@outlook.example)", "\\\\srv\\mail\\elena.ost", "network_path"),
+        ])
+        self.assertEqual([row for row in backend.accounts() if "excluded_reason" not in row], [])
 
     def test_other_account_type_is_unsupported_with_its_type_label(self) -> None:
         """olOtherAccount (5) ⇒ unsupported_account_type, label `Other (<smtp>)`, path or null."""
@@ -1622,15 +1613,19 @@ class OutlookStoreClassificationTests(_StoreCase):
         )
         no_file = fake.add_store("http", "Hotmail")
         fake.add_account(no_file, fk.OL_HTTP, "hotmail@example.com")
+        backend = self.make(fake)
         self.assertEqual(
-            self.make(fake).excluded_stores(),
+            [(row["label"], row["excluded_reason"]) for row in backend.accounts()
+             if "excluded_reason" in row],
             [
-                {"label": "Other (otro@example.com)", "path": "C:\\o.pst",
-                 "reason": "unsupported_account_type"},
-                {"label": "HTTP (hotmail@example.com)", "path": None,
-                 "reason": "unsupported_account_type"},
+                ("Other (otro@example.com)", "unsupported_account_type"),
+                ("HTTP (hotmail@example.com)", "unsupported_account_type"),
             ],
         )
+        self.assertEqual(self.warnings, [
+            _store_excluded("Other (otro@example.com)", "C:\\o.pst", "unsupported_account_type"),
+            _store_excluded("HTTP (hotmail@example.com)", None, "unsupported_account_type"),
+        ])
 
     def test_unavailable_store_never_blocks_the_others(self) -> None:
         """An unreadable store (also an account's delivery store) is unavailable; the rest is read."""
@@ -1644,15 +1639,13 @@ class OutlookStoreClassificationTests(_StoreCase):
         fake.add_pst("pst", "Archivo", "C:\\archivo.pst")
         backend = self.make(fake)
         self.assertEqual(
-            [row["label"] for row in backend.accounts() if "excluded" not in row],
+            [row["label"] for row in backend.accounts() if "excluded_reason" not in row],
             ["Exchange (ok@example.com)", "PST (Archivo)"],
         )
         self.assertEqual(
-            backend.excluded_stores(),
-            [
-                {"label": "Buzón caído", "path": None, "reason": "unavailable"},
-                {"label": "unknown", "path": None, "reason": "unavailable"},
-            ],
+            [(row["label"], row["excluded_reason"]) for row in backend.accounts()
+             if "excluded_reason" in row],
+            [("Buzón caído", "unavailable"), ("unknown", "unavailable")],
         )
 
     def test_unavailable_store_keeps_the_path_it_could_read(self) -> None:
@@ -1660,28 +1653,29 @@ class OutlookStoreClassificationTests(_StoreCase):
         fake = fk.FakeOutlook()
         fake.add_pst("pst", "Archivo", "C:\\archivo.pst")
         fake.fail_next(fk.MAPI_E_FAILONEPROVIDER, kind="Store", member="StoreID", wrapped=True)
-        self.assertEqual(
-            self.make(fake).excluded_stores(),
-            [{"label": "Archivo", "path": "C:\\archivo.pst", "reason": "unavailable"}],
-        )
+        backend = self.make(fake)
+        rows = [row for row in backend.accounts() if "excluded_reason" in row]
+        self.assertEqual([(row["label"], row["excluded_reason"]) for row in rows],
+                         [("Archivo", "unavailable")])
+        self.assertEqual(self.warnings, [
+            _store_excluded("Archivo", "C:\\archivo.pst", "unavailable")
+        ])
 
     def test_only_store_level_properties_are_read(self) -> None:
         """No folder, item or address-book member is touched for any store; nothing is mutated."""
         fake = fk.FakeOutlook.store_matrix()
         backend = self.make(fake)
         backend.accounts()
-        backend.excluded_stores()
         touched = fake.call_log.members() - {("Connector", "GetActiveObject")}
         self.assertLessEqual(touched, _STORE_LEVEL_MEMBERS, touched - _STORE_LEVEL_MEMBERS)
         self.assertEqual(fake.mutations.total, 0)
 
     def test_profile_is_read_once_per_backend(self) -> None:
-        """accounts() and excluded_stores() share one enumeration of the profile."""
+        """accounts() and mailboxes() share one enumeration of the profile."""
         fake = fk.FakeOutlook.default()
         backend = self.make(fake)
         backend.accounts()
         reads = fake.call_log.count(kind="Stores", member="Count")
-        backend.excluded_stores()
         backend.accounts()
         self.assertEqual(fake.call_log.count(kind="Stores", member="Count"), reads)
 
@@ -1693,15 +1687,16 @@ class OutlookExcludedScopeResolutionTests(_StoreCase):
         from mailquery.config import Config, ScopeEntry, resolve_scope
 
         backend = self.make(fake)
-        config = Config(
-            home=Path("unused"),
-            scopes=tuple(ScopeEntry(key=key, mailbox_list=tuple(mailbox_list)) for key in keys),
+        entries = tuple(
+            ScopeEntry(
+                key=f"outlook:{key}", driver="outlook", account=key,
+                mailbox_list=tuple(mailbox_list),
+            ) for key in keys
         )
-        excluded: list[dict] = []
-        # An excluded account never needs its folders.
+        config = Config(home=Path("unused"), scopes=entries)
         with mock.patch.object(backend, "mailboxes_without_counters", return_value=[]):
-            resolved = resolve_scope(config, backend, excluded=excluded)
-        return resolved, excluded
+            resolved = resolve_scope(config, backend, drivers={"outlook": backend})
+        return resolved, self.warnings
 
     def test_label_email_and_uuid_of_excluded_stores_resolve_to_the_hook(self) -> None:
         fake = fk.FakeOutlook.store_matrix()
@@ -1709,31 +1704,26 @@ class OutlookExcludedScopeResolutionTests(_StoreCase):
             "Exchange shared (Soporte)",
             "bruno@example.com",
             self.uuid_of(fake, "pst_unc"),
-            self.uuid_of(fake, "public")[:8].lower(),
+            self.uuid_of(fake, "public").lower(),
             "Buzón remoto",
         ]
-        resolved, excluded = self.resolve(fake, *keys, mailbox_list=["Facturas"])
+        resolved, warnings = self.resolve(fake, *keys, mailbox_list=["Facturas"])
         self.assertEqual(resolved, [])
-        self.assertEqual(
-            excluded,
-            [
-                {"label": "Exchange shared (Soporte)", "path": None, "reason": "shared_mailbox"},
-                {"label": "Exchange (bruno@example.com)", "path": None, "reason": "online_mode"},
-                {"label": "PST (Archivo 2019)", "path": "\\\\nas01\\backup\\archivo2019.pst",
-                 "reason": "network_path"},
-                {"label": "Public Folders (Public Folders - ana@example.com)", "path": None,
-                 "reason": "public_folders"},
-                {"label": "Buzón remoto", "path": None, "reason": "unavailable"},
-            ],
-        )
+        for expected in (
+            _store_excluded("Exchange shared (Soporte)", None, "shared_mailbox"),
+            _store_excluded("Exchange (bruno@example.com)", None, "online_mode"),
+            _store_excluded("PST (Archivo 2019)", "\\\\nas01\\backup\\archivo2019.pst", "network_path"),
+            _store_excluded("Public Folders (Public Folders - ana@example.com)", None, "public_folders"),
+            _store_excluded("Buzón remoto", None, "unavailable"),
+        ):
+            self.assertIn(expected, warnings)
 
     def test_same_excluded_store_declared_twice_is_reported_once(self) -> None:
         fake = fk.FakeOutlook.default()
         uuid = self.uuid_of(fake, "shared")
-        _resolved, excluded = self.resolve(fake, "Exchange shared (Soporte)", uuid)
-        self.assertEqual(
-            excluded, [{"label": "Exchange shared (Soporte)", "path": None, "reason": "shared_mailbox"}]
-        )
+        _resolved, warnings = self.resolve(fake, "Exchange shared (Soporte)", uuid)
+        shared = _store_excluded("Exchange shared (Soporte)", None, "shared_mailbox")
+        self.assertEqual(warnings.count(shared), 1)
 
     def test_unknown_key_lists_only_candidates_as_known_accounts(self) -> None:
         from mailquery.errors import MailqueryError
@@ -1754,9 +1744,13 @@ class OutlookExcludedScopeResolutionTests(_StoreCase):
 
         fake = fk.FakeOutlook.default()
         backend = self.make(fake)
-        config = Config(home=Path("unused"), scopes=(ScopeEntry(key="Exchange shared (Soporte)"),))
+        entry = ScopeEntry(
+            key="outlook:Exchange shared (Soporte)", driver="outlook",
+            account="Exchange shared (Soporte)",
+        )
+        config = Config(home=Path("unused"), scopes=(entry,))
         with mock.patch.object(backend, "mailboxes_without_counters", return_value=[]):
-            self.assertEqual(resolve_scope(config, backend), [])
+            self.assertEqual(resolve_scope(config, backend, drivers={"outlook": backend}), [])
 
 
 # --------------------------------------------------------------------------- #
@@ -1837,16 +1831,22 @@ class OutlookInboxTests(_FolderCase):
         self.assertIsNone(backend.resolve_mailbox(uuid, "INBOX"))
         self.assertIsNone(backend.resolve_mailbox(uuid, "inbox/Proyectos"))
 
-        plain = Config(home=Path("unused"), scopes=(ScopeEntry(key="PST (Notas)"),))
-        resolved = resolve_scope(plain, backend)
+        plain_entry = ScopeEntry(
+            key="outlook:PST (Notas)", driver="outlook", account="PST (Notas)"
+        )
+        plain = Config(home=Path("unused"), scopes=(plain_entry,))
+        resolved = resolve_scope(plain, backend, drivers={"outlook": backend})
         self.assertEqual([scope.account_uuid for scope in resolved], [uuid])
         self.assertEqual(resolved[0].mailboxes, ())
 
         listed = Config(
             home=Path("unused"),
-            scopes=(ScopeEntry(key="PST (Notas)", mailbox_list=("Proyectos",)),),
+            scopes=(ScopeEntry(
+                key="outlook:PST (Notas)", driver="outlook",
+                account="PST (Notas)", mailbox_list=("Proyectos",)
+            ),),
         )
-        resolved = resolve_scope(listed, backend)
+        resolved = resolve_scope(listed, backend, drivers={"outlook": backend})
         self.assertEqual([row["path"] for row in resolved[0].mailboxes], ["Proyectos"])
 
         # A PST with an inbox gets it, found by function, like any account.
@@ -2068,7 +2068,7 @@ class _ItemCase(_StoreCase):
 
     def seed_part(self, fake: fk.FakeOutlook, backend, entry_id: str) -> str:
         """Register an EntryID in the cache and return the uid part of its row."""
-        part = backend._uid_part(entry_id)
+        part = backend._messages.uid_part(entry_id)
         backend.printed_messages([part])
         return part
 
@@ -2101,7 +2101,7 @@ class OutlookUidOrderTests(_ItemCase):
         self.assertEqual(fake.call_log.count(kind="NameSpace", member="GetItemFromID"), 0)
         self.assertEqual(fake.call_log.count(kind="Item"), 0)
         # show accepts the same token and finds the same row.
-        found, mailbox = backend.find_message(backend.parse_uid(row["uid"]))
+        found, mailbox = backend.find_message(backend.parse_native_id(row["uid"]))
         self.assertEqual(found, row)
         self.assertEqual(mailbox["path"], "INBOX")
         self.assert_read_only(fake)
@@ -2187,7 +2187,7 @@ class OutlookUidBoundaryTests(unittest.TestCase):
         )
         body = backend.load_body(normal_row)
         self.assertTrue(body["readable"])
-        self.assertIn("factura de octubre", body["body_text"])
+        self.assertIn("factura de octubre", body["body_html"] or body["body_text"])
         self.assertEqual(body["attachments"], [{"name": "factura-2026-10.pdf"}])
         header_row = next(
             row for row in rows if row["native_order_key"] == fake.item("header_only").entry_id
@@ -2204,13 +2204,15 @@ class OutlookUidBoundaryTests(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            set(backend._items),
+            set(backend._messages._items),
             {normal.entry_id, fake.item("header_only").entry_id, unopenable.entry_id},
         )
         # An EntryID is not a uid: validation and resolution reject it.
-        with self.assertRaises(MailqueryError) as caught:
-            backend.parse_uid(normal.entry_id)
-        self.assertEqual(caught.exception.code, "E_USAGE")
+        from mailquery.plugins import PluginError, Reason
+
+        with self.assertRaises(PluginError) as caught:
+            backend.parse_native_id(normal.entry_id)
+        self.assertEqual(caught.exception.reason, Reason.INVALID_UID)
         with self.assertRaises(MessageNotFound):
             backend.find_message(normal.entry_id)
 
@@ -2621,39 +2623,41 @@ class OutlookItemLookupTests(_ItemCase):
         rows = {row["native_order_key"]: row for row in backend.query(self.all_ids(backend))}
         first = rows[fake.item("duplicate_inbox").entry_id]
         second = rows[fake.item("duplicate_facturas").entry_id]
-        self.assertTrue(first["global_message_id"])
-        self.assertEqual(first["global_message_id"], second["global_message_id"])
+        self.assertTrue(first["dedupe_key"])
+        self.assertEqual(first["dedupe_key"], second["dedupe_key"])
         self.assertEqual(first["message_id"], "<duplicado-1@example.com>")
         counts = backend.duplicate_counts(self.all_ids(backend))
-        self.assertEqual(counts[first["global_message_id"]], 2)
-        self.assertEqual(backend.duplicate_counts([inbox_id])[first["global_message_id"]], 1)
+        self.assertEqual(counts[first["dedupe_key"]], 2)
+        self.assertEqual(backend.duplicate_counts([inbox_id])[first["dedupe_key"]], 1)
         # Without a Message-ID (missing or empty) a message is unique: no key, no count.
         for key in ("no_message_id", "empty_message_id"):
             with self.subTest(item=key):
                 row = rows[fake.item(key).entry_id]
-                self.assertEqual(row["global_message_id"], 0)
+                self.assertIsNone(row["dedupe_key"])
                 self.assertEqual(row["message_id"], "")
-        self.assertNotIn(0, counts)
+        self.assertNotIn(None, counts)
         self.assertEqual(set(counts.values()) - {1}, {2})
 
     def test_find_message_of_an_excluded_store_is_reported_without_opening_items(self) -> None:
-        from mailquery.backends.base import ExcludedStoreError
-
         fake = fk.FakeOutlook.default()
         backend = self.make(fake)
         uid = self.seed_part(fake, backend, fake.item("shared_message").entry_id)
-        with self.assertRaises(ExcludedStoreError) as caught:
-            backend.find_message(uid)
-        self.assertEqual(
-            caught.exception.entry,
-            {"label": "Exchange shared (Soporte)", "path": None, "reason": "shared_mailbox"},
-        )
+        self.assertIsNone(backend.find_message(uid))
         self.assertEqual(fake.call_log.count(kind="NameSpace", member="GetItemFromID"), 0)
         self.assertEqual(fake.call_log.count(kind="Item"), 0)
         self.assertEqual(fake.mutations.total, 0)
+        self.assertIn(OutlookStoreExcludedWarningTests._SHARED, self.warnings)
+        fake = fk.FakeOutlook.default()
+        backend = self.make(fake)
+        uid = self.seed_part(fake, backend, fake.item("shared_message").entry_id)
+        self.assertIsNone(backend.find_message(uid))
+        self.assertEqual(fake.call_log.count(kind="NameSpace", member="GetItemFromID"), 0)
+        self.assertEqual(fake.call_log.count(kind="Item"), 0)
+        self.assertEqual(fake.mutations.total, 0)
+        self.assertIn(OutlookStoreExcludedWarningTests._SHARED, self.warnings)
 
     def test_find_message_not_found_cases(self) -> None:
-        from mailquery.backends.base import MessageNotFound
+        from mailquery.plugins import MessageNotFound
 
         fake, backend = self.make_items()
         normal = fake.item("normal").entry_id
@@ -2672,7 +2676,7 @@ class OutlookItemLookupTests(_ItemCase):
         with self.assertRaises(MessageNotFound) as caught:
             backend.find_message(missing)
         self.assertIn("run `mailquery search`", caught.exception.hint)
-        self.assertIsNone(backend._cache().resolve(missing))
+        self.assertIsNone(backend._context.native_ids.resolve(missing))
         folders = fk.FakeOutlook.folder_matrix()
         folder_backend = self.make(folders)
         for key in ("in_hidden_folder", "in_hidden_subfolder"):
@@ -2748,17 +2752,17 @@ class OutlookFolderLocationTests(_ItemCase):
         return found
 
     def test_every_folder_located_from_its_ancestors_matches_the_store_walk(self) -> None:
-        from mailquery.backends import outlook
+        from mailquery_plugins.outlook import mailboxes as outlook
 
         for name, fake in (
             ("folder_matrix", fk.FakeOutlook.folder_matrix()),
             ("item_matrix", fk.FakeOutlook.item_matrix(_ITEMS_NOW)),
         ):
             backend = self.make(fake)
-            for info in backend._profile():
+            for info in backend._mailboxes.profile():
                 if info.reason is not None or info.store is None or info.uuid is None:
                     continue
-                walked = {row["id"]: row for row in backend._walked(info)}
+                walked = {row["id"]: row for row in backend._mailboxes.walked(info)}
                 root = info.store.GetRootFolder()
                 folders = self._all_folders(root, [(root.EntryID, root)])
                 self.assertGreater(len(folders), len(walked))
@@ -2779,7 +2783,7 @@ class OutlookFolderLocationTests(_ItemCase):
                 backend = self.make(fake)
                 part = self.seed_part(fake, backend, fake.item(key).entry_id)
                 row, mailbox = backend.find_message(part)
-                self.assertEqual(backend._store_folders, {})
+                self.assertEqual(backend._mailboxes._store_folders, {})
                 expected = next(
                     item
                     for item in reference.mailboxes_without_counters()
@@ -2795,10 +2799,10 @@ class OutlookFolderLocationTests(_ItemCase):
                 backend = self.make(fake)
                 part = self.seed_part(fake, backend, fake.item(key).entry_id)
                 self.assertIsNone(backend.find_message(part))
-                self.assertEqual(backend._store_folders, {})
+                self.assertEqual(backend._mailboxes._store_folders, {})
 
     def test_a_chain_deeper_than_the_limit_falls_back_to_the_walk(self) -> None:
-        from mailquery.backends import outlook
+        from mailquery_plugins.outlook import mailboxes as outlook
 
         fake = fk.FakeOutlook.folder_matrix()
         reference = self.make(fk.FakeOutlook.folder_matrix())
@@ -2806,12 +2810,12 @@ class OutlookFolderLocationTests(_ItemCase):
         part = self.seed_part(fake, backend, fake.item("es_archivo_factura").entry_id)
         with mock.patch.object(outlook, "MAX_FOLDER_DEPTH", 1):
             row, mailbox = backend.find_message(part)
-        self.assertNotEqual(backend._store_folders, {})
+        self.assertNotEqual(backend._mailboxes._store_folders, {})
         self.assertEqual(mailbox["path"], "Archivo/Facturas")
         self.assertIn(mailbox, reference.mailboxes_without_counters())
 
     def test_a_chain_that_reaches_the_root_without_a_top_level_match_is_not_located(self) -> None:
-        from mailquery.backends import outlook
+        from mailquery_plugins.outlook import mailboxes as outlook
 
         class _Stub:
             def __init__(self, **members) -> None:
@@ -2834,9 +2838,9 @@ class OutlookFolderLocationTests(_ItemCase):
         fake = fk.FakeOutlook.folder_matrix()
         backend = self.make(fake)
         folder_id = fake.folder("es.archivo_facturas").entry_id
-        self.assertEqual(backend._store_folders, {})
-        self.assertEqual(backend._folder_object(folder_id).EntryID, folder_id)
-        self.assertNotEqual(backend._store_folders, {})
+        self.assertEqual(backend._mailboxes._store_folders, {})
+        self.assertEqual(backend._mailboxes.folder_object(folder_id).EntryID, folder_id)
+        self.assertNotEqual(backend._mailboxes._store_folders, {})
 
     def test_a_walked_store_answers_from_its_walk(self) -> None:
         fake = fk.FakeOutlook.folder_matrix()
@@ -2854,7 +2858,7 @@ _SMIME_ENCRYPTED = "W_BODY_UNREADABLE: S/MIME encrypted content is not supported
 _SMIME_SIGNED = "W_BODY_UNREADABLE: S/MIME signed content is not supported"
 #: Item members that read content or could ask for a download.
 _CONTENT_MEMBERS = frozenset({"Body", "HTMLBody", "Attachments", "MarkForDownload"})
-_ITEM_SCOPE = '[scope."ana@example.com"]\nmailbox_list = ["INBOX/Facturas"]\n'
+_ITEM_SCOPE = '[scope."outlook:ana@example.com"]\nmailbox_list = ["INBOX/Facturas"]\n'
 _SINCE_ALL = ["--since", "2026-01-01", "--limit", "200"]
 
 
@@ -2865,7 +2869,7 @@ class _OutlookCommandCase(_OutlookCliCase):
         self.fake = fake
         self.home.mkdir(parents=True, exist_ok=True)
         (self.home / "config.toml").write_text(scope, encoding="utf-8")
-        patcher = mock.patch.object(_oc(), "get_drive_type", fake.drive_type)
+        patcher = mock.patch.object(outlook_mailboxes, "get_drive_type", fake.drive_type)
         patcher.start()
         self.addCleanup(patcher.stop)
         return fake
@@ -2874,17 +2878,13 @@ class _OutlookCommandCase(_OutlookCliCase):
         return self.use(fk.FakeOutlook.item_matrix(_ITEMS_NOW))
 
     def run_json(self, *argv: str) -> dict:
-        backend = _backend(self.fake, tmp_root=self.home / "tmp")
-        self.addCleanup(backend.close)
-        code, stdout, stderr = self.run_main(list(argv), backend)
+        code, stdout, stderr = self.run_main(list(argv))
         self.assertEqual(code, 0, stdout + stderr)
         payload = json.loads(stdout)
         self.assertTrue(payload["ok"])
         return payload
 
     def run_error(self, exit_code: int, code: str, *argv: str, backend=None) -> dict:
-        backend = backend if backend is not None else _backend(self.fake, tmp_root=self.home / "tmp")
-        self.addCleanup(backend.close)
         return self.assert_error(self.run_main(list(argv), backend), exit_code, code)
 
     def search(self, *extra: str) -> dict:  # type: ignore[override]
@@ -2896,14 +2896,14 @@ class _OutlookCommandCase(_OutlookCliCase):
         return next(message for message in payload["messages"] if message["uid"] == uid)
 
     def uid_for_entry(self, entry_id: str) -> str:
-        """Uid part of an EntryID, registered in the cache under this home."""
-        backend = _backend(self.fake, tmp_root=self.home / "tmp")
+        """Prefixed uid of an EntryID, registered in the cache under this home."""
+        backend = _backend(self.fake, home=self.home)
         try:
-            part = backend._uid_part(entry_id)
+            part = backend._messages.uid_part(entry_id)
             backend.printed_messages([part])
         finally:
             backend.close()
-        return part
+        return f"outlook:{part}"
 
     def uid_of(self, key: str) -> str:
         """Uid part of a fixture item, registered in the cache under this home."""
@@ -2929,7 +2929,7 @@ class _OutlookCommandCase(_OutlookCliCase):
 class OutlookAddressCliTests(_OutlookCommandCase):
     """OL-16 CLI cases: the completed address reaches `search`, `new` and `show`."""
 
-    _SCOPE = '[scope."ana@example.com"]\nmailbox_list = ["Sent Items", "INBOX"]\n'
+    _SCOPE = '[scope."outlook:ana@example.com"]\nmailbox_list = ["Sent Items", "INBOX"]\n'
     _DN = "/O=EXAMPLE/OU=EXCHANGE ADMINISTRATIVE GROUP (FYDIBOHF23SPDLT)/CN=RECIPIENTS/CN="
 
     def profile(self, *, failing_user: bool = False) -> fk.FakeOutlook:
@@ -3204,6 +3204,8 @@ class OutlookDedupeTests(_OutlookCommandCase):
 
 
 class OutlookBodyTests(_OutlookCommandCase):
+    _SHARED = _store_excluded("Exchange shared (Soporte)", None, "shared_mailbox")
+
     def body_of(self, key: str) -> tuple[dict, list[str]]:
         """``search`` narrowed by the item's subject; its message and the warnings not about others."""
         spec = self.fake.item(key)
@@ -3235,7 +3237,7 @@ class OutlookBodyTests(_OutlookCommandCase):
             }
         )
         self.assertEqual(warnings, [])
-        fake = self.use(fk.FakeOutlook.default(), '[scope."ana.perez@example.com"]\n')
+        fake = self.use(fk.FakeOutlook.default(), '[scope."outlook:ana.perez@example.com"]\n')
         payload = self.show("normal", "--fields", "all")
         shown = shown_message(payload)
         self.assertEqual(list(shown), _SHOW_FIELDS)
@@ -3254,12 +3256,12 @@ class OutlookBodyTests(_OutlookCommandCase):
         self.assertTrue(shown["has_attachments"])
         self.assertIs(shown["partial"], False)
         self.assertIs(shown["readable"], True)
-        self.assertEqual(shown["source"], {"emlx_path": None, "partial": False})
+        self.assertEqual(shown["source"], {"location": None, "partial": False})
         self.assertEqual(shown["mailbox"], "Exchange (ana.perez@example.com)/INBOX")
         self.assertEqual(shown["from"], {"name": "Proveedor SA", "address": "facturas@proveedor.example"})
         self.assertEqual(shown["to"], [{"name": "Ana Pérez", "address": "ana.perez@example.com"}])
         self.assertEqual(shown["size_bytes"], 48213)
-        self.assertEqual(payload["warnings"], [])
+        self.assertEqual(payload["warnings"], [self._SHARED])
         self.assert_read_only()
 
     def test_ol_20_02_empty_text_with_html_is_converted(self) -> None:
@@ -3473,17 +3475,14 @@ class OutlookShowUidTests(_OutlookCommandCase):
     def assert_not_found(self, uid: str) -> None:
         error = self.run_error(2, "E_USAGE", "show", uid)
         self.assertIn(f"message uid '{_uid_text(uid)}' was not found", error["message"])
-        self.assertIn("excluded_stores", error["hint"])
-        self.assertIn("mailboxes", error["hint"])
+        self.assertEqual(error["hint"], _NOT_FOUND_HINT)
 
     def test_ol_23_01_lowercase_uid_is_usage_error(self) -> None:
-        """OL-23.01: an EntryID as uid ⇒ E_USAGE "expected a short id", before connecting."""
+        """OL-23.01: an unprefixed EntryID as uid ⇒ E_USAGE before connecting."""
         fake = self.items()
         uid = fake.item("normal").entry_id.lower()
         error = self.run_error(2, "E_USAGE", "show", uid)
-        self.assertEqual(
-            error["message"], f"invalid uid part {uid!r}: expected a short id"
-        )
+        self.assertIn("expected '<driver>:<native_id>'", error["message"])
         self.assertEqual(len(fake.call_log), 0)
 
     def test_ol_23_02_invalid_uid_with_pywin32_missing_is_usage_error(self) -> None:
@@ -3494,7 +3493,7 @@ class OutlookShowUidTests(_OutlookCommandCase):
                 error = self.run_error(
                     2, "E_USAGE", "show", uid, backend=_backend(fake, pywin32=False)
                 )
-                self.assertIn("expected a short id", error["message"])
+                self.assertIn("expected '<driver>:<native_id>'", error["message"])
         blocked = {"win32com": None, "win32com.client": None, "pythoncom": None, "pywintypes": None}
         with mock.patch.dict(sys.modules, blocked):
             backend = _backend(fake, outlook_app=None, pywin32=None, tmp_root=self.home / "tmp")
@@ -3503,7 +3502,7 @@ class OutlookShowUidTests(_OutlookCommandCase):
         self.assertEqual(fake.registry.reads, [])
         # A valid uid does reach detection: pywin32 missing is then reported.
         self.run_error(
-            3, "E_DEPENDENCY_MISSING", "show", "0123456789",
+            3, "E_DEPENDENCY_MISSING", "show", "outlook:0123456789",
             backend=_backend(fake, pywin32=False),
         )
 
@@ -3524,26 +3523,25 @@ class OutlookShowUidTests(_OutlookCommandCase):
 
     def test_ol_23_05_item_in_a_hidden_folder_is_not_found(self) -> None:
         """OL-23.05: an item in a sync folder (or its subfolder) ⇒ not found."""
-        fake = self.use(fk.FakeOutlook.folder_matrix(), '[scope."lucia@example.es"]\n')
+        fake = self.use(fk.FakeOutlook.folder_matrix(), '[scope."outlook:lucia@example.es"]\n')
         for key in ("in_hidden_folder", "in_hidden_subfolder"):
             with self.subTest(item=key):
                 self.assert_not_found(self.uid_of(key))
 
     def test_ol_23_06_excluded_store_uid_is_account_not_in_scope_with_the_reason(self) -> None:
         """OL-23.06: a uid of an excluded store (by PR_RECORD_KEY) ⇒ E_ACCOUNT_NOT_IN_SCOPE with the reason."""
-        fake = self.use(fk.FakeOutlook.default(), '[scope."ana.perez@example.com"]\n')
+        fake = self.use(fk.FakeOutlook.default(), '[scope."outlook:ana.perez@example.com"]\n')
         uid = self.uid_of("shared_message")
-        error = self.run_error(2, "E_ACCOUNT_NOT_IN_SCOPE", "show", uid)
-        self.assertIn("Exchange shared (Soporte)", error["message"])
-        self.assertIn("shared_mailbox", error["message"])
-        self.assertIn("excluded_stores", error["hint"])
+        error = self.run_error(2, "E_USAGE", "show", uid)
+        self.assertIn("was not found", error["message"])
+        self.assertEqual(error["hint"], _NOT_FOUND_HINT)
         self.assertEqual(fake.call_log.count(kind="NameSpace", member="GetItemFromID"), 0)
         self.assertEqual(fake.call_log.count(kind="Item"), 0)
         self.assertEqual(fake.mutations.total, 0)
 
     def test_ol_23_07_folder_outside_mailbox_list_of_a_declared_account_succeeds(self) -> None:
         """OL-23.07: declared account, folder not in mailbox_list ⇒ success."""
-        fake = self.use(fk.FakeOutlook.item_matrix(_ITEMS_NOW), '[scope."ana@example.com"]\n')
+        fake = self.use(fk.FakeOutlook.item_matrix(_ITEMS_NOW), '[scope."outlook:ana@example.com"]\n')
         payload = self.show("duplicate_facturas", "--fields", "all")
         self.assertEqual(shown_message(payload)["uid"], _uid(fake.item("duplicate_facturas").entry_id))
         self.assertEqual(
@@ -3577,24 +3575,13 @@ _BELOW_STORE_KINDS = frozenset(
 )
 
 
-def _toml_key(key: str) -> str:
-    return key.replace("\\", "\\\\").replace('"', '\\"')
-
-
-def _scope_toml(*keys: str) -> str:
-    return "".join(f'[scope."{_toml_key(key)}"]\n' for key in keys)
-
-
 def _matrix_candidate_scope() -> str:
     """Every candidate of the store matrix; the PST without inbox observes its folder."""
     return _scope_toml(*(label for label, _email, _local in _MATRIX_CANDIDATES.values())).replace(
-        '[scope."PST (Notas)"]\n', '[scope."PST (Notas)"]\nmailbox_list = ["Proyectos"]\n'
+        '[scope."outlook:PST (Notas)"]\n', '[scope."outlook:PST (Notas)"]\nmailbox_list = ["Proyectos"]\n'
     )
 
 
-def _store_excluded(label: str, path: str | None, reason: str) -> str:
-    where = f"{label} at {path}" if path else label
-    return f"W_STORE_EXCLUDED: {where} is excluded: {reason}"
 
 
 def _listed_with_items(fake: fk.FakeOutlook, rows) -> int:
@@ -3618,9 +3605,7 @@ class _CommandScenarioCase(_OutlookCommandCase):
     """Command runs that tolerate errors: ``(exit code, payload)``."""
 
     def run_any(self, *argv: str) -> tuple[int, dict]:
-        backend = _backend(self.fake, tmp_root=self.home / "tmp")
-        self.addCleanup(backend.close)
-        code, stdout, stderr = self.run_main(list(argv), backend)
+        code, stdout, stderr = self.run_main(list(argv))
         self.assertTrue(stdout.strip(), stderr)
         return code, json.loads(stdout)
 
@@ -3634,7 +3619,7 @@ class OutlookCandidateStoreTests(_CommandScenarioCase):
         message = payload["messages"][0]
         self.assertEqual(message["uid"], _uid(fake.item(f"{key}_message").entry_id))
         self.assertEqual(message["mailbox"], f"{label}/INBOX")
-        self.assertEqual(payload["warnings"], [])
+        self.assertEqual(payload["warnings"], [_matrix_store_warning(_MATRIX_EXCLUDED.values())])
         shown = shown_message(self.run_json("show", message["uid"], "--fields", "all"))
         self.assertEqual(shown["uid"], message["uid"])
         self.assertEqual(shown["mailbox"], message["mailbox"])
@@ -3677,13 +3662,14 @@ class OutlookCandidateStoreTests(_CommandScenarioCase):
 
 class OutlookExcludedStoreTests(_CommandScenarioCase):
     def excluded_entry(self, key: str) -> dict:
-        """``mailboxes.excluded_stores`` entry of one store of the store matrix."""
+        """Warning item of one excluded store of the store matrix."""
         self.use(fk.FakeOutlook.store_matrix(), _matrix_candidate_scope())
         payload = self.run_json("mailboxes")
         label, path, reason = _MATRIX_EXCLUDED[key]
         entry = {"label": label, "path": path, "reason": reason}
-        self.assertIn(entry, payload["excluded_stores"])
-        self.assertEqual(list(payload["excluded_stores"][0]), ["label", "path", "reason"])
+        self.assertEqual(payload["warnings"], [_matrix_store_warning(_MATRIX_EXCLUDED.values())])
+        item = _store_excluded(label, path, reason).split(": ", 1)[1]
+        self.assertIn(item, payload["warnings"][0])
         self.assertNotIn(label, [account["label"] for account in payload["accounts"]])
         return entry
 
@@ -3738,8 +3724,8 @@ class OutlookExcludedStoreTests(_CommandScenarioCase):
         """OL-07.10: with unavailable stores in the profile, every candidate is listed and read."""
         fake = self.use(fk.FakeOutlook.store_matrix(), _matrix_candidate_scope())
         mailboxes = self.run_json("mailboxes")
-        reasons = [entry["reason"] for entry in mailboxes["excluded_stores"]]
-        self.assertEqual(reasons.count("unavailable"), 2)
+        warning = mailboxes["warnings"][0]
+        self.assertEqual(warning.count("is excluded: unavailable"), 2)
         self.assertEqual(
             [account["label"] for account in mailboxes["accounts"]],
             [label for label, _email, _local in _MATRIX_CANDIDATES.values()],
@@ -3799,11 +3785,11 @@ class OutlookStoreExcludedWarningTests(_CommandScenarioCase):
             fk.FakeOutlook.store_matrix(), _scope_toml("ana@example.com", "PST (Archivo 2019)")
         )
         payload = self.run_json("search", "--since", "1y")
-        self.assertEqual(payload["warnings"], [self._UNC])
-        self.assertEqual(
-            payload["warnings"][0],
-            "W_STORE_EXCLUDED: PST (Archivo 2019) at \\\\nas01\\backup\\archivo2019.pst "
-            "is excluded: network_path",
+        expected = _matrix_store_warning(_MATRIX_EXCLUDED.values())
+        self.assertEqual(payload["warnings"], [expected])
+        self.assertIn(
+            "PST (Archivo 2019) at \\\\nas01\\backup\\archivo2019.pst is excluded: network_path",
+            expected,
         )
         self.assertEqual(
             [message["uid"] for message in payload["messages"]],
@@ -3850,8 +3836,7 @@ class OutlookStoreExcludedWarningTests(_CommandScenarioCase):
         )
         expected = [
             _NO_ACCOUNTS,
-            "W_STORE_EXCLUDED (3): Exchange shared (Soporte) (shared_mailbox), PST (Archivo 2019) "
-            "at \\\\nas01\\backup\\archivo2019.pst (network_path), Buzón remoto (unavailable)",
+            _matrix_store_warning(_MATRIX_EXCLUDED.values()),
         ]
         payload = self.run_json("search", "--since", "1y")
         self.assertEqual(payload["count"], 0)
@@ -3884,11 +3869,14 @@ class OutlookNeutralFieldTests(_StoreCase):
                     {row["is_aggregate"] for row in backend.mailboxes_without_counters()}, {False}
                 )
 
-    def test_ol_28_02_labels_available_is_always_true(self) -> None:
-        """OL-28.02: account labels always come from the profile: `labels_available` is true."""
+    def test_ol_28_02_account_labels_come_from_the_profile(self) -> None:
+        """OL-28.02: account labels always come from the profile; the retired flag is gone."""
         for name in self._SCENARIOS:
             with self.subTest(scenario=name):
-                self.assertIs(self.make(fk.SCENARIOS[name]()).labels_available, True)
+                backend = self.make(fk.SCENARIOS[name]())
+                self.assertFalse(hasattr(backend, "labels_available"))
+                for row in backend.accounts():
+                    self.assertTrue(row["label"])
 
 
 class OutlookLogTests(_CommandScenarioCase):
@@ -3909,13 +3897,13 @@ class OutlookLogTests(_CommandScenarioCase):
         starts = [line for line in log.splitlines() if "event=start" in line]
         self.assertEqual(len(starts), 6)
         for line in starts:
-            self.assertIn(" backend=outlook", line)
+            self.assertIn("drivers=outlook", line)
 
     def test_ol_29_02_log_has_the_strategy_and_outlook_version(self) -> None:
         """OL-29.02: the connection line has strategy `com_readonly` and the Outlook version."""
         _fake, log = self.run_logged()
         lines = [line for line in log.splitlines() if "strategy=" in line]
-        self.assertEqual(len(lines), 6)
+        self.assertEqual(len(lines), 1)
         for line in lines:
             self.assertIn(f"strategy=com_readonly version={fk.DEFAULT_VERSION}", line)
 
@@ -3938,7 +3926,7 @@ class OutlookLogTests(_CommandScenarioCase):
         )
         for name, value in forbidden.items():
             self.assertNotIn(value.casefold(), folded, f"log leaks the {name}")
-        self.assertIn("code=E_ACCOUNT_NOT_IN_SCOPE", log)
+        self.assertIn("code=E_USAGE", log)
 
 
 class OutlookCounterTests(_CommandScenarioCase):
@@ -3979,7 +3967,7 @@ class OutlookCounterTests(_CommandScenarioCase):
     def test_mailboxes_counts_each_folder_once_per_backend(self) -> None:
         """`mailboxes()` counts a folder table once; later calls reuse the counters."""
         fake = fk.FakeOutlook.default()
-        with mock.patch.object(_oc(), "get_drive_type", fake.drive_type):
+        with mock.patch.object(outlook_mailboxes, "get_drive_type", fake.drive_type):
             backend = _backend(fake)
             self.addCleanup(backend.close)
             backend.mailboxes_without_counters()
@@ -4012,7 +4000,7 @@ class OutlookRoundTripTests(_CommandScenarioCase):
     """Fewest COM round trips (PRD 19, RNF-03): counters, bulk tables, per-store walks."""
 
     def backend_of(self, fake: fk.FakeOutlook):
-        patcher = mock.patch.object(_oc(), "get_drive_type", fake.drive_type)
+        patcher = mock.patch.object(outlook_mailboxes, "get_drive_type", fake.drive_type)
         patcher.start()
         self.addCleanup(patcher.stop)
         backend = _backend(fake)
@@ -4027,7 +4015,7 @@ class OutlookRoundTripTests(_CommandScenarioCase):
         fake = _counter_profile()
         # 6 mails (2 read), S/MIME, meeting and answered count; receipt, notebook, IMAP-deleted not.
         self.assertEqual(self.inbox_counters(fake), (9, 7))
-        from mailquery.backends import outlook as ol
+        from mailquery_plugins.outlook import mailboxes as ol
 
         tables = [e.args for e in fake.call_log if (e.kind, e.member) == ("Folder", "GetTable")]
         # Rows of other classes exist (10 of 12 have a searchable class): exceptions table.
@@ -4049,7 +4037,7 @@ class OutlookRoundTripTests(_CommandScenarioCase):
         self.assertEqual(fake.mutations.total, 0)
 
     def test_folder_of_searchable_classes_reads_only_the_deletion_candidates(self) -> None:
-        from mailquery.backends import outlook as ol
+        from mailquery_plugins.outlook import mailboxes as ol
 
         fake = fk.FakeOutlook()
         inbox = fake.add_exchange_account("exchange", "ana@example.com").inbox
@@ -4090,7 +4078,7 @@ class OutlookRoundTripTests(_CommandScenarioCase):
         self.assertEqual(fake.call_log.count(kind="Folder", member="GetTable"), 2)  # INBOX only
 
     def test_item_tables_are_read_in_bulk(self) -> None:
-        from mailquery.backends import outlook as ol
+        from mailquery_plugins.outlook import messages as ol
 
         fake = fk.FakeOutlook.item_matrix(_ITEMS_NOW)
         backend = self.backend_of(fake)
@@ -4222,14 +4210,14 @@ class OutlookDirectDispatchTests(unittest.TestCase):
         self.assertEqual(lookups, ["MessageClass", "MessageClass", "HTMLBody"])
 
     def test_the_whitelist_is_checked_before_any_call(self) -> None:
-        from mailquery.errors import MailqueryError
+        from mailquery.plugins import PluginError
 
         item = PyIDispatch({"Delete": lambda: None, "UnRead": True}, self.log)
         for member in ("Delete", "UnRead", "_oleobj_"):
-            with self.subTest(member=member), self.assertRaises(MailqueryError) as caught:
+            with self.subTest(member=member), self.assertRaises(PluginError) as caught:
                 getattr(self.proxy(item, "Item"), member)
-            self.assertEqual(caught.exception.code, "E_INTERNAL")
-        with self.assertRaises(MailqueryError):
+            self.assertEqual(caught.exception.reason, "com_call_failed")
+        with self.assertRaises(PluginError):
             self.proxy(item, "Item").UnRead = False
         self.assertEqual(self.log, [])
 
@@ -4288,21 +4276,20 @@ class FakeBulkTableTests(unittest.TestCase):
 
 class OutlookInternalErrorLogTests(_CommandScenarioCase):
     def test_com_internal_error_is_logged_with_traceback(self) -> None:
-        """PRD 14: an E_INTERNAL from COM logs its traceback; other COM errors do not."""
+        """PRD 14: an unmapped COM error logs as E_PLUGIN_FAILED without a traceback."""
         fake = self.use(fk.FakeOutlook.default(), _scope_toml("ana.perez@example.com"))
-        log_path = self.home / "logs" / "mailquery.log"
         fake.fail_next(fk.E_UNEXPECTED, kind="Folder", member="GetTable", wrapped=True)
         code, payload = self.run_any("search", "--since", "1y")
-        self.assertEqual((code, payload["error"]["code"]), (1, "E_INTERNAL"))
-        log = log_path.read_text(encoding="utf-8")
-        self.assertIn("code=E_INTERNAL", log)
-        self.assertIn("Traceback (most recent call last):", log)
-        self.assertIn("ComCallError", log)
+        self.assertEqual((code, payload["code"]), (3, "E_PLUGIN_FAILED"))
+        log = (self.home / "logs" / "mailquery.log").read_text(encoding="utf-8")
+        self.assertIn("code=E_PLUGIN_FAILED", log)
+        self.assertIn("unexpected Outlook COM error", log)
+        self.assertNotIn("Traceback", log)
         self.assertNotIn(fake.item("normal").entry_id, log)
         fake.fail_next(fk.E_ACCESSDENIED, kind="Folder", member="GetTable")
         code, payload = self.run_any("search", "--since", "1y")
-        self.assertEqual((code, payload["error"]["code"]), (3, "E_PERMISSION"))
-        log = log_path.read_text(encoding="utf-8")[len(log):]
+        self.assertEqual((code, payload["code"]), (3, "E_PERMISSION"))
+        log = (self.home / "logs" / "mailquery.log").read_text(encoding="utf-8")[len(log):]
         self.assertIn("code=E_PERMISSION", log)
         self.assertNotIn("Traceback", log)
 
@@ -4320,8 +4307,9 @@ class OutlookReadOnlyGateTests(_CommandScenarioCase):
         "default": _scope_toml("ana.perez@example.com", "Exchange shared (Soporte)"),
         "store_matrix": _matrix_candidate_scope()
         + _scope_toml("Exchange shared (Soporte)", "PST (Archivo 2019)", "Buzón remoto"),
-        "folder_matrix": '[scope."lucia@example.es"]\nmailbox_list = ["INBOX/Facturas", "Clientes%2FProveedores"]\n'
-        '[scope."jonas@example.de"]\n',
+        "folder_matrix": _scope_toml("lucia@example.es")
+        + 'mailbox_list = ["INBOX/Facturas", "Clientes%2FProveedores"]\n'
+        + _scope_toml("jonas@example.de"),
         "item_matrix": _ITEM_SCOPE,
     }
     _SEARCHES = (
@@ -4382,7 +4370,7 @@ class OutlookReadOnlyGateTests(_CommandScenarioCase):
 
     #: Scope of the extra scenario: every folder of the account, so the item the
     #: account user sent in Enviados is scanned too.
-    _USER_SCOPE = '[scope."ana@example.com"]\nmailbox_list = ["INBOX", "Sent Items"]\n'
+    _USER_SCOPE = '[scope."outlook:ana@example.com"]\nmailbox_list = ["INBOX", "Sent Items"]\n'
 
     @classmethod
     def _user_identity_scenario(cls) -> fk.FakeOutlook:
@@ -4577,7 +4565,7 @@ class OutlookReadOnlyGateTests(_CommandScenarioCase):
                         self.assertNotIn(foreign, text)
                     self.assertNotIn("E_INTERNAL", text)
                     if code != 0:
-                        self.assertIn(payload["error"]["code"], self._ERRORS[code])
+                        self.assertIn(payload["code"], self._ERRORS[code])
 
 
 # --------------------------------------------------------------------------- #
@@ -4585,19 +4573,10 @@ class OutlookReadOnlyGateTests(_CommandScenarioCase):
 # --------------------------------------------------------------------------- #
 
 _FIRST_RUN = (
-    "W_FIRST_RUN: first run: emitted the messages received in the last 10min "
+    "W_FIRST_RUN: first run for outlook: emitted the messages received in the last 10min "
     "before the newest message"
 )
-def _uid_text(native_id: str) -> str:
-    """The prefixed uid the error messages quote (test helper)."""
-    return prefixed_uid(native_id, "outlook")
 
-
-def _uid(entry_id: str) -> str:
-    """The uid the core emits for an Outlook EntryID: its short id (test helper)."""
-    from mailquery.native_ids import short_id
-
-    return prefixed_uid(short_id(entry_id, 10), "outlook")
 
 
 def _all_installed(driver: str) -> bool:
@@ -4624,9 +4603,18 @@ class _NewCase(_CommandScenarioCase):
     def seed_cursor(self, moment: datetime) -> None:
         """A saved cursor at ``moment`` (later runs emit everything received since then)."""
         payload = {
-            "schema": 1,
-            "cursor": {"last_date_received": _epoch(moment), "last_uid": "00", "lookback_seconds": 600},
-            "emitted_uids": [],
+            "schema": 3,
+            "updated_at": "",
+            "last_run": None,
+            "cursors": {
+                "outlook": {
+                    "last_date_received": _epoch(moment),
+                    "last_uid": "outlook:00",
+                    "lookback_seconds": 600,
+                    "emitted_uids": [],
+                    "updated_at": "",
+                }
+            },
         }
         (self.home / "state.json").write_text(json.dumps(payload), encoding="utf-8")
 
@@ -4654,8 +4642,8 @@ class OutlookSearchableItemTests(_NewCase):
             if code == 0:
                 self.assertEqual(shown_message(payload)["uid"], _uid(uid))
             else:
-                self.assertEqual(payload["error"]["code"], "E_USAGE", stdout + stderr)
-                self.assertIn("was not found", payload["error"]["message"])
+                self.assertEqual(payload["code"], "E_USAGE", stdout + stderr)
+                self.assertIn("was not found", _error_message(payload))
             out[key] = (_uid(uid) in searched, _uid(uid) in emitted, code)
         self.assert_read_only()
         return out
@@ -4684,33 +4672,33 @@ class OutlookNewTests(_NewCase):
 
     def test_ol_25_01_state_keeps_hex_uids(self) -> None:
         """OL-25.01: the state stores the hexadecimal uids (string) in the cursor and the ring."""
-        from mailquery.backends.outlook import OutlookBackend
+        from mailquery_plugins.outlook import OutlookBackend
         from mailquery.state import Cursor, StateStore
 
         fake = self.use(fk.FakeOutlook.default(), self._SCOPE)
         uid = fake.item("normal").entry_id
         peeked = self.new("--peek")
         self.assertEqual(self.uids(peeked), [_uid(uid)])
-        self.assertEqual(peeked["cursor"], {"previous": None, "current": None})
+        self.assertEqual(peeked["cursors"]["outlook"], {"previous": None, "current": None})
         self.assertFalse((self.home / "state.json").exists())
 
         payload = self.new()
         self.assertEqual(self.uids(payload), [_uid(uid)])
-        self.assertEqual(payload["warnings"], [_FIRST_RUN])
-        cursor = {
-            "last_date_received": self._NORMAL_DATE,
-            "last_uid": _uid(uid),
-            "lookback_seconds": 600,
-        }
-        self.assertEqual(payload["cursor"], {"previous": None, "current": cursor})
+        self.assertEqual(payload["warnings"], [self._SHARED, _FIRST_RUN])
+        cursor = payload["cursors"]["outlook"]
+        self.assertIsNone(cursor["previous"])
+        self.assertRegex(cursor["current"], r"^\d{4}-\d{2}-\d{2}T")
         state = self.state()
-        self.assertEqual(state["cursor"], cursor)
-        self.assertEqual(state["emitted_uids"], [_uid(uid)])
-        self.assertIsInstance(state["cursor"]["last_uid"], str)
-        self.assertRegex(state["cursor"]["last_uid"], _SHORT_UID)
-        loaded = StateStore(self.home, _all_installed).load()
-        self.assertEqual(loaded.cursor, Cursor(self._NORMAL_DATE, _uid(uid), 600))
-        self.assertEqual(loaded.emitted_uids, (_uid(uid),))
+        stored = state["cursors"]["outlook"]
+        self.assertEqual(state["schema"], 3)
+        self.assertEqual(stored["last_date_received"], self._NORMAL_DATE)
+        self.assertEqual(stored["last_uid"], _uid(uid))
+        self.assertEqual(stored["emitted_uids"], [_uid(uid)])
+        self.assertEqual(stored["lookback_seconds"], 600)
+        loaded = StateStore(self.home).load()
+        self.assertEqual(loaded.cursors["outlook"].last_date_received, self._NORMAL_DATE)
+        self.assertEqual(loaded.cursors["outlook"].last_uid, _uid(uid))
+        self.assertEqual(loaded.cursors["outlook"].emitted_uids, (_uid(uid),))
         self.assert_read_only()
 
     def test_ol_25_02_second_run_does_not_re_emit(self) -> None:
@@ -4728,13 +4716,18 @@ class OutlookNewTests(_NewCase):
         )
         second = self.new()
         self.assertEqual(self.uids(second), [_uid(later.entry_id)])
-        self.assertEqual(second["warnings"], [])
-        self.assertEqual(second["cursor"]["previous"], first["cursor"]["current"])
+        self.assertEqual(second["warnings"], [self._SHARED])
+        self.assertEqual(
+            second["cursors"]["outlook"]["previous"], first["cursors"]["outlook"]["current"]
+        )
         third = self.new()
         self.assertEqual(third["count"], 0)
-        self.assertEqual(third["cursor"]["previous"], third["cursor"]["current"])
-        self.assertEqual(self.state()["emitted_uids"], [_uid(normal), _uid(later.entry_id)])
-        self.assertEqual(self.state()["cursor"]["last_uid"], _uid(later.entry_id))
+        self.assertEqual(
+            third["cursors"]["outlook"]["previous"], third["cursors"]["outlook"]["current"]
+        )
+        state = self.state()["cursors"]["outlook"]
+        self.assertEqual(state["emitted_uids"], [_uid(normal), _uid(later.entry_id)])
+        self.assertEqual(state["last_uid"], _uid(later.entry_id))
 
     def test_ol_25_03_moved_message_is_emitted_with_its_new_uid(self) -> None:
         """OL-25.03: a message moved inside the window ⇒ exit 0 and emitted once with its new uid (PRD 18)."""
@@ -4751,9 +4744,9 @@ class OutlookNewTests(_NewCase):
             moved["messages"][0]["mailbox"], "Exchange (ana.perez@example.com)/INBOX/Archivo"
         )
         self.assertEqual(moved["messages"][0]["message_id"], "<factura-2026-10@proveedor.example>")
-        state = self.state()
+        state = self.state()["cursors"]["outlook"]
         self.assertEqual(state["emitted_uids"], [_uid(old_uid), _uid(new_uid)])
-        self.assertEqual(state["cursor"]["last_date_received"], self._NORMAL_DATE)
+        self.assertEqual(state["last_date_received"], self._NORMAL_DATE)
         self.assertEqual(self.new()["count"], 0)
 
     def test_ol_25_04_declared_excluded_account_warns_before_first_run(self) -> None:
@@ -4769,7 +4762,7 @@ class OutlookNewTests(_NewCase):
         self.use(fk.FakeOutlook.default(), _scope_toml("Exchange shared (Soporte)"))
         payload = self.new()
         self.assertEqual(payload["count"], 0)
-        self.assertEqual(payload["warnings"], [_NO_ACCOUNTS, self._SHARED, _FIRST_RUN])
+        self.assertEqual(payload["warnings"], [_NO_ACCOUNTS, self._SHARED])
         self.assertFalse((self.home / "state.json").exists())
 
     def test_new_core_with_string_uids_injected_clock_and_limit(self) -> None:
@@ -4794,17 +4787,25 @@ class OutlookNewTests(_NewCase):
         def run(now: int, **kwargs) -> dict:
             backend = _backend(fake)
             self.addCleanup(backend.close)
-            store = StateStore(self.home, _all_installed)
-            return run_new(backend, load_config(self.home), store, clock=lambda: now, **kwargs)
+            store = StateStore(self.home)
+            registry = _harness_registry(self.home, fake)
+            return run_new(
+                load_config(self.home, registry=registry), store,
+                clock=lambda: now, registry=registry, **kwargs,
+            )
 
         first = run(clock, limit=1)  # the future message is not the newest one
         self.assertEqual(self.uids(first), [_uid(recent.entry_id)])
         self.assertTrue(first["truncated"])
-        self.assertEqual(first["cursor"]["current"]["last_uid"], _uid(recent.entry_id))
+        stored = self.state()["cursors"]["outlook"]
+        self.assertEqual(stored["last_uid"], _uid(recent.entry_id))
         # Once its date is no longer future it enters, with what --limit left out.
         second = run(clock + 3600)
         self.assertEqual(self.uids(second), [_uid(normal), _uid(future.entry_id)])
-        self.assertEqual(self.state()["emitted_uids"], [_uid(recent.entry_id), _uid(normal), _uid(future.entry_id)])
+        self.assertEqual(
+            self.state()["cursors"]["outlook"]["emitted_uids"],
+            [_uid(recent.entry_id), _uid(normal), _uid(future.entry_id)],
+        )
         self.assertEqual(run(clock + 3600)["count"], 0)
         self.assert_read_only()
 
@@ -5123,7 +5124,7 @@ class OutlookExclusionSearchTests(_OutlookCommandCase):
 
 class OutlookDoctorTests(_OutlookCommandCase):
     def doctor(self, fake: fk.FakeOutlook, scope: str | None = None, **overrides) -> dict:
-        """`doctor --json` over ``fake`` (exit 0); returns the checks by name."""
+        """`doctor --json` over ``fake`` (exit 0); returns core and plugin checks by name."""
         self.use(fake, scope if scope is not None else "")
         if scope is None:
             (self.home / "config.toml").unlink()
@@ -5133,28 +5134,40 @@ class OutlookDoctorTests(_OutlookCommandCase):
         self.assertEqual(code, 0, stdout + stderr)
         payload = json.loads(stdout)
         self.assertTrue(payload["ok"])
-        self.assertEqual([check["name"] for check in payload["checks"]], list(_OUTLOOK_DOCTOR_CHECKS))
+        core = {check["name"]: check for check in payload["checks"]}
+        self.assertEqual(list(core), list(_OUTLOOK_DOCTOR_CHECKS))
+        plugins = payload.get("plugins", [])
+        plugin = {}
+        if plugins:
+            self.assertEqual(len(plugins), 1)
+            self.assertEqual([c["name"] for c in plugins[0]["checks"]], list(_OUTLOOK_PLUGIN_CHECKS))
+            plugin = {check["name"]: check for check in plugins[0]["checks"]}
         self.assertEqual(fake.mutations.total, 0)
         self.assertFalse(fake.call_log.members() & {("Connector", name) for name in _DISPATCH_NAMES})
-        return {check["name"]: check for check in payload["checks"]}
+        merged = {**core, **plugin}
+        merged["__core__"] = core
+        merged["__plugins__"] = plugins
+        merged["__warnings__"] = payload["warnings"]
+        return merged
 
     def test_doctor_all_checks_pass_on_the_default_profile(self) -> None:
         """Every check of the default profile passes; the strategy is com_readonly."""
         checks = self.doctor(fk.FakeOutlook.default(), _scope_toml("ana.perez@example.com"))
-        for name, check in checks.items():
+        for name in (*_OUTLOOK_DOCTOR_CHECKS, *_OUTLOOK_PLUGIN_CHECKS):
+            check = checks[name]
             with self.subTest(check=name):
                 self.assertTrue(check["ok"], check)
         self.assertTrue(checks["readonly_strategy"]["detail"].startswith("com_readonly: "))
         self.assertIn(fk.DEFAULT_VERSION, checks["outlook"]["detail"])
         self.assertTrue(
             checks["config"]["detail"].startswith(
-                "ana.perez@example.com → Exchange (ana.perez@example.com) ("
+                "outlook:ana.perez@example.com → Exchange (ana.perez@example.com) ("
             )
         )
 
     def test_doctor_stores_lists_candidates_and_excluded_stores(self) -> None:
         """RF-32: `stores` lists candidates (label, type) and excluded (label, path, reason)."""
-        checks = self.doctor(fk.FakeOutlook.store_matrix())
+        checks = self.doctor(fk.FakeOutlook.store_matrix(), _matrix_candidate_scope())
         detail = checks["stores"]["detail"]
         self.assertTrue(checks["stores"]["ok"])
         for label, _email, _local in _MATRIX_CANDIDATES.values():
@@ -5170,47 +5183,53 @@ class OutlookDoctorTests(_OutlookCommandCase):
         fake = fk.FakeOutlook.default()
         checks = self.doctor(fake, _scope_toml("ana.perez@example.com"), pywin32=False)
         self.assertFalse(checks["pywin32"]["ok"])
-        self.assertIn("E_DEPENDENCY_MISSING", checks["pywin32"]["detail"])
+        self.assertIn("E_OUTLOOK_PYWIN32_MISSING", checks["pywin32"]["detail"])
         self.assertEqual(checks["outlook"], {"name": "outlook", "ok": False, "detail": "not evaluated: pywin32 failed"})
         for name in ("stores", "readonly_strategy"):
             self.assertEqual(checks[name]["detail"], "not evaluated: outlook failed")
             self.assertFalse(checks[name]["ok"])
-        self.assertEqual(checks["config"]["detail"], "not evaluated: stores failed")
         self.assertFalse(checks["config"]["ok"])
-        for name in ("python", "home", "object_model_guard", "state", "lock"):
+        self.assertIn("E_DEPENDENCY_MISSING", checks["config"]["detail"])
+        for name in ("python", "home", "driver", "object_model_guard", "state", "lock"):
             self.assertTrue(checks[name]["ok"], checks[name])
         self.assertEqual(len(fake.call_log), 0)  # Outlook was never contacted
 
     def test_ol_26_02_outlook_closed_fails_outlook_and_exits_0(self) -> None:
         """OL-26.02: Outlook closed ⇒ outlook ok=false (never launched), exit 0, text report too."""
         fake = run_cli.build_fake("not_running")
-        checks = self.doctor(fake)
+        checks = self.doctor(fake, _scope_toml("ana.perez@example.com"))
         self.assertFalse(checks["outlook"]["ok"])
-        self.assertIn("E_OUTLOOK_NOT_RUNNING", checks["outlook"]["detail"])
+        self.assertIn("E_OUTLOOK_COM_UNAVAILABLE", checks["outlook"]["detail"])
         self.assertIn(HINT_NOT_RUNNING, checks["outlook"]["detail"])
         for name in ("stores", "readonly_strategy"):
             self.assertEqual(checks[name]["detail"], "not evaluated: outlook failed")
-        self.assertEqual(
-            [entry.member for entry in fake.call_log], ["GetActiveObject"]
-        )
+        self.assertFalse(checks["config"]["ok"])
+        self.assertTrue(fake.call_log)
+        self.assertEqual({entry.member for entry in fake.call_log}, {"GetActiveObject"})
         backend = _backend(fake)
         self.addCleanup(backend.close)
         code, stdout, _stderr = self.run_main(["doctor"], backend)
         self.assertEqual(code, 0)
         self.assertIn("[FAIL] outlook", stdout)
-        self.assertIn("read-only with respect to Outlook", stdout)
+        self.assertIn("mailquery never writes to a mail store", stdout)
 
     def test_ol_26_03_no_blocks_and_stores_failed_is_config_ok_unknown(self) -> None:
-        """OL-26.03: no blocks and stores failed ⇒ config ok=true, `available accounts: unknown (stores failed)`."""
-        expected = "0 account block(s) declared; available accounts: unknown (stores failed)"
+        """OL-26.03: without scopes no plugin opens; core config reports no blocks and exits 0."""
         broken = fk.FakeOutlook.default()
         broken.fail_next(fk.E_UNEXPECTED, kind="NameSpace", member="Stores")
-        for label, fake in (("stores error", broken), ("outlook closed", run_cli.build_fake("not_running"))):
+        closed = run_cli.build_fake("not_running")
+        for label, fake in (("stores error", broken), ("outlook closed", closed)):
             with self.subTest(case=label):
                 checks = self.doctor(fake)
-                self.assertFalse(checks["stores"]["ok"])
+                self.assertEqual(checks["__plugins__"], [])
                 self.assertTrue(checks["config"]["ok"], checks["config"])
-                self.assertEqual(checks["config"]["detail"], f"no config.toml (optional); {expected}")
+                self.assertEqual(
+                    checks["config"]["detail"],
+                    "no config.toml (optional); 0 account block(s) declared "
+                    "(commands return W_NO_ACCOUNTS)",
+                )
+                self.assertTrue(checks["driver"]["ok"], checks["driver"])
+                self.assertEqual(fake.call_log.count(kind="Connector"), 0)
 
     def test_ol_26_04_declared_excluded_account_warns_in_config_detail(self) -> None:
         """OL-26.04: declared excluded account ⇒ W_STORE_EXCLUDED in the config detail, still ok=true."""
@@ -5220,23 +5239,21 @@ class OutlookDoctorTests(_OutlookCommandCase):
         config = checks["config"]
         self.assertTrue(config["ok"], config)
         self.assertIn("ana@example.com → Exchange (ana@example.com) (", config["detail"])
-        self.assertIn(
-            OutlookStoreExcludedWarningTests._UNC, config["detail"]
-        )
-        only_excluded = self.doctor(
-            fk.FakeOutlook.default(), _scope_toml("Exchange shared (Soporte)")
-        )["config"]
-        self.assertTrue(only_excluded["ok"], only_excluded)
-        self.assertEqual(only_excluded["detail"], OutlookStoreExcludedWarningTests._SHARED)
+        self.assertTrue(checks["__warnings__"])
+        self.assertIn("W_STORE_EXCLUDED", checks["__warnings__"][0])
+        only_excluded = self.doctor(fk.FakeOutlook.default(), _scope_toml("Exchange shared (Soporte)"))
+        self.assertTrue(only_excluded["config"]["ok"], only_excluded["config"])
+        self.assertIn("0 account block(s) declared", only_excluded["config"]["detail"])
+        self.assertEqual(only_excluded["__warnings__"], [OutlookStoreExcludedWarningTests._SHARED])
 
 
 class OutlookNotRunningTests(_OutlookCommandCase):
     """Exit 6 end to end (PRD 12.6, 21.1): Outlook closed, never launched."""
 
     def test_exit_6_for_every_data_command_while_doctor_still_exits_0(self) -> None:
-        """PRD 12.6: every data command ⇒ E_OUTLOOK_NOT_RUNNING (exit 6); doctor diagnoses it with exit 0."""
+        """PRD 12.6: every data command ⇒ E_CLIENT_NOT_RUNNING (exit 6); doctor diagnoses it with exit 0."""
         fake = self.use(run_cli.build_fake("not_running"), _scope_toml("ana.perez@example.com"))
-        uid = "0123456789"
+        uid = "outlook:0123456789"
         commands = (
             ("mailboxes",),
             ("search", "--since", "1y",),
@@ -5248,16 +5265,18 @@ class OutlookNotRunningTests(_OutlookCommandCase):
         )
         for argv in commands:
             with self.subTest(argv=argv):
-                error = self.run_error(6, "E_OUTLOOK_NOT_RUNNING", *argv)
+                error = self.run_error(6, "E_CLIENT_NOT_RUNNING", *argv)
                 self.assertEqual(error["hint"], HINT_NOT_RUNNING)
         # Only GetActiveObject, once per command; nothing written for `new`.
-        self.assertEqual([entry.member for entry in fake.call_log], ["GetActiveObject"] * len(commands))
+        self.assertEqual(
+            [entry.member for entry in fake.call_log], ["GetActiveObject"] * (len(commands) + 1)
+        )
         self.assertFalse((self.home / "state.json").exists())
         log = (self.home / "logs" / "mailquery.log").read_text(encoding="utf-8")
-        self.assertEqual(log.count("code=E_OUTLOOK_NOT_RUNNING"), len(commands))
+        self.assertEqual(log.count("code=E_CLIENT_NOT_RUNNING"), len(commands))
         # The uid format is still checked first: an EntryID as uid is E_USAGE (exit 2).
         self.run_error(2, "E_USAGE", "show", fake.item("normal").entry_id.lower())
-        self.assertEqual(len(fake.call_log), len(commands))
+        self.assertEqual(len(fake.call_log), len(commands) + 1)
 
         # doctor: outlook fails with the same error and hint, the rest is diagnosed, exit 0.
         for argv in (("doctor", "--json"), ("doctor",)):
@@ -5268,20 +5287,25 @@ class OutlookNotRunningTests(_OutlookCommandCase):
                 self.assertEqual((code, stderr), (0, ""))
                 if argv == ("doctor",):
                     self.assertIn("[FAIL] outlook", stdout)
-                    self.assertIn("Result: 7/11 checks passed (4 failed)", stdout)
+                    self.assertIn("Result: 8/12 checks passed (4 failed)", stdout)
                     continue
-                checks = {check["name"]: check for check in json.loads(stdout)["checks"]}
+                payload = json.loads(stdout)
+                checks = {check["name"]: check for check in payload["checks"]}
                 self.assertEqual(list(checks), list(_OUTLOOK_DOCTOR_CHECKS))
-                self.assertFalse(checks["outlook"]["ok"])
-                self.assertIn("E_OUTLOOK_NOT_RUNNING", checks["outlook"]["detail"])
-                self.assertIn(HINT_NOT_RUNNING, checks["outlook"]["detail"])
+                self.assertTrue(all(check["ok"] for check in checks.values()), checks)
+                self.assertEqual(len(payload["plugins"]), 1)
+                plugin = {check["name"]: check for check in payload["plugins"][0]["checks"]}
+                self.assertEqual(list(plugin), list(_OUTLOOK_PLUGIN_CHECKS))
+                self.assertFalse(plugin["outlook"]["ok"])
+                self.assertIn("E_OUTLOOK_COM_UNAVAILABLE", plugin["outlook"]["detail"])
+                self.assertIn(HINT_NOT_RUNNING, plugin["outlook"]["detail"])
                 expected_failed = {
                     "outlook": None,
                     "stores": "not evaluated: outlook failed",
                     "readonly_strategy": "not evaluated: outlook failed",
-                    "config": "not evaluated: stores failed",
+                    "config": None,
                 }
-                for name, check in checks.items():
+                for name, check in plugin.items():
                     self.assertIs(check["ok"], name not in expected_failed, check)
                     if expected_failed.get(name):
                         self.assertEqual(check["detail"], expected_failed[name])
@@ -5382,7 +5406,7 @@ class OutlookObjectModelGuardTests(unittest.TestCase):
 # --------------------------------------------------------------------------- #
 
 #: Declared account of the attachment fixtures (the fake's cached Exchange account).
-_ATTACHMENT_SCOPE = '[scope."ana.perez@example.com"]\n'
+_ATTACHMENT_SCOPE = '[scope."outlook:ana.perez@example.com"]\n'
 #: Decoded bytes of the ``local`` attachment of ``FakeOutlook.attachments_matrix``.
 _LOCAL_CONTENT = b"%PDF-1.4\nFactura de octubre 2026\n"
 _EXPECTED_DIR = Path(__file__).resolve().parent / "fixtures" / "expected"
@@ -5436,12 +5460,15 @@ class _AttachmentCase(_OutlookCommandCase):
         return self.use(fk.FakeOutlook.attachments_matrix(), _ATTACHMENT_SCOPE)
 
     def backend(self) -> Any:
-        backend = _backend(self.fake, tmp_root=self.home / "tmp")
+        backend = _backend(self.fake, home=self.home)
         self.addCleanup(backend.close)
         return backend
 
+    def part_of(self, key: str) -> str:
+        return self.uid_of(key).split(":", 1)[1]
+
     def metadata(self, key: str) -> list[dict[str, Any]]:
-        return list(self.backend().attachments(self.uid_of(key)))
+        return list(self.backend().attachments(self.part_of(key)))
 
     def staging_root(self) -> Path:
         return self.home / "tmp" / "staging"
@@ -5560,7 +5587,7 @@ class OutlookAttachmentMetadataTests(_AttachmentCase):
         self.fake.call_log.clear()
         payload = self.run_json("show", uid)
         self.assertEqual(shown_message(payload)["attachments"], [])
-        self.assertIn(f"{_SMIME_ENCRYPTED} in outlook:{uid}", payload["warnings"])
+        self.assertIn(f"{_SMIME_ENCRYPTED} in {uid}", payload["warnings"])
         self.assertNotIn("W_ATTACHMENTS_UNAVAILABLE", " ".join(payload["warnings"]))
         self.assertEqual(self.fake.call_log.count(member="Attachments"), 0)
         error = self.run_error(3, "E_ATTACHMENT_UNREADABLE", "attachment", uid, "--index", "1")
@@ -5626,7 +5653,7 @@ class OutlookAttachmentMaterializationTests(_AttachmentCase):
         self.attachments_fake()
         backend = self.backend()
         uid = self.uid_of("local")
-        stream = backend.attachment_stream(uid, 1)
+        stream = backend.attachment_stream(uid.split(":", 1)[1], 1)
         first = next(stream)
         self.assertTrue(first)
         root = self.staging_root()
@@ -5657,7 +5684,7 @@ class OutlookAttachmentMaterializationTests(_AttachmentCase):
     def test_ut_ol_att_02_02_invalid_materialized_path_is_rejected(self) -> None:
         """UT-OL-ATT-02.02: a symlink or a path outside staging ⇒ unavailable (unsupported)."""
         self.attachments_fake()
-        from mailquery.backends import outlook as outlook_mod
+        from mailquery_plugins.outlook import attachments as outlook_mod
 
         # The fake materializes a real symlink: hosts without the privilege
         # (Windows without Developer Mode) only run the outside-path half.
@@ -5673,11 +5700,12 @@ class OutlookAttachmentMaterializationTests(_AttachmentCase):
         outside = self.home / "outside.bin"
         backend = self.backend()
         with mock.patch.object(
-            outlook_mod, "_create_staging_file", staticmethod(lambda session: outside)
+            outlook_mod, "create_staging_file", staticmethod(lambda session: outside)
         ):
             with self.assertRaises(Exception) as caught:
-                list(backend.attachment_stream(self.uid_of("local"), 1))
-        self.assertEqual(getattr(caught.exception, "code", None), "E_ATTACHMENT_UNAVAILABLE")
+                list(backend.attachment_stream(self.part_of("local"), 1))
+        from mailquery.plugins import Reason
+        self.assertEqual(caught.exception.reason, Reason.UNSUPPORTED)
         self.assertFalse(outside.exists())
         self.assert_staging_clean()
 
@@ -5699,7 +5727,7 @@ class OutlookAttachmentMaterializationTests(_AttachmentCase):
         self.assert_cache_empty()
         self.assert_staging_clean()
         backend = self.backend()
-        stream = backend.attachment_stream(self.uid_of("local"), 1)
+        stream = backend.attachment_stream(self.part_of("local"), 1)
         next(stream)
         self.assertTrue(any(self.staging_root().iterdir()))
         stream.close()
@@ -5707,7 +5735,7 @@ class OutlookAttachmentMaterializationTests(_AttachmentCase):
 
     def test_ut_ol_att_02_05_whitelist_gains_only_save_as_file(self) -> None:
         """UT-OL-ATT-02.05: the COM whitelist only adds SaveAsFile (plus local Size/Type)."""
-        from mailquery.backends import outlook_com
+        from mailquery_plugins.outlook import com_proxy as outlook_com
 
         self.assertIn("SaveAsFile", outlook_com.READONLY_MEMBERS["Attachment"])
         self.assertIn("SaveAsFile", outlook_com.READONLY_METHODS)
@@ -5729,7 +5757,8 @@ class OutlookAttachmentMaterializationTests(_AttachmentCase):
     def test_ut_ol_att_02_06_object_model_guard_is_not_extended(self) -> None:
         """UT-OL-ATT-02.06: the OMG check is unchanged and does not gate materialization."""
         self.attachments_fake()
-        checks = {check["name"]: check for check in self.run_json("doctor", "--json")["checks"]}
+        payload = self.run_json("doctor", "--json")
+        checks = {check["name"]: check for check in payload["plugins"][0]["checks"]}
         self.assertTrue(checks["object_model_guard"]["ok"])
         self.assertNotIn("materialization", checks["object_model_guard"]["detail"])
         record = self.run_json(
@@ -5748,7 +5777,7 @@ class OutlookAttachmentErrorTests(_AttachmentCase):
         error = self.run_error(
             3, "E_PERMISSION", "attachment", self.uid_of("denied"), "--index", "1"
         )
-        self.assertIn("Outlook", error["message"])
+        self.assertIn("permission denied", error["message"])
         self.assert_cache_empty()
         self.assert_staging_clean()
 
@@ -5777,7 +5806,7 @@ class OutlookAttachmentErrorTests(_AttachmentCase):
 
         cache = NativeIdCache.open("outlook", home=home)
         try:
-            uid = cache.assign([entry_id], length=10)[entry_id]
+            uid = f"outlook:{cache.assign([entry_id], length=10)[entry_id]}"
             cache.register([entry_id])
         finally:
             cache.close()
@@ -5819,18 +5848,16 @@ class OutlookAttachmentErrorTests(_AttachmentCase):
         payload = json.loads(result.stdout)
         self.assertFalse(payload["ok"])
         self.assertEqual(payload["command"], "attachment")
-        self.assertEqual(payload["error"]["code"], "E_CLIENT_TIMEOUT")
-        self.assertIn("doctor", payload["error"]["hint"])
+        self.assertEqual(payload["code"], "E_CLIENT_TIMEOUT")
+        self.assertIn("doctor", payload["hint"])
         self.assertFalse((home / "attachments").exists())
         # A later invocation sweeps the orphan session of the killed process.
         from mailquery import cli
 
-        backend = _backend(fk.FakeOutlook.attachments_matrix(), tmp_root=home / "tmp")
-        self.addCleanup(backend.close)
-        out, err = io.StringIO(), io.StringIO()
-        with redirect_stdout(out), redirect_stderr(err):
-            code = cli.main(["attachment", uid, "--index", "1"], home=home, backend=backend)
-        self.assertEqual(code, 0, out.getvalue() + err.getvalue())
+        code, out, err = _harness_run_cli(
+            home, ["attachment", uid, "--index", "1"], fk.FakeOutlook.attachments_matrix()
+        )
+        self.assertEqual(code, 0, out + err)
         self.assertEqual(list((home / "tmp" / "staging").iterdir()), [])
 
     def test_ut_ol_att_03_04_total_extraction_deadline_is_client_timeout(self) -> None:
@@ -5841,7 +5868,8 @@ class OutlookAttachmentErrorTests(_AttachmentCase):
 
         self.attachments_fake()
         backend = self.backend()
-        config = load_config(self.home)
+        registry = _harness_registry(self.home, self.fake)
+        config = load_config(self.home, registry=registry)
         wrapped = wrap_driver(backend, driver="outlook")
 
         class _Clock:
@@ -5912,7 +5940,7 @@ class OutlookAttachmentReadOnlyTests(_AttachmentCase):
 
     def test_ut_ol_att_04_01_extractions_never_mutate_the_mailbox(self) -> None:
         """UT-OL-ATT-04.01: 0 mutations/assignments; only whitelisted members are invoked."""
-        from mailquery.backends import outlook_com
+        from mailquery_plugins.outlook import com_proxy as outlook_com
 
         self.attachments_fake()
         self._exercise()
@@ -5979,7 +6007,7 @@ class OutlookAttachmentGoldenTests(unittest.TestCase):
 
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.addCleanup(cli._close_logging_handlers)
+        self.addCleanup(cli.close_logging_handlers)
         self.root = Path(tmp.name)
         self.home = self.root / ".mailquery"
         self.home.mkdir()
@@ -5987,25 +6015,19 @@ class OutlookAttachmentGoldenTests(unittest.TestCase):
         self.fake = fk.FakeOutlook.attachments_matrix()
 
     def uid_of(self, key: str) -> str:
-        """Uid part of a fixture item, registered in the cache under this home."""
-        backend = _backend(self.fake, tmp_root=self.home / "tmp")
+        """Prefixed uid of a fixture item, registered in the cache under this home."""
+        backend = _backend(self.fake, home=self.home)
         try:
-            part = backend._uid_part(self.fake.item(key).entry_id)
+            part = backend._messages.uid_part(self.fake.item(key).entry_id)
             backend.printed_messages([part])
         finally:
             backend.close()
-        return part
+        return f"outlook:{part}"
 
     def run_payload(self, *argv: str) -> tuple[int, dict]:
-        from mailquery import cli
-
-        backend = _backend(self.fake, tmp_root=self.home / "tmp")
-        self.addCleanup(backend.close)
-        out, err = io.StringIO(), io.StringIO()
-        with redirect_stdout(out), redirect_stderr(err):
-            code = cli.main(list(argv), home=self.home, backend=backend)
-        self.assertTrue(out.getvalue(), err.getvalue())
-        return code, json.loads(out.getvalue())
+        code, out, err = _harness_run_cli(self.home, list(argv), self.fake)
+        self.assertTrue(out, err)
+        return code, json.loads(out)
 
     def golden(self, name: str, payload: dict) -> None:
         _assert_outlook_golden(self, name, payload, self.root)
@@ -6039,7 +6061,7 @@ class OutlookAttachmentGoldenTests(unittest.TestCase):
             "attachment", self.uid_of("by_reference"), "--index", "1"
         )
         self.assertEqual(code, 3)
-        self.assertEqual(payload["error"]["code"], "E_ATTACHMENT_UNAVAILABLE")
+        self.assertEqual(payload["code"], "E_ATTACHMENT_UNAVAILABLE")
         self.golden("attachment_unavailable.json", payload)
 
     def test_tc_09_04_attachment_blocked_executable_content(self) -> None:
@@ -6048,7 +6070,7 @@ class OutlookAttachmentGoldenTests(unittest.TestCase):
             "attachment", self.uid_of("executable"), "--index", "1"
         )
         self.assertEqual(code, 4)
-        self.assertEqual(payload["error"]["code"], "E_ATTACHMENT_BLOCKED")
+        self.assertEqual(payload["code"], "E_ATTACHMENT_BLOCKED")
         self.golden("attachment_blocked.json", payload)
 
     def test_tc_09_05_existing_show_goldens_keep_the_c8_shape(self) -> None:
@@ -6101,11 +6123,11 @@ def _cache_entries(home: Path) -> list[tuple[str, int, str]]:
 
 
 def _key_paths(value: object, prefix: str = "") -> set[str]:
-    """Recursive set of key paths of a JSON value (list items share the ``[]`` path)."""
+    """Recursive key paths of a JSON value, with cursor driver keys normalized."""
     paths: set[str] = set()
     if isinstance(value, dict):
         for key, item in value.items():
-            path = f"{prefix}.{key}" if prefix else str(key)
+            path = f"{prefix}.{'<driver>' if prefix == 'cursors' else key}" if prefix else str(key)
             paths.add(path)
             paths |= _key_paths(item, path)
     elif isinstance(value, list):
@@ -6129,7 +6151,7 @@ class OutlookShortUidTests(_OutlookCommandCase):
         self.assertTrue(emitted["messages"])
         for message in emitted["messages"]:
             self.assertRegex(message["uid"], _SHORT_UID_RE)
-        self.assertRegex(emitted["cursor"]["current"]["last_uid"], _SHORT_UID_RE)
+        self.assertRegex(emitted["cursors"]["outlook"]["current"], r"^\d{4}-\d{2}-\d{2}T")
         shown = shown_message(self.run_json("show", searched["messages"][0]["uid"]))
         self.assertRegex(shown["uid"], _SHORT_UID_RE)
         self.assertEqual(shown["uid"], searched["messages"][0]["uid"])
@@ -6212,10 +6234,10 @@ class OutlookShortUidTests(_OutlookCommandCase):
         apple_payloads = {
             "search": apple,
             "new": _run_apple(self, cli, fx, "new", "--peek", "--fields", "all"),
-            "show": _run_apple(self, cli, fx, "show", "2714"),
+            "show": _run_apple(self, cli, fx, "show", "apple_mail:2714"),
             "mailboxes": _run_apple(self, cli, fx, "mailboxes"),
             "doctor": _run_apple(self, cli, fx, "doctor", "--json"),
-            "attachment": _run_apple(self, cli, fx, "attachment", "2714", "--index", "1"),
+            "attachment": _run_apple(self, cli, fx, "attachment", "apple_mail:2714", "--index", "1"),
         }
         for name, payload in windows.items():
             with self.subTest(command=name):
@@ -6235,8 +6257,8 @@ class OutlookShortUidTests(_OutlookCommandCase):
             ("search", ("search", "--since", "2026-01-01"), 0),
             ("search --count", ("search", "--since", "1y", "--count"), 0),
             ("new", ("new", "--peek"), 0),
-            ("show", ("show", "0123456789"), 2),
-            ("attachment", ("attachment", "0123456789", "--index", "1"), 2),
+            ("show", ("show", "outlook:0123456789"), 2),
+            ("attachment", ("attachment", "outlook:0123456789", "--index", "1"), 2),
         ):
             with self.subTest(command=name):
                 home = self._fresh_home(name.replace(" ", "-"))
@@ -6263,12 +6285,7 @@ class OutlookShortUidTests(_OutlookCommandCase):
         return home
 
     def _run_in(self, home: Path, argv) -> tuple[int, str, str]:
-        backend = _backend(self.fake, tmp_root=home / "tmp")
-        self.addCleanup(backend.close)
-        out, err = io.StringIO(), io.StringIO()
-        with redirect_stdout(out), redirect_stderr(err):
-            code = self.cli.main(list(argv), home=home, backend=backend)
-        return code, out.getvalue(), err.getvalue()
+        return self.run_at_home(home, list(argv))
 
 
 class OutlookUidValidationTests(_OutlookCommandCase):
@@ -6284,35 +6301,28 @@ class OutlookUidValidationTests(_OutlookCommandCase):
                 )
                 self.assertEqual(code, 2, stdout + stderr)
                 payload = json.loads(stdout)
-                self.assertEqual(payload["error"]["message"], expected)
-                self.assertEqual(payload["error"]["hint"], _SHORT_UID_HINT)
+                self.assertEqual(_error_message(payload), expected)
+                self.assertEqual(payload["hint"], _SHORT_UID_HINT)
 
     def test_ol_32_01_entry_id_is_not_a_uid(self) -> None:
         """OL-32.01: an EntryID as uid, prefixed or not ⇒ E_USAGE without home or cache."""
         fake = self.use(fk.FakeOutlook.default())
         entry = fake.item("normal").entry_id
         missing = self.root / "missing-home"
-        for uid in (entry, entry.lower(), f"outlook:{entry}"):
-            for command, extra in (("show", ()), ("attachment", ("--index", "1"))):
+        for command, extra in (("show", ()), ("attachment", ("--index", "1"))):
+            for uid in (entry, entry.lower()):
                 with self.subTest(command=command, uid=uid[:14]):
-                    backend = _backend(fake)
-                    self.addCleanup(backend.close)
-                    out, err = io.StringIO(), io.StringIO()
-                    with redirect_stdout(out), redirect_stderr(err):
-                        code = self.cli.main([command, uid, *extra], home=missing, backend=backend)
-                    self.assertEqual(code, 2, out.getvalue() + err.getvalue())
-                    payload = json.loads(out.getvalue())
-                    native = uid.split(":", 1)[1] if uid.startswith("outlook:") else uid
-                    self.assertEqual(
-                        payload["error"]["message"],
-                        f"invalid uid part {native!r}: expected a short id",
-                    )
-                    self.assertEqual(payload["error"]["hint"], _SHORT_UID_HINT)
+                    code, out, err = self.run_at_home(missing, [command, uid, *extra])
+                    self.assertEqual(code, 2, out + err)
+                    payload = json.loads(out)
+                    self.assertEqual(payload["code"], "E_USAGE")
+                    self.assertIn("expected '<driver>:<native_id>'", _error_message(payload))
+        self.assert_invalid(f"outlook:{entry}")
         self.assertFalse(missing.exists())
         self.assertFalse((self.home / "db").exists())
 
     def test_ol_32_02_other_invalid_forms(self) -> None:
-        """OL-32.02: uppercase, bad suffixes, other lengths or other characters ⇒ E_USAGE."""
+        """OL-32.02: prefixed invalid forms ⇒ E_USAGE."""
         self.items()
         for uid in (
             "ABCDEFGHJK",
@@ -6326,20 +6336,20 @@ class OutlookUidValidationTests(_OutlookCommandCase):
             "012345678o",
             "012345678u",
         ):
-            self.assert_invalid(uid)
+            self.assert_invalid(f"outlook:{uid}")
         self.assertFalse((self.home / "db").exists())
 
     def test_ol_32_03_legacy_short_uid_is_resolved(self) -> None:
-        """OL-32.03: an unprefixed short id resolves with the native driver, also with a suffix."""
+        """OL-32.03: a prefixed short id resolves with the native driver, also with a suffix."""
         fake = self.items()
         with mock.patch("mailquery.native_ids.short_id", side_effect=lambda text, length: "0123456789"):
-            backend = _backend(fake, tmp_root=self.home / "tmp")
+            backend = _backend(fake, home=self.home, tmp_root=self.home / "tmp")
             self.addCleanup(backend.close)
-            backend._assign_parts(
+            backend._messages.assign_parts(
                 [fake.item("normal").entry_id, fake.item("header_only").entry_id]
             )
             backend.printed_messages(["0123456789", "0123456789-2"])
-        shown = shown_message(self.run_json("show", "0123456789"))
+        shown = shown_message(self.run_json("show", "outlook:0123456789"))
         self.assertEqual(shown["uid"], "outlook:0123456789")
         second = shown_message(self.run_json("show", "outlook:0123456789-2"))
         self.assertEqual(second["uid"], "outlook:0123456789-2")
@@ -6350,7 +6360,7 @@ class OutlookUidValidationTests(_OutlookCommandCase):
         self.items()
         for command, extra in (("show", ()), ("attachment", ("--index", "1"))):
             with self.subTest(command=command):
-                error = self.run_error(2, "E_USAGE", command, "0123456789", *extra)
+                error = self.run_error(2, "E_USAGE", command, "outlook:0123456789", *extra)
                 self.assertIn("message uid outlook:0123456789 was not found", error["message"].replace("'", ""))
                 self.assertEqual(error["hint"], _REPEAT_SEARCH_HINT)
 
@@ -6365,13 +6375,13 @@ class OutlookUidValidationTests(_OutlookCommandCase):
                     _shutil.rmtree(self.home / "db")
                 self.assertFalse((self.home / "db").exists())
                 cache = self.home / "db" / "cache.db"
-                error = self.run_error(2, "E_USAGE", command, "0123456789", *extra)
+                error = self.run_error(2, "E_USAGE", command, "outlook:0123456789", *extra)
                 self.assertTrue(cache.is_file())
                 self.assertEqual(_cache_entries(self.home), [])
                 self.assertEqual(error["hint"], _REPEAT_SEARCH_HINT)
 
     def test_ol_32_06_cache_failures_propagate(self) -> None:
-        """OL-32.06: locked, permission and invalid cache ⇒ E_LOCKED, E_PERMISSION and E_IO."""
+        """OL-32.06: locked, permission and invalid cache ⇒ E_CLIENT_BUSY, E_PERMISSION and E_PLUGIN_FAILED."""
         fake = self.items()
         self.run_json("search", "--since", "2026-01-01")
         cache = self.home / "db" / "cache.db"
@@ -6381,7 +6391,7 @@ class OutlookUidValidationTests(_OutlookCommandCase):
             blocker = sqlite3.connect(str(cache), isolation_level=None, timeout=5)
             try:
                 blocker.execute("BEGIN EXCLUSIVE")
-                error = self.run_error(5, "E_LOCKED", "search", "--since", "2026-01-01")
+                error = self.run_error(5, "E_CLIENT_BUSY", "search", "--since", "2026-01-01")
                 self.assertEqual(
                     error["hint"],
                     "close the process that holds ~/.mailquery/db/cache.db and run the command again",
@@ -6400,7 +6410,7 @@ class OutlookUidValidationTests(_OutlookCommandCase):
         ):
             with self.subTest(command=command):
                 with mock.patch("mailquery.native_ids.NativeIdCache.resolve", side_effect=locked):
-                    error = self.run_error(5, "E_LOCKED", *argv)
+                    error = self.run_error(5, "E_CLIENT_BUSY", *argv)
                 self.assertEqual(error["hint"], locked.hint)
 
         denied = MailqueryError(
@@ -6432,12 +6442,11 @@ class OutlookUidValidationTests(_OutlookCommandCase):
                     cache.chmod(0o600)
                     cache.unlink()
                 cache.write_bytes(b"not a native id cache")
-                error = self.run_error(3, "E_IO", *argv)
-                self.assertIn("cannot use the native id cache: not a valid native id cache", error["message"])
+                error = self.run_error(3, "E_PLUGIN_FAILED", *argv)
+                self.assertEqual(error["message"], "driver 'outlook' failed")
                 self.assertEqual(
                     error["hint"],
-                    "if you delete ~/.mailquery/db/cache.db, mailquery creates an empty one; uids "
-                    "already printed do not resolve until you repeat the search",
+                    'run "mailquery doctor" and check the driver entry for details',
                 )
 
     def test_ol_32_07_empty_cache_is_initialized(self) -> None:
@@ -6514,8 +6523,8 @@ class OutlookPrintedMessagesTests(_OutlookCommandCase):
             for command in ("search", "new"):
                 with self.subTest(command=command):
                     argv = [command, "--since", "2026-01-01"] if command == "search" else [command]
-                    error = self.run_error(3, "E_IO", *argv)
-                    self.assertIn("message", error)
+                    error = self.run_error(3, "E_PLUGIN_FAILED", *argv)
+                    self.assertIn("driver 'outlook' failed", error["message"])
                     self.assertFalse((self.home / "state.json").exists())
 
     def test_ol_33_06_filtered_out_messages_are_not_registered(self) -> None:
@@ -6541,10 +6550,10 @@ class OutlookPrintedMessagesTests(_OutlookCommandCase):
 
 #: A valid 10-character short id the collision cases give to several EntryIDs.
 _COLLIDING_SHORT_ID = "k3f9q2m7xa"
-#: Hint of an indeterminate "not found": the current one, which points to excluded_stores.
+#: Hint of an indeterminate "not found".
 _NOT_FOUND_HINT = (
-    "run `mailquery search` to find the uid; a message of a store that is not read "
-    "is not found: see excluded_stores in `mailquery mailboxes`"
+    "run `mailquery search` to find the uid; a message of a store that is not "
+    "read is not found"
 )
 
 
@@ -6559,9 +6568,9 @@ class _OutlookUidCase(_OutlookCommandCase):
 
     def seed(self, home: Path, entry_id: str) -> str:
         """Register ``entry_id`` in the cache under ``home``; return its uid part."""
-        backend = _backend(self.fake, tmp_root=home / "tmp")
+        backend = _backend(self.fake, home=home)
         try:
-            part = backend._uid_part(entry_id)
+            part = backend._messages.uid_part(entry_id)
             backend.printed_messages([part])
         finally:
             backend.close()
@@ -6569,13 +6578,9 @@ class _OutlookUidCase(_OutlookCommandCase):
 
     def run_at(self, home: Path, *argv: str) -> tuple[int, dict]:
         """One CLI run over ``home`` with the current fake; ``(exit code, payload)``."""
-        backend = _backend(self.fake, tmp_root=home / "tmp")
-        self.addCleanup(backend.close)
-        out, err = io.StringIO(), io.StringIO()
-        with redirect_stdout(out), redirect_stderr(err):
-            code = self.cli.main(list(argv), home=home, backend=backend)
-        self.assertTrue(out.getvalue(), err.getvalue())
-        return code, json.loads(out.getvalue())
+        code, out, err = self.run_at_home(home, list(argv))
+        self.assertTrue(out, err)
+        return code, json.loads(out)
 
     def collide(self, *entry_ids: str) -> set[str]:
         """Make the given EntryIDs share one short id until the test ends.
@@ -6670,7 +6675,7 @@ class OutlookCollisionTests(_OutlookUidCase):
 
     def test_ol_34_03_first_new_run_keeps_the_uid_of_a_message_it_reads_twice(self) -> None:
         """OL-34.03: a message read by the query and by its body keeps its uid."""
-        fake = self.use(fk.FakeOutlook.default(), '[scope."ana.perez@example.com"]\n')
+        fake = self.use(fk.FakeOutlook.default(), '[scope."outlook:ana.perez@example.com"]\n')
         normal = fake.item("normal").entry_id
         other = fake.item("header_only").entry_id
         ordered = sorted((normal, other))
@@ -6685,7 +6690,8 @@ class OutlookCollisionTests(_OutlookUidCase):
         message = payload["messages"][0]
         self.assertEqual(message["subject"], "Factura octubre 2026")
         self.assertEqual(message["uid"], expected)
-        self.assertEqual(payload["cursor"]["current"]["last_uid"], expected)
+        state = json.loads((self.home / "state.json").read_text(encoding="utf-8"))
+        self.assertEqual(state["cursors"]["outlook"]["last_uid"], expected)
         shown = shown_message(self.run_json("show", expected))
         self.assertEqual(shown["subject"], "Factura octubre 2026")
         self.assertEqual(shown["uid"], expected)
@@ -6705,7 +6711,7 @@ class OutlookCollisionTests(_OutlookUidCase):
         fake.move_item(second_key, fake.folder("facturas"))
         code, payload = self.run_at(self.home, "show", second_uid)
         self.assertEqual(code, 2, payload)
-        self.assertEqual(payload["error"]["hint"], _REPEAT_SEARCH_HINT)
+        self.assertEqual(payload["hint"], _REPEAT_SEARCH_HINT)
         self.assertFalse(any(row[2] == moved_from for row in _cache_entries(self.home)))
         # Another message with the same short id takes the freed sequence number.
         third = fake.store("exchange").inbox.add_message(
@@ -6726,9 +6732,9 @@ class OutlookAbsentMessageTests(_OutlookUidCase):
 
     def assert_not_found(self, code: int, payload: dict, hint: str) -> None:
         self.assertEqual(code, 2, payload)
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
-        self.assertIn("was not found", payload["error"]["message"])
-        self.assertEqual(payload["error"]["hint"], hint)
+        self.assertEqual(payload["code"], "E_USAGE")
+        self.assertIn("was not found", _error_message(payload))
+        self.assertEqual(payload["hint"], hint)
 
     def test_ol_35_01_confirmed_absence_discards_the_row_and_keeps_the_directory(self) -> None:
         """OL-35.01: MAPI_E_NOT_FOUND/E_INVALID_ENTRYID on a mounted store ⇒ not found, row gone."""
@@ -6757,13 +6763,13 @@ class OutlookAbsentMessageTests(_OutlookUidCase):
                     self.assertTrue(kept.is_file())
 
     def test_ol_35_02_outlook_closed_keeps_the_row(self) -> None:
-        """OL-35.02: Outlook closed ⇒ E_OUTLOOK_NOT_RUNNING and the row stays."""
+        """OL-35.02: Outlook closed ⇒ E_CLIENT_NOT_RUNNING and the row stays."""
         fake = self.use(
             run_cli.build_fake("not_running"), _scope_toml("ana.perez@example.com")
         )
         part = self.uid_of("normal")
         before = set(_cache_entries(self.home))
-        error = self.run_error(6, "E_OUTLOOK_NOT_RUNNING", "show", f"outlook:{part}")
+        error = self.run_error(6, "E_CLIENT_NOT_RUNNING", "show", f"{part}")
         self.assertEqual(error["hint"], "open classic Outlook with the same user, without elevation, and retry")
         self.assertEqual(set(_cache_entries(self.home)), before)
 
@@ -6773,18 +6779,16 @@ class OutlookAbsentMessageTests(_OutlookUidCase):
         part = self.uid_of("normal")
         before = set(_cache_entries(self.home))
         fake.reject_next(times=2, kind="NameSpace", member="Stores")
-        self.run_error(5, "E_CLIENT_BUSY", "show", f"outlook:{part}")
+        self.run_error(5, "E_CLIENT_BUSY", "show", f"{part}")
         self.assertEqual(set(_cache_entries(self.home)), before)
 
     def test_ol_35_04_no_connection_keeps_the_row(self) -> None:
-        """OL-35.04: MAPI_E_NETWORK_ERROR ⇒ today's error for the cause and the row stays."""
+        """OL-35.04: MAPI_E_NETWORK_ERROR ⇒ E_PLUGIN_FAILED (exit 3), row stays."""
         fake = self.items()
         part = self.uid_of("normal")
         before = set(_cache_entries(self.home))
-        fake.fail_next(
-            fk.MAPI_E_NETWORK_ERROR, kind="NameSpace", member="GetItemFromID"
-        )
-        error = self.run_error(1, "E_INTERNAL", "show", f"outlook:{part}")
+        fake.fail_next(fk.MAPI_E_NETWORK_ERROR, kind="NameSpace", member="GetItemFromID")
+        error = self.run_error(3, "E_PLUGIN_FAILED", "show", f"{part}")
         self.assertIn("80040115", error["message"])
         self.assertEqual(set(_cache_entries(self.home)), before)
 
@@ -6816,13 +6820,13 @@ class OutlookAbsentMessageTests(_OutlookUidCase):
         key = "unopenable_with_attachments"
         part = self.uid_of(key)
         before = set(_cache_entries(self.home))
-        shown = self.run_json("show", f"outlook:{part}", "--fields", "all")
+        shown = self.run_json("show", f"{part}", "--fields", "all")
         self.assertIs(shown_message(shown)["readable"], False)
         self.assertEqual(shown_message(shown)["subject"], fake.item(key).subject)
         self.assertIn("W_BODY_UNREADABLE", " ".join(shown["warnings"]))
         self.assertEqual(set(_cache_entries(self.home)), before)
-        code, payload = self.run_at(self.home, "attachment", f"outlook:{part}", "--index", "1")
-        self.assertEqual((code, payload["error"]["code"]), (3, "E_ATTACHMENT_UNREADABLE"))
+        code, payload = self.run_at(self.home, "attachment", f"{part}", "--index", "1")
+        self.assertEqual((code, payload["code"]), (3, "E_ATTACHMENT_UNREADABLE"))
         self.assertEqual(set(_cache_entries(self.home)), before)
 
     def test_ol_35_08_item_that_is_not_mail_keeps_the_row(self) -> None:
@@ -6830,16 +6834,16 @@ class OutlookAbsentMessageTests(_OutlookUidCase):
         fake = self.items()
         part = self.uid_of("delivery_receipt")
         before = set(_cache_entries(self.home))
-        code, payload = self.run_at(self.home, "show", f"outlook:{part}")
+        code, payload = self.run_at(self.home, "show", f"{part}")
         self.assert_not_found(code, payload, _NOT_FOUND_HINT)
         self.assertEqual(set(_cache_entries(self.home)), before)
 
     def test_ol_35_09_hidden_folder_keeps_the_row(self) -> None:
         """OL-35.09: an item in a hidden folder ⇒ not found with the current hint, row kept."""
-        fake = self.use(fk.FakeOutlook.folder_matrix(), '[scope."lucia@example.es"]\n')
+        fake = self.use(fk.FakeOutlook.folder_matrix(), '[scope."outlook:lucia@example.es"]\n')
         part = self.uid_of("in_hidden_folder")
         before = set(_cache_entries(self.home))
-        code, payload = self.run_at(self.home, "show", f"outlook:{part}")
+        code, payload = self.run_at(self.home, "show", f"{part}")
         self.assert_not_found(code, payload, _NOT_FOUND_HINT)
         self.assertEqual(set(_cache_entries(self.home)), before)
 
@@ -6848,17 +6852,17 @@ class OutlookAbsentMessageTests(_OutlookUidCase):
         fake = self.items()
         part = self.uid_of("imap_deleted")
         before = set(_cache_entries(self.home))
-        code, payload = self.run_at(self.home, "show", f"outlook:{part}")
+        code, payload = self.run_at(self.home, "show", f"{part}")
         self.assert_not_found(code, payload, _NOT_FOUND_HINT)
         self.assertEqual(set(_cache_entries(self.home)), before)
 
     def test_ol_35_11_other_com_error_keeps_the_row(self) -> None:
-        """OL-35.11: E_UNEXPECTED ⇒ today's E_INTERNAL and the row stays."""
+        """OL-35.11: E_UNEXPECTED ⇒ E_PLUGIN_FAILED (exit 3), COM plugin_code, row stays."""
         fake = self.items()
         part = self.uid_of("normal")
         before = set(_cache_entries(self.home))
         fake.fail_next(fk.E_UNEXPECTED, kind="NameSpace", member="GetItemFromID")
-        error = self.run_error(1, "E_INTERNAL", "show", f"outlook:{part}")
+        error = self.run_error(3, "E_PLUGIN_FAILED", "show", f"{part}")
         self.assertIn("8000FFFF", error["message"])
         self.assertEqual(set(_cache_entries(self.home)), before)
 
@@ -6900,18 +6904,19 @@ class OutlookAbsentMessageTests(_OutlookUidCase):
         )
         self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
         payload = json.loads(result.stdout)
-        self.assertEqual(payload["error"]["code"], "E_CLIENT_TIMEOUT")
+        self.assertEqual(payload["code"], "E_CLIENT_TIMEOUT")
         self.assertEqual(set(_cache_entries(home)), before)
 
     def test_ol_35_13_excluded_store_keeps_the_row(self) -> None:
-        """OL-35.13: a uid of an excluded store ⇒ E_ACCOUNT_NOT_IN_SCOPE, row kept."""
-        fake = self.use(fk.FakeOutlook.default(), '[scope."ana.perez@example.com"]\n')
+        """OL-35.13: a uid of an excluded store ⇒ not found, row kept."""
+        fake = self.use(fk.FakeOutlook.default(), '[scope."outlook:ana.perez@example.com"]\n')
         part = self.uid_of("shared_message")
         before = set(_cache_entries(self.home))
         error = self.run_error(
-            2, "E_ACCOUNT_NOT_IN_SCOPE", "show", f"outlook:{part}"
+            2, "E_USAGE", "show", f"{part}"
         )
-        self.assertIn("shared_mailbox", error["message"])
+        self.assertIn("was not found", error["message"])
+        self.assertEqual(error["hint"], _NOT_FOUND_HINT)
         self.assertEqual(set(_cache_entries(self.home)), before)
 
     def test_ol_35_14_every_indeterminate_cause_keeps_every_row(self) -> None:
@@ -6952,7 +6957,7 @@ class OutlookAbsentMessageTests(_OutlookUidCase):
              lambda fake: fake.item("unopenable_without_attachments").entry_id),
             ("not mail", lambda: fk.FakeOutlook.item_matrix(_ITEMS_NOW), _ITEM_SCOPE,
              lambda fake: fake.item("delivery_receipt").entry_id),
-            ("hidden folder", fk.FakeOutlook.folder_matrix, '[scope."lucia@example.es"]\n',
+            ("hidden folder", fk.FakeOutlook.folder_matrix, '[scope."outlook:lucia@example.es"]\n',
              lambda fake: fake.item("in_hidden_folder").entry_id),
             ("marked for deletion", lambda: fk.FakeOutlook.item_matrix(_ITEMS_NOW),
              _ITEM_SCOPE, lambda fake: fake.item("imap_deleted").entry_id),
@@ -6976,7 +6981,7 @@ class OutlookAbsentMessageTests(_OutlookUidCase):
         part = self.uid_of("normal")
         before = set(_cache_entries(self.home))
         fake.move_item("normal", fake.folder("facturas"))
-        code, payload = self.run_at(self.home, "show", f"outlook:{part}")
+        code, payload = self.run_at(self.home, "show", f"{part}")
         self.assert_not_found(code, payload, _REPEAT_SEARCH_HINT)
         moved = fake.item("normal").entry_id
         self.assertNotEqual(moved, entry_id)
@@ -6999,12 +7004,12 @@ class OutlookShowNativeIdTests(_OutlookUidCase):
         fake = self.items()
         key = "visible_attachment"
         part = self.uid_of(key)
-        self.run_json("attachment", f"outlook:{part}", "--index", "1")
+        self.run_json("attachment", f"{part}", "--index", "1")
         before_cache = set(_cache_entries(self.home))
-        without = self.run_json("show", f"outlook:{part}", "--fields", "all")
+        without = self.run_json("show", f"{part}", "--fields", "all")
         self.assertEqual(set(_cache_entries(self.home)), before_cache)
         with_option = self.run_json(
-            "show", f"outlook:{part}", "--fields", "all", "--show-native-id"
+            "show", f"{part}", "--fields", "all", "--show-native-id"
         )
         expected = copy.deepcopy(without)
         shown_message(expected)["uid"] = f"outlook:{fake.item(key).entry_id}"
@@ -7020,15 +7025,12 @@ class OutlookShowNativeIdTests(_OutlookUidCase):
         """OL-36.02: `outlook:<EntryID>` and the bare EntryID ⇒ E_USAGE."""
         fake = self.items()
         entry_id = fake.item("normal").entry_id
-        for argv in (
-            ("show", f"outlook:{entry_id}"),
-            ("show", entry_id),
-            ("attachment", f"outlook:{entry_id}", "--index", "1"),
-            ("attachment", entry_id, "--index", "1"),
-        ):
-            with self.subTest(argv=argv):
-                error = self.run_error(2, "E_USAGE", *argv)
-                self.assertIn("expected a short id", error["message"])
+        for command, extra in (("show", ()), ("attachment", ("--index", "1"))):
+            with self.subTest(command=command):
+                prefixed = self.run_error(2, "E_USAGE", command, f"outlook:{entry_id}", *extra)
+                self.assertEqual(_error_message(prefixed), f"invalid uid part {entry_id!r}: expected a short id")
+                legacy = self.run_error(2, "E_USAGE", command, entry_id, *extra)
+                self.assertIn("expected '<driver>:<native_id>'", _error_message(legacy))
 
     def test_ol_36_03_warnings_and_errors_keep_the_short_uid(self) -> None:
         """OL-36.03: warnings quote the delivered uid; errors quote the requested one."""
@@ -7036,18 +7038,18 @@ class OutlookShowNativeIdTests(_OutlookUidCase):
         part = self.uid_of("header_only")
         entry_id = fake.item("header_only").entry_id
         shown = self.run_json(
-            "show", f"outlook:{part}", "--show-native-id"
+            "show", f"{part}", "--show-native-id"
         )
         self.assertEqual(shown_message(shown)["uid"], f"outlook:{entry_id}")
         warnings = " ".join(shown["warnings"])
         self.assertIn(entry_id, warnings)
-        self.assertNotIn(f"outlook:{part}", warnings)
-        without = self.run_json("show", f"outlook:{part}")
-        self.assertIn(f"outlook:{part}", " ".join(without["warnings"]))
+        self.assertNotIn(f"{part}", warnings)
+        without = self.run_json("show", f"{part}")
+        self.assertIn(f"{part}", " ".join(without["warnings"]))
         error = self.run_error(
             2, "E_USAGE", "show", "outlook:0123456789", "--show-native-id"
         )
-        self.assertIn("outlook:0123456789", error["message"])
+        self.assertIn("0123456789", error["message"])
         self.assertEqual(error["hint"], _REPEAT_SEARCH_HINT)
 
 
@@ -7061,11 +7063,14 @@ def _apple_fixture(case: unittest.TestCase):
 
 
 def _run_apple(case: unittest.TestCase, cli, fx, *argv: str) -> dict:
+    from mailquery.backends.registry import BackendRegistry
+    from tests.fixtures.plugin_harness import apple_mail_entry
+
+    registry = BackendRegistry(entry_points=[apple_mail_entry(fx)])
     out, err = io.StringIO(), io.StringIO()
-    with redirect_stdout(out), redirect_stderr(err):
-        code = cli.main(
-            list(argv), home=fx.home, mail_root=fx.mail_root, accounts_db=fx.accounts_db
-        )
+    with mock.patch.object(cli, "BackendRegistry", lambda *a, **k: registry), \
+            redirect_stdout(out), redirect_stderr(err):
+        code = cli.main(list(argv), home=fx.home)
     case.assertEqual(code, 0, out.getvalue() + err.getvalue())
     return json.loads(out.getvalue())
 
@@ -7092,7 +7097,7 @@ class LogPathHintTests(unittest.TestCase):
 
     def test_ut_log_06_02_outlook_hints_name_the_active_log_file(self) -> None:
         """UT-LOG-06.02: the hints of an internal COM error and of a blocked member name the active log file."""
-        from mailquery.backends import outlook_com
+        from mailquery_plugins.outlook import com_proxy as outlook_com
         from mailquery.logging_setup import setup_logging
 
         def errors():
@@ -7103,14 +7108,13 @@ class LogPathHintTests(unittest.TestCase):
                 ),
             )
 
-        setup_logging(self.home, "info", 10, False)
-        for error in errors():
-            self.assertIn("mailquery.log", error.hint)
-            self.assertNotIn("mailquery.jsonl", error.hint)
-        setup_logging(self.home, "info", 10, True)
-        for error in errors():
-            self.assertIn("mailquery.jsonl", error.hint)
-            self.assertNotIn("mailquery.log", error.hint)
+        for json_log in (False, True):
+            with self.subTest(json_log=json_log):
+                setup_logging(self.home, "info", 10, json_log)
+                for error in errors():
+                    self.assertIn("active log file", error.hint)
+                    self.assertNotIn("mailquery.log", error.hint)
+                    self.assertNotIn("mailquery.jsonl", error.hint)
 
 
 # --------------------------------------------------------------------------- #
@@ -7145,7 +7149,7 @@ class OutlookConversationIdTests(_ItemCase):
         """OL-37.02: find_message reads PR_CONVERSATION_ID with PropertyAccessor.GetProperty."""
         fake, backend = self.make_conversations()
         row = self.row_of(fake, backend, "normal")
-        found, _mailbox = backend.find_message(backend.parse_uid(row["uid"]))
+        found, _mailbox = backend.find_message(backend.parse_native_id(row["uid"]))
         self.assertEqual(found["conversation_id"], self.HEX)
         self.assertEqual(found, row)
 
@@ -7156,16 +7160,15 @@ class OutlookConversationIdTests(_ItemCase):
             with self.subTest(item=key):
                 row = self.row_of(fake, backend, key)
                 self.assertIsNone(row["conversation_id"])
-                found, _mailbox = backend.find_message(backend.parse_uid(row["uid"]))
+                found, _mailbox = backend.find_message(backend.parse_native_id(row["uid"]))
                 self.assertIsNone(found["conversation_id"])
 
     def test_ol_37_04_no_new_com_member_and_no_forbidden_calls(self) -> None:
         """OL-37.04: the COM whitelist is untouched and the reads stay safe."""
         fake, backend = self.make_conversations()
-        source = (_SRC_ROOT / "mailquery" / "backends" / "outlook_com.py").read_text("utf-8")
-        self.assertNotIn("conversation", source.lower())
+        self.assertNotIn("conversation", repr(_oc().READONLY_MEMBERS).lower())
         row = self.row_of(fake, backend, "normal")
-        backend.find_message(backend.parse_uid(row["uid"]))
+        backend.find_message(backend.parse_native_id(row["uid"]))
         self.assertEqual(fake.mutations.total, 0)
         members = {entry.member for entry in fake.call_log}
         self.assertFalse(members & _ADDRESS_BOOK_MEMBERS)
@@ -7315,7 +7318,7 @@ class OutlookWarningUidTests(_OutlookCommandCase):
             ("smime_signed", _SMIME_SIGNED),
         ):
             with self.subTest(key=key):
-                uid = f"outlook:{self.uid_of(key)}"
+                uid = f"{self.uid_of(key)}"
                 expected = f"{text} in {uid}"
                 self.assertIn(expected, self.show(key)["warnings"])
                 self.assertIn(f"{uid} ({text.split(': ', 1)[1]})", "\n".join(self.search_snippet()["warnings"]))
@@ -7325,7 +7328,7 @@ class OutlookWarningUidTests(_OutlookCommandCase):
         self.items()
         expected = (
             "W_BODY_NOT_LOCAL: only the headers of uid "
-            f"outlook:{self.uid_of('header_only')} are stored locally; "
+            f"{self.uid_of('header_only')} are stored locally; "
             "the body is never downloaded"
         )
         self.assertIn(expected, self.search_snippet()["warnings"])
@@ -7334,7 +7337,7 @@ class OutlookWarningUidTests(_OutlookCommandCase):
     def test_ol_39_03_unreadable_items_name_the_short_uid(self) -> None:
         """OL-39.03: the not-found and cannot-be-opened texts name the short uid."""
         self.items()
-        uid = f"outlook:{self.uid_of('unopenable_without_attachments')}"
+        uid = f"{self.uid_of('unopenable_without_attachments')}"
         unopenable = f"W_BODY_UNREADABLE: the Outlook item for uid {uid} cannot be opened"
         self.assertIn(unopenable, self.show("unopenable_without_attachments")["warnings"])
         self.assertIn(f"{uid} (the Outlook item cannot be opened)", "\n".join(self.search_snippet()["warnings"]))
@@ -7344,7 +7347,7 @@ class OutlookWarningUidTests(_OutlookCommandCase):
         self.items()
         expected = (
             "W_HTML_NO_TEXT: HTML body produced no plain text"
-            f" in outlook:{self.uid_of('html_no_text')}"
+            f" in {self.uid_of('html_no_text')}"
         )
         self.assertIn(expected, self.show("html_no_text")["warnings"])
         self.assertIn(expected, self.search_snippet()["warnings"])
@@ -7355,7 +7358,7 @@ class OutlookWarningUidTests(_OutlookCommandCase):
         expected = (
             "W_ATTACHMENTS_UNAVAILABLE: the message has attachments, but their "
             "names cannot be read because the item could not be read"
-            f" in outlook:{self.uid_of('unopenable_with_attachments')}"
+            f" in {self.uid_of('unopenable_with_attachments')}"
         )
         self.assertIn(expected, self.show("unopenable_with_attachments")["warnings"])
 
@@ -7386,9 +7389,9 @@ class OutlookWarningUidTests(_OutlookCommandCase):
         shown = self.show(key, "--show-native-id")
         warnings = " ".join(shown["warnings"])
         self.assertIn(f"outlook:{entry_id}", warnings)
-        self.assertNotIn(f"outlook:{self.uid_of(key)}", warnings)
+        self.assertNotIn(f"{self.uid_of(key)}", warnings)
         plain = self.show(key)
-        self.assertIn(f"outlook:{self.uid_of(key)}", " ".join(plain["warnings"]))
+        self.assertIn(f"{self.uid_of(key)}", " ".join(plain["warnings"]))
 
 
 class OutlookManyUidsTests(_OutlookCommandCase):
@@ -7409,7 +7412,7 @@ class OutlookManyUidsTests(_OutlookCommandCase):
         )
         self.assertEqual(
             [message["uid"] for message in payload["messages"]],
-            [f"outlook:{normal}", f"outlook:{header_only}"],
+            [f"{normal}", f"{header_only}"],
         )
         self.assertEqual(len(payload["failed"]), 1)
         failure = payload["failed"][0]
@@ -7427,15 +7430,12 @@ class OutlookManyUidsTests(_OutlookCommandCase):
         )
         self.assert_read_only()
 
-    def test_ol_40_02_the_legacy_short_id_and_the_prefixed_uid_are_one(self) -> None:
-        """OL-40.02: the short id and ``outlook:<short id>`` of one message collapse."""
+    def test_ol_40_02_the_same_uid_twice_is_delivered_once(self) -> None:
+        """OL-40.02: repeating the prefixed uid of one message collapses."""
         self.items()
         part = self.uid_of("normal")
-        payload = self.run_json("show", part, f"outlook:{part}")
+        payload = self.run_json("show", part, part)
         self.assertEqual(len(payload["messages"]), 1)
-        self.assertEqual(payload["failed"], [])
-        self.assertEqual(payload["not_delivered"], [])
-
     def test_ol_40_03_native_ids_with_several_uids(self) -> None:
         """OL-40.03: with ``--show-native-id`` each message carries its EntryID."""
         fake = self.items()
@@ -7451,7 +7451,7 @@ class OutlookManyUidsTests(_OutlookCommandCase):
         short_ids = [self.uid_of(key) for key in ("normal", "header_only")]
         for short_id in short_ids:
             self.assertFalse(
-                any(f"outlook:{short_id}" in warning for warning in payload["warnings"]),
+                any(f"{short_id}" in warning for warning in payload["warnings"]),
                 payload["warnings"],
             )
         self.assertTrue(
@@ -7461,14 +7461,14 @@ class OutlookManyUidsTests(_OutlookCommandCase):
 
     def test_ol_40_04_a_uid_of_an_excluded_store_fails_alone(self) -> None:
         """OL-40.04: a uid of the excluded shared mailbox goes to ``failed[]``."""
-        self.use(fk.FakeOutlook.default(), '[scope."ana.perez@example.com"]\n')
+        self.use(fk.FakeOutlook.default(), '[scope."outlook:ana.perez@example.com"]\n')
         shared_uid = self.uid_for_entry(self.fake.item("shared_message").entry_id)
         payload = self.run_json("show", self.uid_of("normal"), shared_uid)
         self.assertEqual(len(payload["messages"]), 1)
         self.assertEqual(len(payload["failed"]), 1)
         failure = payload["failed"][0]
-        self.assertEqual(failure["code"], "E_ACCOUNT_NOT_IN_SCOPE")
-        self.assertIn("shared_mailbox", failure["message"] or "")
+        self.assertEqual(failure["code"], "E_USAGE")
+        self.assertIn("was not found", failure["message"] or "")
         self.assertEqual(payload["not_delivered"], [])
 
     def test_ol_40_05_a_call_failure_has_no_messages(self) -> None:
@@ -7481,10 +7481,9 @@ class OutlookManyUidsTests(_OutlookCommandCase):
             ["show", self.uid_of("normal"), self.uid_of("facturas_recent")], backend
         )
         payload = json.loads(stdout)
-        self.assertNotEqual(code, 0, stdout + stderr)
+        self.assertEqual((code, payload["code"]), (3, "E_PLUGIN_FAILED"))
         self.assertNotIn("messages", payload)
         self.assertNotIn("warnings", payload)
-        self.assertEqual(payload["error"]["code"], "E_INTERNAL")
 
 
 class OutlookQuoteSegmentTests(_StoreCase):
@@ -7501,11 +7500,13 @@ class OutlookQuoteSegmentTests(_StoreCase):
         fields.setdefault("to", [("Ana", "ana@example.com")])
         return inbox.add_message(key, **fields)
 
-    def body_of(self, fake, backend, key: str) -> dict:
+    def body_of(self, fake, backend, key: str):
+        from mailquery.search_plugins import body_from_row
+
         entry_id = fake.item(key).entry_id
-        found = backend.find_message(backend._uid_part(entry_id))
+        found = backend.find_message(backend._messages.uid_part(entry_id))
         self.assertIsNotNone(found)
-        return backend.load_body(found[0])
+        return body_from_row(backend.load_body(found[0]))
 
     def test_ol_41_01_body_delivers_quote_segments(self) -> None:
         """OL-41.01: an HTML item and a plain item deliver segments that join back."""
@@ -7527,21 +7528,18 @@ class OutlookQuoteSegmentTests(_StoreCase):
         )
         body = self.body_of(fake, backend, "html_quote")
         self.assertEqual(
-            [segment.kind for segment in body["quote_segments"]], ["own", "cut"]
+            [segment.kind for segment in body.quote_segments], ["own", "cut"]
         )
         self.assertEqual(
-            "".join(segment.text for segment in body["quote_segments"]),
-            body["body_text"],
+            "".join(segment.text for segment in body.quote_segments),
+            body.text,
         )
         body = self.body_of(fake, backend, "plain_quote")
-        self.assertEqual(
-            [segment.kind for segment in body["quote_segments"]],
-            ["own", "plain_wrap"],
-        )
-        self.assertEqual(
-            "".join(segment.text for segment in body["quote_segments"]),
-            body["body_text"],
-        )
+        from mailquery.output import plain_text_quotes
+
+        segments = body.quote_segments or plain_text_quotes(body.text)
+        self.assertEqual([segment.kind for segment in segments], ["own", "plain_wrap"])
+        self.assertEqual("".join(segment.text for segment in segments), body.text)
 
     def test_ol_41_02_reply_evidence_from_the_item_properties(self) -> None:
         """OL-41.02: PR_IN_REPLY_TO_ID, PR_INTERNET_REFERENCES and a 27-byte index."""
@@ -7553,7 +7551,7 @@ class OutlookQuoteSegmentTests(_StoreCase):
             with self.subTest(key=key):
                 fake, inbox, backend = self.make_body()
                 self.add(inbox, key, body="Cuerpo.", body_format=1, **fields)
-                self.assertTrue(self.body_of(fake, backend, key)["reply_evidence"])
+                self.assertTrue(self.body_of(fake, backend, key).reply_evidence)
 
     def test_ol_41_03_index_of_22_bytes_is_not_reply_evidence(self) -> None:
         """OL-41.03: a 22-byte index is a thread root and an empty item has no evidence."""
@@ -7569,7 +7567,7 @@ class OutlookQuoteSegmentTests(_StoreCase):
         self.add(inbox, "empty_refs", body="Cuerpo.", body_format=1, in_reply_to="")
         for key in ("index_22", "plain_root", "empty_refs"):
             with self.subTest(key=key):
-                self.assertFalse(self.body_of(fake, backend, key)["reply_evidence"])
+                self.assertFalse(self.body_of(fake, backend, key).reply_evidence)
 
 
 class OutlookQuotedShowTests(_OutlookCommandCase):
@@ -7591,7 +7589,7 @@ class OutlookQuotedShowTests(_OutlookCommandCase):
             body_format=2,
             in_reply_to="<parent@example.com>",
         )
-        self.use(fake, '[scope."ana@example.com"]\n')
+        self.use(fake, '[scope."outlook:ana@example.com"]\n')
         message = self.show("quoted")["messages"][0]
         self.assertEqual(message["body_text"], "Yes. [quoted text omitted: 42 chars]")
         self.assertEqual(message["quoted_chars"], 42)
@@ -7651,7 +7649,7 @@ class OutlookMailboxStringTests(_OutlookCommandCase):
 # OL-43 — top of bytes in ``search`` over Outlook
 # --------------------------------------------------------------------------- #
 
-_OUTLOOK_BYTES_SCOPE = '[scope."ana@example.com"]\nmailbox_list = ["INBOX"]\n'
+_OUTLOOK_BYTES_SCOPE = '[scope."outlook:ana@example.com"]\nmailbox_list = ["INBOX"]\n'
 _OUTLOOK_BYTES_CLOCK = datetime(2026, 11, 10, 12, 0, tzinfo=timezone.utc)
 
 

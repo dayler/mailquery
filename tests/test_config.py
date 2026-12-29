@@ -20,9 +20,7 @@ from unittest import mock
 from pathlib import Path
 
 from mailquery import cli
-from mailquery.accounts import AccountLabel
-from mailquery.backends.apple_mail import AppleMailBackend
-from mailquery.backends.registry import INTERNAL_CAPABILITIES, package_version
+from mailquery.backends.registry import package_version
 from mailquery.config import (
     APP_HOME_SUBDIRS,
     AttachmentsConfig,
@@ -44,7 +42,9 @@ from mailquery.config import (
     resolve_scope,
 )
 from mailquery.errors import MailqueryError, exit_code_for
-from mailquery.store import Mailbox
+from mailquery_plugins.apple_mail import AppleMailBackend
+from mailquery_plugins.apple_mail.accounts import AccountLabel
+from mailquery_plugins.apple_mail.store import Mailbox
 
 from tests.fixtures.make_fixtures import (
     ACCOUNT_GMAIL,
@@ -55,6 +55,7 @@ from tests.fixtures.make_fixtures import (
     build_store,
     write_config,
 )
+from tests.fixtures.plugin_harness import apple_mail_entry
 
 ACCOUNT_ICLOUD_ALT = "AAAAAAAA-0000-4000-8000-000000000009"
 ACCOUNT_MISSING = "DDDDDDDD-0000-4000-8000-000000000004"
@@ -130,9 +131,8 @@ def _fake_mailboxes() -> tuple[Mailbox, ...]:
 class _FakeBackend:
     """Fake ``MailBackend``: the protocol v1 methods that ``resolve_scope`` uses."""
 
-    driver = "apple_mail"
+    driver, capabilities = "apple_mail", {"accepts_uuid_prefix": True}
     plugin_api = 1
-    capabilities = dict(INTERNAL_CAPABILITIES["apple_mail"])
 
     def __init__(
         self,
@@ -145,10 +145,6 @@ class _FakeBackend:
         self._labels = labels
         if driver is not None:
             self.driver = driver
-
-    @property
-    def labels_available(self) -> bool:
-        return self._labels.available
 
     def accounts(self) -> list[dict]:
         rows: list[dict] = []
@@ -171,9 +167,6 @@ class _FakeBackend:
 
     def mailboxes(self) -> list[dict]:
         return [_row(mailbox) for mailbox in self._mailboxes]
-
-    def excluded_stores(self) -> list[dict]:
-        return []
 
     def resolve_mailbox(self, account_uuid: str, ref: str) -> dict | None:
         needle = ref.strip().casefold()
@@ -243,7 +236,6 @@ class _PluginBackend:
     driver = PLUGIN_DRIVER
     plugin_api = 1
     capabilities = dict(PLUGIN_CAPABILITIES)
-    labels_available = True
 
     def __init__(
         self,
@@ -261,9 +253,6 @@ class _PluginBackend:
     def mailboxes(self) -> list[dict]:
         self.calls.append("mailboxes")
         return [dict(mailbox) for mailbox in self._mailboxes]
-
-    def excluded_stores(self) -> list[dict]:
-        return []
 
     def resolve_mailbox(self, account_uuid: str, ref: str) -> dict | None:
         needle = ref.strip().casefold()
@@ -283,39 +272,21 @@ class _ExcludedBackend:
     """Fake Outlook driver whose declared label is an excluded store (PRD 15.3)."""
 
     driver = "outlook"
-    plugin_api = 1
-    capabilities = dict(INTERNAL_CAPABILITIES["outlook"])
-    labels_available = True
-
-    EXCLUDED = {
-        "label": "Exchange shared (Soporte)",
-        "path": "\\\\nas01\\backup\\soporte.pst",
-        "reason": "shared_mailbox",
-    }
+    EXCLUDED_LABEL = "Exchange shared (Soporte)"
 
     def accounts(self) -> list[dict]:
         return [
             {
                 "uuid": None,
-                "label": self.EXCLUDED["label"],
+                "label": self.EXCLUDED_LABEL,
                 "email": None,
                 "local": False,
-                "excluded": dict(self.EXCLUDED),
+                "excluded_reason": "shared_mailbox",
             }
         ]
 
     def mailboxes(self) -> list[dict]:
         return []
-
-    def excluded_stores(self) -> list[dict]:
-        return [dict(self.EXCLUDED)]
-
-    def resolve_mailbox(self, account_uuid: str, ref: str) -> dict | None:
-        return None
-
-    @staticmethod
-    def parse_native_id(native_id: str) -> str:
-        return native_id
 
 
 def _plugin_accounts() -> list[dict]:
@@ -396,9 +367,23 @@ class _FakeLabels:
         label = self.get(account_uuid)
         return label.label if label is not None else account_uuid
 
+    def unavailable_warning(self) -> str:
+        return "account labels are unavailable"
 
-def _config(*scopes: tuple[str, tuple[str, ...]]) -> Config:
-    entries = tuple(ScopeEntry(key=key, mailbox_list=tuple(refs)) for key, refs in scopes)
+
+def _scope(
+    ref: str, driver: str = "apple_mail", refs: tuple[str, ...] = ()
+) -> ScopeEntry:
+    return ScopeEntry(
+        key=f"{driver}:{ref}",
+        mailbox_list=tuple(refs),
+        driver=driver,
+        account=ref,
+    )
+
+
+def _config(*scopes: tuple[str, tuple[str, ...]], driver: str = "apple_mail") -> Config:
+    entries = tuple(_scope(key, driver, tuple(refs)) for key, refs in scopes)
     return Config(home=Path(tempfile.gettempdir()), scopes=entries)
 
 
@@ -544,10 +529,10 @@ max_scan = 10000
 default_limit = 200
 lookback = "15min"
 
-[scope."{ICLOUD_LABEL}"]
+[scope."apple_mail:{ICLOUD_LABEL}"]
 mailbox_list = ["Facturas", "Archivo"]
 
-[scope."{ACCOUNT_GMAIL}"]
+[scope."apple_mail:{ACCOUNT_GMAIL}"]
 """
         config = self._load(content)
         self.assertEqual(config.logging, LoggingConfig(level="debug", max_size_mb=14))
@@ -556,8 +541,8 @@ mailbox_list = ["Facturas", "Archivo"]
         self.assertEqual(
             config.scopes,
             (
-                ScopeEntry(key=ICLOUD_LABEL, mailbox_list=("Facturas", "Archivo")),
-                ScopeEntry(key=ACCOUNT_GMAIL, mailbox_list=()),
+                _scope(ICLOUD_LABEL, refs=("Facturas", "Archivo")),
+                _scope(ACCOUNT_GMAIL),
             ),
         )
         self.assertTrue(config.has_scopes)
@@ -568,15 +553,15 @@ mailbox_list = ["Facturas", "Archivo"]
         self.assertEqual(config.logging, LoggingConfig())
 
     def test_scope_entry_without_mailbox_list_observes_inbox_only(self) -> None:
-        config = self._load(f'[scope."{GMAIL_LABEL}"]\n')
-        self.assertEqual(config.scopes, (ScopeEntry(key=GMAIL_LABEL, mailbox_list=()),))
+        config = self._load(f'[scope."apple_mail:{GMAIL_LABEL}"]\n')
+        self.assertEqual(config.scopes, (_scope(GMAIL_LABEL),))
 
     def test_toml_inline_table_scope_is_accepted(self) -> None:
-        content = f'scope = {{ "{GMAIL_LABEL}" = {{ mailbox_list = ["[Gmail]/Important"] }} }}\n'
+        content = f'scope = {{ "apple_mail:{GMAIL_LABEL}" = {{ mailbox_list = ["[Gmail]/Important"] }} }}\n'
         config = self._load(content)
         self.assertEqual(
             config.scopes,
-            (ScopeEntry(key=GMAIL_LABEL, mailbox_list=("[Gmail]/Important",)),),
+            (_scope(GMAIL_LABEL, refs=("[Gmail]/Important",)),),
         )
 
     def test_lookback_minimum_and_maximum(self) -> None:
@@ -607,7 +592,7 @@ mailbox_list = ["Facturas", "Archivo"]
             ("[runtime.logging]\nverbose = true\n", "verbose"),
             ("[commands.search]\nlimit = 3\n", "limit"),
             ("[commands.new]\npeek = true\n", "peek"),
-            ("[scope.\"x\"]\nextra = 1\n", "extra"),
+            ("[scope.\"apple_mail:x\"]\nextra = 1\n", "extra"),
         )
         for content, needle in cases:
             with self.subTest(content=content):
@@ -637,10 +622,10 @@ mailbox_list = ["Facturas", "Archivo"]
             ('[commands.new]\nlookback = "10s"\n', "duration"),
             ('[commands.new]\nlookback = "2d"\n', "duration out of range"),
             ("[commands.new]\nlookback = 10\n", "lookback"),
-            ('[scope."x"]\nmailbox_list = "Facturas"\n', "mailbox_list"),
-            ('[scope."x"]\nmailbox_list = [1]\n', "mailbox_list[0]"),
-            ('[scope."x"]\nmailbox_list = [""]\n', "must not be empty"),
-            ('[scope]\nx = "oops"\n', "[scope"),
+            ('[scope."apple_mail:x"]\nmailbox_list = "Facturas"\n', "mailbox_list"),
+            ('[scope."apple_mail:x"]\nmailbox_list = [1]\n', "mailbox_list[0]"),
+            ('[scope."apple_mail:x"]\nmailbox_list = [""]\n', "must not be empty"),
+            ('[scope."apple_mail:x"]\nx = "oops"\n', "[scope"),
             ('scope = "oops"\n', "scope"),
             ("logging = true\n", "logging"),
         )
@@ -819,13 +804,13 @@ class ResolveScopeTests(_ErrorAssertions):
         self.assertEqual(error.code, "E_CONFIG_ACCOUNT_UNKNOWN")
 
     def test_labels_unavailable_rejects_labels_and_emails(self) -> None:
+        """Without account labels, labels and emails are unknown accounts."""
         self.backend = _FakeBackend(_fake_mailboxes(), _fake_labels(available=False))
         for key in (ICLOUD_LABEL, "fixture@gmail.com"):
             with self.subTest(key=key):
                 error = self._resolve_error(_config((key, ()),))
-                self.assertEqual(error.code, "E_ACCOUNT_LABELS_UNAVAILABLE")
+                self.assertEqual(error.code, "E_CONFIG_ACCOUNT_UNKNOWN")
                 self.assertIn(key, error.message)
-                self.assertIn("UUID", error.hint)
 
     def test_labels_unavailable_still_resolves_uuid_and_prefix(self) -> None:
         self.backend = _FakeBackend(_fake_mailboxes(), _fake_labels(available=False))
@@ -946,14 +931,14 @@ class FixtureScopeResolutionTests(unittest.TestCase):
         cls.fx.cleanup()
 
     def _open_store(self):
-        from mailquery.store import open_store
+        from mailquery_plugins.apple_mail.store import open_store
 
-        store = open_store(self.fx.mail_root, tmp_root=self.fx.root / "tmp")
+        store = open_store(mail_root=self.fx.mail_root, tmp_root=self.fx.root / "tmp")
         self.addCleanup(store.close)
         return store
 
     def _open_labels(self, db_path: Path | None = None):
-        from mailquery.accounts import AccountLabels
+        from mailquery_plugins.apple_mail.accounts import AccountLabels
 
         return AccountLabels(
             self.fx.accounts_db if db_path is None else db_path,
@@ -964,7 +949,7 @@ class FixtureScopeResolutionTests(unittest.TestCase):
         store = self._open_store()
         labels = self._open_labels()
         self.assertTrue(labels.available)
-        scopes = resolve_scope(load_config(self.fx.home), AppleMailBackend(store, labels))
+        scopes = resolve_scope(load_config(self.fx.home), AppleMailBackend(store=store, labels=labels))
         by_uuid = {scope.account_uuid: scope for scope in scopes}
         self.assertEqual(set(by_uuid), {ACCOUNT_ICLOUD, ACCOUNT_GMAIL, ACCOUNT_LOCAL})
         icloud = by_uuid[ACCOUNT_ICLOUD]
@@ -984,28 +969,25 @@ class FixtureScopeResolutionTests(unittest.TestCase):
         self.assertFalse(labels.available)
         config = Config(
             home=self.fx.home,
-            scopes=(ScopeEntry(key=ACCOUNT_ICLOUD), ScopeEntry(key=ACCOUNT_GMAIL)),
+            scopes=(_scope(ACCOUNT_ICLOUD), _scope(ACCOUNT_GMAIL)),
         )
-        scopes = resolve_scope(config, AppleMailBackend(store, labels))
+        scopes = resolve_scope(config, AppleMailBackend(store=store, labels=labels))
         self.assertEqual([scope.account_uuid for scope in scopes], [ACCOUNT_ICLOUD, ACCOUNT_GMAIL])
         self.assertEqual(scopes[0].account_label, ACCOUNT_ICLOUD)
         self.assertIsNone(scopes[0].account_email)
         self.assertTrue(scopes[0].mailboxes[0]["is_inbox"])
 
     def _backend_with_extra_labels(self) -> AppleMailBackend:
-        # The accounts database knows accounts that have no folders in the store.
+        # Labels-only accounts are visible even without folders in the store.
         store = self._open_store()
-        return AppleMailBackend(store, _fake_labels())
+        return AppleMailBackend(store=store, labels=_fake_labels())
 
-    def test_label_of_an_account_without_folders_is_unknown_and_lists_every_label(self) -> None:
+    def test_label_of_an_account_without_folders_resolves_without_mailboxes(self) -> None:
         backend = self._backend_with_extra_labels()
-        with self.assertRaises(MailqueryError) as context:
-            resolve_scope(_config((MISSING_LABEL, ()),), backend)
-        error = context.exception
-        self.assertEqual(error.code, "E_CONFIG_ACCOUNT_UNKNOWN")
-        self.assertIn(MISSING_LABEL, error.hint)
-        self.assertIn(ICLOUD_ALT_LABEL, error.hint)
-        self.assertIn(GMAIL_LABEL, error.hint)
+        scopes = resolve_scope(_config((MISSING_LABEL, ()),), backend)
+        self.assertEqual(scopes[0].account_uuid, ACCOUNT_MISSING)
+        self.assertEqual(scopes[0].account_label, MISSING_LABEL)
+        self.assertEqual(scopes[0].mailboxes, ())
 
     def test_shared_email_is_ambiguous_across_every_label_entry(self) -> None:
         # ICLOUD_ALT has no folders in the store, yet it still makes the email ambiguous.
@@ -1018,11 +1000,11 @@ class FixtureScopeResolutionTests(unittest.TestCase):
         self.assertIn(ICLOUD_ALT_LABEL, error.hint)
         self.assertIn(ACCOUNT_ICLOUD_ALT, error.hint)
 
-    def test_uuid_of_an_account_without_folders_is_unknown(self) -> None:
+    def test_uuid_of_an_account_without_folders_resolves_from_labels(self) -> None:
         backend = self._backend_with_extra_labels()
-        with self.assertRaises(MailqueryError) as context:
-            resolve_scope(_config((ACCOUNT_MISSING, ()),), backend)
-        self.assertEqual(context.exception.code, "E_CONFIG_ACCOUNT_UNKNOWN")
+        scopes = resolve_scope(_config((ACCOUNT_MISSING, ()),), backend)
+        self.assertEqual([scope.account_uuid for scope in scopes], [ACCOUNT_MISSING])
+        self.assertEqual(scopes[0].mailboxes, ())
 
 
 # --------------------------------------------------------------------------- #
@@ -1081,17 +1063,12 @@ class DriverScopeSchemaTests(_DriverConfigCase):
         self.assertEqual(scopes[0].account_uuid, ACCOUNT_ICLOUD)
         self.assertEqual([mailbox["name"] for mailbox in scopes[0].mailboxes], ["INBOX", "Facturas"])
 
-    def test_ut_drv_01_02_unprefixed_block_uses_the_platform_native_driver(self) -> None:
-        """UT-DRV-01.02: an unprefixed key keeps using the native driver of the platform."""
-        config = self._load(f'[scope."{ICLOUD_LABEL}"]\n')
-        entry = config.scopes[0]
-        self.assertIsNone(entry.driver)
-        self.assertIsNone(entry.account)
-        self.assertEqual(entry.account_ref, ICLOUD_LABEL)
-        self.assertEqual(declared_drivers(config, native="apple_mail"), ("apple_mail",))
-        scopes = resolve_scope(config, self.backend)
-        self.assertEqual(scopes[0].driver, "apple_mail")
-        self.assertEqual(scopes[0].account_uuid, ACCOUNT_ICLOUD)
+    def test_ut_drv_01_02_unprefixed_block_is_rejected(self) -> None:
+        """UT-DRV-01.02: an unprefixed scope key is E_CONFIG_INVALID."""
+        error = self._load_error(
+            f'[scope."{ICLOUD_LABEL}"]\n', "E_CONFIG_INVALID"
+        )
+        self.assertIn("prefix", error.message)
 
     def test_ut_drv_01_03_account_label_with_colon_needs_the_explicit_prefix(self) -> None:
         """UT-DRV-01.03: a label containing ':' works with its prefix; without it is E_DRIVER_UNKNOWN."""
@@ -1217,17 +1194,13 @@ class DriverAccountResolutionTests(_DriverConfigCase):
         self.assertIn("acct-b", error.hint)
 
     def test_ut_drv_02_04_excluded_store_is_reported_without_aborting(self) -> None:
-        """UT-DRV-02.04: Outlook excluded store ⇒ W_STORE_EXCLUDED entry, no abort (PRD 15.3)."""
+        """UT-DRV-02.04: an Outlook account with excluded_reason is skipped without aborting."""
         backend = _ExcludedBackend()
         config = self._load(
-            f'[scope."outlook:{_ExcludedBackend.EXCLUDED["label"]}"]\n', installed=("outlook",)
+            f'[scope."outlook:{_ExcludedBackend.EXCLUDED_LABEL}"]\n', installed=("outlook",)
         )
-        excluded: list[dict] = []
-        scopes = resolve_scope(config, backend, excluded=excluded)
+        scopes = resolve_scope(config, backend)
         self.assertEqual(scopes, [])
-        self.assertEqual(excluded, [dict(_ExcludedBackend.EXCLUDED)])
-        self.assertEqual(excluded[0]["label"], _ExcludedBackend.EXCLUDED["label"])
-        self.assertEqual(excluded[0]["path"], _ExcludedBackend.EXCLUDED["path"])
 
 
 # --------------------------------------------------------------------------- #
@@ -1239,7 +1212,7 @@ class DriverInScopeTests(_DriverConfigCase):
     """UT-DRV-03 — a driver installed but not declared stays out of scope (AC-03)."""
 
     def _native_config(self):
-        return self._load(f'[scope."{ICLOUD_LABEL}"]\n')
+        return self._load(f'[scope."apple_mail:{ICLOUD_LABEL}"]\n')
 
     def test_ut_drv_03_01_data_scopes_do_not_query_an_undeclared_driver(self) -> None:
         """UT-DRV-03.01: only declared drivers are queried; an undeclared plugin is never called."""
@@ -1248,14 +1221,14 @@ class DriverInScopeTests(_DriverConfigCase):
         scopes = resolve_scope(config, self.backend, drivers={PLUGIN_DRIVER: plugin})
         self.assertEqual([scope.driver for scope in scopes], ["apple_mail"])
         self.assertEqual(plugin.calls, [])
-        self.assertEqual(declared_drivers(config, native="apple_mail"), ("apple_mail",))
+        self.assertEqual(declared_drivers(config), ("apple_mail",))
 
     def test_ut_drv_03_02_helper_reports_account_not_in_scope_with_its_hint(self) -> None:
         """UT-DRV-03.02: the scope helper raises E_ACCOUNT_NOT_IN_SCOPE (exit 2) with the hint."""
         config = self._native_config()
-        self.assertFalse(driver_in_scope(config, PLUGIN_DRIVER, native="apple_mail"))
+        self.assertFalse(driver_in_scope(config, PLUGIN_DRIVER))
         with self.assertRaises(MailqueryError) as context:
-            require_driver_in_scope(config, PLUGIN_DRIVER, native="apple_mail")
+            require_driver_in_scope(config, PLUGIN_DRIVER)
         error = context.exception
         self.assertEqual(error.code, "E_ACCOUNT_NOT_IN_SCOPE")
         self.assertEqual(error.exit_code, 2)
@@ -1264,8 +1237,8 @@ class DriverInScopeTests(_DriverConfigCase):
         declared = self._load(
             f'[scope."{PLUGIN_DRIVER}:work"]\n', installed=("graph",)
         )
-        self.assertTrue(driver_in_scope(declared, PLUGIN_DRIVER, native="apple_mail"))
-        require_driver_in_scope(declared, PLUGIN_DRIVER, native="apple_mail")
+        self.assertTrue(driver_in_scope(declared, PLUGIN_DRIVER))
+        require_driver_in_scope(declared, PLUGIN_DRIVER)
 
     def test_ut_drv_03_03_uninstalled_prefix_is_driver_unknown(self) -> None:
         """UT-DRV-03.03: a prefix of a driver that is not installed ⇒ E_DRIVER_UNKNOWN (exit 2)."""
@@ -1397,20 +1370,14 @@ class ContentConfigTests(_DriverConfigCase):
         self._assert_error_before_the_store("commands = 1\n")
 
     def _assert_error_before_the_store(self, content: str) -> None:
-        """The CLI reports the config error instead of a missing-store error."""
+        """The CLI reports the config error before opening any driver."""
         write_config(self.home, content)
-        with tempfile.TemporaryDirectory() as tmp:
-            missing_mail_root = Path(tmp) / "missing-mail"
-            stdout = io.StringIO()
-            with contextlib.redirect_stdout(stdout):
-                code = cli.main(
-                    ["search", "--since", "7d"],
-                    home=self.home,
-                    mail_root=missing_mail_root,
-                )
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            code = cli.main(["search", "--since", "7d"], home=self.home)
         payload = json.loads(stdout.getvalue())
         self.assertEqual(code, 2)
-        self.assertEqual(payload["error"]["code"], "E_CONFIG_INVALID")
+        self.assertEqual(payload["code"], "E_CONFIG_INVALID")
 
 
 class LockConfigTests(_DriverConfigCase):
@@ -1581,7 +1548,7 @@ class AttachmentTimeoutConfigTests(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.home = Path(self._tmp.name) / "home"
-        self.addCleanup(cli._close_logging_handlers)
+        self.addCleanup(cli.close_logging_handlers)
 
     def _load(self, content: str) -> AttachmentsConfig:
         write_config(self.home, content)
@@ -1624,23 +1591,21 @@ class AttachmentTimeoutConfigTests(unittest.TestCase):
             "max_count = 50\n", "max_count = 50\ntimeout_seconds = 180\n"
         )
         self.assertIn("timeout_seconds = 180", configured)
+        registry = cli.BackendRegistry(entry_points=[apple_mail_entry(fx)])
         outputs: dict[tuple[str, str], dict] = {}
         for label, config in (("base", DEFAULT_CONFIG), ("configured", configured)):
             for command, argv in (
                 ("search", ["search", "--since", "7d"]),
-                ("show", ["show", "2714"]),
+                ("show", ["show", "apple_mail:2714"]),
             ):
                 write_config(fx.home, config)
                 stdout, stderr = io.StringIO(), io.StringIO()
-                with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(
-                    stderr
+                with (
+                    mock.patch.object(cli, "BackendRegistry", lambda *a, **k: registry),
+                    contextlib.redirect_stdout(stdout),
+                    contextlib.redirect_stderr(stderr),
                 ):
-                    code = cli.main(
-                        argv,
-                        home=fx.home,
-                        mail_root=fx.mail_root,
-                        accounts_db=fx.accounts_db,
-                    )
+                    code = cli.main(argv, home=fx.home)
                 self.assertEqual(code, 0, stdout.getvalue() + stderr.getvalue())
                 payload = json.loads(stdout.getvalue())
                 payload.pop("generated_at", None)
@@ -1654,16 +1619,14 @@ class AttachmentTimeoutConfigTests(unittest.TestCase):
                 )
 
     def _assert_error_before_the_store(self, content: str, argv: list[str]) -> None:
-        """The CLI reports the config error instead of a missing-store error."""
+        """The CLI reports the config error before opening any driver."""
         write_config(self.home, content)
-        with tempfile.TemporaryDirectory() as tmp:
-            missing_mail_root = Path(tmp) / "missing-mail"
-            stdout = io.StringIO()
-            with contextlib.redirect_stdout(stdout):
-                code = cli.main(argv, home=self.home, mail_root=missing_mail_root)
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            code = cli.main(argv, home=self.home)
         payload = json.loads(stdout.getvalue())
         self.assertEqual(code, 2)
-        self.assertEqual(payload["error"]["code"], "E_CONFIG_INVALID")
+        self.assertEqual(payload["code"], "E_CONFIG_INVALID")
 
 
 # --------------------------------------------------------------------------- #

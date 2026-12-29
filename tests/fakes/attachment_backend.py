@@ -78,6 +78,7 @@ CAPABILITIES: dict[str, Any] = {
     "body_local": True,
     "attachments": "local",
     "native_order": "numeric",
+    "execution": "direct",
 }
 
 #: Bytes the double streams for each attachment by default (size does not matter).

@@ -31,11 +31,14 @@ from pathlib import Path
 from unittest import mock
 
 from mailquery import cli
-from mailquery.backends.apple_mail import AppleMailBackend
+from mailquery_plugins.apple_mail import AppleMailBackend
 from mailquery.backends.registry import BackendRegistry, package_version
 from mailquery.config import LockConfig, load_config
 from mailquery.search import DEFAULT_ROW_FIELDS, SEARCH_ROW_FIELDS
+from mailquery.native_ids import PluginNativeIds
+from mailquery.plugins import PLUGIN_API, PluginContext
 from mailquery.state import StateStore
+from mailquery_plugins.outlook import OutlookBackend
 from tests.fakes.plugin import (
     ACCOUNT_LABEL as PLUGIN_ACCOUNT_LABEL,
     DRIVER as PLUGIN_DRIVER,
@@ -101,16 +104,16 @@ DEFAULT_FIELDS = set(DEFAULT_ROW_FIELDS)
 BODY_FIELDS = {"available", "readable", "partial", "truncated"}
 ACCOUNT_FIELDS = {"uuid", "label", "email"}
 
-ICLOUD_ONLY_CONFIG = f'[scope."{ICLOUD_LABEL}"]\n'
-ICLOUD_FACTURAS_CONFIG = f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["Facturas"]\n'
+ICLOUD_ONLY_CONFIG = f'[scope."apple_mail:{ICLOUD_LABEL}"]\n'
+ICLOUD_FACTURAS_CONFIG = f'[scope."apple_mail:{ICLOUD_LABEL}"]\nmailbox_list = ["Facturas"]\n'
 ALL_MAIL_CONFIG = (
-    f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["Facturas", "Archivo"]\n\n'
-    f'[scope."{GMAIL_LABEL}"]\nmailbox_list = ["[Gmail]/All Mail"]\n\n'
-    f'[scope."{LOCAL_LABEL}"]\n'
+    f'[scope."apple_mail:{ICLOUD_LABEL}"]\nmailbox_list = ["Facturas", "Archivo"]\n\n'
+    f'[scope."apple_mail:{GMAIL_LABEL}"]\nmailbox_list = ["[Gmail]/All Mail"]\n\n'
+    f'[scope."apple_mail:{LOCAL_LABEL}"]\n'
 )
 TOO_LARGE_CONFIG = (
     "[commands.search]\nmax_scan = 100\n\n"
-    f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["Facturas"]\n'
+    f'[scope."apple_mail:{ICLOUD_LABEL}"]\nmailbox_list = ["Facturas"]\n'
 )
 NO_ACCOUNTS_CONFIG = "[runtime.logging]\nlevel = \"warning\"\n"
 BROKEN_CONFIG = "[commands.search]\nnot_a_key = 1\n"
@@ -118,11 +121,6 @@ BROKEN_CONFIG = "[commands.search]\nnot_a_key = 1\n"
 #: Disables ``[commands.search].max_age`` (the default ``"1y"`` would reject the wide
 #: ``--since 2000-01-01`` windows the full-store contract tests use).
 MAX_AGE_NONE = '[commands.search]\nmax_age = "none"\n'
-
-
-def _all_installed(driver: str) -> bool:
-    """``state.json`` driver check for the fixture commands (both built-ins installed)."""
-    return bool(driver)
 
 
 MESSAGE_DIR_RE = re.compile(r"(/attachments/[a-z0-9_]+/)([^/]+)")
@@ -147,7 +145,7 @@ def _normalize(value: object, root: Path) -> object:
         text = EMAIL_DATE_RE.sub("<EMAIL_DATE>", text)
         text = text.replace(str(root), "<ROOT>")
         # Goldens keep the package version as a placeholder.
-        text = text.replace(f"pkg {package_version()};", "pkg <VERSION>;")
+        text = re.sub(r"pkg [^;\s]+;", "pkg <VERSION>;", text)
         # Goldens use "/" on every OS: normalize separators after the root swap.
         text = text.replace("\\", "/")
         # Windows uses the stable 32-hex directory when the real cache path
@@ -236,10 +234,58 @@ def _insert_candidate_messages(fx, count: int = 130) -> None:
         connection.close()
 
 
+def _apple_mail_entry(fixture) -> FakeEntryPoint:
+    """Entry point of the real Apple Mail plugin over the fixture store, run inline."""
+    def factory(context):
+        backend = AppleMailBackend(
+            context, mail_root=fixture.mail_root, accounts_db=fixture.accounts_db
+        )
+        backend.capabilities = {**AppleMailBackend.capabilities, "execution": "direct"}
+        return backend
+
+    factory.driver, factory.plugin_api = "apple_mail", PLUGIN_API
+    factory.capabilities = {**AppleMailBackend.capabilities, "execution": "direct"}
+    factory.native_order = "numeric"
+    factory.check_compatibility = staticmethod(lambda: None)
+    return FakeEntryPoint("apple_mail", plugin=factory, version="3.0.0")
+
+
+def _outlook_entry(home: Path, fake) -> FakeEntryPoint:
+    """Entry point of the real Outlook plugin over the in-memory fake."""
+    def factory(context):
+        return OutlookBackend(
+            context,
+            outlook_app=fake,
+            registry=fake.registry,
+            security_center=fake.security_center,
+            pywin32=True,
+            tmp_root=home / "tmp",
+        )
+
+    factory.driver, factory.plugin_api = "outlook", PLUGIN_API
+    factory.capabilities = dict(OutlookBackend.capabilities)
+    factory.native_order = "text"
+    factory.check_compatibility = staticmethod(lambda: None)
+    return FakeEntryPoint("outlook", plugin=factory, version="3.0.0")
+
+
+def _outlook_seed_uid(home: Path, fake, key: str) -> str:
+    """Assign and register the uid of a fake Outlook item, returning ``outlook:<part>``."""
+    ids = PluginNativeIds(home, "outlook")
+    try:
+        entry_id = fake.item(key).entry_id
+        part = ids.assign([entry_id])[entry_id]
+        ids.register([entry_id])
+        return f"outlook:{part}"
+    finally:
+        ids.close()
+
+
 class IntegrationBase(unittest.TestCase):
     """Build one fixture store per test and drive ``cli.main`` with its paths."""
 
     config_text = DEFAULT_CONFIG
+    extra_entries: list = []
 
     def setUp(self) -> None:
         self.fx = build_store()
@@ -253,21 +299,25 @@ class IntegrationBase(unittest.TestCase):
     def configure(self, content: str) -> None:
         write_config(self.fx.home, content)
 
+    def entry_points(self) -> list:
+        return [_apple_mail_entry(self.fx), *self.extra_entries]
+
     def run_cli(
         self,
         *args: str,
         home: Path | None = None,
-        mail_root: Path | None = None,
-        accounts_db: Path | None = None,
     ) -> tuple[int, dict | None, str]:
+        registry = BackendRegistry(entry_points=self.entry_points())
         stdout = io.StringIO()
         stderr = io.StringIO()
-        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        with (
+            mock.patch.object(cli, "BackendRegistry", lambda *a, **k: registry),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
             code = cli.main(
                 list(args),
                 home=self.fx.home if home is None else home,
-                mail_root=self.fx.mail_root if mail_root is None else mail_root,
-                accounts_db=self.fx.accounts_db if accounts_db is None else accounts_db,
             )
         raw = stdout.getvalue()
         payload = json.loads(raw) if raw.strip() else None
@@ -295,20 +345,25 @@ class IntegrationBase(unittest.TestCase):
         self.assertEqual(code, expected_exit, f"unexpected exit for {args}: {payload} {stderr}")
         self.assertIsNotNone(payload)
         assert payload is not None
-        self.assertEqual(set(payload), {"ok", "command", "error"}, payload)
+        self.assertEqual(set(payload), {"ok", "command", "code", "errors", "hint"}, payload)
         self.assertIs(payload["ok"], False)
         # Error contract: no generated_at (PRD 12.5).
         self.assertNotIn("generated_at", payload)
-        error = payload["error"]
-        self.assertEqual(set(error), {"code", "message", "hint"})
-        self.assertIsInstance(error["code"], str)
-        self.assertTrue(error["code"].startswith("E_"))
-        self.assertIsInstance(error["message"], str)
-        self.assertIsInstance(error["hint"], str)
-        self.assertTrue(error["hint"], f"error {error['code']} must carry an actionable hint")
+        self.assertIsInstance(payload["code"], str)
+        self.assertTrue(payload["code"].startswith("E_"))
+        self.assertIsInstance(payload["errors"], list)
+        self.assertTrue(payload["errors"], payload)
+        for line in payload["errors"]:
+            self.assertIsInstance(line, str)
+            self.assertTrue(line, payload)
+            self.assertNotIn("\n", line)
+            self.assertIn(f"[{payload['code']}]", line) if line.startswith("core ") else None
+        self.assertTrue(
+            payload["hint"] is None or isinstance(payload["hint"], str), payload
+        )
         self.assertTrue(stderr.strip(), "errors also print a human summary on stderr")
         if expected_code is not None:
-            self.assertEqual(error["code"], expected_code)
+            self.assertEqual(payload["code"], expected_code)
         return payload
 
     # -- contract helpers ------------------------------------------------- #
@@ -389,20 +444,11 @@ class DoctorTest(IntegrationBase):
         self.assertIsInstance(checks, list)
         self.assertTrue(checks)
         names = [check["name"] for check in checks]
-        for required in (
-            "python",
-            "home",
-            "driver",
-            "store",
-            "envelope_index",
-            "schema",
-            "readonly_strategy",
-            "accounts_db",
-            "config",
-            "state",
-            "lock",
-        ):
+        for required in ("python", "home", "driver", "config", "state", "lock"):
             self.assertIn(required, names)
+        self.assertEqual(
+            [plugin["driver"] for plugin in payload["plugins"]], ["apple_mail"]
+        )
         for check in checks:
             self.assertTrue({"name", "ok", "detail"} <= set(check))
             self.assertIsInstance(check["ok"], bool)
@@ -415,13 +461,13 @@ class DoctorTest(IntegrationBase):
     def test_doctor_default_output_is_human_readable(self) -> None:
         stdout = io.StringIO()
         stderr = io.StringIO()
-        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-            code = cli.main(
-                ["doctor"],
-                home=self.fx.home,
-                mail_root=self.fx.mail_root,
-                accounts_db=self.fx.accounts_db,
-            )
+        registry = BackendRegistry(entry_points=self.entry_points())
+        with (
+            mock.patch.object(cli, "BackendRegistry", lambda *a, **k: registry),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = cli.main(["doctor"], home=self.fx.home)
         text = stdout.getvalue()
         self.assertEqual(code, 0)
         self.assertEqual(stderr.getvalue(), "")
@@ -429,7 +475,7 @@ class DoctorTest(IntegrationBase):
         self.assertIn("mailquery doctor - environment and read-only diagnosis", text)
         self.assertIn("Checks:", text)
         self.assertIn("[ok]", text)
-        self.assertIn("Result: 11/11 checks passed", text)
+        self.assertIn("Result: 12/12 checks passed", text)
         self.assertIn("mailquery doctor --json", text)
         self.assertNotIn('"checks"', text)
 
@@ -446,7 +492,6 @@ class MailboxesTest(IntegrationBase):
                 "command",
                 "generated_at",
                 "accounts",
-                "excluded_stores",
                 "warnings",
             },
         )
@@ -642,8 +687,8 @@ class SearchTest(IntegrationBase):
             "search", "--text", "invoice", expected_exit=2, expected_code="E_USAGE"
         )
         self.assertEqual(error["command"], "search")
-        self.assertIn("--since", error["error"]["message"])
-        self.assertIn("--since 3mo", error["error"]["hint"])
+        self.assertIn("--since", error["errors"][0])
+        self.assertIn("--since 3mo", error["hint"])
         self.run_ok("search", "--text", "invoice", "--since", "1d")
 
     def test_search_text_scan_too_large_is_rejected(self) -> None:
@@ -677,22 +722,23 @@ class NewTest(IntegrationBase):
             "last_date_received": int((self.fx.now - timedelta(hours=hours)).timestamp()),
             "last_uid": prefixed_uid(1),
             "lookback_seconds": 600,
+            "emitted_uids": [],
+            "updated_at": "",
         }
         write_state(
             self.fx.home,
             {
-                "schema": 2,
+                "schema": 3,
                 "updated_at": "",
                 "last_run": None,
-                "cursor": cursor,
-                "emitted_uids": [],
+                "cursors": {"apple_mail": cursor},
             },
         )
         return cursor
 
     def test_tc_01_05_first_run_emits_the_lookback_window(self) -> None:
         """TC-01.05: first run of ``new`` emits the [D - lookback, D] window (golden)."""
-        self.assertFalse(StateStore(self.fx.home, _all_installed).path.exists())
+        self.assertFalse(StateStore(self.fx.home).path.exists())
         payload = self.run_ok("new")
         self.assertEqual(payload["command"], "new")
         self.assertEqual(payload["count"], 2)
@@ -703,23 +749,20 @@ class NewTest(IntegrationBase):
             self.assert_message_shape(message)
         self.assertEqual(
             payload["warnings"][-1],
-            "W_FIRST_RUN: first run: emitted the messages received in the last "
+            "W_FIRST_RUN: first run for apple_mail: emitted the messages received in the last "
             "10min before the newest message",
         )
 
         expected_date = int((self.fx.now - timedelta(minutes=15)).timestamp())
-        cursor = payload["cursor"]
-        self.assertIsNone(cursor["previous"])
-        self.assertEqual(cursor["current"]["last_uid"], prefixed_uid(83170))
-        self.assertEqual(cursor["current"]["last_date_received"], expected_date)
-        self.assertEqual(cursor["current"]["lookback_seconds"], 600)
+        cursors = payload["cursors"]["apple_mail"]
+        self.assertIsNone(cursors["previous"])
+        self.assertRegex(cursors["current"], ISO_EXACT_RE)
 
-        state = StateStore(self.fx.home, _all_installed).load()
-        self.assertIsNotNone(state.cursor)
-        assert state.cursor is not None
-        self.assertEqual(state.cursor.last_uid, prefixed_uid(83170))
-        self.assertEqual(state.cursor.last_date_received, expected_date)
-        self.assertEqual(state.emitted_uids, (prefixed_uid(83160), prefixed_uid(83170)))
+        state = StateStore(self.fx.home).load()
+        cursor_state = state.cursors["apple_mail"]
+        self.assertEqual(cursor_state.last_uid, prefixed_uid(83170))
+        self.assertEqual(cursor_state.last_date_received, expected_date)
+        self.assertEqual(cursor_state.emitted_uids, (prefixed_uid(83160), prefixed_uid(83170)))
         self.assertEqual(state.last_run.command, "new")
         self.assert_golden("new_first_run.json", payload)
 
@@ -738,19 +781,19 @@ class NewTest(IntegrationBase):
         self.assertIs(payload["truncated"], False)
         for message in payload["messages"]:
             self.assert_message_shape(message)
-        cursor = payload["cursor"]
-        self.assertEqual(cursor["previous"], seeded)
-        self.assertEqual(cursor["current"]["last_uid"], prefixed_uid(83170))
+        cursors = payload["cursors"]["apple_mail"]
+        self.assertIsNotNone(cursors["previous"])
+        self.assertRegex(cursors["current"], ISO_EXACT_RE)
+
+        state = StateStore(self.fx.home).load()
+        cursor_state = state.cursors["apple_mail"]
+        self.assertEqual(cursor_state.last_uid, prefixed_uid(83170))
         self.assertEqual(
-            cursor["current"]["last_date_received"],
+            cursor_state.last_date_received,
             int((self.fx.now - timedelta(minutes=15)).timestamp()),
         )
-        self.assertEqual(cursor["current"]["lookback_seconds"], 600)
-
-        state = StateStore(self.fx.home, _all_installed).load()
-        assert state.cursor is not None
-        self.assertEqual(state.cursor.last_uid, prefixed_uid(83170))
-        self.assertEqual(set(state.emitted_uids), {prefixed_uid(83143), prefixed_uid(83150), prefixed_uid(83160), prefixed_uid(83170)})
+        self.assertEqual(cursor_state.lookback_seconds, 600)
+        self.assertEqual(set(cursor_state.emitted_uids), {prefixed_uid(83143), prefixed_uid(83150), prefixed_uid(83160), prefixed_uid(83170)})
         self.assertEqual(state.last_run.command, "new")
 
         again = self.run_ok("new")
@@ -766,10 +809,10 @@ class NewTest(IntegrationBase):
             [message["uid"] for message in peeked["messages"]],
             [prefixed_uid(83143), prefixed_uid(83150), prefixed_uid(83160), prefixed_uid(83170)],
         )
-        state = StateStore(self.fx.home, _all_installed).load()
-        assert state.cursor is not None
-        self.assertEqual(state.cursor.last_uid, prefixed_uid(1))
-        self.assertEqual(state.emitted_uids, ())
+        state = StateStore(self.fx.home).load()
+        cursor_state = state.cursors["apple_mail"]
+        self.assertEqual(cursor_state.last_uid, prefixed_uid(1))
+        self.assertEqual(cursor_state.emitted_uids, ())
 
         # A real run after the peek still emits the same window.
         emitted = self.run_ok("new")
@@ -787,9 +830,9 @@ class NewTest(IntegrationBase):
 class ShowTest(IntegrationBase):
     def test_tc_01_07_show_text_message_with_attachment(self) -> None:
         """TC-01.07: show of a text message with attachment (golden)."""
-        payload = self.run_ok("show", "2714")
+        payload = self.run_ok("show", prefixed_uid(2714))
         self.assertEqual(payload["command"], "show")
-        message = shown_message(self.run_ok("show", "2714", "--fields", "all"))
+        message = shown_message(self.run_ok("show", prefixed_uid(2714), "--fields", "all"))
         self.assertEqual(message["uid"], prefixed_uid(2714))
         self.assertEqual(message["message_id"], "<invoice-2714@fixture.example>")
         self.assertEqual(message["subject"], "Invoice 2026-10")
@@ -815,27 +858,27 @@ class ShowTest(IntegrationBase):
         self.assertIs(message["partial"], False)
         self.assertIs(message["readable"], True)
         self.assertIs(message["source"]["partial"], False)
-        self.assertEqual(Path(message["source"]["emlx_path"]).name, "2714.emlx")
+        self.assertEqual(Path(message["source"]["location"]).name, "2714.emlx")
         self.assert_golden("show_2714.json", payload)
 
     def test_tc_01_08_show_missing_emlx(self) -> None:
         """TC-01.08: show with a missing .emlx (golden)."""
-        payload = self.run_ok("show", "83170")
-        message = shown_message(self.run_ok("show", "83170", "--fields", "all"))
+        payload = self.run_ok("show", prefixed_uid(83170))
+        message = shown_message(self.run_ok("show", prefixed_uid(83170), "--fields", "all"))
         self.assertEqual(message["uid"], prefixed_uid(83170))
         self.assertIs(message["body_text"], "")
         self.assertIs(message["body_truncated"], False)
         self.assertEqual(message["attachments"], [])
         self.assertIs(message["readable"], False)
         self.assertIs(message["partial"], False)
-        self.assertIn(message["source"]["emlx_path"], (None, ""))
+        self.assertIn(message["source"]["location"], (None, ""))
         self.assert_warning(payload, "W_EMLX_MISSING")
         self.assert_golden("show_83170.json", payload)
 
     def test_tc_01_09_show_corrupt_emlx(self) -> None:
         """TC-01.09: show with a corrupt .emlx (golden)."""
-        payload = self.run_ok("show", "83180")
-        message = shown_message(self.run_ok("show", "83180", "--fields", "all"))
+        payload = self.run_ok("show", prefixed_uid(83180))
+        message = shown_message(self.run_ok("show", prefixed_uid(83180), "--fields", "all"))
         self.assertEqual(message["uid"], prefixed_uid(83180))
         self.assertIs(message["body_text"], "")
         self.assertIs(message["readable"], False)
@@ -843,7 +886,7 @@ class ShowTest(IntegrationBase):
         self.assert_golden("show_83180.json", payload)
 
     def test_show_partial_emlx(self) -> None:
-        payload = self.run_ok("show", "79658", "--fields", "all")
+        payload = self.run_ok("show", prefixed_uid(79658), "--fields", "all")
         message = shown_message(payload)
         self.assertEqual(message["uid"], prefixed_uid(79658))
         self.assertIs(message["partial"], True)
@@ -864,7 +907,7 @@ class ExtendedGoldenTest(IntegrationBase):
 
     def test_tc_01_10_show_smime_encrypted(self) -> None:
         """TC-01.10: show of the encrypted S/MIME message with attachment rows (golden)."""
-        payload = self.run_ok("show", "90110", "--fields", "all")
+        payload = self.run_ok("show", prefixed_uid(90110), "--fields", "all")
         message = shown_message(payload)
         self.assertEqual(message["uid"], prefixed_uid(90110))
         self.assertIs(message["has_attachments"], True)
@@ -874,7 +917,7 @@ class ExtendedGoldenTest(IntegrationBase):
         """TC-01.11: show of a uid in an undeclared account (golden)."""
         self.configure(ICLOUD_ONLY_CONFIG)
         payload = self.run_error(
-            "show", "83160", expected_exit=2, expected_code="E_ACCOUNT_NOT_IN_SCOPE"
+            "show", prefixed_uid(83160), expected_exit=2, expected_code="E_ACCOUNT_NOT_IN_SCOPE"
         )
         self.assert_golden("show_not_in_scope_error.json", payload)
 
@@ -901,6 +944,7 @@ class _AttachmentFixtureCase(IntegrationBase):
 
     def backend(self) -> AppleMailBackend:
         instance = AppleMailBackend(
+            None,
             mail_root=self.fx.mail_root,
             accounts_db=self.fx.accounts_db,
             tmp_root=self.fx.home / "tmp",
@@ -940,7 +984,7 @@ class AppleMailAttachmentTest(_AttachmentFixtureCase):
             expected_exit=3,
             expected_code="E_ATTACHMENT_UNAVAILABLE",
         )
-        self.assertIn("is not available in the local store", payload["error"]["message"])
+        self.assertIn("is not available in the local store", payload["errors"][0])
         self.assert_reason(UID_ATTACH_MISSING_EMLX, 1, "not_local")
         self.assertEqual(self.cache_files(), [])
 
@@ -954,7 +998,7 @@ class AppleMailAttachmentTest(_AttachmentFixtureCase):
             expected_exit=3,
             expected_code="E_ATTACHMENT_UNAVAILABLE",
         )
-        self.assertIn("cannot be recovered by driver 'apple_mail'", payload["error"]["message"])
+        self.assertIn("cannot be recovered by driver 'apple_mail'", payload["errors"][0])
         self.assert_reason(UID_ATTACH_PARTIAL, 2, "unsupported")
         self.assertEqual(self.cache_files(), [])
 
@@ -986,7 +1030,7 @@ class AppleMailAttachmentTest(_AttachmentFixtureCase):
             expected_exit=3,
             expected_code="E_ATTACHMENT_UNREADABLE",
         )
-        self.assertIn("S/MIME protected", payload["error"]["message"])
+        self.assertIn("S/MIME protected", payload["errors"][0])
         shown = self.run_ok("show", prefixed_uid(UID_ATTACH_SMIME))
         self.assertEqual(shown_message(shown)["attachments"], [])
         self.assert_warning(shown, "W_BODY_UNREADABLE")
@@ -1001,7 +1045,7 @@ class AppleMailAttachmentTest(_AttachmentFixtureCase):
             expected_exit=3,
             expected_code="E_ATTACHMENT_UNREADABLE",
         )
-        self.assertIn("is corrupt or unreadable", payload["error"]["message"])
+        self.assertIn("is corrupt or unreadable", payload["errors"][0])
         self.assert_reason(UID_ATTACH_CORRUPT, 1, "corrupt")
 
     def test_ut_am_03_07_empty_attachment_is_saved_with_zero_size(self) -> None:
@@ -1032,7 +1076,7 @@ class AppleMailAttachmentTest(_AttachmentFixtureCase):
             expected_exit=4,
             expected_code="E_ATTACHMENT_BLOCKED",
         )
-        self.assertIn("executable content", payload["error"]["message"])
+        self.assertIn("executable content", payload["errors"][0])
         self.assertEqual(self.cache_files(), [])
         staging = self.fx.home / "tmp" / "staging"
         self.assertEqual([path for path in staging.rglob("*") if path.is_file()], [])
@@ -1107,6 +1151,7 @@ class AppleMailAttachmentTest(_AttachmentFixtureCase):
                 "body_local": True,
                 "attachments": "local",
                 "native_order": "numeric",
+                "execution": "worker_thread", "accepts_uuid_prefix": True,
             },
         )
         payload = self.run_ok("doctor", "--json")
@@ -1160,7 +1205,7 @@ class AttachmentGoldenTest(_AttachmentFixtureCase):
             expected_exit=4,
             expected_code="E_ATTACHMENT_BLOCKED",
         )
-        self.assertIn("CON.fdp.exe", payload["error"]["message"])
+        self.assertIn("CON.fdp.exe", payload["errors"][0])
         self.assertEqual(self.cache_files(), [])
         self.assert_golden("attachment_blocked_name.json", payload)
 
@@ -1174,7 +1219,7 @@ class AttachmentGoldenTest(_AttachmentFixtureCase):
             expected_exit=4,
             expected_code="E_ATTACHMENT_BLOCKED",
         )
-        self.assertIn("has executable content", payload["error"]["message"])
+        self.assertIn("has executable content", payload["errors"][0])
         self.assertEqual(self.cache_files(), [])
         self.assert_golden("attachment_blocked_content.json", payload)
 
@@ -1189,7 +1234,7 @@ class AttachmentGoldenTest(_AttachmentFixtureCase):
             expected_exit=4,
             expected_code="E_ATTACHMENT_TOO_LARGE",
         )
-        self.assertIn("max_file_size_mb=1", payload["error"]["message"])
+        self.assertIn("max_file_size_mb=1", payload["errors"][0])
         self.assertEqual(self.cache_files(), [])
         self.assert_golden("attachment_too_large.json", payload)
 
@@ -1280,15 +1325,11 @@ class MultiDriverGoldenTest(IntegrationBase):
             _plugin_row(self.fx.now, "P2", minutes_ago=18),
         ]
         self.entry = FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin_factory(rows=rows))
-        self.registry = BackendRegistry(
-            platform=sys.platform,
-            entry_points=[*internal_entry_points(), self.entry],
-        )
+        self.extra_entries = [self.entry]
 
     @contextlib.contextmanager
     def plugin_registry(self):
-        with mock.patch.object(cli, "BackendRegistry", lambda *a, **k: self.registry):
-            yield
+        yield
 
     def test_tc_10_01_search_merges_both_drivers(self) -> None:
         """TC-10.01: search golden with the two declared drivers (golden)."""
@@ -1321,9 +1362,8 @@ class MultiDriverGoldenTest(IntegrationBase):
                 prefixed_uid(83170),
             ],
         )
-        self.assertEqual(
-            payload["cursor"]["current"]["last_uid"], prefixed_uid(83170)
-        )
+        self.assertEqual(payload["cursors"]["apple_mail"]["current"] is not None, True)
+        self.assertIn(PLUGIN_DRIVER, payload["cursors"])
         self.assert_golden("new_multidriver.json", payload)
 
 
@@ -1334,8 +1374,8 @@ class MultiDriverGoldenTest(IntegrationBase):
 #: Golden profile config: the cached Exchange account and the excluded shared
 #: mailbox, both declared (the latter reports W_STORE_EXCLUDED, PRD 15.3).
 OUTLOOK_GOLDEN_CONFIG = (
-    '[scope."ana.perez@example.com"]\n'
-    '[scope."Exchange shared (Soporte)"]\n'
+    '[scope."outlook:ana.perez@example.com"]\n'
+    '[scope."outlook:Exchange shared (Soporte)"]\n'
 )
 OUTLOOK_STORE_EXCLUDED = "W_STORE_EXCLUDED: Exchange shared (Soporte) is excluded: shared_mailbox"
 
@@ -1365,37 +1405,18 @@ class OutlookGoldenTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def uid_of(self, key: str) -> str:
-        """Register a fixture item in the native id cache and return its uid part."""
-        from mailquery.backends import get_backend
-
-        backend = get_backend(
-            platform="win32",
-            outlook_app=self.fake,
-            registry=self.fake.registry,
-            security_center=self.fake.security_center,
-            tmp_root=self.home / "tmp",
-        )
-        try:
-            part = backend._uid_part(self.fake.item(key).entry_id)
-            backend.printed_messages([part])
-        finally:
-            backend.close()
-        return part
+        """Register a fixture item in the native id cache and return its prefixed uid."""
+        return _outlook_seed_uid(self.home, self.fake, key)
 
     def run_ok(self, *args: str) -> dict:
-        from mailquery.backends import get_backend
-
-        backend = get_backend(
-            platform="win32",
-            outlook_app=self.fake,
-            registry=self.fake.registry,
-            security_center=self.fake.security_center,
-            tmp_root=self.home / "tmp",
-        )
-        self.addCleanup(backend.close)
+        registry = BackendRegistry(entry_points=[_outlook_entry(self.home, self.fake)])
         stdout, stderr = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-            code = cli.main(list(args), home=self.home, backend=backend)
+        with (
+            mock.patch.object(cli, "BackendRegistry", lambda *a, **k: registry),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = cli.main(list(args), home=self.home)
         self.assertEqual(code, 0, stdout.getvalue() + stderr.getvalue())
         payload = json.loads(stdout.getvalue())
         self.assertIs(payload["ok"], True)
@@ -1406,16 +1427,13 @@ class OutlookGoldenTest(unittest.TestCase):
     def show(self, key: str, *extra: str) -> dict:
         uid = self.uid_of(key)
         payload = self.run_ok("show", uid, *extra)
-        self.assertEqual(shown_message(payload)["uid"], prefixed_uid(uid, "outlook"))
+        self.assertEqual(shown_message(payload)["uid"], uid)
         return payload
 
     def test_tc_02_01_mailboxes(self) -> None:
         """TC-02.01: mailboxes of the golden profile (golden)."""
         payload = self.run_ok("mailboxes")
-        self.assertEqual(
-            payload["excluded_stores"],
-            [{"label": "Exchange shared (Soporte)", "path": None, "reason": "shared_mailbox"}],
-        )
+        self.assertNotIn("excluded_stores", payload)
         self.assertEqual(payload["warnings"], [OUTLOOK_STORE_EXCLUDED])
         (account,) = payload["accounts"]
         self.assertEqual(account["label"], "Exchange (ana.perez@example.com)")
@@ -1439,7 +1457,7 @@ class OutlookGoldenTest(unittest.TestCase):
         payload = self.run_ok("search", "--since", "1y")
         self.assertEqual(
             [message["uid"] for message in payload["messages"]],
-            [prefixed_uid(self.uid_of(key), "outlook") for key in ("normal", "header_only", "smime_encrypted")],
+            [self.uid_of(key) for key in ("normal", "header_only", "smime_encrypted")],
         )
         for message in payload["messages"]:
             self.assertEqual(list(message), list(DEFAULT_ROW_FIELDS))
@@ -1477,30 +1495,28 @@ class OutlookGoldenTest(unittest.TestCase):
         self.assertEqual((message["readable"], message["attachments"]), (False, []))
         self.assertIn(
             "W_BODY_UNREADABLE: S/MIME encrypted content is not supported"
-            f" in outlook:{self.uid_of('smime_encrypted')}",
+            f" in {self.uid_of('smime_encrypted')}",
             payload["warnings"],
         )
         _assert_golden(self, "outlook/show_smime.json", payload, self.root)
 
     def test_tc_02_06_new_first_run(self) -> None:
         """TC-02.06: first run of ``new``: the [D - lookback, D] window, short uids (golden)."""
-        from mailquery.backends.outlook import OutlookBackend
-
         uid = self.uid_of("normal")
         payload = self.run_ok("new")
-        self.assertEqual([message["uid"] for message in payload["messages"]], [prefixed_uid(uid, "outlook")])
+        self.assertEqual([message["uid"] for message in payload["messages"]], [uid])
         self.assertEqual(
             payload["warnings"],
             [
                 OUTLOOK_STORE_EXCLUDED,
-                "W_FIRST_RUN: first run: emitted the messages received in the last "
+                "W_FIRST_RUN: first run for outlook: emitted the messages received in the last "
                 "10min before the newest message",
             ],
         )
-        self.assertIsNone(payload["cursor"]["previous"])
-        self.assertEqual(payload["cursor"]["current"]["last_uid"], prefixed_uid(uid, "outlook"))
-        state = StateStore(self.home, _all_installed).load()
-        self.assertEqual(state.emitted_uids, (prefixed_uid(uid, "outlook"),))
+        self.assertIsNone(payload["cursors"]["outlook"]["previous"])
+        self.assertRegex(payload["cursors"]["outlook"]["current"], ISO_EXACT_RE)
+        state = StateStore(self.home).load()
+        self.assertEqual(state.cursors["outlook"].emitted_uids, (uid,))
         _assert_golden(self, "outlook/new_first_run.json", payload, self.root)
 
     def test_tc_02_07_doctor(self) -> None:
@@ -1509,15 +1525,16 @@ class OutlookGoldenTest(unittest.TestCase):
         checks = payload["checks"]
         self.assertEqual(
             [check["name"] for check in checks],
-            [
-                "python", "home", "driver", "pywin32", "outlook", "stores",
-                "readonly_strategy", "object_model_guard", "config", "state", "lock",
-            ],
+            ["python", "home", "driver", "config", "state", "lock"],
         )
         for check in checks:
             self.assertIs(check["ok"], True, check)
-        by_name = {check["name"]: check for check in checks}
-        self.assertIn(OUTLOOK_STORE_EXCLUDED, by_name["config"]["detail"])
+        plugins = payload["plugins"]
+        self.assertEqual([plugin["driver"] for plugin in plugins], ["outlook"])
+        by_name = {check["name"]: check for check in plugins[0]["checks"]}
+        for check in plugins[0]["checks"]:
+            self.assertIs(check["ok"], True, check)
+        self.assertIn(OUTLOOK_STORE_EXCLUDED, payload["warnings"])
         self.assertIn(str(self.home / "tmp" / "gen_py"), by_name["readonly_strategy"]["detail"])
         _assert_golden(self, "outlook/doctor.json", payload, self.root)
 
@@ -1529,7 +1546,7 @@ class OutlookGoldenTest(unittest.TestCase):
 RECIPES_DIR = Path(__file__).resolve().parents[1] / "docs" / "recipes"
 #: Outlook config of TC-04/TC-05 over ``FakeOutlook.item_matrix()``: the Exchange
 #: account with ``INBOX/Facturas``, which holds a message of the last month.
-OUTLOOK_ITEMS_CONFIG = '[scope."ana@example.com"]\nmailbox_list = ["INBOX/Facturas"]\n'
+OUTLOOK_ITEMS_CONFIG = '[scope."outlook:ana@example.com"]\nmailbox_list = ["INBOX/Facturas"]\n'
 
 
 def _recipe_commands(name: str) -> list[list[str]]:
@@ -1593,8 +1610,6 @@ class _BothBackendsCase(unittest.TestCase):
     """
 
     def setUp(self) -> None:
-        from mailquery.backends import outlook_com
-
         self.fx = build_store()
         self.addCleanup(self.fx.cleanup)
         write_config(self.fx.home, DEFAULT_CONFIG)
@@ -1605,9 +1620,6 @@ class _BothBackendsCase(unittest.TestCase):
         self.outlook_home.mkdir()
         (self.outlook_home / "config.toml").write_text(OUTLOOK_ITEMS_CONFIG, encoding="utf-8")
         self.fake = self.outlook_fake()
-        patcher = mock.patch.object(outlook_com, "get_drive_type", self.fake.drive_type)
-        patcher.start()
-        self.addCleanup(patcher.stop)
 
     def outlook_fake(self):
         from tests.fakes import outlook as fake_outlook
@@ -1624,28 +1636,19 @@ class _BothBackendsCase(unittest.TestCase):
     def run_backend(self, backend: str, *args: str) -> tuple[int, dict, str]:
         """Run ``mailquery <args>`` on ``"apple_mail"`` or ``"outlook"``: (exit, JSON, stderr)."""
         if backend == "apple_mail":
-            code, stdout, stderr = self._capture(
-                lambda: cli.main(
-                    list(args),
-                    home=self.fx.home,
-                    mail_root=self.fx.mail_root,
-                    accounts_db=self.fx.accounts_db,
-                )
-            )
+            registry = BackendRegistry(entry_points=[_apple_mail_entry(self.fx)])
+            home = self.fx.home
         else:
-            from mailquery.backends import get_backend
+            registry = BackendRegistry(
+                entry_points=[_outlook_entry(self.outlook_home, self.fake)]
+            )
+            home = self.outlook_home
 
-            instance = get_backend(
-                platform="win32",
-                outlook_app=self.fake,
-                registry=self.fake.registry,
-                security_center=self.fake.security_center,
-                tmp_root=self.outlook_home / "tmp",
-            )
-            self.addCleanup(instance.close)
-            code, stdout, stderr = self._capture(
-                lambda: cli.main(list(args), home=self.outlook_home, backend=instance)
-            )
+        def invoke():
+            with mock.patch.object(cli, "BackendRegistry", lambda *a, **k: registry):
+                return cli.main(list(args), home=home)
+
+        code, stdout, stderr = self._capture(invoke)
         self.assertTrue(stdout.strip(), f"{backend} {args}: no JSON on stdout; stderr={stderr}")
         return code, json.loads(stdout), stderr
 
@@ -1663,27 +1666,13 @@ class _AttachmentUidMixin:
     """Resolve a message with a known attachment on both backends (TC-04/TC-05/TC-08)."""
 
     def outlook_uid(self, key: str) -> str:
-        """Register a fixture item in the Outlook cache and return its uid part."""
-        from mailquery.backends import get_backend
-
-        instance = get_backend(
-            platform="win32",
-            outlook_app=self.fake,
-            registry=self.fake.registry,
-            security_center=self.fake.security_center,
-            tmp_root=self.outlook_home / "tmp",
-        )
-        try:
-            part = instance._uid_part(self.fake.item(key).entry_id)
-            instance.printed_messages([part])
-        finally:
-            instance.close()
-        return part
+        """Register a fixture item in the Outlook cache and return its prefixed uid."""
+        return _outlook_seed_uid(self.outlook_home, self.fake, key)
 
     def attachment_uid(self, backend: str) -> str:
         if backend == "outlook":
             return self.outlook_uid("complete")
-        code, payload, stderr = self.run_backend(backend, "show", "2714")
+        code, payload, stderr = self.run_backend(backend, "show", prefixed_uid(2714))
         self.assertEqual(code, 0, f"{backend} show 2714: {payload} {stderr}")
         attachments = shown_message(payload)["attachments"]
         self.assertTrue(attachments, "the Apple Mail fixture message 2714 has no attachment")
@@ -1758,7 +1747,13 @@ class JsonShapeParityTest(_AttachmentUidMixin, _BothBackendsCase):
         return _fake_with_attachment_message(super().outlook_fake())
 
     def assert_same_keys(self, payloads: dict[str, dict]) -> None:
-        apple, outlook = (_key_paths(payloads[name]) for name in ("apple_mail", "outlook"))
+        def keys(driver: str) -> set[str]:
+            return {
+                path.replace(f".{driver}", ".<driver>")
+                for path in _key_paths(payloads[driver])
+            }
+
+        apple, outlook = keys("apple_mail"), keys("outlook")
         self.assertTrue(apple)
         self.assertEqual(
             (sorted(apple - outlook), sorted(outlook - apple)),
@@ -1785,7 +1780,7 @@ class JsonShapeParityTest(_AttachmentUidMixin, _BothBackendsCase):
                 self.assert_same_keys(payloads)
         payloads = {}
         for backend, uid in (
-            ("apple_mail", "2714"),
+            ("apple_mail", prefixed_uid(2714)),
             ("outlook", self.outlook_uid("complete")),
         ):
             code, payload, stderr = self.run_backend(backend, "show", uid, "--fields", "all")
@@ -1811,7 +1806,7 @@ class JsonShapeParityTest(_AttachmentUidMixin, _BothBackendsCase):
             code, payload, _stderr = self.run_backend(
                 backend, "attachment", uid, "--index", "99"
             )
-            self.assertEqual((code, payload["error"]["code"]), (2, "E_USAGE"))
+            self.assertEqual((code, payload["code"]), (2, "E_USAGE"))
             errors[backend] = payload
         self.assert_same_keys(errors)
 
@@ -1820,9 +1815,9 @@ class JsonShapeParityTest(_AttachmentUidMixin, _BothBackendsCase):
         for backend in ("apple_mail", "outlook"):
             with self.subTest(backend=backend):
                 code, payload, _stderr = self.run_backend(backend, "search", "--since", "banana")
-                self.assertEqual((code, payload["error"]["code"]), (2, "E_BAD_TIME"))
-                self.assertEqual(set(payload), {"ok", "command", "error"})
-                self.assertEqual(set(payload["error"]), {"code", "message", "hint"})
+                self.assertEqual((code, payload["code"]), (2, "E_BAD_TIME"))
+                self.assertEqual(set(payload), {"ok", "command", "code", "errors", "hint"})
+                self.assertEqual(payload["errors"][0], "core [E_BAD_TIME]: invalid time value: 'banana'")
 
 # --------------------------------------------------------------------------- #
 # --------------------------------------------------------------------------- #
@@ -1951,8 +1946,8 @@ class ReadmeDocumentationTest(_DocumentationCase):
         """DOC-01.02: README documents the prefixed string uid and the legacy input."""
         text = _read(README_EN)
         self.assertIn("<driver>:<native_id>", text)
-        self.assertRegex(text, r"(?i)legacy")
-        self.assertRegex(text, r"(?i)unprefixed")
+        self.assertRegex(text, r"A uid without the\s+`<driver>:` prefix is rejected")
+        self.assertIn("`E_USAGE` (exit 2)", text)
         self.assertRegex(text, r'"uid":\s*"apple_mail:')
         for pattern in ("integer uid",):
             match = _STALE_TEXT_PATTERNS[pattern].search(text)

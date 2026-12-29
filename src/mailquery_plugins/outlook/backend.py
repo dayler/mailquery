@@ -96,6 +96,7 @@ class OutlookBackend(MailBackend):
         "attachments": "local",
         "native_order": "text",
         "execution": "direct",
+        "accepts_uuid_prefix": True,
     }
     #: Hint for a uid whose message is no longer present.
     not_found_hint = messages.NOT_FOUND_HINT

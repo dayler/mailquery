@@ -57,6 +57,7 @@ class AppleMailBackend(MailBackend):
         "attachments": "local",
         "native_order": "numeric",
         "execution": "worker_thread",
+        "accepts_uuid_prefix": True,
     }
 
     @classmethod
@@ -221,8 +222,9 @@ class AppleMailBackend(MailBackend):
         return _fetch_duplicate_counts(self.connection, self.tables, mailbox_ids)
 
     def recipients(self, uids: Sequence[Any]) -> dict[Any, Any]:
-        """Recipients (to/cc) per uid."""
-        return _fetch_recipients(self.connection, self.tables, uids)
+        """Recipients (to/cc) per uid, keyed as the requested uid values."""
+        fetched = _fetch_recipients(self.connection, self.tables, uids)
+        return {uid: fetched.get(int(uid), {"to": [], "cc": []}) for uid in uids}
 
     def attachment_names(self, uid: Any) -> list[str]:
         """Attachment names stored in the Envelope Index for one message."""

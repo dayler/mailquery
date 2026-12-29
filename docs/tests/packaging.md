@@ -22,7 +22,7 @@ Requisitos: AC-18, RF-33, PRD §22.3 · Archivo: `tests/test_install_scripts.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `pyproject.toml` toma la versión de `__version__`, que lleva el mayor en desarrollo; grupo `mailquery.backends` con `apple_mail` y `outlook`; console script intacto. |
-| .02 | P | Los tests de instaladores construyen `GOOD_VERSION` con `mailquery.__version__` pero como línea completa de `-v` (`mailquery <v> (backend outlook; Python 3.14.0; Windows 10.0.26200 AMD64)`), no solo la versión. |
+| .02 | P | Los tests de instaladores construyen `GOOD_VERSION` con `mailquery.__version__` como línea completa de `-v` (`mailquery <v> (Python 3.14.0; Windows 10.0.26200 AMD64; drivers: ...)`) y admiten un caso de dos drivers, no solo la versión. |
 | .03 | P | `SMOKE-INSTALL.02` acepta la salida de `-v` de la versión actual sin fijar un literal (se deriva de `__version__`). |
 
 

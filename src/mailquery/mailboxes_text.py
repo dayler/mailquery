@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from mailquery.config import _is_internal_driver, _resolve_account
+from mailquery.config import _resolve_account, accepts_uuid_prefix
 from mailquery.errors import MailqueryError, usage_error
 from mailquery.uid import driver_unknown, is_valid_driver
 
@@ -58,7 +58,7 @@ def filter_mailboxes_payload(
     account = _resolve_account(
         reference,
         list(backend.accounts()),
-        opaque=not _is_internal_driver(driver),
+        opaque=not accepts_uuid_prefix(backend),
     )
     uuid = str(account.get("uuid") or "")
     filtered = dict(payload)

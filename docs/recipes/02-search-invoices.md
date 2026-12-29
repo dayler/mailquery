@@ -164,9 +164,8 @@ De la salida de `search` (estructura completa: PRD §12.5):
 
 **`uid` opaco.** Es siempre un string `"<driver>:<native_id>"` (por ejemplo
 `apple_mail:83143` en macOS u `outlook:k3f9q2m7xa` en Windows, donde la parte
-nativa es el id corto y no el `EntryID`); el uid legado sin
-prefijo se acepta en la entrada del driver nativo, pero la salida siempre lleva
-el prefijo. Trátalo como un token opaco: no hagas aritmética con él, no asumas
+nativa es el id corto y no el `EntryID`); un uid sin el prefijo del driver se
+rechaza con `E_USAGE`, y la salida siempre lleva el prefijo. Trátalo como un token opaco: no hagas aritmética con él, no asumas
 su longitud ni lo partas, y devuélvelo tal cual a `show` y `attachment`.
 
 **Warnings que pueden aparecer** (no son errores; cada uno trae su motivo):
@@ -253,7 +252,7 @@ Outlook en lugar de reintentar en bucle; corregir con 2/3/4; exit 0 es éxito
 |------|--------------|--------|
 | `0` | — | Éxito. Si `count == 0`, informar de que no hay facturas en la ventana y proponer ampliar `--since` a `1mo` (una sola variante). |
 | `1` | `E_INTERNAL` | No reintentar en bucle; avisar y revisar el log del núcleo: `~/.mailquery/logs/mailquery.log` o `~/.mailquery/logs/mailquery.jsonl` con `[runtime.logging].json = true`. |
-| `2` | `E_CONFIG_INVALID`, `E_CONFIG_ACCOUNT_UNKNOWN`, `E_ACCOUNT_AMBIGUOUS`, `E_ACCOUNT_LABELS_UNAVAILABLE`, `E_ACCOUNT_NOT_IN_SCOPE`, `E_MAILBOX_NOT_FOUND` | Error de configuración: no reintentar; mostrar el `hint`, revisar `config.toml` con `mailquery doctor` y `mailquery mailboxes`. |
+| `2` | `E_CONFIG_INVALID`, `E_CONFIG_ACCOUNT_UNKNOWN`, `E_ACCOUNT_AMBIGUOUS`, `E_ACCOUNT_NOT_IN_SCOPE`, `E_MAILBOX_NOT_FOUND` | Error de configuración: no reintentar; mostrar el `hint`, revisar `config.toml` con `mailquery doctor` y `mailquery mailboxes`. |
 | `2` | `E_BAD_TIME`, `E_BAD_FILTER` | Filtro/valor inválido (fecha o patrón): corregir el comando; no reintentar igual. |
 | `2` | `E_USAGE` | Argumento inválido; en `show`, un `uid` mal formado o inexistente: volver a tomarlo de `search`, sin modificarlo. |
 | `3` | `E_PERMISSION` | Problema de permisos. macOS: conceder **Acceso total al disco** a la app del harness. Windows: Outlook denegó el acceso (directiva) o el harness no comparte sesión con Outlook. Verificar con `mailquery doctor`; no reintentar en bucle. |
@@ -262,8 +261,8 @@ Outlook en lugar de reintentar en bucle; corregir con 2/3/4; exit 0 es éxito
 | `3` | `E_CLIENT_TIMEOUT` | Windows: Outlook no respondió en 30 s (posible aviso de seguridad en pantalla). En `attachment`, un adjunto superó `[commands.attachments].timeout_seconds` (60 s por defecto): avisar, revisar `mailquery doctor`, subir `timeout_seconds` si el plugin es lento y no reintentar en bucle. |
 | `4` | `E_UNBOUNDED_SCAN` | Falta acotamiento para `--text`: añadir `--since` (2w/1mo), `--from`, `--subject` o `--include-mailbox` (en Windows, `--to`/`--cc` no acotan). No reintentar igual. |
 | `4` | `E_SCAN_TOO_LARGE` | Demasiados candidatos: acotar más (ventana menor, filtro de remitente) o subir `commands.search.max_scan` en `config.toml` (máx. 50000). No reintentar igual. |
-| `5` | `E_LOCKED`, `E_DB_BUSY`, `E_CLIENT_BUSY` | Transitorio (otra ejecución en curso, store u Outlook ocupados): **reintentar una vez** tras una pausa breve. Si persiste, avisar. |
-| `6` | `E_OUTLOOK_NOT_RUNNING` | Windows: Outlook clásico no está abierto (o corre con otro usuario o nivel de integridad). Avisar al usuario de que abra Outlook con el mismo usuario y sin elevar, y reintentar más tarde; **no reintentar en bucle**. |
+| `5` | `E_LOCKED`, `E_CLIENT_BUSY` | Transitorio (otra ejecución en curso, store o cliente de correo ocupados): **reintentar una vez** tras una pausa breve. Si persiste, avisar. |
+| `6` | `E_CLIENT_NOT_RUNNING` | Windows: Outlook clásico no está abierto (o corre con otro usuario o nivel de integridad). Avisar al usuario de que abra Outlook con el mismo usuario y sin elevar, y reintentar más tarde; **no reintentar en bucle**. |
 
 `search` no tiene efectos: un fallo nunca altera el cursor ni el estado de
 `new`, así que reintentar con 5 es seguro y no se pierde nada.

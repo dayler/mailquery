@@ -25,6 +25,8 @@ from unittest import mock
 from mailquery import cli as cli_mod
 from mailquery import mcp_server, search
 from mailquery.backends.registry import BackendRegistry
+from mailquery.plugins import PLUGIN_API
+from tests.fakes.attachment_backend import FakeAttachmentBackend
 from tests.fakes.plugin import (
     ACCOUNT_LABEL,
     DRIVER,
@@ -34,7 +36,6 @@ from tests.fakes.plugin import (
 )
 from tests.fixtures import active_content_samples as samples
 from tests.fixtures.make_fixtures import write_config
-from tests.test_cli import AttachmentTestBase
 
 #: Scope of the plugin double: only its account is declared.
 PLUGIN_CONFIG = (
@@ -66,14 +67,14 @@ EXCLUDED_ACCOUNTS = [
         "label": "Exchange shared (Soporte)",
         "email": None,
         "local": False,
-        "excluded": EXCLUDED_STORES[0],
+        "excluded_reason": "shared_mailbox",
     },
     {
         "uuid": "excluded-pst",
         "label": "PST (Archivo 2019)",
         "email": None,
         "local": False,
-        "excluded": EXCLUDED_STORES[1],
+        "excluded_reason": "local_file",
     },
 ]
 
@@ -82,8 +83,8 @@ NO_ACCOUNTS_WARNING = (
 )
 
 EXCLUDED_WARNING = (
-    "W_STORE_EXCLUDED (2): Exchange shared (Soporte) (shared_mailbox), "
-    r"PST (Archivo 2019) at C:\Backup\archivo.pst (local_file)"
+    "W_STORE_EXCLUDED (2): Exchange shared (Soporte) is excluded: shared_mailbox, "
+    r"PST (Archivo 2019) at C:\Backup\archivo.pst is excluded: local_file"
 )
 
 #: Accepted ``--max-bytes`` value used by the byte-cap cases.
@@ -231,10 +232,16 @@ def _plugin_class(*, rows=(), excluded=(), accounts=None):
                 rows=[dict(row) for row in rows],
                 accounts=None if accounts is None else [dict(entry) for entry in accounts],
             )
-
-        def excluded_stores(self):
-            self.calls.append("excluded_stores")
-            return [dict(entry) for entry in entries]
+            if self.context is not None:
+                for entry in entries:
+                    where = (
+                        f"{entry['label']} at {entry['path']}"
+                        if entry.get("path")
+                        else entry["label"]
+                    )
+                    self.context.emit_warning(
+                        "W_STORE_EXCLUDED", f"{where} is excluded: {entry['reason']}"
+                    )
 
         def load_body(self, row):
             loaded = super().load_body(row)
@@ -250,7 +257,6 @@ def _plugin_class(*, rows=(), excluded=(), accounts=None):
 def _registry(plugin_class) -> BackendRegistry:
     """Registry with the built-in entry points plus the plugin double."""
     return BackendRegistry(
-        platform=sys.platform,
         entry_points=[
             *internal_entry_points(),
             FakeEntryPoint(DRIVER, plugin=plugin_class),
@@ -273,7 +279,7 @@ class _PluginCase(unittest.TestCase):
     def setUp(self) -> None:
         directory = tempfile.TemporaryDirectory(prefix="mailquery-wi-")
         self.addCleanup(directory.cleanup)
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
         self.home = Path(directory.name) / "home"
         write_config(self.home, PLUGIN_CONFIG)
 
@@ -418,8 +424,8 @@ class NewGroupingTests(_PluginCase):
                 "W_EXTERNAL_LINKS (2): graph:row-2 (1), graph:row-1 (1)",
                 "W_SENDER_AUTH_FAILED (2): graph:row-2 (dkim=fail), "
                 "graph:row-1 (spf=fail)",
-                "W_FIRST_RUN: first run: emitted the messages received in the "
-                "last 10min before the newest message",
+                "W_FIRST_RUN: first run for graph: emitted the messages "
+                "received in the last 10min before the newest message",
             ],
         )
 
@@ -483,16 +489,56 @@ class ShowGroupingTests(_PluginCase):
         self.assertNotIn("row-4", " ".join(payload["warnings"]))
 
 
-class AttachmentGroupingTests(AttachmentTestBase):
+class AttachmentGroupingTests(unittest.TestCase):
     """UT-OUT-06.04 — grouped active-content warnings in ``attachment`` (AC-143)."""
 
     UID = "apple_mail:83143"
+
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory(prefix="mailquery-wi-att-")
+        self.addCleanup(directory.cleanup)
+        self.addCleanup(cli_mod.close_logging_handlers)
+        self.home = Path(directory.name) / "home"
+        self.home.mkdir()
+        write_config(
+            self.home,
+            '[scope."apple_mail:iCloud (attachment@fixture.example)"]\n',
+        )
+
+    def run_attachment(self, argv, backend):
+        registry = BackendRegistry(
+            entry_points=[
+                FakeEntryPoint("apple_mail", plugin=self._entry_target(backend))
+            ]
+        )
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = cli_mod.main(list(argv), home=self.home)
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    @staticmethod
+    def _entry_target(backend):
+        def factory(context=None):
+            return backend
+
+        factory.driver = str(getattr(backend, "driver", "apple_mail"))
+        factory.plugin_api = PLUGIN_API
+        factory.capabilities = dict(getattr(backend, "capabilities", {}))
+        factory.check_compatibility = staticmethod(lambda: None)
+        return factory
+
+    def json_object(self, stdout: str) -> dict:
+        return json.loads(stdout)
 
     def test_ut_out_06_04_attachment_groups_active_content_warnings(self) -> None:
         """UT-OUT-06.04: two active attachments become one grouped warning entry."""
         pdf = samples.pdf_bytes(b"/JavaScript ")
         archive = _zip_bytes([("factura.pdf.exe", b"")])
-        backend = self.attachment_backend(
+        backend = FakeAttachmentBackend(
             attachments=[
                 {
                     "index": 1,
@@ -530,7 +576,7 @@ class AttachmentGroupingTests(AttachmentTestBase):
 class StoreExcludedGroupingTests(_PluginCase):
     """UT-OUT-06.05 — grouped excluded stores in ``mailboxes`` and ``search`` (AC-143)."""
 
-    def test_ut_out_06_05_mailboxes_and_search_group_excluded_stores(self) -> None:
+    def test_ut_out_06_05_mailboxes_and_search_group_store_excluded_warnings(self) -> None:
         """UT-OUT-06.05: two excluded stores become one grouped warning entry."""
         write_config(self.home, EXCLUDED_CONFIG)
         plugin = _plugin_class(

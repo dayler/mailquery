@@ -1,19 +1,17 @@
 """Tests for :mod:`mailquery.state` (PRD 11.2, 18, 21.3; PRD §11.2).
 
-Covers the atomic ``state.json`` lifecycle (defaults, roundtrip, 0600 mode,
-corruption), the schema-1 to schema-2 uid migration (UT-ST-06/07), the ``new``
-cursor and emitted-uid ring semantics with prefixed uids, the non-blocking run
-lock and the ``--peek`` guarantee end to end through ``search.run_new``.
+Covers the atomic schema-3 ``state.json`` lifecycle (defaults, per-driver
+cursors, 0600 mode, corruption), the schema-3 cursor validation and driver
+preservation (UT-ST-02, UT-ST-07), the ``new`` cursor and emitted-uid ring
+semantics with prefixed uids, the non-blocking run lock and its retries.
 """
 
 from __future__ import annotations
 
 import json
 import os
-import sys
 import tempfile
 import unittest
-from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -28,26 +26,15 @@ from mailquery.state import (
     EmittedUid,
     LastRun,
     RunLock,
-    StateLoadInfo,
     StateStore,
-    migrate_uid,
 )
 
-_LEGACY_INT = 83143
 _PREFIXED = "apple_mail:83143"
 _HEX = "00000000D70DBCF61C2A4B6E9A51E0C3B2A49F1007000000"
 
 
-def _all_installed(driver: str) -> bool:
-    return bool(driver)
-
-
-def _apple_only(driver: str) -> bool:
-    return driver == "apple_mail"
-
-
-def _store(home: Path, is_installed=_all_installed) -> StateStore:
-    return StateStore(home, is_installed)
+def _store(home: Path) -> StateStore:
+    return StateStore(home)
 
 
 def _apple(date: int, native: int) -> EmittedUid:
@@ -85,40 +72,41 @@ class StateStoreTest(unittest.TestCase):
         state = self.store.load()
         self.assertEqual(state, AppState())
         self.assertEqual(state.schema, STATE_SCHEMA)
-        self.assertEqual(STATE_SCHEMA, 2)
+        self.assertEqual(STATE_SCHEMA, 3)
         self.assertEqual(state.updated_at, "")
         self.assertIsNone(state.last_run)
-        self.assertIsNone(state.cursor)
-        self.assertEqual(state.emitted_uids, ())
+        self.assertEqual(state.cursors, {})
         self.assertFalse(self.home.exists())
         self.assertFalse(self.store.load_info.exists)
         self.assertIsNone(self.store.load_info.persisted_schema)
-        self.assertFalse(self.store.load_info.migrated)
 
     def test_roundtrip_preserves_every_field(self) -> None:
+        updated = "2026-11-02T02:15:00-04:00"
         state = AppState(
             schema=STATE_SCHEMA,
-            updated_at="2026-11-02T02:15:00-04:00",
-            last_run=LastRun(command="new", at="2026-11-02T02:15:00-04:00"),
-            cursor=Cursor(
-                last_date_received=1793573649,
-                last_uid="apple_mail:83143",
-                lookback_seconds=900,
-            ),
-            emitted_uids=("apple_mail:83135", "apple_mail:83138", "apple_mail:83143"),
+            updated_at=updated,
+            last_run=LastRun(command="new", at=updated),
+            cursors={
+                "apple_mail": Cursor(
+                    last_date_received=1793573649,
+                    last_uid="apple_mail:83143",
+                    lookback_seconds=900,
+                    emitted_uids=("apple_mail:83135", "apple_mail:83138", "apple_mail:83143"),
+                    updated_at=updated,
+                )
+            },
         )
         self.store.save(state)
         self.assertEqual(self.store.load(), state)
 
         payload = json.loads(self.store.path.read_text(encoding="utf-8"))
-        self.assertEqual(payload["schema"], 2)
-        self.assertEqual(payload["cursor"]["last_uid"], "apple_mail:83143")
+        self.assertEqual(payload["schema"], 3)
+        self.assertEqual(payload["cursors"]["apple_mail"]["last_uid"], "apple_mail:83143")
         self.assertEqual(
-            payload["emitted_uids"],
+            payload["cursors"]["apple_mail"]["emitted_uids"],
             ["apple_mail:83135", "apple_mail:83138", "apple_mail:83143"],
         )
-        self.assertEqual(self.store.load_info.persisted_schema, 2)
-        self.assertFalse(self.store.load_info.migrated)
+        self.assertEqual(self.store.load_info.persisted_schema, 3)
 
     def test_state_file_is_0600_and_home_is_0700(self) -> None:
         self.store.save(AppState())
@@ -142,12 +130,14 @@ class StateStoreTest(unittest.TestCase):
     ) -> None:
         previous = AppState(
             updated_at="previous",
-            cursor=Cursor(
-                last_date_received=1793573649,
-                last_uid="apple_mail:83143",
-                lookback_seconds=600,
-            ),
-            emitted_uids=("apple_mail:83143",),
+            cursors={
+                "apple_mail": Cursor(
+                    last_date_received=1793573649,
+                    last_uid="apple_mail:83143",
+                    lookback_seconds=600,
+                    emitted_uids=("apple_mail:83143",),
+                )
+            },
         )
         self.store.save(previous)
         error = OSError(code, os.strerror(code))
@@ -158,7 +148,7 @@ class StateStoreTest(unittest.TestCase):
         }
         with mock.patch(targets[phase], side_effect=error):
             with self.assertRaises(MailqueryError) as caught:
-                self.store.save(AppState(updated_at="next", cursor=None))
+                self.store.save(AppState(updated_at="next"))
         self.assertEqual(caught.exception.code, expected)
         self.assertEqual(caught.exception.exit_code, exit_code)
         self.assertTrue(caught.exception.hint)
@@ -227,40 +217,54 @@ class StateStoreTest(unittest.TestCase):
             self.store.load()
         self.assertEqual(caught.exception.code, "E_STATE_CORRUPT")
 
-    def test_schema_2_is_valid(self) -> None:
+    def test_schema_3_is_valid(self) -> None:
         self.home.mkdir(parents=True)
         self.store.path.write_text(
             json.dumps(
                 {
-                    "schema": 2,
-                    "cursor": {
-                        "last_date_received": 100,
-                        "last_uid": _PREFIXED,
-                        "lookback_seconds": 600,
+                    "schema": 3,
+                    "cursors": {
+                        "apple_mail": {
+                            "last_date_received": 100,
+                            "last_uid": _PREFIXED,
+                            "lookback_seconds": 600,
+                            "emitted_uids": [_PREFIXED],
+                        }
                     },
-                    "emitted_uids": [_PREFIXED],
                 }
             ),
             encoding="utf-8",
         )
         state = self.store.load()
-        self.assertEqual(state.schema, 2)
-        assert state.cursor is not None
-        self.assertEqual(state.cursor.last_uid, _PREFIXED)
-        self.assertEqual(state.emitted_uids, (_PREFIXED,))
-        self.assertEqual(self.store.load_info.persisted_schema, 2)
-        self.assertFalse(self.store.load_info.migrated)
+        self.assertEqual(state.schema, 3)
+        cursor = state.cursors["apple_mail"]
+        self.assertEqual(cursor.last_uid, _PREFIXED)
+        self.assertEqual(cursor.emitted_uids, (_PREFIXED,))
+        self.assertEqual(self.store.load_info.persisted_schema, 3)
 
     def test_malformed_known_fields_raise_state_corrupt(self) -> None:
         bad_payloads = (
-            {"schema": 2, "cursor": []},
-            {"schema": 2, "cursor": {"last_date_received": "x"}},
-            {"schema": 2, "cursor": {"last_uid": _PREFIXED, "lookback_seconds": 0}},
-            {"schema": 2, "last_run": {"command": "new"}},
-            {"schema": 2, "last_run": "new"},
-            {"schema": 2, "emitted_uids": "83143"},
-            {"schema": 2, "emitted_uids": ["83143"]},
-            {"schema": 2, "updated_at": 42},
+            {"schema": 3, "cursors": []},
+            {"schema": 3, "cursors": {"apple_mail": []}},
+            {"schema": 3, "cursors": {"apple_mail": {"last_date_received": "x"}}},
+            {
+                "schema": 3,
+                "cursors": {
+                    "apple_mail": {
+                        "last_date_received": 1,
+                        "last_uid": _PREFIXED,
+                        "lookback_seconds": 0,
+                    }
+                },
+            },
+            {
+                "schema": 3,
+                "cursors": {"apple_mail": {"last_date_received": 1, "last_uid": "83143"}},
+            },
+            {"schema": 3, "last_run": {"command": "new"}},
+            {"schema": 3, "last_run": "new"},
+            {"schema": 3, "updated_at": 42},
+            {"schema": 3, "cursors": {"Bad-Key": {"last_date_received": 1, "last_uid": _PREFIXED}}},
         )
         self.home.mkdir(parents=True, exist_ok=True)
         for payload in bad_payloads:
@@ -270,9 +274,8 @@ class StateStoreTest(unittest.TestCase):
                     self.store.load()
                 self.assertEqual(caught.exception.code, "E_STATE_CORRUPT")
 
-    def _load_cursor_payload(self, cursor: object, schema: int = 2) -> AppState:
+    def _load_payload(self, payload: dict) -> AppState:
         self.home.mkdir(parents=True, exist_ok=True)
-        payload = {"schema": schema, "cursor": cursor, "emitted_uids": []}
         self.store.path.write_text(json.dumps(payload), encoding="utf-8")
         return self.store.load()
 
@@ -286,21 +289,31 @@ class StateStoreTest(unittest.TestCase):
         return caught.exception
 
     def test_ut_st_02_01_empty_cursor_object_is_corrupt(self) -> None:
-        """UT-ST-02.01: ``cursor: {}`` is E_STATE_CORRUPT (no ``last_uid``)."""
-        self._assert_state_corrupt({"schema": 2, "cursor": {}})
+        """UT-ST-02.01: a driver cursor that is not an object is E_STATE_CORRUPT."""
+        error = self._assert_state_corrupt(
+            {"schema": 3, "cursors": {"apple_mail": "not-an-object"}}
+        )
+        self.assertIn("cursors.apple_mail", error.message)
 
     def test_ut_st_02_02_negative_last_date_received_is_corrupt(self) -> None:
         """UT-ST-02.02: a negative ``last_date_received`` is E_STATE_CORRUPT."""
-        self._assert_state_corrupt(
+        error = self._assert_state_corrupt(
             {
-                "schema": 2,
-                "cursor": {"last_date_received": -1, "last_uid": _PREFIXED},
+                "schema": 3,
+                "cursors": {
+                    "apple_mail": {
+                        "last_date_received": -1,
+                        "last_uid": _PREFIXED,
+                    }
+                },
             }
         )
+        self.assertIn("last_date_received", error.message)
 
     def test_ut_st_02_06_null_cursor_means_no_cursor(self) -> None:
-        """UT-ST-02.06: ``cursor: null`` means no stored cursor."""
-        self.assertIsNone(self._load_cursor_payload(None).cursor)
+        """UT-ST-02.06: absent or ``null`` ``cursors`` means no stored cursor."""
+        self.assertEqual(self._load_payload({"schema": 3}).cursors, {})
+        self.assertEqual(self._load_payload({"schema": 3, "cursors": None}).cursors, {})
 
     def test_ut_st_04_01_hint_says_the_next_run_is_a_first_run_that_emits_the_window(self) -> None:
         """UT-ST-04.01: the hint renames the file; the next run is a first run that emits the window."""
@@ -318,22 +331,22 @@ class StateStoreTest(unittest.TestCase):
     def test_unknown_keys_are_ignored(self) -> None:
         self.home.mkdir(parents=True)
         payload = {
-            "schema": 2,
+            "schema": 3,
             "server": "future-field",
-            "cursor": {
-                "last_date_received": 10,
-                "last_uid": _PREFIXED,
-                "future": True,
+            "cursors": {
+                "apple_mail": {
+                    "last_date_received": 10,
+                    "last_uid": _PREFIXED,
+                    "future": True,
+                }
             },
-            "emitted_uids": [_PREFIXED],
         }
         self.store.path.write_text(json.dumps(payload), encoding="utf-8")
         state = self.store.load()
         self.assertEqual(
-            state.cursor,
+            state.cursors["apple_mail"],
             Cursor(last_date_received=10, last_uid=_PREFIXED),
         )
-        self.assertEqual(state.emitted_uids, (_PREFIXED,))
 
     def test_state_never_contains_pii(self) -> None:
         self.store.save(self.store.record_new(AppState(), [_apple(1793573649, 83143)], 600))
@@ -341,7 +354,7 @@ class StateStoreTest(unittest.TestCase):
         payload = json.loads(raw)
         self.assertEqual(
             set(payload),
-            {"schema", "updated_at", "last_run", "cursor", "emitted_uids"},
+            {"schema", "updated_at", "last_run", "cursors"},
         )
         self.assertNotIn("@", raw)
 
@@ -357,7 +370,9 @@ class StateStoreTest(unittest.TestCase):
     def test_failed_write_keeps_previous_state_and_no_temp_file(self) -> None:
         original = AppState(
             updated_at="original",
-            cursor=Cursor(last_date_received=100, last_uid="apple_mail:1"),
+            cursors={
+                "apple_mail": Cursor(last_date_received=100, last_uid="apple_mail:1")
+            },
         )
         self.store.save(original)
         original_text = self.store.path.read_text(encoding="utf-8")
@@ -376,8 +391,8 @@ class StateStoreTest(unittest.TestCase):
         self.assertEqual(leftovers, [])
 
 
-class MigrationTest(unittest.TestCase):
-    """UT-ST-06.01-.03: schema-1 uid migration by value type (PRD §11.2)."""
+class Schema3ValidationTest(unittest.TestCase):
+    """UT-ST-07: schema-3 cursor validation and driver preservation (PRD §11.2)."""
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory(prefix="mailquery-state-")
@@ -388,123 +403,6 @@ class MigrationTest(unittest.TestCase):
 
     def _write(self, payload: dict) -> None:
         self.store.path.write_text(json.dumps(payload), encoding="utf-8")
-
-    def _write_legacy(self, last_uid: object, emitted: list) -> None:
-        self._write(
-            {
-                "schema": 1,
-                "updated_at": "",
-                "last_run": None,
-                "cursor": {
-                    "last_date_received": 100,
-                    "last_uid": last_uid,
-                    "lookback_seconds": 600,
-                },
-                "emitted_uids": emitted,
-            }
-        )
-
-    def test_ut_st_06_01_integers_migrate_to_apple_mail_regardless_of_platform(self) -> None:
-        """UT-ST-06.01: integer uids >= 1 in cursor and ring => apple_mail:<n>, OS-independent."""
-        for platform in ("darwin", "win32", "linux"):
-            with self.subTest(platform=platform), mock.patch.object(sys, "platform", platform):
-                self.assertEqual(migrate_uid(83143), "apple_mail:83143")
-                self.assertEqual(migrate_uid(1), "apple_mail:1")
-                self._write_legacy(83143, [83135, 83138, 83143])
-                state = self.store.load()
-                assert state.cursor is not None
-                self.assertEqual(state.cursor.last_uid, "apple_mail:83143")
-                self.assertEqual(
-                    state.emitted_uids,
-                    ("apple_mail:83135", "apple_mail:83138", "apple_mail:83143"),
-                )
-                self.assertEqual(self.store.load_info.persisted_schema, 1)
-                self.assertTrue(self.store.load_info.migrated)
-
-    def test_ut_st_06_02_uppercase_hex_migrates_to_outlook(self) -> None:
-        """UT-ST-06.02: upper-case hexadecimal strings => outlook:<HEX>; digits-only hex is accepted."""
-        self.assertEqual(migrate_uid(_HEX), f"outlook:{_HEX}")
-        # A string of digits is valid upper-case hexadecimal (Outlook's own shape), so it
-        # migrates by type and must not be reinterpreted as an Apple Mail uid.
-        self.assertEqual(migrate_uid("83143"), "outlook:83143")
-        self._write_legacy(_HEX, ["0000000000000001", _HEX])
-        state = self.store.load()
-        assert state.cursor is not None
-        self.assertEqual(state.cursor.last_uid, f"outlook:{_HEX}")
-        self.assertEqual(
-            state.emitted_uids,
-            ("outlook:0000000000000001", f"outlook:{_HEX}"),
-        )
-
-    def test_ut_st_06_02_mixed_types_migrate_independently(self) -> None:
-        """UT-ST-06.02: the cursor and each ring item migrate by their own value type."""
-        self._write_legacy(83143, [_HEX])
-        state = self.store.load()
-        assert state.cursor is not None
-        self.assertEqual(state.cursor.last_uid, "apple_mail:83143")
-        self.assertEqual(state.emitted_uids, (f"outlook:{_HEX}",))
-
-    def test_ut_st_06_03_invalid_legacy_values_are_state_corrupt(self) -> None:
-        """UT-ST-06.03: 0, negatives, bool, None, lists and non-hex formats => E_STATE_CORRUPT."""
-        invalid = (0, -1, -83143, True, False, None, [], {}, 1.5, "00ab", "abc", "0x10", "1 2", "")
-        for value in invalid:
-            with self.subTest(value=value):
-                with self.assertRaises(MailqueryError) as caught:
-                    migrate_uid(value)
-                self.assertEqual(caught.exception.code, "E_STATE_CORRUPT")
-                self.assertEqual(caught.exception.exit_code, 3)
-                self.assertIn("rename", caught.exception.hint.lower())
-
-        for value in (0, -1, True, None, [], "00ab"):
-            with self.subTest(cursor=value):
-                self._write_legacy(value, [_LEGACY_INT])
-                with self.assertRaises(MailqueryError) as caught:
-                    self.store.load()
-                self.assertEqual(caught.exception.code, "E_STATE_CORRUPT")
-                self.assertIn("rename", caught.exception.hint.lower())
-
-        for value in (0, -1, True, None, [], "00ab"):
-            with self.subTest(ring=value):
-                self._write_legacy(_LEGACY_INT, [value])
-                with self.assertRaises(MailqueryError) as caught:
-                    self.store.load()
-                self.assertEqual(caught.exception.code, "E_STATE_CORRUPT")
-
-    def test_ut_st_06_03_lowercase_hex_is_not_reinterpreted(self) -> None:
-        """UT-ST-06.03: lower-case hex is a different (invalid) format, never upper-cased."""
-        for value in ("d70dbcf6", "00ab", "AbC123"):
-            with self.subTest(value=value):
-                with self.assertRaises(MailqueryError):
-                    migrate_uid(value)
-
-
-class Schema2ValidationTest(unittest.TestCase):
-    """UT-ST-07: schema-2 validation and ring pruning (PRD §11.2)."""
-
-    def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory(prefix="mailquery-state-")
-        self.addCleanup(self._tmp.cleanup)
-        self.home = Path(self._tmp.name) / "home"
-        self.home.mkdir(parents=True)
-        self.store = _store(self.home)
-
-    def _write(self, payload: dict) -> None:
-        self.store.path.write_text(json.dumps(payload), encoding="utf-8")
-
-    def _write_schema_2(self, last_uid: object, emitted: list | None = None) -> None:
-        self._write(
-            {
-                "schema": 2,
-                "updated_at": "",
-                "last_run": None,
-                "cursor": {
-                    "last_date_received": 100,
-                    "last_uid": last_uid,
-                    "lookback_seconds": 600,
-                },
-                "emitted_uids": [] if emitted is None else emitted,
-            }
-        )
 
     def _assert_corrupt(self, payload: dict) -> MailqueryError:
         self._write(payload)
@@ -515,7 +413,7 @@ class Schema2ValidationTest(unittest.TestCase):
         return caught.exception
 
     def test_ut_st_07_01_cursor_uid_shape_and_length_are_corrupt(self) -> None:
-        """UT-ST-07.01: a non-prefixed, malformed or > 1024 uid in ``last_uid`` => E_STATE_CORRUPT."""
+        """UT-ST-07.01: a non-prefixed, foreign, malformed or > 1024 ``last_uid`` => E_STATE_CORRUPT."""
         invalid = (
             83143,
             "83143",
@@ -527,6 +425,7 @@ class Schema2ValidationTest(unittest.TestCase):
             "apple_mail:a..b",
             "apple_mail:" + "1" * 1025,
             "outlook:" + "A" * 1025,
+            "outlook:ABC",
             None,
             [],
         )
@@ -534,96 +433,103 @@ class Schema2ValidationTest(unittest.TestCase):
             with self.subTest(value=str(value)[:40]):
                 error = self._assert_corrupt(
                     {
-                        "schema": 2,
-                        "cursor": {"last_date_received": 100, "last_uid": value},
+                        "schema": 3,
+                        "cursors": {
+                            "apple_mail": {
+                                "last_date_received": 100,
+                                "last_uid": value,
+                            }
+                        },
                     }
                 )
-                self.assertIn("cursor.last_uid", error.message)
+                self.assertIn("cursors.apple_mail", error.message)
+                self.assertIn("last_uid", error.message)
 
-    def test_ut_st_07_01_ring_item_shape_is_corrupt(self) -> None:
-        """UT-ST-07.01: a malformed ``emitted_uids`` item => E_STATE_CORRUPT."""
-        for value in (83143, "83143", "", "apple_mail:a b", "outlook:" + "a" * 1025):
+    def test_ut_st_07_02_ring_item_shape_is_corrupt(self) -> None:
+        """UT-ST-07.02: a malformed, foreign or wrong-type ``emitted_uids`` item => E_STATE_CORRUPT."""
+        invalid = (83143, "83143", "", "apple_mail:a b", "outlook:" + "a" * 1025, True, None)
+        for value in invalid:
             with self.subTest(value=str(value)[:40]):
-                self._assert_corrupt({"schema": 2, "emitted_uids": [_PREFIXED, value]})
+                error = self._assert_corrupt(
+                    {
+                        "schema": 3,
+                        "cursors": {
+                            "apple_mail": {
+                                "last_date_received": 100,
+                                "last_uid": _PREFIXED,
+                                "emitted_uids": [_PREFIXED, value],
+                            }
+                        },
+                    }
+                )
+                self.assertIn("cursors.apple_mail.emitted_uids", error.message)
 
-    def test_ut_st_07_02_cursor_driver_not_installed_is_corrupt_with_hint(self) -> None:
-        """UT-ST-07.02: a cursor uid of a driver that is not installed => E_STATE_CORRUPT."""
-        self.store = _store(self.home, _apple_only)
-        error = self._assert_corrupt(
-            {
-                "schema": 2,
-                "cursor": {"last_date_received": 100, "last_uid": "graph:1"},
-            }
-        )
-        self.assertIn("graph", error.message)
-        self.assertIn("reinstall", error.hint.lower())
-        self.assertIn("rename", error.hint.lower())
-
-    def test_ut_st_07_03_uninstalled_ring_items_are_pruned_in_silence(self) -> None:
-        """UT-ST-07.03: ring items of uninstalled drivers are dropped and reported."""
-        self.store = _store(self.home, _apple_only)
-        self._write_schema_2(
-            "apple_mail:1",
-            ["apple_mail:1", "graph:1", "graph:2", "outlook:" + _HEX],
-        )
+    def test_ut_st_07_03_uninstalled_driver_cursor_and_ring_are_preserved(self) -> None:
+        """UT-ST-07.03: cursors and rings of drivers not installed are kept intact, never pruned."""
+        graph = f"graph:{_HEX[:16]}"
+        payload = {
+            "schema": 3,
+            "cursors": {
+                "apple_mail": {
+                    "last_date_received": 100,
+                    "last_uid": "apple_mail:1",
+                    "lookback_seconds": 600,
+                    "emitted_uids": ["apple_mail:1"],
+                },
+                "graph": {
+                    "last_date_received": 50,
+                    "last_uid": graph,
+                    "lookback_seconds": 300,
+                    "emitted_uids": [graph, "graph:2"],
+                },
+            },
+        }
+        self._write(payload)
         state = self.store.load()
-        self.assertEqual(state.emitted_uids, ("apple_mail:1",))
-        info = self.store.load_info
-        self.assertEqual(info.pruned_emitted_uids, 3)
-        self.assertEqual(info.pruned_drivers, ("graph", "outlook"))
+        self.assertEqual(set(state.cursors), {"apple_mail", "graph"})
+        self.assertEqual(state.cursors["graph"].last_uid, graph)
+        self.assertEqual(state.cursors["graph"].last_date_received, 50)
+        self.assertEqual(state.cursors["graph"].emitted_uids, (graph, "graph:2"))
+        self.assertEqual(state.cursors["apple_mail"].emitted_uids, ("apple_mail:1",))
+        self.assertEqual(self.store.load_info.persisted_schema, 3)
 
-    def test_ut_st_07_03_pruning_keeps_the_installed_ring_order(self) -> None:
-        """UT-ST-07.03: pruning keeps the remaining uids in their stored order."""
-        self.store = _store(self.home, _apple_only)
-        self._write_schema_2(
-            "apple_mail:3",
-            ["graph:1", "apple_mail:1", "graph:2", "apple_mail:2"],
-        )
-        state = self.store.load()
-        self.assertEqual(
-            state.emitted_uids, ("apple_mail:1", "apple_mail:2")
-        )
-        self.assertEqual(self.store.load_info.pruned_emitted_uids, 2)
-
-    def test_ut_st_07_04_migrated_uid_longer_than_1024_is_corrupt(self) -> None:
-        """UT-ST-07.04: a migrated uid above the 1024 limit => E_STATE_CORRUPT."""
-        huge_int = int("9" * 1025)
-        self._write(
-            {
-                "schema": 1,
-                "cursor": {"last_date_received": 100, "last_uid": huge_int},
-            }
-        )
-        with self.assertRaises(MailqueryError) as caught:
-            self.store.load()
-        self.assertEqual(caught.exception.code, "E_STATE_CORRUPT")
-
-        self._write(
-            {
-                "schema": 1,
-                "cursor": {"last_date_received": 100, "last_uid": "A" * 1025},
-            }
-        )
-        with self.assertRaises(MailqueryError) as caught:
-            self.store.load()
-        self.assertEqual(caught.exception.code, "E_STATE_CORRUPT")
-
-    def test_ut_st_07_05_schema_absent_bool_or_unknown_is_corrupt(self) -> None:
-        """UT-ST-07.05: a missing, boolean or out-of-range ``schema`` => E_STATE_CORRUPT."""
+    def test_ut_st_07_04_schema_absent_bool_or_not_3_is_corrupt(self) -> None:
+        """UT-ST-07.04: a missing, boolean or non-3 ``schema`` => E_STATE_CORRUPT."""
         payloads = (
             {},
-            {"cursor": None},
+            {"cursors": {}},
             {"schema": True},
             {"schema": False},
             {"schema": 0},
-            {"schema": 3},
-            {"schema": "1"},
+            {"schema": 1},
+            {"schema": 2},
+            {"schema": 4},
+            {"schema": "3"},
             {"schema": None},
-            {"schema": 1.0},
+            {"schema": 3.0},
         )
         for payload in payloads:
             with self.subTest(payload=payload):
-                self._assert_corrupt(payload)
+                error = self._assert_corrupt(payload)
+                self.assertIn("rename", error.hint.lower())
+
+    def test_ut_st_07_05_ring_longer_than_max_is_trimmed_on_load(self) -> None:
+        """UT-ST-07.05: a ring above 1.000 uids is trimmed to its last 1.000 entries."""
+        uids = [f"apple_mail:{index}" for index in range(1, MAX_EMITTED_UIDS + 6)]
+        self._write(
+            {
+                "schema": 3,
+                "cursors": {
+                    "apple_mail": {
+                        "last_date_received": 100,
+                        "last_uid": uids[-1],
+                        "emitted_uids": uids,
+                    }
+                },
+            }
+        )
+        state = self.store.load()
+        self.assertEqual(state.cursors["apple_mail"].emitted_uids, tuple(uids[-MAX_EMITTED_UIDS:]))
 
 
 class RecordNewTest(unittest.TestCase):
@@ -646,11 +552,12 @@ class RecordNewTest(unittest.TestCase):
         new_state = self.store.record_new(
             AppState(), [_apple(100, 10), _apple(200, 20)], 600
         )
-        self.assertEqual(
-            new_state.cursor,
-            Cursor(last_date_received=200, last_uid="apple_mail:20"),
-        )
-        self.assertEqual(new_state.emitted_uids, ("apple_mail:10", "apple_mail:20"))
+        cursor = new_state.cursors["apple_mail"]
+        self.assertEqual(cursor.last_date_received, 200)
+        self.assertEqual(cursor.last_uid, "apple_mail:20")
+        self.assertEqual(cursor.lookback_seconds, 600)
+        self.assertEqual(cursor.emitted_uids, ("apple_mail:10", "apple_mail:20"))
+        self.assertTrue(cursor.updated_at)
         self.assertEqual(new_state.last_run.command, "new")
         self.assertTrue(new_state.last_run.at)
         self.assertTrue(new_state.updated_at)
@@ -662,12 +569,12 @@ class RecordNewTest(unittest.TestCase):
         new_state = self.store.record_new(
             AppState(), [_apple(300, 30), _apple(100, 10), _apple(200, 20)], 600
         )
+        cursor = new_state.cursors["apple_mail"]
         self.assertEqual(
-            new_state.emitted_uids,
+            cursor.emitted_uids,
             ("apple_mail:10", "apple_mail:20", "apple_mail:30"),
         )
-        assert new_state.cursor is not None
-        self.assertEqual(new_state.cursor.last_uid, "apple_mail:30")
+        self.assertEqual(cursor.last_uid, "apple_mail:30")
 
     def test_ring_uses_native_order_key_not_uid_text(self) -> None:
         # "apple_mail:10" sorts before "apple_mail:2" as text; numeric order is 2 then 10.
@@ -676,9 +583,9 @@ class RecordNewTest(unittest.TestCase):
             [_apple(500, 10), _apple(500, 2)],
             600,
         )
-        self.assertEqual(new_state.emitted_uids, ("apple_mail:2", "apple_mail:10"))
-        assert new_state.cursor is not None
-        self.assertEqual(new_state.cursor.last_uid, "apple_mail:10")
+        cursor = new_state.cursors["apple_mail"]
+        self.assertEqual(cursor.emitted_uids, ("apple_mail:2", "apple_mail:10"))
+        self.assertEqual(cursor.last_uid, "apple_mail:10")
 
     def test_ring_orders_same_date_by_driver_then_native_key(self) -> None:
         # Total order at the same date: driver ASC, then the driver's native key ASC.
@@ -687,58 +594,74 @@ class RecordNewTest(unittest.TestCase):
             [_outlook(500, "B"), _apple(500, 5), _outlook(500, "A")],
             600,
         )
+        self.assertEqual(new_state.cursors["apple_mail"].emitted_uids, ("apple_mail:5",))
         self.assertEqual(
-            new_state.emitted_uids,
-            ("apple_mail:5", "outlook:A", "outlook:B"),
+            new_state.cursors["outlook"].emitted_uids,
+            ("outlook:A", "outlook:B"),
         )
 
     def test_record_new_without_emitted_keeps_missing_cursor(self) -> None:
         new_state = self.store.record_new(AppState(), [], 600)
-        self.assertIsNone(new_state.cursor)
-        self.assertEqual(new_state.emitted_uids, ())
+        self.assertEqual(new_state.cursors, {})
         self.assertEqual(new_state.last_run.command, "new")
 
     def test_record_new_without_emitted_preserves_existing_cursor(self) -> None:
         state = AppState(
-            cursor=Cursor(
-                last_date_received=500, last_uid="apple_mail:900", lookback_seconds=300
-            )
+            cursors={
+                "apple_mail": Cursor(
+                    last_date_received=500,
+                    last_uid="apple_mail:900",
+                    lookback_seconds=300,
+                    emitted_uids=("apple_mail:900",),
+                )
+            }
         )
-        new_state = self.store.record_new(state, [], 300)
-        self.assertEqual(new_state.cursor, state.cursor)
+        new_state = self.store.record_new(state, [], 300, drivers=["apple_mail"])
+        cursor = new_state.cursors["apple_mail"]
+        self.assertEqual(cursor.last_date_received, 500)
+        self.assertEqual(cursor.last_uid, "apple_mail:900")
+        self.assertEqual(cursor.lookback_seconds, 300)
+        self.assertEqual(cursor.emitted_uids, ("apple_mail:900",))
 
     def test_cursor_never_regresses(self) -> None:
         state = AppState(
-            cursor=Cursor(
-                last_date_received=500, last_uid="apple_mail:900", lookback_seconds=900
-            )
+            cursors={
+                "apple_mail": Cursor(
+                    last_date_received=500, last_uid="apple_mail:900", lookback_seconds=900
+                )
+            }
         )
         new_state = self.store.record_new(state, [_apple(100, 5)], 900)
-        self.assertEqual(new_state.cursor, state.cursor)
-        self.assertEqual(new_state.emitted_uids, ("apple_mail:5",))
+        cursor = new_state.cursors["apple_mail"]
+        self.assertEqual(cursor.last_date_received, 500)
+        self.assertEqual(cursor.last_uid, "apple_mail:900")
+        self.assertEqual(cursor.emitted_uids, ("apple_mail:5",))
 
     def test_cursor_advances_on_newer_date_and_stores_the_given_lookback(self) -> None:
         # The lookback comes from the current config, not from the state.
         state = AppState(
-            cursor=Cursor(
-                last_date_received=500, last_uid="apple_mail:900", lookback_seconds=900
-            )
+            cursors={
+                "apple_mail": Cursor(
+                    last_date_received=500, last_uid="apple_mail:900", lookback_seconds=900
+                )
+            }
         )
         new_state = self.store.record_new(state, [_apple(600, 5)], 300)
-        self.assertEqual(
-            new_state.cursor,
-            Cursor(last_date_received=600, last_uid="apple_mail:5", lookback_seconds=300),
-        )
+        cursor = new_state.cursors["apple_mail"]
+        self.assertEqual(cursor.last_date_received, 600)
+        self.assertEqual(cursor.last_uid, "apple_mail:5")
+        self.assertEqual(cursor.lookback_seconds, 300)
 
     def test_cursor_advances_on_same_date_with_a_different_uid(self) -> None:
         state = AppState(
-            cursor=Cursor(last_date_received=500, last_uid="apple_mail:900")
+            cursors={
+                "apple_mail": Cursor(last_date_received=500, last_uid="apple_mail:900")
+            }
         )
         new_state = self.store.record_new(state, [_apple(500, 950)], 600)
-        self.assertEqual(
-            new_state.cursor,
-            Cursor(last_date_received=500, last_uid="apple_mail:950"),
-        )
+        cursor = new_state.cursors["apple_mail"]
+        self.assertEqual(cursor.last_date_received, 500)
+        self.assertEqual(cursor.last_uid, "apple_mail:950")
 
     def test_custom_command_is_recorded(self) -> None:
         new_state = self.store.record_new(AppState(), [], 600, command="doctor")
@@ -746,45 +669,46 @@ class RecordNewTest(unittest.TestCase):
 
     def test_ring_caps_at_max_and_drops_oldest(self) -> None:
         state = AppState(
-            emitted_uids=tuple(f"apple_mail:{index}" for index in range(MAX_EMITTED_UIDS))
+            cursors={
+                "apple_mail": Cursor(
+                    last_date_received=1,
+                    last_uid="apple_mail:0",
+                    lookback_seconds=600,
+                    emitted_uids=tuple(
+                        f"apple_mail:{index}" for index in range(MAX_EMITTED_UIDS)
+                    ),
+                )
+            }
         )
         new_state = self.store.record_new(state, [_apple(9999, 9999)], 600)
-        self.assertEqual(len(new_state.emitted_uids), MAX_EMITTED_UIDS)
-        self.assertNotIn("apple_mail:0", new_state.emitted_uids)
-        self.assertIn(
-            f"apple_mail:{MAX_EMITTED_UIDS - 1}", new_state.emitted_uids
-        )
-        self.assertEqual(new_state.emitted_uids[-1], "apple_mail:9999")
+        ring = new_state.cursors["apple_mail"].emitted_uids
+        self.assertEqual(len(ring), MAX_EMITTED_UIDS)
+        self.assertNotIn("apple_mail:0", ring)
+        self.assertIn(f"apple_mail:{MAX_EMITTED_UIDS - 1}", ring)
+        self.assertEqual(ring[-1], "apple_mail:9999")
 
     def test_ring_does_not_duplicate_an_emitted_uid(self) -> None:
         state = AppState(
-            emitted_uids=("apple_mail:1", "apple_mail:2", "apple_mail:3")
+            cursors={
+                "apple_mail": Cursor(
+                    last_date_received=1,
+                    last_uid="apple_mail:1",
+                    emitted_uids=("apple_mail:1", "apple_mail:2", "apple_mail:3"),
+                )
+            }
         )
         new_state = self.store.record_new(state, [_apple(400, 2)], 600)
         self.assertEqual(
-            new_state.emitted_uids,
+            new_state.cursors["apple_mail"].emitted_uids,
             ("apple_mail:1", "apple_mail:3", "apple_mail:2"),
         )
 
-    def test_ring_longer_than_max_is_trimmed_on_load(self) -> None:
-        self.home.mkdir(parents=True)
-        uids = [f"apple_mail:{index}" for index in range(1, MAX_EMITTED_UIDS + 6)]
-        payload = {"schema": 2, "emitted_uids": uids}
-        self.store.path.write_text(json.dumps(payload), encoding="utf-8")
-        self.assertEqual(
-            self.store.load().emitted_uids,
-            tuple(uids[-MAX_EMITTED_UIDS:]),
-        )
-
-    def test_boolean_uid_is_corrupt_on_macos(self) -> None:
-        # PRD 11.2: bool is not an integer uid (and schema 1 migrates by value type).
-        self.home.mkdir(parents=True)
-        self.store.path.write_text(
-            json.dumps({"schema": 1, "emitted_uids": [True]}), encoding="utf-8"
-        )
-        with self.assertRaises(MailqueryError) as caught:
-            self.store.load()
-        self.assertEqual(caught.exception.code, "E_STATE_CORRUPT")
+    def test_uninstalled_driver_cursor_is_preserved_by_record_new(self) -> None:
+        graph = Cursor(last_date_received=50, last_uid="graph:1", lookback_seconds=300)
+        state = AppState(cursors={"graph": graph})
+        new_state = self.store.record_new(state, [_apple(600, 5)], 600)
+        self.assertEqual(new_state.cursors["graph"], graph)
+        self.assertEqual(new_state.cursors["apple_mail"].last_uid, "apple_mail:5")
 
 
 class RunLockTest(unittest.TestCase):
@@ -1019,157 +943,6 @@ class RunLockRetryTest(unittest.TestCase):
         self.assertEqual(attempts, 4)
         self.assertEqual(self.pauses_ms, [10, 12, 15])
         self.assertEqual(error.code, "E_LOCKED")
-
-
-class PeekThroughRunNewTest(unittest.TestCase):
-    """``--peek`` must not persist the cursor (PRD 18, 12.3; UT-ST-06.04/.05)."""
-
-    _PREFIXED_WINDOW = {
-        "apple_mail:83143",
-        "apple_mail:83150",
-        "apple_mail:83160",
-        "apple_mail:83170",
-    }
-
-    def _pipeline(self, *, schema: int = 1):
-        from tests.fixtures.make_fixtures import build_store, write_config, write_state
-
-        fx = build_store()
-        self.addCleanup(fx.cleanup)
-        write_config(fx.home)
-        legacy_uid = 1 if schema == 1 else "apple_mail:1"
-        seed = {
-            "schema": schema,
-            "updated_at": "",
-            "last_run": None,
-            "cursor": {
-                "last_date_received": int((fx.now - timedelta(hours=2)).timestamp()),
-                "last_uid": legacy_uid,
-                "lookback_seconds": 600,
-            },
-            "emitted_uids": [],
-        }
-        write_state(fx.home, seed)
-        from mailquery.accounts import AccountLabels
-        from mailquery.backends.apple_mail import AppleMailBackend
-        from mailquery.config import load_config
-        from mailquery.store import open_store
-
-        store = open_store(mail_root=fx.mail_root, tmp_root=fx.home / "tmp")
-        labels = AccountLabels(db_path=fx.accounts_db, tmp_dir=fx.home / "tmp")
-        config = load_config(fx.home)
-        self.addCleanup(store.close)
-        return fx, store, config, labels, _store(fx.home)
-
-    def _backend(self, store, labels):
-        from mailquery.backends.apple_mail import AppleMailBackend
-
-        return AppleMailBackend(store, labels)
-
-    def test_peek_does_not_advance_then_normal_run_does(self) -> None:
-        from mailquery.search import run_new
-
-        fx, store, config, labels, state_store = self._pipeline()
-
-        peeked = run_new(self._backend(store, labels), config, state_store, peek=True)
-
-        self.assertEqual(
-            {message["uid"] for message in peeked["messages"]},
-            self._PREFIXED_WINDOW,
-        )
-        after_peek = _store(fx.home).load()
-        assert after_peek.cursor is not None
-        self.assertEqual(after_peek.cursor.last_uid, "apple_mail:1")
-
-        emitted = run_new(self._backend(store, labels), config, state_store)
-        again = run_new(self._backend(store, labels), config, state_store)
-        self.assertEqual(
-            {message["uid"] for message in emitted["messages"]},
-            self._PREFIXED_WINDOW,
-        )
-        after_run = _store(fx.home).load()
-        assert after_run.cursor is not None
-        self.assertEqual(after_run.cursor.last_uid, "apple_mail:83170")
-        self.assertEqual(set(after_run.emitted_uids), self._PREFIXED_WINDOW)
-
-        self.assertEqual(again["count"], 0)
-
-    def test_ut_st_06_04_peek_migrates_schema_1_in_memory_and_does_not_write(self) -> None:
-        """UT-ST-06.04: ``new --peek`` migrates in memory, writes nothing and returns the cursor."""
-        from mailquery.search import run_new
-
-        fx, store, config, labels, state_store = self._pipeline(schema=1)
-        before = (fx.home / "state.json").read_bytes()
-
-        peeked = run_new(self._backend(store, labels), config, state_store, peek=True)
-
-        self.assertEqual((fx.home / "state.json").read_bytes(), before)
-        cursor = peeked["cursor"]
-        self.assertEqual(cursor["previous"]["last_uid"], "apple_mail:1")
-        # A peek never advances the cursor: the migrated previous cursor is returned.
-        self.assertEqual(cursor["current"]["last_uid"], "apple_mail:1")
-        self.assertEqual(
-            {message["uid"] for message in peeked["messages"]},
-            self._PREFIXED_WINDOW,
-        )
-        self.assertEqual(state_store.load_info.migrated, True)
-
-    def test_ut_st_06_05_next_new_run_persists_schema_2_atomically(self) -> None:
-        """UT-ST-06.05: the next non-peek ``new`` persists schema 2 with the atomic write."""
-        from mailquery.search import run_new
-
-        fx, store, config, labels, state_store = self._pipeline(schema=1)
-
-        emitted = run_new(self._backend(store, labels), config, state_store)
-
-        self.assertEqual(emitted["cursor"]["previous"]["last_uid"], "apple_mail:1")
-        self.assertEqual(emitted["cursor"]["current"]["last_uid"], "apple_mail:83170")
-        payload = json.loads((fx.home / "state.json").read_text(encoding="utf-8"))
-        self.assertEqual(payload["schema"], 2)
-        self.assertEqual(payload["cursor"]["last_uid"], "apple_mail:83170")
-        self.assertEqual(
-            set(payload["emitted_uids"]), self._PREFIXED_WINDOW
-        )
-        self.assertEqual(
-            [path.name for path in fx.home.glob(".state-*.tmp")], []
-        )
-        reloaded = _store(fx.home)
-        reloaded.load()
-        self.assertEqual(reloaded.load_info.persisted_schema, 2)
-        self.assertFalse(reloaded.load_info.migrated)
-
-    def test_ut_st_06_07_uninstalled_ring_items_do_not_break_new(self) -> None:
-        """UT-ST-06.07: ring uids of an uninstalled driver are pruned and ``new`` still runs."""
-        from mailquery.search import run_new
-
-        fx, store, config, labels, state_store = self._pipeline(schema=2)
-        from tests.fixtures.make_fixtures import write_state
-
-        write_state(
-            fx.home,
-            {
-                "schema": 2,
-                "updated_at": "",
-                "last_run": None,
-                "cursor": {
-                    "last_date_received": int((fx.now - timedelta(hours=2)).timestamp()),
-                    "last_uid": "apple_mail:1",
-                    "lookback_seconds": 600,
-                },
-                "emitted_uids": ["graph:1", "graph:2"],
-            },
-        )
-        result = run_new(
-            self._backend(store, labels), config, _store(fx.home), peek=True
-        )
-        self.assertEqual(
-            {message["uid"] for message in result["messages"]},
-            self._PREFIXED_WINDOW,
-        )
-        loaded = _store(fx.home, _apple_only)
-        loaded.load()
-        self.assertEqual(loaded.load_info.pruned_emitted_uids, 2)
-        self.assertEqual(loaded.load_info.pruned_drivers, ("graph",))
 
 
 if __name__ == "__main__":  # pragma: no cover - manual runs

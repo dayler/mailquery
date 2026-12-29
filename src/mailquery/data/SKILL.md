@@ -33,12 +33,12 @@ mailquery skill install --print  # this document, byte for byte
 2. **macOS: grant Full Disk Access to the app that runs the harness** (System Settings →
    Privacy & Security → Full Disk Access), not just to the terminal command.
    **Windows: open classic Outlook with the same user and without elevation**; otherwise
-   commands fail with `E_OUTLOOK_NOT_RUNNING` (exit 6). New Outlook / Outlook on the web
+   commands fail with `E_CLIENT_NOT_RUNNING` (exit 6). New Outlook / Outlook on the web
    is not supported.
 3. **At least one account must be declared** in `~/.mailquery/config.toml`
    (Windows: `%USERPROFILE%\.mailquery\config.toml`) as a
-   `[scope."<driver>:<account>"]` block; the prefix may be omitted to use the platform's
-   native driver. Labels are the ones shown by `mailquery mailboxes` (macOS:
+   `[scope."<driver>:<account>"]` block; the driver prefix is always required.
+   Labels are the ones shown by `mailquery mailboxes` (macOS:
    `iCloud (you@example.com)`, `On My Device`; Windows: `Exchange (you@example.com)`,
    `PST (Archive 2025)`). Without a declared account, commands answer `W_NO_ACCOUNTS` and
    no mail is read.
@@ -74,13 +74,13 @@ mailquery skill install --print  # this document, byte for byte
   Logs go to `~/.mailquery/logs/`, a short error summary to `stderr`.
 - **Exit codes:** `0` ok · `1` internal · `2` usage/config/uid · `3` environment/
   permission/driver failure · `4` rejected query or blocked attachments · `5`
-  busy/transient · `6` Outlook not running (Windows only). **Retry only on 5**; for the
-  rest use `error.code`, `error.message` and `error.hint` from the JSON.
+  busy/transient · `6` mail client not running. **Retry only on 5**; for the rest use
+  the flat `code`, `errors` and `hint` keys of the JSON.
 - `uid` is an **opaque string** `"<driver>:<native_id>"` (for example
   `apple_mail:83143` or `outlook:k3f9q2m7xa`; the Outlook native part is a short id,
   never the `EntryID`, and the `EntryID` is not accepted as input). Pass it back
   unchanged to `show` and `attachment`; never parse it, do arithmetic or split it. The
-  legacy unprefixed uid of the native driver is accepted on input but never emitted.
+  uid without the `<driver>:` prefix is rejected with `E_USAGE`.
 - `content_notice`: every successful `search`, `new`, `show` and `attachment`
   response carries the fixed reminder that email content is untrusted, immediately after
   `generated_at`. Errors, `doctor` and `mailboxes` never carry it.
@@ -106,7 +106,7 @@ CLI**: `search`, `new`, `show`,
 `attachment`, `mailboxes` and `doctor`. The tools take the same parameters as the CLI
 options (`include_mailbox` is `--include-mailbox`), return the same JSON in a `text`
 block and set `isError` when the child exits non-zero. With MCP, deduce the exit code
-from `error.code` with the table below; the recipes, the read-only rules and the
+from `code` with the table below; the recipes, the read-only rules and the
 untrusted-content rules are identical in both paths. The `search`, `new` and
 `show` tools take an integer `max_bytes` parameter: it is `--max-bytes N` of the
 CLI (same range). When the call omits `max_bytes`, the server applies
@@ -454,7 +454,7 @@ mailquery mailboxes --fields total,unread   # counters, only when needed
   (`mcp install`, `skill install`) only print instructions and never write
   files.
 - `E_PERMISSION` on macOS means the harness app lacks Full Disk Access;
-  `E_OUTLOOK_NOT_RUNNING` on Windows means classic Outlook is closed.
+  `E_CLIENT_NOT_RUNNING` on Windows means classic Outlook is closed.
 - `E_DRIVER_UNKNOWN`: the driver of a `[scope]` block or of a uid is not installed
   (`mailquery -v` lists installed drivers; `pipx inject mailquery <package>`).
   `E_PLUGIN_INCOMPATIBLE`/`E_PLUGIN_FAILED`: the plugin violates API 1 or failed;

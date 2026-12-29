@@ -23,13 +23,6 @@
       ]
     }
   ],
-  "excluded_stores": [
-    {
-      "label": "Exchange shared (Soporte)",
-      "path": null,
-      "reason": "shared_mailbox"
-    }
-  ],
   "warnings": [
     "W_STORE_EXCLUDED: Exchange shared (Soporte) is excluded: shared_mailbox"
   ]

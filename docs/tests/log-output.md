@@ -26,7 +26,7 @@ Requisitos: RF-18, RNF-07 · Archivo: `tests/test_cli.py`, `tests/test_logging.p
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `YYYY-MM-DD HH:MM:SS,mmm LEVEL logger run=…`. |
-| .02 | P | `event=start command=… backend=apple_mail`. |
+| .02 | P | `event=start command=… drivers=<drivers declarados>`, sin `backend=`. |
 | .03 | P | Línea del store con estrategia y versión. |
 | .04 | P | `event=end` con `exit_code` y conteos. |
 
@@ -169,10 +169,10 @@ Requisitos: RF-99, RF-100, AC-142, AC-143, AC-144, AC-145 · Archivo: `tests/tes
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `search --fields all`: 3 `W_SENDER_AUTH_FAILED`, 2 `W_EXTERNAL_LINKS` y 1 `W_REPLY_TO_MISMATCH` se agrupan en orden de primera aparición; con `--limit` menor, las filas omitidas no suman a `<N>` ni aportan ítems. |
-| .02 | P | `new --fields all`: `N >= 2` warnings de mensaje repetidos se agrupan; `W_FIRST_RUN` queda al final. |
+| .02 | P | `new --fields all`: `N >= 2` warnings de mensaje repetidos se agrupan; `W_FIRST_RUN` queda al final e incluye el/los drivers afectados por la ventana de lookback (`first run for <driver>`). |
 | .03 | P | `show` con varios uid: `W_BODY_UNREADABLE` agrupa formas `for uid` y `in <uid>`; `N == 1` conserva el formato individual; al cortarse por 60.000 caracteres, el mensaje omitido no aparece en `warnings[]`. |
 | .04 | P | `attachment --all`: `N >= 2` adjuntos con contenido activo ⇒ `W_ATTACHMENT_ACTIVE_CONTENT (<N>): <sanitized_name_1> (<motivo_1>), ...`. |
-| .05 | P | `mailboxes` y `search` con `N >= 2` stores excluidos ⇒ `W_STORE_EXCLUDED (<N>): <store_1> (<reason_1>), ...`; `W_NO_ACCOUNTS` precede al grupo cuando todo el alcance está excluido. |
+| .05 | P | `mailboxes` y `search` con `N >= 2` stores excluidos ⇒ `W_STORE_EXCLUDED (<N>): <detalle_1>, ...`, donde el detalle lo define el plugin que emite el warning de sesión (`outlook`: `<store> at <path> is excluded: <reason>` o `<store> is excluded: <reason>` sin ruta) y `warnings.py` agrupa por código; `W_NO_ACCOUNTS` precede al grupo cuando todo el alcance está excluido. |
 | .06 | P | `search --text --max-bytes N` plano: los mensajes omitidos no suman a `<N>` ni aparecen en la lista; tamaño UTF-8 real ≤ `N`; `W_COSTLY_SCAN` se conserva. |
 | .07 | P | `new --max-bytes N`: solo los entregados entran en el grupo; tamaño UTF-8 real ≤ `N`. |
 | .08 | P | `show --max-bytes N`: solo los mensajes de `messages[]` entran en el grupo; tamaño UTF-8 real ≤ `N`. |

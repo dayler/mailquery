@@ -1,9 +1,9 @@
 {
   "ok": false,
   "command": "attachment",
-  "error": {
-    "code": "E_ATTACHMENT_UNAVAILABLE",
-    "message": "attachment 1 ('enlace.pdf') of message outlook:xmkp5fhmjm is not available in the local store",
-    "hint": "open the message in the email client so it downloads the attachment to disk, then retry"
-  }
+  "code": "E_ATTACHMENT_UNAVAILABLE",
+  "errors": [
+    "core [E_ATTACHMENT_UNAVAILABLE]: attachment 1 ('enlace.pdf') of message outlook:xmkp5fhmjm is not available in the local store"
+  ],
+  "hint": "open the message in the email client so it downloads the attachment to disk, then retry"
 }

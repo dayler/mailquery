@@ -15,16 +15,17 @@ from pathlib import Path
 from unittest import mock
 
 from mailquery import search
-from mailquery.accounts import AccountLabels
-from mailquery.backends import get_backend
-from mailquery.backends.apple_mail import AppleMailBackend
+from mailquery.backends.registry import BackendRegistry
 from mailquery.config import ScopeEntry, load_config
 from mailquery.errors import MailqueryError
-from mailquery.store import open_store
+from mailquery.plugins import PLUGIN_API, PluginContext
+from mailquery_plugins.apple_mail import AppleMailBackend
+from mailquery_plugins.outlook import OutlookBackend
 from tests.fakes import outlook as fk
 from tests.fakes.plugin import (
     ACCOUNT_LABEL as PLUGIN_ACCOUNT_LABEL,
     DRIVER as PLUGIN_DRIVER,
+    FakeEntryPoint,
     FakePluginBackend,
 )
 from tests.fixtures.make_fixtures import (
@@ -33,8 +34,24 @@ from tests.fixtures.make_fixtures import (
     prefixed_uid,
     write_config,
 )
+from tests.fixtures.plugin_harness import apple_mail_spy_entry
 
-OUTLOOK_SCOPE = '[scope."ana.perez@example.com"]\n'
+OUTLOOK_SCOPE = '[scope."outlook:ana.perez@example.com"]\n'
+
+
+def _outlook_spy_entry(backend: object) -> FakeEntryPoint:
+    """Entry point that returns the prepared Outlook backend instance."""
+    capabilities = dict(backend.capabilities)
+
+    def factory(context: object) -> object:
+        return backend
+
+    factory.driver = "outlook"
+    factory.plugin_api = PLUGIN_API
+    factory.capabilities = capabilities
+    factory.native_order = capabilities["native_order"]
+    factory.check_compatibility = staticmethod(lambda: None)
+    return FakeEntryPoint("outlook", plugin=factory, version="3.0.0")
 
 
 class _BodyReadCounter:
@@ -71,14 +88,22 @@ class _SearchCase(unittest.TestCase):
 
     def setUp(self) -> None:
         write_config(self.fx.home, DEFAULT_CONFIG)
-        self.store = open_store(
-            mail_root=self.fx.mail_root, tmp_root=self.fx.home / "tmp"
-        )
-        self.addCleanup(self.store.close)
         self.backend = AppleMailBackend(
-            self.store, AccountLabels(self.fx.accounts_db, tmp_dir=self.fx.home / "tmp")
+            None,
+            mail_root=self.fx.mail_root,
+            accounts_db=self.fx.accounts_db,
+            tmp_root=self.fx.home / "tmp",
         )
-        self.config = load_config(self.fx.home)
+        self.backend.capabilities = {
+            **AppleMailBackend.capabilities,
+            "execution": "direct",
+        }
+        self.addCleanup(AppleMailBackend.close, self.backend)
+        self.backend.close = lambda: None
+        self.config = load_config(self.fx.home, registry=self.registry())
+
+    def registry(self) -> BackendRegistry:
+        return BackendRegistry(entry_points=[apple_mail_spy_entry(self.backend)])
 
     # -- helpers ----------------------------------------------------------- #
 
@@ -91,21 +116,26 @@ class _SearchCase(unittest.TestCase):
 
     def run_apple(self, filters: search.Filters, **options: object) -> dict:
         options.setdefault("fields", ("all",))
-        return search.run_search(self.backend, self.config, filters, **options)
+        return search.run_search(
+            self.config, filters, registry=self.registry(), **options
+        )
 
     def search(self, **values: object) -> dict:
         return self.run_apple(self.filters(**values))
 
     def count(self, **values: object) -> dict:
         return search.run_search(
-            self.backend, self.config, self.filters(**values), count=True
+            self.config,
+            self.filters(**values),
+            registry=self.registry(),
+            count=True,
         )
 
     def grouped(self, group_by: tuple[str, ...], **values: object) -> dict:
         return search.run_search(
-            self.backend,
             self.config,
             self.filters(**values),
+            registry=self.registry(),
             fields=("all",),
             group_by=group_by,
         )
@@ -116,23 +146,24 @@ class _SearchCase(unittest.TestCase):
             search=dataclasses.replace(self.config.search, max_scan=max_scan),
         )
 
-    def outlook(self) -> tuple[object, object]:
+    def outlook(self) -> tuple[object, object, object]:
         """Fresh in-memory Outlook double with its own temporary home."""
         fake = fk.FakeOutlook.default()
         temporary = tempfile.TemporaryDirectory(prefix="mailquery-text-any-")
         self.addCleanup(temporary.cleanup)
         home = Path(temporary.name)
         write_config(home, OUTLOOK_SCOPE)
-        backend = get_backend(
-            platform="win32",
+        backend = OutlookBackend(
+            PluginContext(home=home, tmp_dir=home / "tmp"),
             outlook_app=fake,
             registry=fake.registry,
             security_center=fake.security_center,
-            pywin32=None,
+            pywin32=True,
             tmp_root=home / "tmp",
         )
         self.addCleanup(backend.close)
-        return backend, load_config(home)
+        registry = BackendRegistry(entry_points=[_outlook_spy_entry(backend)])
+        return backend, load_config(home, registry=registry), registry
 
     def plugin_config(self) -> "search.Config":
         """The fixture config restricted to a declared external plugin account."""
@@ -166,12 +197,13 @@ class _SearchCase(unittest.TestCase):
         return row
 
     def run_plugin(self, plugin: FakePluginBackend, **values: object) -> dict:
+        registry = BackendRegistry(
+            entry_points=[FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin)]
+        )
         return search.run_search(
-            None,
             self.plugin_config(),
             search.Filters(since=search.parse_relative_time("7d"), **values),
-            drivers={PLUGIN_DRIVER: plugin},
-            native="apple_mail",
+            registry=registry,
             fields=("all",),
         )
 
@@ -250,13 +282,13 @@ class TextAnyPlatformTest(_SearchCase):
 
     def test_ut_sr_25_03_text_any_matches_outlook_in_one_pass(self) -> None:
         """UT-SR-25.03 (AC-129): identical behavior on the Outlook double, one read each."""
-        backend, config = self.outlook()
+        backend, config, registry = self.outlook()
         loader = backend.load_snippet
         with mock.patch.object(backend, "load_snippet", wraps=loader) as load:
             result = search.run_search(
-                backend,
                 config,
                 search.Filters(text_any=("factura", "informe", "contrato")),
+                registry=registry,
                 fields=("all",),
             )
         self.assertEqual(result["scan"]["mode"], "text")
@@ -338,9 +370,9 @@ class TextAnyEmptyAndBodiesTest(_SearchCase):
                 counter = _BodyReadCounter(self.backend)
                 with counter:
                     result = search.run_search(
-                        self.backend,
                         self.config,
                         self.filters(text_any=(value,)),
+                        registry=self.registry(),
                         count=True,
                     )
                 self.assertEqual(result["scan"]["mode"], "metadata")
@@ -378,9 +410,9 @@ class TextAnyScanLimitTest(_SearchCase):
         counter = _BodyReadCounter(self.backend)
         with counter, self.assertRaises(MailqueryError) as context:
             search.run_search(
-                self.backend,
                 self.config_with_max_scan(3),
                 self.filters(text_any=("invoice",)),
+                registry=self.registry(),
             )
         error = context.exception
         self.assertEqual(error.code, "E_SCAN_TOO_LARGE")
@@ -388,15 +420,15 @@ class TextAnyScanLimitTest(_SearchCase):
         self.assertIn("--text-any", error.message)
         self.assertEqual(counter.uids, [])
 
-        backend, config = self.outlook()
+        backend, config, registry = self.outlook()
         small = dataclasses.replace(
             config, search=dataclasses.replace(config.search, max_scan=1)
         )
         with self.assertRaises(MailqueryError) as opened:
             search.run_search(
-                backend,
                 small,
                 search.Filters(text_any=("factura",), to=("ana",)),
+                registry=registry,
             )
         self.assertEqual(opened.exception.exit_code, 4)
         self.assertIn("--text-any", opened.exception.message)
@@ -408,22 +440,21 @@ class TextAnyScanLimitTest(_SearchCase):
         ``--to``/``--cc`` flags that open items, without reading bodies."""
         with self.assertRaises(MailqueryError) as context:
             search.run_search(
-                self.backend,
                 self.config_with_max_scan(3),
                 self.filters(text=("invoice",), text_any=("factura",)),
+                registry=self.registry(),
             )
         self.assertEqual(context.exception.exit_code, 4)
         self.assertIn("--text", context.exception.message)
         self.assertIn("--text-any", context.exception.message)
         self.assertNotIn("--to", context.exception.message)
 
-        backend, config = self.outlook()
+        backend, config, registry = self.outlook()
         small = dataclasses.replace(
             config, search=dataclasses.replace(config.search, max_scan=1)
         )
         with self.assertRaises(MailqueryError) as opened:
             search.run_search(
-                backend,
                 small,
                 search.Filters(
                     text=("factura",),
@@ -431,6 +462,7 @@ class TextAnyScanLimitTest(_SearchCase):
                     to=("ana",),
                     cc=("ana",),
                 ),
+                registry=registry,
             )
         error = opened.exception
         self.assertEqual(error.exit_code, 4)
@@ -444,13 +476,13 @@ class TextAnyScanLimitTest(_SearchCase):
         """UT-SR-25.13 (AC-132): rows dropped by ``--not-from``/``--not-subject`` are
         not candidates and their bodies are not read."""
         result = search.run_search(
-            self.backend,
             self.config_with_max_scan(10),
             self.filters(
                 text_any=("invoice", "factura"),
                 not_from=("billing",),
                 not_subject=("Invoice 2026-10",),
             ),
+            registry=self.registry(),
             fields=("all",),
         )
         self.assertEqual(result["scan"]["candidates"], 10)
@@ -460,13 +492,13 @@ class TextAnyScanLimitTest(_SearchCase):
         counter = _BodyReadCounter(self.backend)
         with counter:
             search.run_search(
-                self.backend,
                 self.config_with_max_scan(10),
                 self.filters(
                     text_any=("invoice", "factura"),
                     not_from=("billing",),
                     not_subject=("Invoice 2026-10",),
                 ),
+                registry=self.registry(),
                 fields=("all",),
             )
         self.assertEqual(len(counter.uids), 10)
@@ -474,9 +506,9 @@ class TextAnyScanLimitTest(_SearchCase):
 
         with self.assertRaises(MailqueryError) as context:
             search.run_search(
-                self.backend,
                 self.config_with_max_scan(9),
                 self.filters(text_any=("invoice",), not_from=("billing",)),
+                registry=self.registry(),
             )
         self.assertEqual(context.exception.code, "E_SCAN_TOO_LARGE")
         self.assertIn("10", context.exception.message)

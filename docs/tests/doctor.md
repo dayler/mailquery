@@ -98,9 +98,10 @@ Requisitos: AC-62 · Archivo: `tests/test_doctor.py`
 Requisitos: AC-56, AC-61, AC-62 · Archivo: `tests/test_outlook.py`
 
 Plazo de 0,2 s, en subproceso con `run_cli.py`; el plugin se descubre por una distribución
-`graph-0.1.0.dist-info` temporal en `PYTHONPATH`.
+`graph-0.1.0.dist-info` temporal en `PYTHONPATH` y `registry_for` fusiona
+`installed_entry_points()` con el fake Outlook.
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | N | Doble de Outlook colgado en el chequeo `outlook` y un plugin falso declarado que no resuelve su cuenta: `doctor --json --failures` da exit 0, `checks` con `outlook` (timeout), `not_evaluated` con `stores`, `readonly_strategy` y `config`, y `plugins` con el plugin, su `config` que falla y `not_evaluated: []`; el texto con `--failures` muestra lo mismo. |
-| .02 | P | Mismo cuelgue sin `--failures`: el JSON incluye `checks` completos y `plugins` completo después; exit 0. |
+| .01 | N | Chequeo `outlook` colgado con `graph` declarado: `doctor --json --failures` da `ok: true`, exit 0, `checks: []` y `not_evaluated: []`; `plugins[]` = `[outlook]` con `checks` `[outlook]` fallido (timeout) y `not_evaluated: ["stores", "readonly_strategy", "config"]`; el texto muestra `[FAIL] outlook`, `not evaluated: stores, readonly_strategy, config`, `Plugins:` y no muestra `graph` (el timeout aborta en el primer plugin). |
+| .02 | P | Mismo cuelgue sin `--failures`: `checks[]` comunes completos con `config` común que menciona `outlook, graph`; `plugins[]` = `[outlook]` con sus checks (timeout y `not evaluated`) después; exit 0. |

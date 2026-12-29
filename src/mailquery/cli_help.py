@@ -28,7 +28,7 @@ Notes:
   payload. Always exits 0 when the diagnosis can run; failures are reported as
   checks with ok = false, plus a Result line with the failed count. With
   --failures only the checks that fail (and the ones not evaluated) are shown.
-  Declared external plugins add their own checks under a Plugins section.
+  Every declared plugin adds its own checks under a Plugins section.
 """
 
 _SEARCH_EPILOG = """\
@@ -110,9 +110,9 @@ Notes:
 
 _ATTACHMENT_EPILOG = """\
 Examples:
-  mailquery show apple_mail:83143
-  mailquery attachment apple_mail:83143 --index 1
-  mailquery attachment apple_mail:83143 --all
+  mailquery show <driver>:<native_id>
+  mailquery attachment <driver>:<native_id> --index 1
+  mailquery attachment <driver>:<native_id> --all
 
 Notes:
   - The command is gated by [commands.attachments].enabled and bounded by the

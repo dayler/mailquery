@@ -22,24 +22,12 @@ if TYPE_CHECKING:
 Uid = str
 
 
-class ExcludedStoreError(LookupError):
-    """``find_message``: the uid belongs to a store outside the declared scope.
-
-    ``entry`` is a mapping ``{label, path, reason}`` that identifies the store;
-    the core reports it as ``E_ACCOUNT_NOT_IN_SCOPE`` with the reason.
-    """
-
-    def __init__(self, entry: dict[str, Any]) -> None:
-        super().__init__(entry.get("reason"))
-        self.entry = entry
-
-
 class MessageNotFound(LookupError):
     """``find_message``: the driver knows the message does not exist.
 
     ``hint`` is the actionable text the command shows with its not-found error;
     the core keeps the ``E_USAGE`` code, the message and the uid format. A plugin
-    that raises it is reported as ``E_PLUGIN_FAILED``.
+    that raises it makes the command report the message as not found.
     """
 
     def __init__(self, hint: str = "") -> None:
@@ -267,10 +255,7 @@ class MailBackend(ABC):
     def find_message(
         self, uid: Uid
     ) -> tuple[MessageRow, MailboxRow | None] | None:
-        """Message row and its folder, or ``None``; the core checks the account is declared.
-
-        Raises :class:`ExcludedStoreError` when the uid identifies an excluded store.
-        """
+        """Message row and its folder, or ``None``; the core checks the account is declared."""
 
     @abstractmethod
     def load_body(self, row: MessageRow) -> BodyRow:
