@@ -13,7 +13,7 @@ tags: [cambio]
 
 ## Estado
 
-implementado
+conciliado (2026-12-29)
 
 ## Contexto
 
@@ -200,17 +200,17 @@ Sin cambios
 
 | ID | Contrato | Archivo | Ancla | Qué cambia | Estado |
 |---|---|---|---|---|---|
-| RC-01 | Requisitos funcionales de telemetría local de desarrollo y exclusión en `config`/`init` | `06-requisitos-funcionales.md` | RF-105; RF-111; después de RF-118 | Actualiza RF-105 y RF-111 para excluir `[runtime.telemetry]` de `mailquery config` e `init` y añade RF-119 y RF-120 en una nueva subsección | implementado |
-| RC-02 | Requisito no funcional de evaluación perezosa, privacidad y aislamiento en el núcleo | `07-requisitos-no-funcionales.md` | RNF-05; después de RNF-23 | Aclara en RNF-05 que la prohibición es de telemetría externa/red y añade RNF-24 (coste cero con `enabled = false` y cero acoplamiento con plugins) | implementado |
-| RC-03 | Decisión de arquitectura de telemetría local de desarrollo | `08-adr.md` | después de ADR-61 | Añade ADR-62 al final de la tabla de decisiones de arquitectura | implementado |
-| RC-04 | Módulo `telemetry.py` en arquitectura del núcleo | `09-arquitectura.md` | `### 9.2 Responsabilidades de módulos` | Añade `telemetry.py` a la tabla de responsabilidades, sin relación con la API de plugins (RF-119, RNF-24) | implementado |
-| RC-05 | Archivo `telemetry.py` en repo y `queries.{jsonl,csv}` en `~/.mailquery/logs/` | `10-carpetas-y-cache.md` | `### 10.1 Repositorio`; `### 10.2 Home de la aplicación` | Añade `src/mailquery/telemetry.py` en §10.1 y los archivos opcionales `logs/queries.jsonl` y `logs/queries.csv` en §10.2 (RF-119, RNF-24) | implementado |
-| RC-06 | Relación con logs técnicos en `~/.mailquery/logs/` | `14-logs.md` | `## 14. Logs` | Añade bloque de telemetría local de desarrollo (`queries.jsonl` / `queries.csv`, opt-in manual, rotación independiente, best-effort, RF-119, RF-120) | implementado |
-| RC-07 | Sección `[runtime.telemetry]` manual en `config.toml` y valores fijos | `15-configuracion.md` | `### 15.1 Tabla de propiedades configurables`; `### 15.3 Validación y errores`; `### 15.5 Archivo completo (todas las propiedades)`; `### 15.6 Valores fijos (no configurables)` | Documenta `[runtime.telemetry]` (`enabled`, `format`, `max_size_mb`) como opción manual de desarrollo excluida de `mailquery config`, MCP, Skill y del ejemplo completo (§15.5), preservada al reescribir `config.toml`, y extiende los valores fijos de rotación en §15.6 (RF-119) | implementado |
-| RC-08 | Privacidad de telemetría local de desarrollo | `16-seguridad.md` | `### 16.2 Privacidad` | Aclara cero red/analytics externos y advierte que `queries.{jsonl,csv}` (opt-in manual, `0600`) guarda argumentos de consulta, nunca cuerpos ni respuestas (RF-119, RNF-24) | implementado |
-| RC-09 | Criterios de aceptación de telemetría | `20-2-criterios-aceptacion.md` | después de AC-190 | Añade AC-191…AC-196 | implementado |
-| RC-10 | Cambios visibles de 3.0.0 | `22-versiones.md` | `### 22.4 Cambios visibles en 3.0.0 (amplían §22.2)` | Añade entrada de telemetría local de desarrollo opt-in en `[runtime.telemetry]` (RF-119, RF-120) | implementado |
-| RC-11 | Riesgo aceptado de argumentos de consulta en telemetría local | `23-riesgos.md` | `### 23.1 Riesgos aceptados de plugins y adjuntos` | Añade riesgo aceptado y mitigaciones de `[runtime.telemetry]` activada manualmente (RF-119, RNF-24) | implementado |
+| RC-01 | Requisitos funcionales de telemetría local de desarrollo y exclusión en `config`/`init` | `06-requisitos-funcionales.md` | RF-105; RF-111; después de RF-118 | Actualiza RF-105 y RF-111 para excluir `[runtime.telemetry]` de `mailquery config` e `init` y añade RF-119 y RF-120 en una nueva subsección | conciliado |
+| RC-02 | Requisito no funcional de evaluación perezosa, privacidad y aislamiento en el núcleo | `07-requisitos-no-funcionales.md` | RNF-05; después de RNF-23 | Aclara en RNF-05 que la prohibición es de telemetría externa/red y añade RNF-24 (coste cero con `enabled = false` y cero acoplamiento con plugins) | conciliado |
+| RC-03 | Decisión de arquitectura de telemetría local de desarrollo | `08-adr.md` | después de ADR-61 | Añade ADR-62 al final de la tabla de decisiones de arquitectura | conciliado |
+| RC-04 | Módulo `telemetry.py` en arquitectura del núcleo | `09-arquitectura.md` | `### 9.2 Responsabilidades de módulos` | Añade `telemetry.py` a la tabla de responsabilidades, sin relación con la API de plugins (RF-119, RNF-24) | conciliado |
+| RC-05 | Archivo `telemetry.py` en repo y `queries.{jsonl,csv}` en `~/.mailquery/logs/` | `10-carpetas-y-cache.md` | `### 10.1 Repositorio`; `### 10.2 Home de la aplicación` | Añade `src/mailquery/telemetry.py` en §10.1 y los archivos opcionales `logs/queries.jsonl` y `logs/queries.csv` en §10.2 (RF-119, RNF-24) | conciliado |
+| RC-06 | Relación con logs técnicos en `~/.mailquery/logs/` | `14-logs.md` | `## 14. Logs` | Añade bloque de telemetría local de desarrollo (`queries.jsonl` / `queries.csv`, opt-in manual, rotación independiente, best-effort, RF-119, RF-120) | conciliado |
+| RC-07 | Sección `[runtime.telemetry]` manual en `config.toml` y valores fijos | `15-configuracion.md` | `### 15.1 Tabla de propiedades configurables`; `### 15.3 Validación y errores`; `### 15.5 Archivo completo (todas las propiedades)`; `### 15.6 Valores fijos (no configurables)` | Documenta `[runtime.telemetry]` (`enabled`, `format`, `max_size_mb`) como opción manual de desarrollo excluida de `mailquery config`, MCP, Skill y del ejemplo completo (§15.5), preservada al reescribir `config.toml`, y extiende los valores fijos de rotación en §15.6 (RF-119) | conciliado |
+| RC-08 | Privacidad de telemetría local de desarrollo | `16-seguridad.md` | `### 16.2 Privacidad` | Aclara cero red/analytics externos y advierte que `queries.{jsonl,csv}` (opt-in manual, `0600`) guarda argumentos de consulta, nunca cuerpos ni respuestas (RF-119, RNF-24) | conciliado |
+| RC-09 | Criterios de aceptación de telemetría | `20-2-criterios-aceptacion.md` | después de AC-190 | Añade AC-191…AC-196 | conciliado |
+| RC-10 | Cambios visibles de 3.0.0 | `22-versiones.md` | `### 22.4 Cambios visibles en 3.0.0 (amplían §22.2)` | Añade entrada de telemetría local de desarrollo opt-in en `[runtime.telemetry]` (RF-119, RF-120) | conciliado |
+| RC-11 | Riesgo aceptado de argumentos de consulta en telemetría local | `23-riesgos.md` | `### 23.1 Riesgos aceptados de plugins y adjuntos` | Añade riesgo aceptado y mitigaciones de `[runtime.telemetry]` activada manualmente (RF-119, RNF-24) | conciliado |
 
 ## Documentos consumidores
 
@@ -228,17 +228,17 @@ Sin cambios
 
 | ID | Ítem | Cómo se verifica | Estado |
 |---|---|---|---|
-| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | pendiente |
-| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | pendiente |
-| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | pendiente |
-| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | pendiente |
-| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | pendiente |
-| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: "sin telemetría ni red en el núcleo", "Cero telemetría o analytics", "`[runtime]` contiene `[runtime.logging]` y `[runtime.lock]`" (sin mencionar `[runtime.telemetry]` manual) | Búsqueda de cada texto | pendiente |
+| CL-01 | Cada fila de "Conciliación con el PRD" está aplicada en su archivo | Revisión fila por fila | cumplido |
+| CL-02 | El resto del PRD no cambia | Diff del PRD limitado a los archivos de la tabla, el glosario, el Anexo D, la portada y el historial | cumplido |
+| CL-03 | Los IDs de la unidad están creados y eliminados en el PRD, sin huecos ni referencias rotas | `doc_14` | cumplido |
+| CL-04 | Las decisiones están en el Anexo D y el glosario está aplicado | Revisión de "Decisiones" y "Glosario" | cumplido |
+| CL-05 | Los documentos consumidores están actualizados | Ninguno está `pendiente` | cumplido |
+| CL-06 | No quedan textos obsoletos en el PRD ni en los documentos consumidores: "sin telemetría ni red en el núcleo", "Cero telemetría o analytics", "`[runtime]` contiene `[runtime.logging]` y `[runtime.lock]`" (sin mencionar `[runtime.telemetry]` manual) | Búsqueda de cada texto | cumplido |
 | CL-07 | El defecto registrado está cerrado | Su entrada de `docs/KNOWN-DEFECTS.md` | no aplica |
-| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | pendiente |
-| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | pendiente |
-| CL-10 | Evaluación perezosa de coste cero verificada (`enabled = false` no importa `telemetry`, no mide salida ni crea archivos) | Tests unitarios y de integración en `tests/` | pendiente |
-| CL-11 | Aislamiento total en el núcleo (`mailquery.plugins` y `src/mailquery_plugins/*` sin cambios, test AST en verde y `__version__` intacto) | Test AST y `git diff` | pendiente |
+| CL-08 | La versión del documento, el historial y los próximos IDs libres están al día | Portada e `HISTORIAL.md` | cumplido |
+| CL-09 | La suite pasa | Suite completa, con `doc_14` y `doc_15` | cumplido |
+| CL-10 | Evaluación perezosa de coste cero verificada (`enabled = false` no importa `telemetry`, no mide salida ni crea archivos) | Tests unitarios y de integración en `tests/` | cumplido |
+| CL-11 | Aislamiento total en el núcleo (`mailquery.plugins` y `src/mailquery_plugins/*` sin cambios, test AST en verde y `__version__` intacto) | Test AST y `git diff` | cumplido |
 
 ## Desviaciones aprobadas
 

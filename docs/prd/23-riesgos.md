@@ -137,5 +137,6 @@ tags: [prd]
 | Un plugin declarado es incompatible con el SO o no está disponible (cliente cerrado) | Media | Medio | En `search`, `new` y `mailboxes` se omite con `W_PLUGIN_UNAVAILABLE` y el comando sigue con los plugins sanos (`exit 0`); si todos fallan o en `show`/`attachment` dirigido, falla con `errors[]` y el código del primer fallo; `doctor` lo reporta en `plugins[]` y con `W_PLUGIN_UNAVAILABLE` (RF-114, ADR-61). |
 | Un plugin con `Capabilities.execution = "direct"` no se puede interrumpir a mitad de una llamada | Baja | Medio | El plugin declara su afinidad de hilo; los topes de 30 s y `[commands.attachments].timeout_seconds` se comprueban al volver y entre bloques, y al excederse se devuelve `E_CLIENT_TIMEOUT` (RNF-21). |
 | Un `config.toml` compartido entre sistemas declara plugins de otro SO | Media | Bajo | El núcleo no filtra por SO: cada plugin valida su compatibilidad con `check_compatibility()`; los incompatibles se omiten con `W_PLUGIN_UNAVAILABLE` si queda alguno sano (RF-114). |
+| `[runtime.telemetry]` activada manualmente guarda argumentos de búsqueda (términos, direcciones o UIDs) en disco | Baja | Medio | Deshabilitada por defecto (`enabled = false`) y activable solo editando `config.toml`; fuera de `mailquery config`, MCP, Skill, CLI y API de plugins; archivos `0600` y nunca registra cuerpos ni respuestas (RF-119, RNF-24). |
 
 ---

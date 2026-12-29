@@ -47,4 +47,11 @@ Plugins y `attachment`:
 - El servidor registra `event=start command=mcp` al arrancar, una línea `event=call tool=<herramienta> exit_code=<n> duration_ms=<ms>` por llamada, sin parámetros ni valores, y `event=end` al terminar (RF-84). No mantiene abierto el archivo entre dos eventos, y un fallo al escribir el log no llega a `stdout` ni a `stderr`.
 - Cada proceso hijo registra su propia ejecución como cualquier comando, en el archivo de su formato.
 
+**Telemetría local de desarrollo (RF-119, RF-120):**
+
+- Se activa solo editando a mano `[runtime.telemetry]` en `~/.mailquery/config.toml` (`enabled`, `format`, `max_size_mb`; §15.1); no se expone en `mailquery config`, flags CLI, variables de entorno, `mcp serve`, `SKILL.md` ni la API de plugins. Con `enabled = false` no se importa el módulo de telemetría, no se mide nada y no se crea ni abre ningún archivo `queries.*` (RNF-24).
+- Con `enabled = true`, cada ejecución post-config de `search`, `new`, `show`, `attachment`, `mailboxes` y `doctor` (éxito o error post-config, desde CLI o `mcp serve`) añade un registro a `~/.mailquery/logs/queries.jsonl` o `~/.mailquery/logs/queries.csv` (`0600`), con el esquema de 11 claves que incluye `args`, `drivers`, la duración, `response_bytes`, `response_chars` y el bloque `result` (§6.16).
+- Rotación por tamaño: al escribir un evento que supere `max_size_mb * 1_048_576` bytes en un archivo no vacío se rota el activo conservando 5 respaldos (`.1`…`.5`); cada formato toca solo su archivo. Es best-effort: un error de E/S se ignora y nunca cambia `exit_code`, `stdout` ni `stderr`.
+- A diferencia de `mailquery.log`/`mailquery.jsonl` (RF-88), esta telemetría registra argumentos de consulta y el tamaño exacto de respuesta; nunca guarda cuerpos de correo ni respuestas.
+
 ---

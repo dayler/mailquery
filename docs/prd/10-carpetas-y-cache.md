@@ -33,6 +33,7 @@ mailquery/
 │   ├── cli.py, config.py, search.py, state.py, uid.py
 │   ├── native_ids.py               # librería de ids cortos y caché de ids nativos
 │   ├── output.py, logging_setup.py, errors.py
+│   ├── telemetry.py, telemetry_hooks.py  # telemetría local de desarrollo (opt-in manual)
 │   ├── _platform.py                # primitivas puras de portabilidad del runtime
 │   ├── init_wizard.py              # único comando que inspecciona el SO para detectar clientes
 │   ├── plugins/
@@ -81,6 +82,8 @@ mailquery/
 └── logs/
     ├── mailquery.log                # log del núcleo (rotación §14)
     ├── mailquery.jsonl              # log del núcleo en JSON con [runtime.logging].json = true (rotación §14)
+    ├── queries.jsonl                # OPCIONAL: telemetría local de desarrollo en JSON Lines; solo con [runtime.telemetry].enabled = true (rotación §14)
+    ├── queries.csv                  # OPCIONAL: telemetría local de desarrollo en CSV; solo con [runtime.telemetry].enabled = true (rotación §14)
     └── <driver>.log                 # OPCIONAL: log de un plugin (propiedad del plugin; el núcleo no lo lee)
 ```
 
