@@ -1,8 +1,8 @@
 # Plan — Arquitectura orientada a plugins agnóstica del SO y telemetría local de desarrollo
 
 - **Especificaciones (UCs):**
-  1. `docs/changes/arquitectura-plugins-agnostica.md` (`aprobado`, sin dependencias, `RF-112…RF-118`, `RNF-23`, `ADR-59…ADR-61`, `AC-179…AC-190`, pre-release `3.0.0a9`).
-  2. `docs/changes/telemetria-desarrollo.md` (`aprobado`, depende de `arquitectura-plugins-agnostica`, `RF-119`, `RF-120`, `RNF-24`, `ADR-62`, `AC-191…AC-196`, sin cambio de versión).
+  1. `docs/changes/arquitectura-plugins-agnostica.md` (`conciliado (2026-12-29)`, sin dependencias, `RF-112…RF-118`, `RNF-23`, `ADR-59…ADR-61`, `AC-179…AC-190`, pre-release `3.0.0a9`).
+  2. `docs/changes/telemetria-desarrollo.md` (`conciliado (2026-12-29)`, depende de `arquitectura-plugins-agnostica`, `RF-119`, `RF-120`, `RNF-24`, `ADR-62`, `AC-191…AC-196`, sin cambio de versión).
 - **Rama de unidad:** `feature/plugins-agnosticos-y-telemetria`, creada desde `develop` (commit base de planificación: `3b5b5f2`; línea base de suite: `Ran 2333 tests, OK (skipped=9)`).
 - **Archivos del plan:** reglas de subagentes en [REGLAS.md](REGLAS.md); trazabilidad en [TRAZABILIDAD.md](TRAZABILIDAD.md); decisiones, riesgos y respuestas del dueño en [DECISIONES.md](DECISIONES.md); bitácora de ejecución en [BITACORA.md](BITACORA.md); evidencia en `evidencia/M<NN>.md`; notas de handoff y propuestas en `work/`.
 
@@ -10,7 +10,7 @@
 
 - **Veredicto del plan:** ready (fecha 2026-12-28, revisiones en esta corrida: 1 — 1 inicial + 0 revalidaciones; 0 bloqueantes, 0 preguntas; 2 no bloqueantes corregidos)
 - **Aprobación:** aprobado por Ariel Dayler Salazar Hinojosa el 2026-12-28 (`/mplan --approve`)
-- **Veredicto de implementación:** no verificado (fecha —, revisiones —)
+- **Veredicto de implementación:** verificado (fecha 2026-12-29; Pass A + Pass B integrales sobre el diff acumulado; Pass A block D-11 resuelto con fix `ff5937e`, Pass B approve; suite 2613 OK, cov 93.1 %, packaging 38/38 sin skip)
 
 ## Preguntas sin resolver
 
@@ -50,7 +50,7 @@ Ninguna.
 | [M17 — Configuración `[runtime.telemetry]` y módulo `src/mailquery/telemetry.py`](M17-telemetry-config-core.md) | — (UC 2) | ✅ | M16 | AC-192, AC-193, AC-194 | 12 | 5 |
 | [M18 — Cableado perezoso en CLI/MCP, AST y documentos de telemetría (UC 2)](M18-telemetry-wiring-docs-uc2.md) | `telemetria-desarrollo` | ✅ | M17 | AC-191, AC-192, AC-193, AC-194, AC-195, AC-196 | 13 | 5 |
 
-M01–M04 están implementados y fusionados en `feature/plugins-agnosticos-y-telemetria-batch-1` (punta `0f46df2`); la puerta de cierre del lote 1 está en verde (detalle en `BITACORA.md`).
+Los 23 milestones (M01–M18) están implementados e integrados en la rama de unidad `feature/plugins-agnosticos-y-telemetria` (lotes 1–5 cerrados con `--no-ff`); puertas de cierre en verde y ambas UCs `conciliado (2026-12-29)` (detalle en `BITACORA.md`).
 
 ## Dependencias y oleadas
 
@@ -139,10 +139,10 @@ graph LR
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 0 Preparación | UCs `aprobado` en `develop` (`3b5b5f2`), plan en veredicto `ready` y aprobado por el dueño (2026-12-28), sonda de infraestructura, línea base de suite (`2333 tests, OK`), rama `feature/plugins-agnosticos-y-telemetria` y rama de lote 1 | 🟢 |
+| 0 Preparación | UCs `aprobado` en `develop` (`3b5b5f2`), plan en veredicto `ready` y aprobado por el dueño (2026-12-28), sonda de infraestructura, línea base de suite (`2333 tests, OK`), rama `feature/plugins-agnosticos-y-telemetria` y rama de lote 1 | ✅ |
 | 1 Implementación | Oleadas 1 a 13 (23 milestones: M01–M13, M14a–M14b, M15a–M15e, M16–M18) en worktrees aislados por lote | ✅ |
-| 2 Integración | Lotes 1 a 5 integrados con `--no-ff`, verificación independiente, conciliación en orden de IDs (UC 1 y luego UC 2), PR único a `develop` con matriz verde | ⚪ |
-| 3 Cierre | Estado `conciliado` en ambas UCs, checks manuales, merge según `--merge` y limpieza de ramas temporales | ⚪ |
+| 2 Integración | Lotes 1 a 5 integrados con `--no-ff`, verificación independiente, conciliación en orden de IDs (UC 1 y luego UC 2), PR único a `develop` con matriz verde | 🟡 |
+| 3 Cierre | Estado `conciliado` en ambas UCs, checks manuales, merge según `--merge` y limpieza de ramas temporales | 🟡 |
 
 ## Lotes e integración
 
