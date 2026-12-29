@@ -19,7 +19,7 @@
 | AC-191 | UC 2 | Coste cero con `enabled = false` (sin importar `telemetry`, sin `MAILQUERY_CALLER`, sin medir ni crear archivos) | M18 | `UT-LOG-07.50` | ✅ (M17, M18) |
 | AC-192 | UC 2 | Validación estricta `[runtime.telemetry]`, exclusión de `config`/CLI/MCP/Skill, preservación en `config_writer` | M17, M18 | `UT-CFG-13.01–.06`, `UT-LOG-07.54` | ✅ (M17, M18) |
 | AC-193 | UC 2 | Registro JSONL de 11 claves en éxito y error post-config, `response_bytes`/`chars` exactos, `result` estructurado | M17, M18 | `UT-LOG-07.01–.18`, `.51–.52` | ✅ (M17, M18) |
-| AC-194 | UC 2 | Registro CSV RFC 4180 de 11 columnas (`result` JSON compacto en 1 columna), cabecera y rotación 5 respaldos independiente | M17, M18 | `UT-LOG-07.20–.33`, `.53` | ✅ (M17, M18) |
+| AC-194 | UC 2 | Registro CSV RFC 4180 de 11 columnas (`result` JSON compacto en 1 columna), cabecera y rotación 5 respaldos independiente | M17, M18 | `UT-LOG-07.20–.23`, `.30–.33`, `.53` | ✅ (M17, M18) |
 | AC-195 | UC 2 | `source: "mcp"` vs `"cli"` sin duplicar, exclusión de comandos no cubiertos y escritura best-effort | M18 | `UT-LOG-07.03`, `.40–.44`, `.52–.54` | ✅ (M17, M18) |
 | AC-196 | UC 2 | Cobertura automática de cualquier plugin sin cambios en plugins, AST en verde y `__version__` sin cambios | M18 | `UT-LOG-07.51`, `UT-BE-06.05–.06` | ✅ (M17, M18) |
 
