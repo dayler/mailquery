@@ -28,6 +28,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from typing import Any, Final, TypeVar
 
 from mailquery import output
+from mailquery.backends.base import MessageNotFound
 from mailquery.errors import MailqueryError, sanitize_plugin_code
 from mailquery.plugins.api import PluginError, Reason
 from mailquery.uid import is_valid_native_id
@@ -508,8 +509,11 @@ def _valid_name_list(value: Any) -> bool:
     )
 
 
-def _valid_str(value: Any) -> bool:
-    return isinstance(value, str)
+def _valid_native_id(value: Any) -> bool:
+    """A native id is a string or an integer other than a boolean."""
+    if isinstance(value, bool):
+        return False
+    return isinstance(value, (str, int))
 
 
 def _valid_optional_mapping(value: Any) -> bool:
@@ -588,7 +592,7 @@ _RESULT_VALIDATORS: Final[dict[str, Callable[[Any], bool]]] = {
     "find_message": _valid_find_message,
     "load_body": _valid_body,
     "load_snippet": _valid_body,
-    "parse_native_id": _valid_str,
+    "parse_native_id": _valid_native_id,
     "attachments": _valid_attachments,
 }
 
@@ -622,6 +626,8 @@ def _execute(
         started = time.monotonic()
         try:
             value = call()
+        except MessageNotFound:
+            raise
         except PluginError as exc:
             raise map_plugin_error(exc, driver=driver, attachments=attachments) from exc
         except Exception as exc:  # noqa: BLE001 - an unmapped plugin failure is not E_INTERNAL
@@ -633,6 +639,8 @@ def _execute(
         value = _run_with_deadline(call, deadline)
     except _DeadlineExceeded:
         raise _timeout_error(driver) from None
+    except MessageNotFound:
+        raise
     except PluginError as exc:
         raise map_plugin_error(exc, driver=driver, attachments=attachments) from exc
     except Exception as exc:  # noqa: BLE001 - an unmapped plugin failure is not E_INTERNAL

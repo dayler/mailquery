@@ -989,16 +989,22 @@ class OutlookComErrorTests(_OutlookCliCase):
         self.assertEqual(fake.call_log.count(kind="Application", member="Session"), 2)
 
     def test_ol_03_04_unknown_hresult_is_internal_with_hint(self) -> None:
-        """OL-03.04: an unknown HRESULT ⇒ E_INTERNAL (exit 1), non-empty hint."""
+        """OL-03.04: an unknown HRESULT ⇒ E_PLUGIN_FAILED (exit 3), COM plugin_code, non-empty hint."""
         fake = fk.FakeOutlook.default()
         fake.fail_next(fk.E_UNEXPECTED, wrapped=True)
-        error = self.assert_error(self.search(_backend(fake)), 1, "E_INTERNAL")
-        self.assertIn("0x8000FFFF", error["message"])
+        error = self.assert_error(self.search(_backend(fake)), 3, "E_PLUGIN_FAILED")
+        self.assertRegex(error["errors"][0], r"^core \[E_PLUGIN_FAILED\]: .*0x8000FFFF")
 
 
 # --------------------------------------------------------------------------- #
 # OL-04 — Timeout (RF-31, PRD 12.8); 0.2 s deadline
 # --------------------------------------------------------------------------- #
+
+
+def _declare_outlook(home: Path) -> None:
+    """Declare one Outlook account before a hung subprocess run."""
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "config.toml").write_text(_scope_toml("ana.perez@example.com"), encoding="utf-8")
 
 
 class _HungCommandCase:
@@ -1039,7 +1045,7 @@ class _HungCommandCase:
 class OutlookTimeoutTests(_HungCommandCase, unittest.TestCase):
     def test_ol_04_01_hung_search_is_client_timeout_exit_3(self) -> None:
         """OL-04.01: search hung in the first COM call ⇒ E_CLIENT_TIMEOUT, exit 3, full JSON."""
-        result, _home, elapsed = self.run_hung_search()
+        result, _home, elapsed = self.run_hung_search(prepare=_declare_outlook)
         self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
         self.assertLess(elapsed, 45.0)  # the hang (60 s) was not waited for
         payload = json.loads(result.stdout)
@@ -1048,7 +1054,7 @@ class OutlookTimeoutTests(_HungCommandCase, unittest.TestCase):
         self.assertEqual(payload["command"], "search")
         self.assertEqual(payload["code"], "E_CLIENT_TIMEOUT")
         self.assertIn("doctor", payload["hint"])
-        self.assertIn("mailquery: E_CLIENT_TIMEOUT: ", result.stderr)
+        self.assertIn("mailquery: core [E_CLIENT_TIMEOUT]: ", result.stderr)
         self.assertIn("mailquery: hint: ", result.stderr)
 
     def test_ol_04_02_hung_new_is_client_timeout_and_state_is_not_written(self) -> None:
@@ -1087,7 +1093,7 @@ class OutlookTimeoutTests(_HungCommandCase, unittest.TestCase):
                 self.assertEqual(payload["command"], "new")
                 self.assertEqual(payload["code"], "E_CLIENT_TIMEOUT")
                 self.assertIn("doctor", payload["hint"])
-                self.assertIn("mailquery: E_CLIENT_TIMEOUT: ", result.stderr)
+                self.assertIn("mailquery: core [E_CLIENT_TIMEOUT]: ", result.stderr)
                 state_path = home / "state.json"
                 if prepare is with_state:
                     self.assertEqual(state_path.read_text(encoding="utf-8"), seeded)
@@ -1097,12 +1103,9 @@ class OutlookTimeoutTests(_HungCommandCase, unittest.TestCase):
 
     def run_hung_doctor(self, hang: str, *extra: str) -> tuple[subprocess.CompletedProcess, Path]:
         """`doctor` (with one declared account) hung on ``hang``; returns the run and the home."""
-
-        def declared(home: Path) -> None:
-            home.mkdir(parents=True)
-            (home / "config.toml").write_text(_scope_toml("ana.perez@example.com"), encoding="utf-8")
-
-        result, home, elapsed = self.run_hung_search("doctor", *extra, prepare=declared, hang=hang)
+        result, home, elapsed = self.run_hung_search(
+            "doctor", *extra, prepare=_declare_outlook, hang=hang
+        )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertLess(elapsed, 45.0)  # the hang (60 s) was not waited for
         return result, home
@@ -1112,11 +1115,13 @@ class OutlookTimeoutTests(_HungCommandCase, unittest.TestCase):
         result, home = self.run_hung_doctor(hang, "--json")
         payload = json.loads(result.stdout)
         self.assertEqual(result.stdout, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
-        self.assertTrue(payload["ok"])
-        self.assertEqual(payload["command"], "doctor")
+        self.assertEqual((payload["ok"], payload["command"]), (True, "doctor"))
         self.assertEqual([check["name"] for check in payload["checks"]], list(_OUTLOOK_DOCTOR_CHECKS))
-        by_name = {check["name"]: check for check in payload["checks"]}
-        for name in _OUTLOOK_DOCTOR_CHECKS:
+        self.assertTrue(all(check["ok"] for check in payload["checks"]))
+        plugin_checks = payload["plugins"][0]["checks"]
+        self.assertEqual([check["name"] for check in plugin_checks], list(_OUTLOOK_PLUGIN_CHECKS))
+        by_name = {check["name"]: check for check in plugin_checks}
+        for name in _OUTLOOK_PLUGIN_CHECKS:
             ok, detail = expected.get(name, (True, None))
             with self.subTest(check=name):
                 self.assertIs(by_name[name]["ok"], ok, by_name[name])
@@ -1124,7 +1129,6 @@ class OutlookTimeoutTests(_HungCommandCase, unittest.TestCase):
                     self.assertEqual(by_name[name]["detail"], detail)
         log = (home / "logs" / "mailquery.log").read_text(encoding="utf-8")
         self.assertIn("event=end command=doctor exit_code=0", log)
-        # The default text report is completed the same way.
         text, _home = self.run_hung_doctor(hang)
         self.assertFalse(text.stdout.lstrip().startswith("{"))
         flat = " ".join(text.stdout.split())
@@ -1133,8 +1137,8 @@ class OutlookTimeoutTests(_HungCommandCase, unittest.TestCase):
                 self.assertIn(f"[{'ok]' if ok else 'FAIL]'} {name}", flat)
                 self.assertIn(detail, flat)
         failed = sum(1 for ok, _detail in expected.values() if not ok)
-        passed = len(_OUTLOOK_DOCTOR_CHECKS) - failed
-        self.assertIn(f"Result: {passed}/{len(_OUTLOOK_DOCTOR_CHECKS)} checks passed", flat)
+        total = len(_OUTLOOK_DOCTOR_CHECKS) + len(_OUTLOOK_PLUGIN_CHECKS)
+        self.assertIn(f"Result: {total - failed}/{total} checks passed ({failed} failed)", flat)
 
     def test_ol_04_03_doctor_hung_in_outlook_completes_the_report(self) -> None:
         """OL-04.03: doctor hung in `outlook` ⇒ outlook timeout text; dependents not evaluated; exit 0."""
@@ -1144,7 +1148,7 @@ class OutlookTimeoutTests(_HungCommandCase, unittest.TestCase):
                 "outlook": (False, _DOCTOR_TIMEOUT),
                 "stores": (False, "not evaluated: outlook failed"),
                 "readonly_strategy": (False, "not evaluated: outlook failed"),
-                "config": (False, "not evaluated: stores failed"),
+                "config": (False, "not evaluated: plugin failed"),
             },
         )
 
@@ -1154,7 +1158,7 @@ class OutlookTimeoutTests(_HungCommandCase, unittest.TestCase):
             "NameSpace.Stores",
             {
                 "stores": (False, _DOCTOR_TIMEOUT),
-                "config": (False, "not evaluated: stores failed"),
+                "config": (False, "not evaluated: plugin failed"),
             },
         )
 
@@ -1177,7 +1181,7 @@ class OutlookTimeoutTests(_HungCommandCase, unittest.TestCase):
 
     def test_ol_04_06_timeout_error_is_logged(self) -> None:
         """OL-04.06: the E_CLIENT_TIMEOUT error is written to the log."""
-        result, home, _elapsed = self.run_hung_search()
+        result, home, _elapsed = self.run_hung_search(prepare=_declare_outlook)
         self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
         log = (home / "logs" / "mailquery.log").read_text(encoding="utf-8")
         self.assertIn("event=error command=search code=E_CLIENT_TIMEOUT", log)
@@ -1219,27 +1223,22 @@ class OutlookDoctorFailuresTests(_HungCommandCase, unittest.TestCase):
         return result, home
 
     def test_ut_dr_10_01_doctor_failures_after_a_com_timeout(self) -> None:
-        """UT-DR-10.01: the timeout report filters ``checks`` and keeps the failing plugin."""
+        """UT-DR-10.01: the timeout report filters common checks and keeps the failing plugin."""
         with mock.patch.dict(os.environ, {"PYTHONPATH": str(self.plugin_path)}):
             result, _home = self.run_hung_doctor_with_plugin(
                 "first", "--json", "--failures"
             )
             payload = json.loads(result.stdout)
             self.assertTrue(payload["ok"])
-            self.assertEqual([check["name"] for check in payload["checks"]], ["outlook"])
-            self.assertIn("timeout after 30 s", payload["checks"][0]["detail"])
-            self.assertEqual(
-                payload["not_evaluated"],
-                ["stores", "readonly_strategy", "config"],
-            )
-            self.assertEqual(
-                [section["driver"] for section in payload["plugins"]], ["graph"]
-            )
+            self.assertEqual(payload["checks"], [])
+            self.assertEqual(payload["not_evaluated"], [])
+            self.assertEqual([section["driver"] for section in payload["plugins"]], ["outlook"])
             plugin = payload["plugins"][0]
-            self.assertEqual([check["name"] for check in plugin["checks"]], ["config"])
-            self.assertFalse(plugin["checks"][0]["ok"])
-            self.assertIn("E_CONFIG_ACCOUNT_UNKNOWN", plugin["checks"][0]["detail"])
-            self.assertEqual(plugin["not_evaluated"], [])
+            self.assertEqual([check["name"] for check in plugin["checks"]], ["outlook"])
+            self.assertIn("timeout after 30 s", plugin["checks"][0]["detail"])
+            self.assertEqual(
+                plugin["not_evaluated"], ["stores", "readonly_strategy", "config"]
+            )
 
             text, _home = self.run_hung_doctor_with_plugin("first", "--failures")
         flat = " ".join(text.stdout.split())
@@ -1248,8 +1247,7 @@ class OutlookDoctorFailuresTests(_HungCommandCase, unittest.TestCase):
             "not evaluated: stores, readonly_strategy, config", flat
         )
         self.assertIn("Plugins:", text.stdout)
-        self.assertIn("[FAIL] config", flat)
-        self.assertIn("E_CONFIG_ACCOUNT_UNKNOWN", flat)
+        self.assertNotIn("graph", flat)
 
     def test_ut_dr_10_02_full_report_includes_the_plugins_after_checks(self) -> None:
         """UT-DR-10.02: without ``--failures`` the complete plugins section follows checks."""
@@ -1261,10 +1259,16 @@ class OutlookDoctorFailuresTests(_HungCommandCase, unittest.TestCase):
             list(_OUTLOOK_DOCTOR_CHECKS),
         )
         self.assertEqual(list(payload), ["ok", "command", "generated_at", "version", "checks", "plugins", "warnings"])
-        self.assertEqual([section["driver"] for section in payload["plugins"]], ["graph"])
+        by_core = {check["name"]: check for check in payload["checks"]}
+        self.assertIn("outlook, graph", by_core["config"]["detail"])
+        self.assertEqual([section["driver"] for section in payload["plugins"]], ["outlook"])
         plugin = payload["plugins"][0]
-        self.assertEqual([check["name"] for check in plugin["checks"]], ["config"])
-        self.assertFalse(plugin["checks"][0]["ok"])
+        self.assertEqual([check["name"] for check in plugin["checks"]], list(_OUTLOOK_PLUGIN_CHECKS))
+        by_name = {check["name"]: check for check in plugin["checks"]}
+        self.assertIn("timeout after 30 s", by_name["outlook"]["detail"])
+        for name in ("stores", "readonly_strategy", "config"):
+            self.assertFalse(by_name[name]["ok"])
+            self.assertTrue(by_name[name]["detail"].startswith("not evaluated: "))
 
 
 # --------------------------------------------------------------------------- #
@@ -4264,21 +4268,20 @@ class FakeBulkTableTests(unittest.TestCase):
 
 class OutlookInternalErrorLogTests(_CommandScenarioCase):
     def test_com_internal_error_is_logged_with_traceback(self) -> None:
-        """PRD 14: an E_INTERNAL from COM logs its traceback; other COM errors do not."""
+        """PRD 14: an unmapped COM error logs as E_PLUGIN_FAILED without a traceback."""
         fake = self.use(fk.FakeOutlook.default(), _scope_toml("ana.perez@example.com"))
-        log_path = self.home / "logs" / "mailquery.log"
         fake.fail_next(fk.E_UNEXPECTED, kind="Folder", member="GetTable", wrapped=True)
         code, payload = self.run_any("search", "--since", "1y")
-        self.assertEqual((code, payload["code"]), (1, "E_INTERNAL"))
-        log = log_path.read_text(encoding="utf-8")
-        self.assertIn("code=E_INTERNAL", log)
-        self.assertIn("Traceback (most recent call last):", log)
-        self.assertIn("ComCallError", log)
+        self.assertEqual((code, payload["code"]), (3, "E_PLUGIN_FAILED"))
+        log = (self.home / "logs" / "mailquery.log").read_text(encoding="utf-8")
+        self.assertIn("code=E_PLUGIN_FAILED", log)
+        self.assertIn("unexpected Outlook COM error", log)
+        self.assertNotIn("Traceback", log)
         self.assertNotIn(fake.item("normal").entry_id, log)
         fake.fail_next(fk.E_ACCESSDENIED, kind="Folder", member="GetTable")
         code, payload = self.run_any("search", "--since", "1y")
         self.assertEqual((code, payload["code"]), (3, "E_PERMISSION"))
-        log = log_path.read_text(encoding="utf-8")[len(log):]
+        log = (self.home / "logs" / "mailquery.log").read_text(encoding="utf-8")[len(log):]
         self.assertIn("code=E_PERMISSION", log)
         self.assertNotIn("Traceback", log)
 
@@ -6778,14 +6781,12 @@ class OutlookAbsentMessageTests(_OutlookUidCase):
         self.assertEqual(set(_cache_entries(self.home)), before)
 
     def test_ol_35_04_no_connection_keeps_the_row(self) -> None:
-        """OL-35.04: MAPI_E_NETWORK_ERROR ⇒ today's error for the cause and the row stays."""
+        """OL-35.04: MAPI_E_NETWORK_ERROR ⇒ E_PLUGIN_FAILED (exit 3), row stays."""
         fake = self.items()
         part = self.uid_of("normal")
         before = set(_cache_entries(self.home))
-        fake.fail_next(
-            fk.MAPI_E_NETWORK_ERROR, kind="NameSpace", member="GetItemFromID"
-        )
-        error = self.run_error(1, "E_INTERNAL", "show", f"{part}")
+        fake.fail_next(fk.MAPI_E_NETWORK_ERROR, kind="NameSpace", member="GetItemFromID")
+        error = self.run_error(3, "E_PLUGIN_FAILED", "show", f"{part}")
         self.assertIn("80040115", error["message"])
         self.assertEqual(set(_cache_entries(self.home)), before)
 
@@ -6854,12 +6855,12 @@ class OutlookAbsentMessageTests(_OutlookUidCase):
         self.assertEqual(set(_cache_entries(self.home)), before)
 
     def test_ol_35_11_other_com_error_keeps_the_row(self) -> None:
-        """OL-35.11: E_UNEXPECTED ⇒ today's E_INTERNAL and the row stays."""
+        """OL-35.11: E_UNEXPECTED ⇒ E_PLUGIN_FAILED (exit 3), COM plugin_code, row stays."""
         fake = self.items()
         part = self.uid_of("normal")
         before = set(_cache_entries(self.home))
         fake.fail_next(fk.E_UNEXPECTED, kind="NameSpace", member="GetItemFromID")
-        error = self.run_error(1, "E_INTERNAL", "show", f"{part}")
+        error = self.run_error(3, "E_PLUGIN_FAILED", "show", f"{part}")
         self.assertIn("8000FFFF", error["message"])
         self.assertEqual(set(_cache_entries(self.home)), before)
 
@@ -7480,10 +7481,9 @@ class OutlookManyUidsTests(_OutlookCommandCase):
             ["show", self.uid_of("normal"), self.uid_of("facturas_recent")], backend
         )
         payload = json.loads(stdout)
-        self.assertNotEqual(code, 0, stdout + stderr)
+        self.assertEqual((code, payload["code"]), (3, "E_PLUGIN_FAILED"))
         self.assertNotIn("messages", payload)
         self.assertNotIn("warnings", payload)
-        self.assertEqual(payload["code"], "E_INTERNAL")
 
 
 class OutlookQuoteSegmentTests(_StoreCase):

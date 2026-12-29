@@ -12,7 +12,7 @@ from unittest import mock
 import tempfile
 import threading
 from mailquery import cli as cli_mod
-from mailquery.backends.registry import BackendRegistry
+from mailquery.backends.registry import BackendRegistry, installed_entry_points
 from mailquery.native_ids import PluginNativeIds
 from mailquery.plugins import PLUGIN_API, PluginContext
 from mailquery_plugins.outlook import OutlookBackend, com_client, com_proxy
@@ -141,8 +141,13 @@ def entry_for(home: Path, fake=None, **overrides: Any) -> FakeEntryPoint:
 
 
 def registry_for(home: Path, fake=None, **overrides: Any) -> BackendRegistry:
-    """Backend registry with only the Outlook entry point."""
-    return BackendRegistry(entry_points=[entry_for(home, fake, **overrides)])
+    """Backend registry with the Outlook fake plus any installed plugin entry points."""
+    entries = [entry_for(home, fake, **overrides)]
+    entries.extend(
+        entry for entry in installed_entry_points()
+        if getattr(entry, "name", "") != "outlook"
+    )
+    return BackendRegistry(entry_points=entries)
 
 
 def overrides_from_backend(backend) -> dict[str, Any]:

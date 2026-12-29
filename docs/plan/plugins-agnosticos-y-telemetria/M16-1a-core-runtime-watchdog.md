@@ -11,8 +11,9 @@ Corregir en el núcleo: F-01 (watchdog de timeout aborta el proceso con `E_CLIEN
 
 ## Ámbito de escritura
 
-- `src/mailquery/plugins/runtime.py` (790 → **≤800**, ≤10 líneas netas; si no, extraer helper a módulo nuevo `src/mailquery/<helper>.py` ≤800), `src/mailquery/plugins/api.py`, `src/mailquery/search_plugins.py`, `src/mailquery/backends/base.py`.
+- `src/mailquery/plugins/runtime.py` (790 → **≤800**, ≤10 líneas netas; si no, extraer helper a módulo nuevo `src/mailquery/<helper>.py` ≤800), `src/mailquery/plugins/api.py`, `src/mailquery/search_plugins.py`, `src/mailquery/backends/base.py`, `src/mailquery/cli_doctor.py` (solo `bind_command("doctor")` en `_plugin_checks`; ampliación autorizada por el orquestador el 2026-12-28 por el gap de doctor-mode de F-01).
 - `tests/test_outlook.py` (**sin crecer** ≤7769: timeout/doctor OL-04/UT-DR-10/OL-35.12, MessageNotFound OL-23/31.06/34.04/35/36.03/40.01, F-04 OL-03.04/35.11/40.05/`test_com_internal_error`, stderr plano OL-04.01/.02), `tests/test_plugins.py` (≤1802), `tests/test_plugins_v1.py` (nuevo `UT-ERR-06` validador), `tests/test_multidriver.py` (≤1596).
+- `tests/fakes/run_cli.py`, `tests/fixtures/outlook_cli_harness.py` (solo fusión de entry points instalados con el fake Outlook para UT-DR-10; ampliación autorizada por el orquestador el 2026-12-28).
 - `docs/plan/plugins-agnosticos-y-telemetria/M16-1a-core-runtime-watchdog.md`, `evidencia/M16-1a.md`, `work/M16-1a-handoff.md`, `work/M16-1a-proposals.md`.
 
 ## Fuera de alcance
@@ -25,6 +26,8 @@ Corregir en el núcleo: F-01 (watchdog de timeout aborta el proceso con `E_CLIEN
 
 ## Baseline de known-failures
 
+- **Resolución de scope (orquestador, 2026-12-28):** `cli_doctor._plugin_checks` no llamaba `bind_command("doctor")`, así que `Watchdog.doctor_mode` quedaba falso y el `doctor_handler` no se invocaba (OL-04.03/.04 y UT-DR-10 esperaban 60 s). Se autoriza tocar solo `src/mailquery/cli_doctor.py` para enlazar el comando antes de los checks y se corrigen OL-04.01/.06 en `tests/test_outlook.py` para declarar cuenta en el subproceso.
+- **Resolución de scope 2 (orquestador, 2026-12-28):** `run_cli.py`/`registry_for` inyectaban solo el fake Outlook y el plugin `graph` de UT-DR-10 nunca se descubría (E_DRIVER_UNKNOWN). Se autoriza ampliar a `tests/fixtures/outlook_cli_harness.py` (y `tests/fakes/run_cli.py` si hace falta) para fusionar `installed_entry_points()` con el fake, y reconciliar UT-DR-10 a la arquitectura actual de secciones `plugins[]` sin crecer `test_outlook.py` (≤7769).
 - Spec §4 (base batch-4): M15a 456 tests / 82 fallos / 1 skip host; M14b 181 / 23 / 4. Los que cubre 1a (F-01 ~10, F-02, F-03 `UT-UID-03.01`+`UT-AM`+`OL-31.05`, F-04) deben pasar tras el fix; el resto sigue known hasta 1b/1c/2. Capturar lista íntegra con `suite` si `one` trunca.
 
 ## Puertas

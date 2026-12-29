@@ -27,7 +27,7 @@ class MessageNotFound(LookupError):
 
     ``hint`` is the actionable text the command shows with its not-found error;
     the core keeps the ``E_USAGE`` code, the message and the uid format. A plugin
-    that raises it is reported as ``E_PLUGIN_FAILED``.
+    that raises it makes the command report the message as not found.
     """
 
     def __init__(self, hint: str = "") -> None:
