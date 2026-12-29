@@ -6123,11 +6123,11 @@ def _cache_entries(home: Path) -> list[tuple[str, int, str]]:
 
 
 def _key_paths(value: object, prefix: str = "") -> set[str]:
-    """Recursive set of key paths of a JSON value (list items share the ``[]`` path)."""
+    """Recursive key paths of a JSON value, with cursor driver keys normalized."""
     paths: set[str] = set()
     if isinstance(value, dict):
         for key, item in value.items():
-            path = f"{prefix}.{key}" if prefix else str(key)
+            path = f"{prefix}.{'<driver>' if prefix == 'cursors' else key}" if prefix else str(key)
             paths.add(path)
             paths |= _key_paths(item, path)
     elif isinstance(value, list):

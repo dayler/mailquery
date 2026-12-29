@@ -64,7 +64,8 @@ def _body_parts(item: ReadOnlyCom) -> tuple[str, str | None]:
     ``HTMLBody`` (unprocessed) with an empty plain text, so the core applies the
     common HTML conversion, hidden-content warning and quote splitting. Any
     other value, ``None`` and a failed COM read of ``BodyFormat`` or
-    ``HTMLBody`` fall back to the plain ``Body``, stripped.
+    ``HTMLBody`` fall back to the plain ``Body``, stripped; a failed read of
+    ``Body`` too gives an empty plain body.
     """
     try:
         body_format = item.BodyFormat
@@ -76,9 +77,13 @@ def _body_parts(item: ReadOnlyCom) -> tuple[str, str | None]:
         try:
             html = text(item.HTMLBody)
         except (AttributeError, ComCallError):
-            html = ""
-        return "", html
-    return text(item.Body).strip(), None
+            pass
+        else:
+            return "", html
+    try:
+        return text(item.Body).strip(), None
+    except (AttributeError, ComCallError):
+        return "", ""
 
 
 def _reply_evidence(item: ReadOnlyCom) -> bool:

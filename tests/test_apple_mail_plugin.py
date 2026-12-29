@@ -19,7 +19,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from mailquery.errors import exit_code_for
-from mailquery.plugins import PluginContext, PluginError, Reason, map_plugin_error
+from mailquery.plugins import PluginContext, PluginError, Reason, call_driver, map_plugin_error
 from mailquery.warnings import warning_code
 
 from mailquery_plugins.apple_mail import AppleMailBackend
@@ -551,6 +551,52 @@ class AppleMailStoreErrorTests(unittest.TestCase):
         )
 
 
+class AppleMailWorkerThreadStoreTests(unittest.TestCase):
+    """UT-PL-12: the plugin store is safe across worker threads and echoes uid keys."""
+
+    def setUp(self) -> None:
+        self.fx = fixtures.build_store()
+        self.addCleanup(self.fx.cleanup)
+
+    def test_ut_pl_12_worker_thread_calls_share_the_store_connection(self) -> None:
+        """UT-PL-12: mailboxes and query run in worker threads over one plugin store."""
+        backend, _ = _plugin_backend(self, self.fx, "worker")
+        mailboxes = call_driver(
+            "mailboxes", backend.mailboxes, driver="apple_mail", execution="worker_thread"
+        )
+        inbox = next(row for row in mailboxes if row["is_inbox"])
+        rows = call_driver(
+            "query",
+            lambda: backend.query([inbox["id"]]),
+            driver="apple_mail",
+            execution="worker_thread",
+        )
+        self.assertTrue(rows)
+        self.assertTrue(all(row["mailbox_id"] == inbox["id"] for row in rows))
+
+    def test_ut_pl_12_recipients_echo_the_requested_uid_representation(self) -> None:
+        """UT-PL-12: recipients echo int and str uid keys with the same buckets."""
+        backend, _ = _plugin_backend(self, self.fx, "recipients")
+        as_int = backend.recipients([2714])
+        as_str = backend.recipients(["2714"])
+        self.assertEqual(set(as_int), {2714})
+        self.assertEqual(set(as_str), {"2714"})
+        self.assertEqual(as_int[2714], as_str["2714"])
+        self.assertEqual(as_int[2714]["to"][0]["address"], "me@fixture.example")
+        self.assertEqual(as_int[2714]["cc"][0]["address"], "finance@fixture.example")
+
+    def test_ut_pl_12_parse_native_id_returns_an_int_accepted_by_the_core(self) -> None:
+        """UT-PL-12: parse_native_id returns an int and crosses the result validator."""
+        native = call_driver(
+            "parse_native_id",
+            lambda: AppleMailBackend.parse_native_id("2714"),
+            driver="apple_mail",
+            execution="worker_thread",
+        )
+        self.assertEqual(native, 2714)
+        self.assertIsInstance(native, int)
+
+
 class MocksModuleTests(unittest.TestCase):
     """tests.mocks points its Apple Mail patches at the plugin modules."""
 
@@ -561,12 +607,12 @@ class MocksModuleTests(unittest.TestCase):
 
         self.assertIs(mocks.REQUIRED_COLUMNS, store_module.REQUIRED_COLUMNS)
 
-    def test_mocks_source_targets_plugin_accounts_and_keeps_cli_patch(self) -> None:
-        """The accounts patch targets the plugin module; the cli patch stays."""
+    def test_mocks_source_targets_plugin_accounts_without_cli_patch(self) -> None:
+        """The accounts patch targets the plugin module; the legacy cli patch is gone."""
         source = (REPO_ROOT / "tests" / "mocks" / "__init__.py").read_text(encoding="utf-8")
         self.assertIn('"mailquery_plugins.apple_mail.accounts.default_accounts_db_path"', source)
         self.assertNotIn('"mailquery.accounts.', source)
-        self.assertIn('"mailquery.cli.default_accounts_db_path"', source)
+        self.assertNotIn('"mailquery.cli.default_accounts_db_path"', source)
 
     def test_mocks_accounts_patch_target_is_patchable(self) -> None:
         """The plugin accounts path can be patched by the mock helper."""
