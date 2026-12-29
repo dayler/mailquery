@@ -22,11 +22,11 @@ Entregar una herramienta local, simple y auditable, que permita a un harness de 
 | O5 | Mantener simplicidad | Sin demonio, sin scheduler, sin base de datos de mensajes; biblioteca estándar más `css-inline` (ADR-33) en ambas plataformas y, en Windows, `pywin32` (ADR-14) |
 | O6 | Ser predecible y observable | `doctor` diagnostica el entorno; cada ejecución deja un log con duración, conteos y errores |
 | O7 | Paridad entre plataformas | Todo lo que `mailquery` hace con macOS + Apple Mail funciona de forma equivalente con Windows + Outlook clásico: mismos comandos, flags, configuración, catálogo de warnings (§12.10), códigos de error y forma del JSON; las únicas diferencias son las declaradas en §11.3 y §12.5; cambios en macOS: RNF-11 |
-| O8 | Descubrimiento dinámico de backends | Backends internos y externos registrados en `mailquery.backends`, con `driver` único, `plugin_api = 1`, capacidades declaradas y carga diferida. |
-| O9 | Esquema `[scope."<driver>:<cuenta>"]` | Selección de driver por prefijo, con el nativo del SO como fallback; todos los comandos consultan los drivers declarados. |
+| O8 | Descubrimiento dinámico de plugins | Todos los plugins, incluidos `apple_mail` y `outlook`, se registran solo por entry points `mailquery.backends`, con `driver` único sin nombres reservados, `plugin_api = 1`, capacidades declaradas, `check_compatibility()` y carga diferida solo si están declarados en `config.toml`. |
+| O9 | Esquema `[scope."<driver>:<cuenta>"]` | Selección de driver por prefijo `<driver>:` obligatorio, sin fallback por SO; todos los comandos consultan los plugins declarados y, si uno falla por incompatibilidad o disponibilidad, continúan con los sanos y emiten `W_PLUGIN_UNAVAILABLE`. |
 | O10 | `uid` opaco prefijado y routing `O(1)` | Todo `uid` en JSON y `state.json` es `"<driver>:<native_id>"`; `show` y `attachment` invocan directamente al driver del prefijo. |
 | O11 | Contrato de plugin y de errores | El PRD y `INTERFACES.md` definen la interfaz, las capacidades, el protocolo de errores y la política de timeouts. |
-| O12 | Chequeo `driver` en `doctor` y `--version` aditivo | `doctor` valida drivers, API y capacidades; `--version` lista los drivers instalados sin romper el formato existente. |
+| O12 | `doctor`, `--version` y `mailboxes` unificados sin privilegios de cliente | `doctor` evalúa el núcleo en `checks[]` y todos los plugins declarados en `plugins[]`, emitiendo `W_PLUGIN_UNAVAILABLE` por cada plugin fallido; `--version` lista alfabéticamente todos los plugins descubiertos sin `backend` ni filtro por SO; `mailboxes` no incluye la relación de stores excluidos. |
 | O13 | Recuperación local con `mailquery attachment` | Extrae adjuntos locales hacia la caché devolviendo ruta, nombres, tamaño y SHA-256. |
 | O14 | Bloqueo del mensaje completo, sanitización y escritura segura | Ningún archivo de un mensaje bloqueado se escribe; sanitización determinista; permisos `0700`/`0600`; staging atómico; límites configurables. |
 | O15 | Saneado del texto en todas las salidas de contenido | Ningún campo de contenido, warning ni texto de error contiene ANSI, C0 (salvo `\n`/`\t`), C1, DEL, `Cf` ni los invisibles de RF-52; el resto del texto no cambia; lo que se muestra se puede buscar.                                                                                  |
@@ -83,7 +83,7 @@ Entregar una herramienta local, simple y auditable, que permita a un harness de 
 - Un tope de tiempo total por comando: el tope es por adjunto.
 - Cambiar o hacer configurables los 30 s por operación de metadatos o por llamada COM de Outlook (RF-31).
 - Detener el hilo de un plugin que no responde (RNF-21, §23.1).
-- Corte duro en Apple Mail y Outlook (RNF-21).
+- Corte duro en los plugins con `Capabilities.execution = "worker_thread"`; un plugin con `execution = "direct"` comprueba los topes al volver y entre bloques (RNF-21).
 
 **F3:**
 
@@ -100,4 +100,3 @@ Entregar una herramienta local, simple y auditable, que permita a un harness de 
 - Chequeos de un plugin que dependan de chequeos del núcleo o de otro plugin, salvo del chequeo `driver` común.
 
 ---
-

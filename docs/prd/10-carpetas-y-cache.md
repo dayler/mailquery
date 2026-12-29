@@ -33,7 +33,8 @@ mailquery/
 │   ├── cli.py, config.py, search.py, state.py, uid.py
 │   ├── native_ids.py               # librería de ids cortos y caché de ids nativos
 │   ├── output.py, logging_setup.py, errors.py
-│   ├── store.py, emlx.py, accounts.py      # acceso Apple Mail
+│   ├── _platform.py                # primitivas puras de portabilidad del runtime
+│   ├── init_wizard.py              # único comando que inspecciona el SO para detectar clientes
 │   ├── plugins/
 │   │   ├── __init__.py             # superficie pública que importa un plugin
 │   │   └── api.py                  # API pública de plugin (plugin_api = 1)
@@ -42,12 +43,18 @@ mailquery/
 │   │   ├── catalog.py, blocking.py, screening.py, sanitize.py
 │   │   └── paths.py, cache.py, engine.py, active_content.py
 │   └── backends/
-│       ├── __init__.py             # backend nativo por plataforma
 │       ├── registry.py             # registro mailquery.backends
-│       ├── base.py                 # interfaz de backend + modelo común
-│       ├── apple_mail.py           # adaptador Apple Mail (driver apple_mail)
-│       ├── outlook.py              # backend Outlook (driver outlook)
-│       └── outlook_com.py          # único import de win32com; proxy de solo lectura
+│       └── base.py                 # interfaz de backend + modelo común
+├── src/mailquery_plugins/
+│   ├── __init__.py
+│   ├── apple_mail/                 # plugin apple_mail (driver apple_mail)
+│   │   ├── __init__.py, backend.py
+│   │   ├── store.py, store_query.py, emlx.py, emlx_parse.py
+│   │   └── accounts.py
+│   └── outlook/                    # plugin outlook (driver outlook)
+│       ├── __init__.py, backend.py
+│       └── com_proxy.py, com_client.py, attachments.py, body.py
+│           └── mailboxes.py, messages.py
 └── tests/                          # pruebas
 ```
 
@@ -56,12 +63,12 @@ mailquery/
 ```text
 ~/.mailquery/                        # macOS: 0700 | Windows: %USERPROFILE%\.mailquery
 ├── config.toml                      # opcional; esquema cerrado de §15
-├── state.json                       # schema 2: cursor + anillo de uids "<driver>:<native_id>"
+├── state.json                       # schema 3: cursors["<driver>"] + anillo de uids "<driver>:<native_id>" por driver
 ├── db/                              # carpeta de la caché de ids nativos (0700); la crea el driver que la usa
 │   └── cache.db                     # caché de ids nativos (0600, §11.4)
-├── <driver>.toml                    # OPCIONAL: configuración de un plugin externo (propiedad del plugin; el núcleo no la lee)
+├── <driver>.toml                    # OPCIONAL: configuración de un plugin (propiedad del plugin; el núcleo no la lee)
 ├── attachments/                     # caché efímera de adjuntos (0700) — la limpia un cron externo
-│   └── <driver>/                    # "apple_mail" | "outlook" | clave del plugin
+│   └── <driver>/                    # "apple_mail" | "outlook" | clave de cualquier otro plugin
 │       └── <native_id>/             # ID nativo (0700); si la ruta excede el límite del SO, identificador estable derivado de uid
 │           ├── .manifest.json       # manifiesto SHA-256 del mensaje (0600, §10.3.4)
 │           └── <sanitized_name>   # archivo (0600); incluye el prefijo <index:02d>_
@@ -74,7 +81,7 @@ mailquery/
 └── logs/
     ├── mailquery.log                # log del núcleo (rotación §14)
     ├── mailquery.jsonl              # log del núcleo en JSON con [runtime.logging].json = true (rotación §14)
-    └── <driver>.log                 # OPCIONAL: log de un plugin externo (propiedad del plugin; el núcleo no lo lee)
+    └── <driver>.log                 # OPCIONAL: log de un plugin (propiedad del plugin; el núcleo no lo lee)
 ```
 
 Reglas: I-1 y ADR-02. Permisos: RNF-05 y RNF-13.
@@ -145,4 +152,3 @@ Solo para adjuntos que superan el bloqueo. `sanitized_name` es la representació
 - Limpieza externa periódica (cron del operador): se borran archivos por antigüedad; no hay TTL configurable ni purga dentro de la app.
 
 ---
-

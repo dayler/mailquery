@@ -9,8 +9,8 @@ tags: [prd]
 
 **Respuesta:** con el diseño actual, **no**, en ninguna de las dos plataformas. El procesamiento único lo da el cursor de `new`, no el estado de lectura:
 
-1. `new` consulta `date_received >= (cursor.last_date_received - lookback)`, excluye los uids del anillo y emite los mensajes.
-2. Al terminar (sin `--peek`), el cursor avanza al máximo emitido y los uids pasan al anillo.
+1. `new` consulta, para cada plugin sano, `date_received >= (cursors["<driver>"].last_date_received - lookback)`, excluye los uids del anillo de ese driver y emite los mensajes.
+2. Al terminar (sin `--peek`), el cursor de cada plugin sano avanza al máximo emitido y sus uids pasan a su anillo; el cursor de un plugin no disponible, no declarado o fallido se conserva intacto (RF-115).
 3. El mensaje puede seguir sin leer, marcarse no leído de nuevo o cambiar de flags: `new` no vuelve a mirarlo porque su fecha quedó por debajo del cursor.
 
 Por tanto, el re-procesamiento **solo** aparece si una tarea consulta por estado (`search --unread`, `search --flagged`): esas consultas son fotos del estado actual y repetir es intencional. Para tareas de "procesar una vez", la primitiva es `new`.
@@ -27,9 +27,9 @@ Por tanto, el re-procesamiento **solo** aparece si una tarea consulta por estado
 | Mensaje movido a otra carpeta del alcance dentro de la ventana de lookback (Windows) | Su `EntryID` cambia y, con él, su `uid`; puede re-emitirse una vez | Aceptado y documentado; el harness puede deduplicar por `message_id` si lo necesita |
 | Correos con fecha muy anterior al lookback | Podrían no emitirse por `new` | `lookback` de 10 min (configurable) cubre relojes/colas; para backfill usar `search --since` |
 | Añadir una carpeta nueva a la config | `new` no emite sus correos históricos | Esperado: usar `search` para el histórico |
-| Cambiar la config entre ejecuciones | Declarar o quitar cuentas cambia el alcance; el cursor es global | Documentado: quitar una cuenta deja de leerla; añadirla no backfillea (usar `search --since`) |
+| Cambiar la config entre ejecuciones | Declarar o quitar cuentas cambia el alcance; hay un cursor independiente por driver | Documentado: quitar una cuenta deja de leerla y conserva su cursor; añadirla no backfillea (usar `search --since`) |
+| Plugin temporalmente no disponible | Su cursor no avanza y los demás plugins sanos sí; si se recupera, continúa desde su marca sin perder mensajes | El cursor por driver y la degradación parcial con `W_PLUGIN_UNAVAILABLE` lo garantizan (RF-114, RF-115) |
 
 **Decisión (confirmada por el usuario):** cursor de `new` como primitiva de procesamiento único. **No** se añade un set persistente de "ya notificados": crecería sin límite, sería frágil ante rebuilds y duplicaría la función del cursor (sobreingeniería para este caso).
 
 ---
-

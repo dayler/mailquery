@@ -5,7 +5,7 @@ tags: [prd]
 
 ## 1. Resumen ejecutivo
 
-`mailquery` es una utilidad de línea de comandos, escrita en Python, que lee el almacén local del cliente de correo de escritorio **sin modificar absolutamente nada**: no marca correos como leídos, no edita, no mueve, no borra y no cambia flags. Soporta dos plataformas mediante **backends** intercambiables:
+`mailquery` es una utilidad de línea de comandos, escrita en Python, que lee el almacén local del cliente de correo de escritorio **sin modificar absolutamente nada**: no marca correos como leídos, no edita, no mueve, no borra y no cambia flags. Soporta dos plataformas mediante **plugins de backend** intercambiables; el núcleo es agnóstico de clientes de correo y de sistema operativo:
 
 **Tabla: Plataformas, clientes y forma de lectura**
 
@@ -18,16 +18,20 @@ Toda su configuración, estado y logs viven en `~/.mailquery`; el repositorio de
 
 Devuelve **siempre un objeto JSON** por ejecución (no existe `--format`), formateado con 2 espacios o, con la opción global `--compact` y siempre en `mcp serve`, en una sola línea sin sangría (RF-93), con el **mismo contrato en ambas plataformas** (misma forma; las diferencias de valor están en §11.3 y §12.5), pensado para que un harness de agentes lo consuma bajo demanda: resúmenes de correo nuevo, búsquedas por asunto/contenido/remitentes/fechas, seguimiento de remitentes y reportes. Solo lee las cuentas declaradas en `~/.mailquery/config.toml` (alcance: §15).
 
-Es deliberadamente pequeño: sin demonio, sin programador interno, sin base de datos propia de mensajes y sin red en el núcleo ni en los backends internos (un plugin externo puede usarla si lo declara, §4). La única fuente de verdad es el cliente de correo local, leído en modo estrictamente read-only.
+Es deliberadamente pequeño: sin demonio, sin programador interno, sin base de datos propia de mensajes y sin red en el núcleo ni en los plugins instalados por defecto `apple_mail` y `outlook` (cualquier plugin puede usarla si lo declara, §4). La única fuente de verdad es el cliente de correo local, leído en modo estrictamente read-only.
 
-Desde la versión 3.0.0 añade dos capacidades:
+Desde la versión 3.0.0 el núcleo es agnóstico de clientes y añade estas capacidades:
 
-1. **Plugins de backend (`<driver>:`).**
-   - El núcleo descubre backends por el entry point group `mailquery.backends`; los backends internos (`apple_mail`, `outlook`) se registran por la misma vía y cualquier plugin externo usa el mismo contrato. El registro funciona también en modo desarrollo sin instalación.
-   - Cada plugin declara `driver` (`[a-z0-9_]{1,64}`, único), `plugin_api = 1` y un mapa de capacidades (`network`, `readonly`, `body_local`, `attachments`, `native_order`).
-   - En `~/.mailquery/config.toml` las cuentas se declaran como `[scope."<driver>:<cuenta>"]`; si se omite `<driver>:`, aplica el driver nativo del SO (`apple_mail` en macOS, `outlook` en Windows).
+1. **Plugins de backend (`<driver>:`) y núcleo agnóstico.**
+   - El núcleo no contiene referencias a clientes de correo ni validaciones de SO ligadas a clientes; las únicas excepciones son `mailquery init` (detección de clientes instalados), las primitivas puras de portabilidad del runtime en `src/mailquery/_platform.py` y la impresión informativa de la plataforma en `--version`.
+   - `apple_mail` y `outlook` son plugins independientes bajo `src/mailquery_plugins/`, instalados por defecto y registrados únicamente por entry points `mailquery.backends`, igual que cualquier plugin externo. El registro funciona también en modo desarrollo sin instalación.
+   - Cada plugin declara `driver` (`[a-z0-9_]{1,64}`, único, sin nombres reservados), `plugin_api = 1`, un mapa de capacidades (`network`, `readonly`, `body_local`, `attachments`, `native_order`, `execution`) y `@classmethod check_compatibility()`, que valida su compatibilidad de SO/entorno antes de instanciarse.
+   - En `~/.mailquery/config.toml` las cuentas se declaran como `[scope."<driver>:<cuenta>"]`; el prefijo `<driver>:` es obligatorio en los bloques, en todo `uid` y en los argumentos de cuenta de la CLI.
    - Todo `uid` es un `string` opaco `"<driver>:<native_id>"`; el núcleo separa el prefijo y el plugin solo ve su `<native_id>` limpio. Esto da rutas de caché deterministas y routing `O(1)` en `show` y `attachment`, sin bloques `"backend"`/`"driver"` en el JSON.
-   - La configuración y el log de un plugin externo son **opcionales**: si existen, viven en `~/.mailquery/<driver>.toml` y `~/.mailquery/logs/<driver>.log`, los gestiona el plugin y el núcleo no los lee ni los rota.
+   - Solo se carga un plugin si está declarado en `config.toml`. Si un plugin declarado falla por incompatibilidad de SO o disponibilidad en `search`, `new` o `mailboxes`, se registra en el log, se emite `W_PLUGIN_UNAVAILABLE` y el comando continúa con los plugins sanos; si todos fallan o en `show`/`attachment` dirigido a un `uid` suyo, devuelve error. `doctor` también emite el warning.
+   - La configuración y el log de un plugin son **opcionales**: si existen, viven en `~/.mailquery/<driver>.toml` y `~/.mailquery/logs/<driver>.log`, los gestiona el plugin y el núcleo no los lee ni los rota.
+   - **Contrato plano de errores y catálogos extensibles:** toda respuesta de error JSON de primer nivel usa las claves raíz `ok`, `command`, `code`, `errors`, `hint`; `errors` lista uno o N fallos y cada plugin propaga su propio `plugin_code`. El núcleo usa los códigos genéricos `E_CLIENT_NOT_RUNNING` (exit 6) y `E_CLIENT_BUSY` (exit 5); `apple_mail` emite `W_ACCOUNT_LABELS_UNAVAILABLE` y resuelve por UUID, y una etiqueta no resuelta devuelve `E_CONFIG_ACCOUNT_UNKNOWN`. Cada plugin emite sus warnings propios `W_*` por mensaje (`BodyRow.warnings`) o por sesión (`PluginContext.emit_warning`), y `warnings.py` los agrupa sin conocerlos.
+   - **Cursor por driver:** `state.json` adopta `schema: 3` con `cursors["<driver>"]` independiente por plugin (conserva las entradas de plugins no declarados o desinstalados) y `new` emite `cursors: {"<driver>": {"previous", "current"}}`; no existe migración automática de esquemas anteriores.
 2. **Recuperación local de adjuntos (`mailquery attachment`).**
    - `mailquery attachment <uid> (--index N | --all) [--force]` recupera los adjuntos ya presentes en el store local hacia `~/.mailquery/attachments/<driver>/<native_id>/<sanitized_name>` (`sanitized_name` ya incluye el prefijo `<index:02d>_`; directorios `0700`, archivos `0600` en POSIX) y devuelve ruta, nombres, tamaño y SHA-256.
    - El bloqueo es **del mensaje completo**: si cualquier adjunto tiene nombre hostil, extensión peligrosa o contenido ejecutable, no se escribe **ningún** archivo del mensaje, ni con `--index` ni con `--all`, y el comando falla con `E_ATTACHMENT_BLOCKED` (exit 4). No hay extracción parcial; el mensaje entero se considera no confiable.
@@ -57,7 +61,7 @@ Nada de esto convierte al correo en contenido "seguro": la inyección de prompt,
 **F2 — Corrección de defectos.**
 
 1. **Adjuntos de drivers remotos (BUG-01 de [`KNOWN-DEFECTS.md`](../KNOWN-DEFECTS.md)):** `attachment` extrae los adjuntos de un plugin con `attachments: "remote"`, que obtiene los bytes desde su origen con su propia red (ADR-22). El núcleo no abre red y trata esos bytes igual que los de un driver local: bloqueo, límites, SHA-256, caché, manifiesto y, con F1, `W_ATTACHMENT_ACTIVE_CONTENT`.
-2. **Tope de extracción:** el tope por adjunto es `[commands.attachments].timeout_seconds`, 60 s por defecto, para todos los drivers. En un plugin externo es un corte duro: un plugin que se queda esperando la red no deja `attachment` colgado.
+2. **Tope de extracción:** el tope por adjunto es `[commands.attachments].timeout_seconds`, 60 s por defecto, para todos los drivers. En un plugin con `Capabilities.execution = "worker_thread"` (el valor por defecto) es un corte duro: un plugin que se queda esperando la red no deja `attachment` colgado.
 
 **F3 — Salida a medida de `search`, `new`, `show`, `doctor` y `mailboxes`.**
 
@@ -93,9 +97,8 @@ F3 hace que lo barato sea lo que sale por defecto y añade formas de pedir solo 
 
 1. **`mailquery mcp serve`:** el mismo ejecutable arranca un servidor MCP que habla JSON-RPC por stdin y stdout. El harness lo registra una vez y lo lanza como proceso hijo de su sesión, como a cualquier servidor MCP por stdio (RF-84, RF-87).
 2. **Una herramienta por comando:** `search`, `new`, `show`, `attachment`, `mailboxes` y `doctor`, con un parámetro por opción, generados desde el parser de la CLI (RF-85).
-3. **Cada llamada es una ejecución de la CLI:** el servidor la ejecuta como proceso hijo `mailquery --compact <comando>` y devuelve su JSON compacto tal cual, con cualquier driver declarado, nativo o plugin. El servidor no lee correo ni carga drivers y no añade dependencias (RF-86, ADR-51).
+3. **Cada llamada es una ejecución de la CLI:** el servidor la ejecuta como proceso hijo `mailquery --compact <comando>` y devuelve su JSON compacto tal cual, con cualquier plugin declarado. El servidor no lee correo ni carga drivers y no añade dependencias (RF-86, ADR-51).
 4. **La skill sigue siendo la puerta de entrada:** usa las herramientas MCP si el servidor está registrado y la CLI si no, con las mismas recetas y reglas (RF-87).
 5. **Log en JSON:** la clave `[runtime.logging].json` escribe el log en `mailquery.jsonl`, un objeto JSON por línea; apagada por defecto (RF-88).
 
 ---
-

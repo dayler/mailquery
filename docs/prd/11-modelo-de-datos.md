@@ -7,43 +7,56 @@ tags: [prd]
 
 ### 11.1 Modelo común
 
-Lo que el núcleo y el JSON conocen; cada backend lo rellena (correspondencias en §11.3).
+Lo que el núcleo y el JSON conocen; cada plugin lo rellena (correspondencias en §11.3).
 
 **Tabla: Entidades del modelo común**
 
 | Entidad | Campos | Notas |
 |---------|--------|-------|
-| Cuenta | `uuid`, `label`, `email`, `local` | `uuid` con forma de UUID en los backends internos (§11.3) e identificador opaco y estable en un plugin; `local` = cuenta sin servidor (p. ej. `On My Device`, un PST). |
+| Cuenta | `uuid`, `label`, `email`, `local`, `excluded_reason` | `uuid` con forma de UUID en los plugins estándar (§11.3) e identificador opaco y estable en cualquier otro plugin; `local` = cuenta sin servidor (p. ej. `On My Device`, un PST); `excluded_reason: str \| None` es opcional: si una cuenta declarada en `[scope]` tiene motivo de exclusión, el núcleo la omite con warning en vez de fallar con `E_CONFIG_ACCOUNT_UNKNOWN` (RF-118). |
 | Carpeta | `id` interno, `account_uuid`, `name`, `path`, `url`, `is_inbox`, `is_aggregate`, `total`, `unread` | `id` no se expone en el JSON. |
-| Mensaje (fila) | `uid`, `message_id`, `conversation_id`, clave global de dedupe, `subject`, remitente `{name, address}`, `date_sent`, `date_received` (epoch), carpeta, `is_read`, `is_flagged`, `has_attachments`, `size_bytes` | `uid`: `str` `"<driver>:<native_id>"` (RF-38). Los campos de contenido se emiten saneados (A2, RF-52); en `search`/`new`, la fila del JSON tiene por defecto seis campos y el resto sale con `--fields` (RF-67, RF-68). `conversation_id` se emite como `"<driver>:<id>"` (RF-38) y vale `null` cuando falta o no cumple ese formato; en un plugin es una clave opcional de `MessageRow`. El campo `mailbox` de la salida JSON se emite como la cadena `"<etiqueta>/<path>"` (RF-92). |
-| Cuerpo | `available`, `readable`, `partial`, `headers`, `body_text`, `attachments[{index, name, cached_path}]`, `source{emlx_path, partial}`, `warnings`; claves opcionales `hidden_chars`, `authentication_results`, `reply_to`, `quote_segments` y `reply_evidence` | Valores por plataforma: §12.5. Selección y conversión del cuerpo: RF-53. `quote_segments` y `reply_evidence` solo los entregan los drivers nativos: son la lista de segmentos de cita del cuerpo (`text`, `kind` `own`, `wrap`, `plain_wrap` o `cut`, y `forward_mark`) y si el backend encontró sus pruebas de respuesta (RF-91, ADR-52); un plugin no las entrega y el núcleo las obtiene de su `body_text`. |
+| Mensaje (fila) | `uid`, `message_id`, `conversation_id`, `dedupe_key`, `subject`, remitente `{name, address}`, `date_sent`, `date_received` (epoch), carpeta, `is_read`, `is_flagged`, `has_attachments`, `size_bytes` | `uid`: `str` `"<driver>:<native_id>"` (RF-38). `dedupe_key: str \| int \| None` es la clave global de dedupe y se elimina `message_class` (RF-118). Los campos de contenido se emiten saneados (A2, RF-52); en `search`/`new`, la fila del JSON tiene por defecto seis campos y el resto sale con `--fields` (RF-67, RF-68). `conversation_id` se emite como `"<driver>:<id>"` (RF-38) y vale `null` cuando falta o no cumple ese formato; en un plugin es una clave opcional de `MessageRow`. El campo `mailbox` de la salida JSON se emite como la cadena `"<etiqueta>/<path>"` (RF-92). |
+| Cuerpo | `available`, `readable`, `partial`, `headers`, `body_text`, `attachments[{index, name, cached_path}]`, `source{location, partial}`, `warnings`; claves opcionales `hidden_chars`, `authentication_results`, `reply_to`, `body_html`, `quote_segments` y `reply_evidence` | Valores por plataforma: §12.5. Selección y conversión del cuerpo: RF-53. `source.location` es la ruta absoluta de origen (RF-118). `body_html` y `reply_evidence` son opcionales para cualquier plugin: si entrega `body_html`, el núcleo aplica A3 y A6 con las mismas reglas que a `apple_mail` y `outlook`, y `reply_evidence` indica sus pruebas de respuesta; `quote_segments` es la lista de segmentos de cita (`text`, `kind` `own`, `wrap`, `plain_wrap` o `cut`, y `forward_mark`), que el núcleo obtiene de `body_html`/`body_text` cuando el plugin no la entrega (RF-91, RF-118, ADR-52). |
 
 ### 11.2 Estado local: `~/.mailquery/state.json`
 
-Un único JSON atómico (ADR-02), con el mismo esquema (`schema: 2`) en todas las plataformas:
+Un único JSON atómico (ADR-02), con el mismo esquema (`schema: 3`) en todas las plataformas:
 
 ```json
 {
-  "schema": 2,
+  "schema": 3,
+  "cursors": {
+    "apple_mail": {
+      "last_date_received": 1793573649,
+      "last_uid": "apple_mail:83143",
+      "emitted_uids": ["apple_mail:83135", "apple_mail:83138", "apple_mail:83143"],
+      "lookback_seconds": 600,
+      "updated_at": "2026-11-09T21:00:00-04:00"
+    }
+  },
   "updated_at": "2026-11-09T21:00:00-04:00",
-  "last_run": {"command": "new", "at": "2026-11-09T21:00:00-04:00"},
-  "cursor": {"last_date_received": 1793573649, "last_uid": "apple_mail:83143", "lookback_seconds": 600},
-  "emitted_uids": ["apple_mail:83135", "apple_mail:83138", "apple_mail:83143"]
+  "last_run": {"command": "new", "at": "2026-11-09T21:00:00-04:00"}
 }
 ```
 
-En todas las plataformas, `last_uid` y los elementos de `emitted_uids` son strings `"<driver>:<native_id>"`.
+**Tabla: Campos de `state.json` (`schema: 3`)**
 
-- `emitted_uids`: anillo de los últimos 1.000 uids emitidos (suprime duplicados del solape).
-- `cursor.lookback_seconds` registra el lookback de la última corrida que escribió estado; **no manda** (§12.3).
+| Campo | Contenido |
+|---|---|
+| `schema` | `3`. Cualquier otro valor, ausente o de otro tipo ⇒ `E_STATE_CORRUPT` (exit 3) con hint que indica renombrar o eliminar `~/.mailquery/state.json` para iniciar un cursor limpio; no existe migración de esquemas anteriores. |
+| `updated_at`, `last_run` | Fecha de la última escritura y último comando que escribió estado. |
+| `cursors` | Objeto `{"<driver>": {...}}`, un cursor independiente por plugin, con `last_date_received`, `last_uid`, `emitted_uids`, `lookback_seconds` y `updated_at`. |
+
+En todas las plataformas, `last_uid` y los elementos de `emitted_uids` son strings `"<driver>:<native_id>"` válidos (RF-38).
+
+- `cursors["<driver>"].emitted_uids`: anillo de los últimos 1.000 uids emitidos por ese driver (suprime duplicados del solape).
+- `cursors["<driver>"].lookback_seconds` registra el lookback de la última corrida que escribió el cursor de ese driver; **no manda** (§12.3).
+- **Avance independiente:** cada plugin sano avanza únicamente su propio cursor. Un plugin temporalmente no disponible, no declarado o desinstalado conserva su entrada en `cursors` intacta, sin borrarse ni fallar; los uids de drivers no declarados permanecen en el anillo y no se comparan.
+- **Primera corrida por driver:** si un driver no tiene entrada en `cursors` (o su cursor es `null`), ese driver aplica su ventana de `lookback` y el comando emite `W_FIRST_RUN` indicando los drivers afectados, mientras los demás continúan desde su cursor (RF-115, §12.3).
 - Escritura atómica (RF-21); permisos: RNF-05.
 - Nunca contiene cuerpos, asuntos, direcciones ni rutas.
-- `cursor` ausente o `null` ⇒ no hay cursor guardado (primera corrida, §12.3).
-- Es estado corrupto: un JSON inválido; un campo conocido con tipo o valor inválido (`schema` ausente o distinto de 1 y de 2, `updated_at` o `last_run` mal formados, `cursor` que no es objeto ni `null`, `last_date_received` que no es entero ≥ 0, `lookback_seconds` que no es entero ≥ 1, `emitted_uids` que no es lista); un `cursor` objeto sin `last_date_received` y `last_uid` válidos; o un uid inválido. Uid válido: string `"<driver>:<native_id>"` con el formato de RF-38 (en `schema: 1`, los uids legados que admite la migración). Cualquier otro valor o tipo es inválido.
-- **Migración `schema 1 → 2`:** al cargar un `state.json` con `schema: 1`, el núcleo convierte los uids legados de forma determinista **según el tipo del valor, sin depender del SO**: entero ≥ 1 ⇒ `"apple_mail:<n>"`; string hexadecimal en mayúsculas ⇒ `"outlook:<HEX>"`; `0`, negativos, cualquier otro valor o formato ⇒ `E_STATE_CORRUPT` (exit 3) con hint de renombrar el archivo. El resultado se persiste como `schema: 2` en la siguiente escritura de estado (una corrida de `new` sin `--peek` que emite al menos un mensaje; una corrida sin mensajes no escribe estado). `--peek` migra en memoria y no escribe. La validación de `schema: 2` (punto siguiente) aplica la cota de 1024 caracteres; un valor migrado que la exceda ⇒ `E_STATE_CORRUPT` con hint; un uid migrado cuyo driver no está instalado se valida después como en el punto siguiente. Mientras la migración no se haya persistido, el chequeo `state` de `doctor` muestra `schema: 1 (migration pending)`.
-- **Validación de `schema: 2`:** un uid que no sea `string` con formato válido ⇒ `E_STATE_CORRUPT`. Un `cursor.last_uid` cuyo driver no está instalado ⇒ `E_STATE_CORRUPT` (hint: reinstalar el plugin o renombrar el estado). Los elementos de `emitted_uids` cuyo driver no está instalado se **podan** en silencio (no rompen `new`) y se informa en `doctor` (`state`).
-- **Cursor multi-driver:** el cursor es global (un solo `last_date_received`/`last_uid`) y el anillo almacena uids prefijados. Cada driver declarado se consulta con el mismo `last_date_received` y `lookback`; el anillo global filtra duplicados por `uid`. La primera corrida emite la ventana `[más reciente − lookback, más reciente]` sobre el conjunto fusionado, como en el §12.3. Si el driver del `last_uid` está instalado pero ya no declarado, el cursor se conserva y se usa `last_date_received` como marca (no es `E_STATE_CORRUPT`); los uids de drivers no declarados permanecen en el anillo y no se comparan.
-- **Ciclo de vida del plugin:** actualizar un plugin dentro de la API 1 no cambia `config.toml`, `state.json` ni la caché de adjuntos. Desinstalarlo deja sus bloques `[scope]` en `E_DRIVER_UNKNOWN` y su cursor en `E_STATE_CORRUPT` (el anillo se poda, y la caché de adjuntos y sus filas de la caché de ids nativos se conservan). `plugin_api = 1` está cerrada para la línea 3.x; un cambio incompatible requiere una nueva versión de API y un PRD/ADR nuevo.
+- Es estado corrupto: un JSON inválido; un campo conocido con tipo o valor inválido (`schema` distinto de 3, `updated_at` o `last_run` mal formados, `cursors` que no es objeto, `last_date_received` que no es entero ≥ 0, `lookback_seconds` que no es entero ≥ 1, `emitted_uids` que no es lista, `updated_at` del cursor mal formado); una entrada de cursor sin `last_date_received` y `last_uid` válidos; o un uid inválido. Uid válido: string `"<driver>:<native_id>"` con el formato de RF-38. Cualquier otro valor o tipo es inválido. Un `last_uid` o un elemento del anillo cuyo driver no está instalado tampoco rompe la carga: el cursor se conserva intacto y `new` lo ignora.
+- **Ciclo de vida del plugin:** actualizar un plugin dentro de la API 1 no cambia `config.toml`, `state.json` ni la caché de adjuntos. Desinstalarlo deja sus bloques `[scope]` en `E_DRIVER_UNKNOWN`, pero su cursor y el anillo se conservan sin error; la caché de adjuntos y sus filas de la caché de ids nativos también se conservan. `plugin_api = 1` está cerrada para la línea 3.x; un cambio incompatible requiere una nueva versión de API y un PRD/ADR nuevo.
 - Si está corrupto, `new` falla con `E_STATE_CORRUPT` (exit 3) y un hint que sugiere renombrarlo y avisa de que la siguiente corrida será una primera corrida (§12.3). `search`/`show`/`mailboxes` no se ven afectadas; `doctor` lo reporta en el chequeo `state` con `ok=false`.
 
 ### 11.3 Correspondencia de cada backend con el modelo común
@@ -76,19 +89,19 @@ En todas las plataformas, `last_uid` y los elementos de `emitted_uids` son strin
 | Cuerpo | Del `.emlx`: las partes `text/html` convertidas a texto cuando existen y, si no, las `text/plain` (RF-53). | `HTMLBody` convertido a texto cuando `BodyFormat` es HTML y, si no o si `BodyFormat` o `HTMLBody` no se pueden leer, el texto plano (RF-53). |
 | `body.partial` / `source.partial` | `true` si el mensaje es un `.partial.emlx` (completo salvo los adjuntos externalizados). | Siempre `false`. |
 | Adjuntos | Lista con `index`, `name` y `cached_path` (RF-41); los bytes se leen del store local solo con `attachment`. | Solo adjuntos no ocultos (los ocultos no cuentan ni se listan); lista con `index`, `name` y `cached_path` (RF-41); los bytes se materializan en staging solo con `attachment` (§4). |
-| `source.emlx_path` | Ruta absoluta del `.emlx`. | `null`. |
+| `source.location` | Ruta absoluta del `.emlx`. | `null`. |
 
 Todas las fechas del JSON (incluido `generated_at`) son ISO 8601 con el offset local del sistema en ambas plataformas. En Outlook, `--since` incluye y `--until` excluye al segundo. A igual fecha, el orden lo fija el orden total de abajo (RNF-04).
 
 **Plugins externos y semántica multi-driver:**
 
-- **`account.label`:** sin cambios respecto a la tabla anterior para los backends internos (`iCloud (you@icloud.com)`, `PST (Archivo 2025)`, …). Para un plugin, `label` es un string opaco estable definido por el plugin; `uuid` es un identificador opaco estable (no se exige forma de UUID a los plugins).
+- **`account.label`:** sin cambios respecto a la tabla anterior para los plugins estándar (`iCloud (you@icloud.com)`, `PST (Archivo 2025)`, …). Para cualquier otro plugin, `label` es un string opaco estable definido por el plugin; `uuid` es un identificador opaco estable (no se exige forma de UUID a los plugins).
 - **Orden total:** en `search` es `(date_received DESC, driver ASC, native_order_key DESC)`; en `new`, `(date_received ASC, driver ASC, native_order_key ASC)`; un mensaje sin fecha cuenta como fecha 0. `native_order_key` lo define el driver: Apple Mail entero, Outlook el `EntryID` como texto hexadecimal en mayúsculas (no el id corto), plugins según `native_order`. No hay deduplicación cross-driver: si dos drivers ven el mismo correo, aparecen dos resultados con `duplicate_count` calculado dentro de cada driver. El avance del cursor y del anillo usan este mismo orden total, no la comparación lexicográfica del uid.
-- **Composición JSON multi-driver:** `mailboxes` concatena drivers en el orden de aparición de sus bloques en la config; dentro de cada driver, `accounts[]` sigue el orden de RF-77, y las `mailboxes[]` de cada cuenta y `excluded_stores[]`, el orden del driver (un plugin devuelve `excluded_stores: []`). En `search`/`new`, `--limit` se aplica tras el merge, `scan.candidates` suma por driver, y `truncated`/`hint` siguen el §12.5. `duplicate_count` es por driver; no hay dedupe cross-driver.
+- **Composición JSON multi-driver:** `mailboxes` concatena drivers en el orden de aparición de sus bloques en la config; dentro de cada driver, `accounts[]` sigue el orden de RF-77 y las `mailboxes[]` de cada cuenta, el orden del driver; `mailboxes` no tiene relación de stores excluidos y un plugin que excluye stores lo reporta con su warning de sesión `W_STORE_EXCLUDED` (RF-117). En `search`/`new`, `--limit` se aplica tras el merge, `scan.candidates` suma por driver, y `truncated`/`hint` siguen el §12.5. `duplicate_count` es por driver; no hay dedupe cross-driver. Un plugin declarado que falla en `search`, `new` o `mailboxes` se omite con `W_PLUGIN_UNAVAILABLE` y el resto continúa (RF-114).
 
 ### 11.4 Caché de ids nativos: `~/.mailquery/db/cache.db`
 
-Base SQLite de la librería de ids cortos (RF-80). La escriben solo los drivers que usan la librería; de los internos, solo `outlook`.
+Base SQLite de la librería de ids cortos (RF-80). La escriben solo los drivers que usan la librería; de los plugins estándar, solo `outlook`.
 
 **Tabla: Estructura de la tabla `cache_native_ids`**
 
@@ -117,4 +130,3 @@ Reglas del archivo:
 - En macOS la carpeta tiene permisos 0700, y el archivo y los archivos auxiliares de la base, 0600 (RNF-05).
 
 ---
-

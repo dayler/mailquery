@@ -13,9 +13,9 @@ Términos del PRD. Dentro de cada grupo, en orden alfabético.
 
 Cuentas declaradas en config y carpetas que se leen (INBOX siempre dentro de cada cuenta declarada); si no hay cuentas declaradas, el alcance está vacío.
 
-### Backend / driver
+### Backend nativo / driver interno (eliminado)
 
-Implementación de la interfaz de backend (§9.2) para un origen de correo concreto: `apple_mail`, `outlook` o un plugin externo.
+Concepto retirado: todos los backends son plugins equivalentes en el núcleo, sin privilegios ni nombres reservados (ADR-59, §6.5).
 
 ### Caché de ids nativos (`cache.db`)
 
@@ -31,7 +31,7 @@ Mecanismo de paginación que recorta la partición del mismo segundo `d` despué
 
 ### Cursor
 
-Marca de agua `(fecha de recepción, uid)` que da a `new` su semántica de procesamiento único.
+Marca de agua `(fecha de recepción, uid)` por driver (`cursors["<driver>"]` en `state.json` `schema: 3`) que da a `new` su semántica de procesamiento único.
 
 ### Cursor opaco (`next_cursor` / `--cursor`)
 
@@ -61,9 +61,9 @@ Registro SHA-256 por mensaje que valida los aciertos de la caché de adjuntos (�
 
 Elemento HTML o línea de texto plano de «Formatos de cita» de RF-91 que delimita texto citado. Una marca envolvente delimita la cita con su contenido; un separador marca el principio de una cita que llega hasta el final del cuerpo.
 
-### Plugin
+### Plugin de backend (driver)
 
-Paquete de terceros registrado en `mailquery.backends` que implementa `plugin_api = 1` y declara sus capacidades (RF-33, RF-36).
+Paquete independiente registrado en `mailquery.backends` que implementa `plugin_api = 1`, declara sus capacidades e implementa `check_compatibility()`, y se carga solo si está declarado en `config.toml`. Incluye `apple_mail`, `outlook` y los externos, sin distinción ni privilegios en el núcleo (RF-33, RF-36, RF-113).
 
 ### Precepto/receta
 

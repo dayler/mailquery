@@ -11,7 +11,7 @@ tags: [prd]
 
 - Solo se admiten las claves documentadas; cualquier clave o sección desconocida ⇒ `E_CONFIG_INVALID` (exit 2), para que un typo no pase desapercibido.
 - La aplicación **nunca** modifica este archivo desde los comandos de datos (`search`, `new`, `show`, `attachment`, `mailboxes`), `doctor`, `mcp` y `skill`. Únicamente los comandos explícitos de operador `mailquery init` y `mailquery config set/add/remove` pueden crearlo o modificarlo, siempre con validación previa en memoria, respaldo con marca de tiempo (`config.toml.bak-<YYYYMMDDHHMMSS>`) y escritura atómica con permisos `0600` (RNF-05, RF-105, RF-106).
-- **Solo se buscan, emiten y muestran mensajes de las cuentas declaradas**: cada bloque `[scope."<driver>:<cuenta>"]` declara una cuenta observada (el prefijo `<driver>:` es opcional; sin él, el driver nativo, §15.2); las cuentas sin bloque quedan excluidas (`mailboxes` las lista con `included: false`).
+- **Solo se buscan, emiten y muestran mensajes de las cuentas declaradas**: cada bloque `[scope."<driver>:<cuenta>"]` declara una cuenta observada (el prefijo `<driver>:` es obligatorio, RF-115, §15.2); las cuentas sin bloque quedan excluidas (`mailboxes` las lista con `included: false`).
 - El alcance de una cuenta declarada es su INBOX más las carpetas de `mailbox_list` (aditivas; un bloque sin `mailbox_list` observa solo INBOX). Si la cuenta no tiene INBOX (p. ej. un PST de archivo), se observan solo las carpetas de `mailbox_list`, sin error.
 - Si dos bloques resuelven a la misma cuenta, se combinan (unión sin duplicados).
 - Sin ningún bloque `[scope.*]` (o sin archivo) no se observa ninguna cuenta: §15.3.
@@ -24,7 +24,7 @@ tags: [prd]
 
 | Propiedad | Tipo | Obligatoria | Default | Valores válidos | Ejemplo | Qué hace |
 |-----------|------|-------------|---------|-----------------|---------|----------|
-| `[scope."<driver>:<cuenta>"]` | tabla TOML | No | `<driver>` nativo del SO | `<driver>`: `[a-z0-9_]{1,64}` instalado; `<cuenta>`: etiqueta/email/UUID de un backend interno o identificador opaco del plugin (resuelto dentro del driver) | `[scope."apple_mail:you@icloud.com"]` | Declara una cuenta observada y su driver. Si se omite `<driver>:`, usa el nativo del SO. |
+| `[scope."<driver>:<cuenta>"]` | tabla TOML | No | Sin default | `<driver>`: `[a-z0-9_]{1,64}` instalado; `<cuenta>`: etiqueta/email/UUID de un plugin estándar o identificador opaco de cualquier plugin (resuelto dentro del driver) | `[scope."apple_mail:you@icloud.com"]` | Declara una cuenta observada y su driver. El prefijo `<driver>:` es obligatorio; omitirlo ⇒ `E_CONFIG_INVALID` (exit 2) con un hint de la forma `<driver>:<cuenta>`. |
 | `mailbox_list` | array de strings | No | `[]` | `path` de carpeta tal como aparece en `mailquery mailboxes`, su nombre o su URL (`mailboxes --fields name,url`), o `INBOX`; case-insensitive (resolución: §15.3) | `["Facturas", "[Gmail]/Important"]` | Carpetas adicionales a INBOX para esa cuenta. |
 | `[commands]` | tabla TOML | No | — | — | `[commands]` | Defaults compartidos por los comandos de datos. |
 | `commands.url_display` | string | No | `"neutralize"` | `"neutralize"`, `"keep"`, `"strip"` | `"keep"` | Modo de visualización de URLs en el asunto, los nombres de remitente y destinatarios, `headers`, `body_text` y `snippet`; `--strip-links` lo sobrescribe. |
@@ -54,13 +54,13 @@ tags: [prd]
 | `runtime.lock.initial_delay_ms` | entero | No | `150` | 10–5000 | `100` | Pausa en milisegundos antes del primer reintento (RF-89). |
 | `runtime.lock.backoff_factor` | número (entero o decimal) | No | `2` | 1–10 | `1.5` | Factor por el que crece cada pausa respecto de la anterior; con `1`, todas las pausas son iguales. Ninguna pausa pasa de 5000 ms (§15.6, RF-89). |
 
-El namespace `scope` es obligatorio en la ruta de las claves, pero **no hace falta escribir un encabezado `[scope]` vacío**: `[scope."<cuenta>"]` crea la tabla padre implícitamente. Las tablas de cuenta en el nivel superior no se admiten. Las únicas tablas raíz válidas son `[scope]`, `[commands]` y `[runtime]`; una sección heredada de primer nivel se rechaza con `E_CONFIG_INVALID` y un `hint` de migración (§15.3).
+El namespace `scope` es obligatorio en la ruta de las claves, pero **no hace falta escribir un encabezado `[scope]` vacío**: `[scope."<driver>:<cuenta>"]` crea la tabla padre implícitamente. Las tablas de cuenta en el nivel superior no se admiten. Las únicas tablas raíz válidas son `[scope]`, `[commands]` y `[runtime]`; una sección heredada de primer nivel se rechaza con `E_CONFIG_INVALID` y un `hint` de migración (§15.3).
 
-Dentro de un bloque `[scope."<cuenta>"]` la única clave es `mailbox_list`. Todo lo que no aparece en esta tabla son valores fijos del producto (§15.6).
+Dentro de un bloque `[scope."<driver>:<cuenta>"]` la única clave es `mailbox_list`. Todo lo que no aparece en esta tabla son valores fijos del producto (§15.6).
 
 ### 15.2 Identificador de cuenta
 
-La clave de cada bloque se divide en el **primer** `:`: la parte izquierda es el driver (`[a-z0-9_]{1,64}`, instalado) y la derecha, la cuenta dentro de ese driver; sin prefijo se usa el driver nativo del SO (RF-34). Para los backends internos se aceptan tres formas, en este orden de resolución:
+La clave de cada bloque se divide en el **primer** `:`: la parte izquierda es el driver (`[a-z0-9_]{1,64}`, instalado) y la derecha, la cuenta dentro de ese driver. El prefijo `<driver>:` es obligatorio: omitirlo ⇒ `E_CONFIG_INVALID` (exit 2) con un hint de la forma `<driver>:<cuenta>` (RF-34, RF-115). Para los plugins estándar se aceptan tres formas, en este orden de resolución:
 
 1. **Etiqueta legible** mostrada por `mailquery mailboxes` (`account.label`), p. ej. `"iCloud (you@icloud.com)"`, `"Gmail (you@gmail.com)"`, `"On My Device"` (macOS) o `"Exchange (you@company.com)"`, `"PST (Archivo 2025)"` (Windows).
 2. **Email** de la cuenta si es único (p. ej. `"you@gmail.com"`).
@@ -70,9 +70,9 @@ La comparación no distingue mayúsculas en ninguna forma.
 
 Origen de etiquetas y UUID: en macOS, `Accounts4.sqlite` en solo lectura; en Windows, las cuentas y stores del perfil de Outlook (§11.3, §15.7). Las claves TOML con espacios, puntos o paréntesis deben ir entre comillas (`[scope."iCloud (you@icloud.com)"]`); los UUID (con guiones) se pueden escribir sin comillas.
 
-Para un plugin externo, la cuenta es el `label`, el `email` o el `uuid` opacos y estables que expone el plugin, en ese orden (el prefijo ≥ 8 no aplica).
+Para cualquier otro plugin, la cuenta es el `label`, el `email` o el `uuid` opacos y estables que expone el plugin, en ese orden (el prefijo ≥ 8 no aplica).
 
-Si las etiquetas no están disponibles (solo puede ocurrir en macOS), las etiquetas/emails no se resuelven: solo funciona el UUID, `doctor` lo advierte en `accounts_db` y los comandos de datos añaden `W_ACCOUNT_LABELS_UNAVAILABLE`.
+Si las etiquetas no están disponibles (solo puede ocurrir en `apple_mail`), las etiquetas/emails no se resuelven: solo funciona el UUID; el plugin emite `W_ACCOUNT_LABELS_UNAVAILABLE` y `doctor` lo refleja en sus chequeos. Una etiqueta no resuelta ⇒ `E_CONFIG_ACCOUNT_UNKNOWN` (exit 2).
 
 **Errores de sintaxis frecuentes:** el `@` y los puntos no son válidos en claves TOML sin comillas, y los bloques de cuenta siempre cuelgan de `[scope]`:
 
@@ -84,17 +84,20 @@ Si las etiquetas no están disponibles (solo puede ocurrir en macOS), las etique
 ["you@gmail.com"]
 
 # VÁLIDO (email como identificador, solo si es único)
-[scope."you@gmail.com"]
+[scope."apple_mail:you@gmail.com"]
 
 # VÁLIDO (etiqueta; recomendado cuando dos cuentas comparten email)
-[scope."iCloud (you@icloud.com)"]
+[scope."apple_mail:iCloud (you@icloud.com)"]
+
+# INVÁLIDO (falta el prefijo del driver): E_CONFIG_INVALID
+[scope."you@gmail.com"]
 ```
 
 ### 15.3 Validación y errores
 
 - Cuenta inexistente ⇒ `E_CONFIG_ACCOUNT_UNKNOWN` (exit 2).
 - Etiqueta/email que coincide con más de una cuenta ⇒ `E_ACCOUNT_AMBIGUOUS` (exit 2) con la lista `label (uuid)` para desambiguar.
-- Etiqueta/email sin base de cuentas disponible ⇒ `E_ACCOUNT_LABELS_UNAVAILABLE` (exit 2; usar el UUID que muestra `mailboxes`).
+- En `apple_mail`, etiqueta/email sin `Accounts4.sqlite` disponible no se resuelve: el plugin emite `W_ACCOUNT_LABELS_UNAVAILABLE` y solo funciona el UUID que muestra `mailboxes`; una etiqueta o un email no resuelto ⇒ `E_CONFIG_ACCOUNT_UNKNOWN` (exit 2).
 - Una referencia de `mailbox_list` se resuelve dentro de la cuenta de su bloque. Una de `--include-mailbox` se prueba en las cuentas declaradas, en el orden de sus bloques en `config.toml`, y se usa la primera que la resuelve (así, `--include-mailbox INBOX` es la bandeja de la primera cuenta declarada). Si no la resuelve ninguna: `E_ACCOUNT_NOT_IN_SCOPE` (exit 2; hint: declarar la cuenta en `config.toml`) si la resuelve una cuenta no declarada; si no, `E_MAILBOX_NOT_FOUND` con las carpetas de todas las cuentas declaradas.
 - Dentro de una cuenta, la referencia se resuelve sin distinguir mayúsculas: `INBOX` es siempre la bandeja de entrada de la cuenta; si no, una coincidencia exacta de `path` o URL gana a una de nombre; si varias carpetas coinciden por nombre, se usa la primera en el orden de `mailboxes[]` (macOS: orden del catálogo de carpetas de Mail; Windows: stores en el orden del perfil y, dentro de cada uno, carpetas en recorrido en profundidad en el orden en que Outlook las enumera).
 - Carpeta de `mailbox_list` (o de `--include-mailbox`) que no existe en esa cuenta ⇒ `E_MAILBOX_NOT_FOUND` (exit 2) con la lista de carpetas válidas.
@@ -107,8 +110,8 @@ Si las etiquetas no están disponibles (solo puede ocurrir en macOS), las etique
 
 Drivers en `[scope]`:
 
-- El prefijo del driver se separa en el **primer** `:`; si la parte izquierda no cumple `[a-z0-9_]{1,64}` o no corresponde a un driver instalado, el bloque es inválido con `E_DRIVER_UNKNOWN` (exit 2). Una etiqueta de cuenta que contenga `:` debe declararse **con** el prefijo explícito (`[scope."<driver>:<etiqueta>"]`), porque el primer `:` se interpreta como separador de driver; una etiqueta con `:` sin prefijo produce `E_DRIVER_UNKNOWN` (limitación documentada).
-- La parte de cuenta se resuelve dentro de los `accounts()` de ese driver: con las formas del §15.2 para los backends internos y por `label`, `email` o `uuid` opacos para plugins; una cuenta inexistente ⇒ `E_CONFIG_ACCOUNT_UNKNOWN`; ambigua ⇒ `E_ACCOUNT_AMBIGUOUS`; store excluido (solo Outlook) ⇒ `W_STORE_EXCLUDED`.
+- El prefijo del driver se separa en el **primer** `:`; si se omite `<driver>:`, el bloque es `E_CONFIG_INVALID` (exit 2) con un hint de la forma `<driver>:<cuenta>`; si la parte izquierda no cumple `[a-z0-9_]{1,64}` o no corresponde a un driver instalado, el bloque es inválido con `E_DRIVER_UNKNOWN` (exit 2). Una etiqueta de cuenta que contenga `:` se declara con el prefijo explícito (`[scope."<driver>:<etiqueta>"]`), porque el primer `:` se interpreta como separador de driver.
+- La parte de cuenta se resuelve dentro de los `accounts()` de ese driver: con las formas del §15.2 para los plugins estándar y por `label`, `email` o `uuid` opacos para los demás; una cuenta inexistente ⇒ `E_CONFIG_ACCOUNT_UNKNOWN`; ambigua ⇒ `E_ACCOUNT_AMBIGUOUS`; store excluido (solo `outlook`) ⇒ `W_STORE_EXCLUDED`. Si una cuenta declarada en `[scope]` trae `excluded_reason`, el núcleo la omite con warning en vez de fallar con `E_CONFIG_ACCOUNT_UNKNOWN` (RF-118).
 - Dos bloques que resuelven a la misma `(driver, cuenta)` se combinan (unión de `mailbox_list`, §15).
 - Un bloque con un driver declarado pero no instalado hace fallar **todos** los comandos de datos con `E_DRIVER_UNKNOWN`; no se ignoran drivers declarados.
 
@@ -119,20 +122,20 @@ Para leer una cuenta hay que **declararla**. Un bloque sin `mailbox_list` ya obs
 ```toml
 # ~/.mailquery/config.toml — mínimo
 # Declara la cuenta (INBOX siempre incluido) y añade una carpeta extra.
-[scope."iCloud (you@icloud.com)"]
+[scope."apple_mail:iCloud (you@icloud.com)"]
 mailbox_list = ["Facturas"]
 ```
 
 Equivalente en Windows:
 
 ```toml
-[scope."Exchange (you@company.com)"]
+[scope."outlook:Exchange (you@company.com)"]
 mailbox_list = ["INBOX/Facturas"]
 ```
 
 ### 15.5 Archivo completo (todas las propiedades)
 
-El ejemplo de macOS muestra **todo** lo que se puede configurar hoy, con las tres formas de identificar una cuenta. Las secciones `[commands]` y `[runtime]` son idénticas en ambas plataformas; para Windows solo se muestran los bloques de cuenta. Cada equipo tiene su propio `config.toml`: en un archivo solo resuelven las cuentas del backend de ese equipo (una cuenta de otro backend ⇒ `E_CONFIG_ACCOUNT_UNKNOWN`). Son válidos tal cual, sustituyendo etiquetas y carpetas por las tuyas.
+El ejemplo de macOS muestra **todo** lo que se puede configurar hoy, con las tres formas de identificar una cuenta. Las secciones `[commands]` y `[runtime]` son idénticas en ambas plataformas; para Windows solo se muestran los bloques de cuenta. Cada equipo tiene su propio `config.toml`: en un archivo solo resuelven las cuentas de los plugins instalados en ese equipo (una cuenta de un plugin ausente o inexistente ⇒ `E_DRIVER_UNKNOWN` o `E_CONFIG_ACCOUNT_UNKNOWN`). Son válidos tal cual, sustituyendo etiquetas y carpetas por las tuyas.
 
 **macOS (Apple Mail)**, archivo completo:
 
@@ -186,23 +189,22 @@ initial_delay_ms = 150         # 10..5000
 backoff_factor = 2             # 1..10, entero o decimal
 
 # --- Cuentas observadas (declararlas es lo que las activa) -----------------
-[scope."iCloud (you@icloud.com)"]
+[scope."apple_mail:iCloud (you@icloud.com)"]
 mailbox_list = ["Facturas", "Archivo"]
 
-[scope."Gmail (you@gmail.com)"]
+[scope."apple_mail:Gmail (you@gmail.com)"]
 mailbox_list = ["[Gmail]/Important"]
 
-[scope."On My Device"]
+[scope."apple_mail:On My Device"]
 mailbox_list = ["Recovered Messages (you@gmail.com)"]
 
 # ----------------------------------------------------------------------------
 # Formas alternativas de identificar la MISMA cuenta (usar UNA por bloque;
 # si se repiten bloques para la misma cuenta, sus listas se unen):
 #
-#   [scope."you@gmail.com"]                          # por email único
-#   [scope."apple_mail:you@gmail.com"]               # con el prefijo del driver explícito
-#   [scope."D70DBCF6-02DD-454C-8049-F63796B2EFAC"]   # por UUID completo
-#   [scope."D70DBCF6"]                               # por prefijo único (>= 8)
+#   [scope."apple_mail:you@gmail.com"]               # por email único
+#   [scope."apple_mail:D70DBCF6-02DD-454C-8049-F63796B2EFAC"]  # por UUID completo
+#   [scope."apple_mail:D70DBCF6"]                    # por prefijo único (>= 8)
 #
 # Cada elemento de mailbox_list es el path de una carpeta tal como lo muestra
 # `mailquery mailboxes`, o su nombre o URL (`mailboxes --fields name,url`).
@@ -220,23 +222,23 @@ mailbox_list = ["Recovered Messages (you@gmail.com)"]
 # --- Cuentas observadas (declararlas es lo que las activa) -----------------
 # Cuenta Exchange en modo caché: INBOX (la bandeja de entrada, sea cual sea el
 # idioma de Outlook) + una subcarpeta de la bandeja + una carpeta de primer nivel.
-[scope."Exchange (you@company.com)"]
+[scope."outlook:Exchange (you@company.com)"]
 mailbox_list = ["INBOX/Facturas", "Archivo"]
 
 # Segunda cuenta del perfil, solo INBOX.
-[scope."Exchange (you2@company.com)"]
+[scope."outlook:Exchange (you2@company.com)"]
 
 # Archivo de datos PST en disco local (no tiene email: se declara por etiqueta).
-[scope."PST (Archivo 2025)"]
+[scope."outlook:PST (Archivo 2025)"]
 mailbox_list = ["Proyectos/2025"]
 
 # ----------------------------------------------------------------------------
 # Formas alternativas de identificar la MISMA cuenta (usar UNA por bloque;
 # si se repiten bloques para la misma cuenta, sus listas se unen):
 #
-#   [scope."you@company.com"]                         # por email único
-#   [scope."<uuid de la cuenta>"]                    # por UUID completo (lo muestra `mailboxes`)
-#   [scope."<8+ primeros caracteres del uuid>"]      # por prefijo único (>= 8)
+#   [scope."outlook:you@company.com"]                # por email único
+#   [scope."outlook:<uuid de la cuenta>"]            # por UUID completo (lo muestra `mailboxes`)
+#   [scope."outlook:<8+ primeros caracteres del uuid>"]  # por prefijo único (>= 8)
 #
 # Los paths válidos son los que muestra `mailquery mailboxes`; los nombres y URLs,
 # `mailquery mailboxes --fields name,url`.
@@ -264,7 +266,7 @@ Los valores configurables están en §15.1. Estos son los que se mantienen fijos
 | Aspecto | Valor fijo | Nota |
 |---------|-----------|------|
 | Home de la app | `~/.mailquery` | Config, estado, logs, locks, temporales, caché de adjuntos y la carpeta `db/` con la caché de ids nativos. En Windows, `%USERPROFILE%\.mailquery`. |
-| Backend nativo | Por plataforma (RF-24) | Sin flag ni configuración para cambiarlo; los demás drivers se eligen por `[scope]` (RF-34). |
+| Driver | Se elige por el prefijo `<driver>:` obligatorio de cada bloque `[scope]` (RF-115) | No hay driver nativo ni fallback por SO; los bloques y los argumentos de cuenta de la CLI exigen el prefijo. |
 | Store de Apple Mail | La versión que usa Mail (`~/Library/Mail/V9`/`V10`/`V11`) | Sin override. |
 | Stores de Outlook | stores locales del perfil cargado en el Outlook en ejecución | §15.7; sin selección de perfil. |
 | Alcance base | Cuentas declaradas en `[scope.*]` | Reglas en §15. |
@@ -289,4 +291,3 @@ Los valores configurables están en §15.1. Estos son los que se mantienen fijos
 | Tope de bytes por respuesta | `4096` a `10000000` bytes | Rango válido de `--max-bytes` (`max_bytes` en el servidor MCP); fuera de rango ⇒ `E_USAGE` (exit 2) en la validación previa. La CLI directa no tiene valor por defecto; `mcp serve` aplica `commands.mcp.max_bytes` (default `40000`) cuando la llamada omite `max_bytes`, salvo con `search --count` (RF-94, RF-110). |
 
 ---
-
