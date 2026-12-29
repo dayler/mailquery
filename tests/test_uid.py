@@ -6,6 +6,7 @@ work (PRD §6.5 RF-38, §12.11 row 2, §20 AC-05).
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import io
 import json
@@ -21,7 +22,10 @@ from unittest import mock
 
 from mailquery import cli as cli_mod
 from mailquery import uid as uid_mod
+from mailquery.backends.registry import BackendRegistry
 from mailquery.errors import MailqueryError
+from mailquery.native_ids import PluginNativeIds
+from mailquery.output import iso_timestamp
 from mailquery.uid import (
     DRIVER_PATTERN,
     NATIVE_ID_PATTERN,
@@ -33,6 +37,8 @@ from mailquery.uid import (
     split_uid,
     stable_identifier,
 )
+from tests.fixtures.make_fixtures import prefixed_uid
+from tests.fixtures.plugin_harness import apple_mail_entry, outlook_entry
 from tests.show_helpers import shown_message
 
 
@@ -46,13 +52,13 @@ def _assert_error(testcase: unittest.TestCase, expected_code: str, call) -> Mail
 class UidFormatTests(unittest.TestCase):
     def test_ut_uid_01_01_prefixed_uid_splits_driver_and_native_id(self) -> None:
         """UT-UID-01.01: apple_mail:83143 and outlook:ABC123 split at the first colon."""
-        apple = parse_uid("apple_mail:83143", native_driver="apple_mail")
+        apple = parse_uid("apple_mail:83143")
         self.assertIsInstance(apple, ParsedUid)
         self.assertEqual(apple.driver, "apple_mail")
         self.assertEqual(apple.native_id, "83143")
         self.assertEqual(apple.uid, "apple_mail:83143")
         self.assertIsInstance(apple.uid, str)
-        outlook = parse_uid("outlook:ABC123", native_driver="apple_mail")
+        outlook = parse_uid("outlook:ABC123")
         self.assertEqual((outlook.driver, outlook.native_id), ("outlook", "ABC123"))
         self.assertEqual(outlook.uid, "outlook:ABC123")
         self.assertEqual(format_uid("apple_mail", "83143"), "apple_mail:83143")
@@ -77,7 +83,7 @@ class UidFormatTests(unittest.TestCase):
         # Split at the first ':' only: "a:b:c" hands "b:c" to the plugin, invalid by charset.
         self.assertEqual(split_uid("a:b:c"), ("a", "b:c"))
         self.assertEqual(split_uid("apple_mail:83143"), ("apple_mail", "83143"))
-        _assert_error(self, "E_USAGE", lambda: parse_uid("a:b:c", native_driver="apple_mail"))
+        _assert_error(self, "E_USAGE", lambda: parse_uid("a:b:c"))
 
     def test_ut_uid_01_03_invalid_driver_is_usage_and_unknown_driver_is_driver_unknown(self) -> None:
         """UT-UID-01.03: bad driver syntax ⇒ E_USAGE; valid but not installed ⇒ E_DRIVER_UNKNOWN."""
@@ -101,19 +107,11 @@ class UidFormatTests(unittest.TestCase):
             with self.subTest(native=native):
                 _assert_error(self, "E_USAGE", lambda: parse_uid(f"apple_mail:{native}"))
 
-    def test_ut_uid_01_05_legacy_uid_uses_the_platform_native_driver(self) -> None:
-        """UT-UID-01.05: unprefixed integer on macOS ⇒ apple_mail; short id on Windows ⇒ outlook."""
-        with mock.patch.object(sys, "platform", "darwin"):
-            parsed = parse_uid("83143")
-        self.assertEqual((parsed.driver, parsed.native_id), ("apple_mail", "83143"))
-        self.assertEqual(parsed.uid, "apple_mail:83143")
-        with mock.patch.object(sys, "platform", "win32"):
-            parsed = parse_uid("k3f9q2m7xa")
-        self.assertEqual((parsed.driver, parsed.native_id), ("outlook", "k3f9q2m7xa"))
-        self.assertEqual(parsed.uid, "outlook:k3f9q2m7xa")
-        # The native driver can be given explicitly (tests and non-standard hosts).
-        parsed = parse_uid("83143", native_driver="apple_mail")
-        self.assertEqual(parsed.uid, "apple_mail:83143")
+    def test_ut_uid_01_05_unprefixed_uid_is_usage_without_platform_inference(self) -> None:
+        """UT-UID-01.05: a bare native id (integer or short id) ⇒ E_USAGE on any platform."""
+        for text in ("83143", "k3f9q2m7xa"):
+            with self.subTest(text=text):
+                _assert_error(self, "E_USAGE", lambda: parse_uid(text))
 
     def test_ut_uid_01_06_invalid_uid_is_validated_before_home_config_and_store(self) -> None:
         """UT-UID-01.06: no home creation, config read, store open, state or cache write."""
@@ -123,7 +121,6 @@ class UidFormatTests(unittest.TestCase):
             with (
                 mock.patch.object(cli_mod, "ensure_app_home", side_effect=AssertionError),
                 mock.patch.object(cli_mod, "load_config", side_effect=AssertionError),
-                mock.patch.object(cli_mod, "get_backend", side_effect=AssertionError),
                 mock.patch.dict(os.environ, {"HOME": tmp, "USERPROFILE": tmp}),
                 redirect_stdout(stdout),
                 redirect_stderr(io.StringIO()),
@@ -132,9 +129,9 @@ class UidFormatTests(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertFalse(fake_home.exists())
             payload = json.loads(stdout.getvalue())
-            self.assertEqual(payload["error"]["code"], "E_USAGE")
+            self.assertEqual(payload["code"], "E_USAGE")
             _assert_error(
-                self, "E_USAGE", lambda: parse_uid("apple_mail:.a", native_driver="apple_mail")
+                self, "E_USAGE", lambda: parse_uid("apple_mail:.a")
             )
             self.assertFalse(fake_home.exists())
             self.assertFalse((Path(tmp) / ".mailquery").exists())
@@ -158,16 +155,19 @@ class UidFormatTests(unittest.TestCase):
 # --------------------------------------------------------------------------- #
 
 
-def _run_cli(argv, *, home, mail_root=None, accounts_db=None, backend=None):
+def _registry(*entry_points):
+    return BackendRegistry(entry_points=list(entry_points))
+
+
+def _run_cli(argv, *, home, registry=None):
     stdout, stderr = io.StringIO(), io.StringIO()
-    with redirect_stdout(stdout), redirect_stderr(stderr):
-        code = cli_mod.main(
-            list(argv),
-            home=home,
-            mail_root=mail_root,
-            accounts_db=accounts_db,
-            backend=backend,
-        )
+    patch = (
+        mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry)
+        if registry is not None
+        else contextlib.nullcontext()
+    )
+    with patch, redirect_stdout(stdout), redirect_stderr(stderr):
+        code = cli_mod.main(list(argv), home=home)
     text = stdout.getvalue()
     return code, (json.loads(text) if text else None), stderr.getvalue()
 
@@ -183,23 +183,28 @@ class CommandUidTests(unittest.TestCase):
         write_config(fx.home)
         return fx
 
-    def _legacy_state(self, fx):
+    def _saved_cursor(self, fx) -> int:
         from tests.fixtures.make_fixtures import write_state
 
+        moment = int((fx.now - timedelta(hours=2)).timestamp())
         write_state(
             fx.home,
             {
-                "schema": 1,
+                "schema": 3,
                 "updated_at": "",
                 "last_run": None,
-                "cursor": {
-                    "last_date_received": int((fx.now - timedelta(hours=2)).timestamp()),
-                    "last_uid": 1,
-                    "lookback_seconds": 600,
+                "cursors": {
+                    "apple_mail": {
+                        "last_date_received": moment,
+                        "last_uid": prefixed_uid(1),
+                        "lookback_seconds": 600,
+                        "emitted_uids": [],
+                        "updated_at": "",
+                    }
                 },
-                "emitted_uids": [],
             },
         )
+        return moment
 
     def test_ut_uid_02_01_commands_emit_prefixed_uids_and_cursor(self) -> None:
         """UT-UID-02.01: search/new/show emit uid strings with the native driver prefix."""
@@ -207,7 +212,7 @@ class CommandUidTests(unittest.TestCase):
 
         fx = self._fixture()
         code, payload, _ = _run_cli(
-            ["search", "--since", "1y"], home=fx.home, mail_root=fx.mail_root, accounts_db=fx.accounts_db
+            ["search", "--since", "1y"], home=fx.home, registry=_registry(apple_mail_entry(fx))
         )
         self.assertEqual(code, 0)
         self.assertTrue(payload["messages"])
@@ -216,31 +221,28 @@ class CommandUidTests(unittest.TestCase):
             self.assertTrue(message["uid"].startswith("apple_mail:"))
         self.assertIn(prefixed_uid(2714), [m["uid"] for m in payload["messages"]])
 
-        code, payload, _ = _run_cli(
-            ["show", "2714"], home=fx.home, mail_root=fx.mail_root, accounts_db=fx.accounts_db
-        )
+        registry = _registry(apple_mail_entry(fx))
+        code, payload, _ = _run_cli(["show", prefixed_uid(2714)], home=fx.home, registry=registry)
         self.assertEqual(code, 0)
         self.assertEqual(shown_message(payload)["uid"], prefixed_uid(2714))
 
         # First run: no previous cursor, current prefixed.
-        code, payload, _ = _run_cli(
-            ["new"], home=fx.home, mail_root=fx.mail_root, accounts_db=fx.accounts_db
-        )
+        code, payload, _ = _run_cli(["new"], home=fx.home, registry=registry)
         self.assertEqual(code, 0)
-        self.assertIsNone(payload["cursor"]["previous"])
-        self.assertTrue(payload["cursor"]["current"]["last_uid"].startswith("apple_mail:"))
+        self.assertIsNone(payload["cursors"]["apple_mail"]["previous"])
+        self.assertIsInstance(payload["cursors"]["apple_mail"]["current"], str)
         for message in payload["messages"]:
             self.assertTrue(message["uid"].startswith("apple_mail:"))
 
-        # A migrated schema-1 cursor is reported prefixed in previous/current.
+        # A saved schema-3 cursor is reported as previous/current timestamps.
         fx2 = self._fixture()
-        self._legacy_state(fx2)
+        moment = self._saved_cursor(fx2)
         code, payload, _ = _run_cli(
-            ["new", "--peek"], home=fx2.home, mail_root=fx2.mail_root, accounts_db=fx2.accounts_db
+            ["new", "--peek"], home=fx2.home, registry=_registry(apple_mail_entry(fx2))
         )
         self.assertEqual(code, 0)
-        self.assertEqual(payload["cursor"]["previous"]["last_uid"], prefixed_uid(1))
-        self.assertEqual(payload["cursor"]["current"]["last_uid"], prefixed_uid(1))
+        self.assertEqual(payload["cursors"]["apple_mail"]["previous"], iso_timestamp(moment))
+        self.assertIsInstance(payload["cursors"]["apple_mail"]["current"], str)
 
     def test_ut_uid_02_02_order_uses_native_order_key(self) -> None:
         """UT-UID-02.02: the total order uses the driver's native_order_key, not the uid text."""
@@ -276,8 +278,7 @@ class CommandUidTests(unittest.TestCase):
         code, payload, _ = _run_cli(
             ["search", "--since", "1y", "--limit", "4"],
             home=fx.home,
-            mail_root=fx.mail_root,
-            accounts_db=fx.accounts_db,
+            registry=_registry(apple_mail_entry(fx)),
         )
         self.assertEqual(code, 0)
         self.assertEqual(
@@ -285,45 +286,34 @@ class CommandUidTests(unittest.TestCase):
             [prefixed_uid(83170), prefixed_uid(83160), prefixed_uid(83150), prefixed_uid(83143)],
         )
 
-    def test_ut_uid_02_03_legacy_input_is_resolved_with_the_native_driver(self) -> None:
-        """UT-UID-02.03: ``show 83143`` / ``show <short id>`` return the prefixed uid."""
-        from tests.fixtures.make_fixtures import prefixed_uid
-
+    def test_ut_uid_02_03_outlook_native_id_resolves_only_with_the_driver_prefix(self) -> None:
+        """UT-UID-02.03: a bare native id ⇒ E_USAGE; ``show outlook:<part>`` returns the uid."""
         fx = self._fixture()
         code, payload, _ = _run_cli(
-            ["show", "83143"], home=fx.home, mail_root=fx.mail_root, accounts_db=fx.accounts_db
+            ["show", "83143"], home=fx.home, registry=_registry(apple_mail_entry(fx))
         )
-        self.assertEqual(code, 0)
-        self.assertEqual(shown_message(payload)["uid"], prefixed_uid(83143))
+        self.assertEqual(code, 2)
+        self.assertEqual(payload["code"], "E_USAGE")
 
-        from mailquery.backends import get_backend
-        from mailquery.native_ids import NativeIdCache
         from tests.fakes import outlook as fake_outlook
         from tests.fixtures.make_fixtures import write_config
 
         fake = fake_outlook.FakeOutlook.default()
         with tempfile.TemporaryDirectory(prefix="mailquery-uid-ol-") as tmp:
             home = Path(tmp) / "home"
-            write_config(home, '[scope."ana.perez@example.com"]\n')
-            backend = get_backend(
-                platform="win32",
-                outlook_app=fake,
-                registry=fake.registry,
-                security_center=fake.security_center,
-                tmp_root=home / "tmp",
-            )
-            self.addCleanup(backend.close)
+            write_config(home, '[scope."outlook:ana.perez@example.com"]\n')
             entry_id = fake.item("normal").entry_id
-            cache = NativeIdCache.open("outlook", home=home)
+            cache = PluginNativeIds(home, "outlook")
             try:
-                part = cache.assign([entry_id], length=10)[entry_id]
+                part = cache.assign([entry_id])[entry_id]
                 cache.register([entry_id])
             finally:
                 cache.close()
-            code, payload, _ = _run_cli(["show", part], home=home, backend=backend)
-            self.assertEqual(code, 0)
-            self.assertEqual(shown_message(payload)["uid"], prefixed_uid(part, "outlook"))
-            code, payload, _ = _run_cli(["show", f"outlook:{part}"], home=home, backend=backend)
+            registry = _registry(outlook_entry(home, fake))
+            code, payload, _ = _run_cli(["show", part], home=home, registry=registry)
+            self.assertEqual(code, 2)
+            self.assertEqual(payload["code"], "E_USAGE")
+            code, payload, _ = _run_cli(["show", f"outlook:{part}"], home=home, registry=registry)
         self.assertEqual(code, 0)
         self.assertEqual(shown_message(payload)["uid"], prefixed_uid(part, "outlook"))
 
@@ -331,53 +321,54 @@ class CommandUidTests(unittest.TestCase):
         """UT-UID-02.04: malformed ⇒ E_USAGE; unknown driver ⇒ E_DRIVER_UNKNOWN; no home."""
         with tempfile.TemporaryDirectory(prefix="mailquery-uid-") as tmp:
             missing_home = Path(tmp) / "home"
+            registry = _registry()
             for uid in ("apple_mail:a/b", "outlook:" + "A" * 1025, "apple_mail:.hidden"):
                 with self.subTest(uid=uid[:30]):
-                    code, payload, _ = _run_cli(["show", uid], home=missing_home)
+                    code, payload, _ = _run_cli(
+                        ["show", uid], home=missing_home, registry=registry
+                    )
                     self.assertEqual(code, 2)
-                    self.assertEqual(payload["error"]["code"], "E_USAGE")
+                    self.assertEqual(payload["code"], "E_USAGE")
                     self.assertFalse(missing_home.exists())
-            code, payload, _ = _run_cli(["show", "graph:1"], home=missing_home)
+            code, payload, _ = _run_cli(["show", "graph:1"], home=missing_home, registry=registry)
             self.assertEqual(code, 2)
-            self.assertEqual(payload["error"]["code"], "E_DRIVER_UNKNOWN")
+            self.assertEqual(payload["code"], "E_DRIVER_UNKNOWN")
             self.assertFalse(missing_home.exists())
 
     def test_ut_uid_02_05_installed_driver_not_declared_is_out_of_scope(self) -> None:
         """UT-UID-02.05: an installed but undeclared driver ⇒ E_ACCOUNT_NOT_IN_SCOPE, not loaded."""
-        from tests.fixtures.make_fixtures import DEFAULT_CONFIG, write_config
+        from tests.fakes.plugin import FakeEntryPoint, plugin_class
 
-        with tempfile.TemporaryDirectory(prefix="mailquery-uid-") as tmp:
-            home = Path(tmp) / "home"
-            write_config(home, DEFAULT_CONFIG)
-            with mock.patch.object(
-                cli_mod, "get_backend", side_effect=AssertionError("driver loaded")
-            ):
-                code, payload, _ = _run_cli(
-                    ["show", "outlook:ABC123"],
-                    home=home,
-                    mail_root=Path(tmp) / "Mail",  # force Apple Mail (native driver)
-                )
-            self.assertEqual(code, 2)
-            self.assertEqual(payload["error"]["code"], "E_ACCOUNT_NOT_IN_SCOPE")
-            self.assertIn("config.toml", payload["error"]["hint"])
+        fx = self._fixture()
+        outlook_ep = FakeEntryPoint("outlook", plugin=plugin_class(driver="outlook"))
+        apple_ep = apple_mail_entry(fx)
+        registry = _registry(apple_ep, outlook_ep)
+        code, payload, _ = _run_cli(["show", "outlook:ABC123"], home=fx.home, registry=registry)
+        self.assertEqual(code, 2)
+        self.assertEqual(payload["code"], "E_ACCOUNT_NOT_IN_SCOPE")
+        self.assertIn("config.toml", payload["hint"])
+        self.assertEqual(outlook_ep.load_calls, 0)
+        self.assertEqual(apple_ep.load_calls, 0)
 
-    def test_ut_uid_02_06_read_only_commands_do_not_rewrite_a_legacy_state(self) -> None:
-        """UT-UID-02.06: search/show/mailboxes/doctor leave a schema-1 state.json untouched."""
+    def test_ut_uid_02_06_read_only_commands_do_not_rewrite_state(self) -> None:
+        """UT-UID-02.06: search/show/mailboxes/doctor leave a schema-3 state.json untouched."""
         from tests.fixtures.make_fixtures import write_config
 
         fx = self._fixture()
         write_config(fx.home)
-        self._legacy_state(fx)
+        self._saved_cursor(fx)
         path = fx.home / "state.json"
         before = path.read_bytes()
-        for argv in (("search", "--since", "1y",), ("show", "2714"), ("mailboxes",), ("doctor", "--json")):
+        registry = _registry(apple_mail_entry(fx))
+        commands = (
+            ("search", "--since", "1y"),
+            ("show", prefixed_uid(2714)),
+            ("mailboxes",),
+            ("doctor", "--json"),
+        )
+        for argv in commands:
             with self.subTest(argv=argv):
-                code, payload, stderr = _run_cli(
-                    argv,
-                    home=fx.home,
-                    mail_root=fx.mail_root,
-                    accounts_db=fx.accounts_db,
-                )
+                code, payload, stderr = _run_cli(argv, home=fx.home, registry=registry)
                 self.assertEqual(code, 0, stderr)
                 self.assertEqual(path.read_bytes(), before)
 
@@ -403,13 +394,13 @@ class AppleMailWithoutNativeIdCacheTests(unittest.TestCase):
 
         def run(argv):
             stdout = io.StringIO()
-            with redirect_stdout(stdout), redirect_stderr(io.StringIO()):
-                code = cli_mod.main(
-                    list(argv),
-                    home=fx.home,
-                    mail_root=fx.mail_root,
-                    accounts_db=fx.accounts_db,
-                )
+            registry = _registry(apple_mail_entry(fx))
+            with (
+                mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
+                redirect_stdout(stdout),
+                redirect_stderr(io.StringIO()),
+            ):
+                code = cli_mod.main(list(argv), home=fx.home)
             self.assertEqual(code, 0, stdout.getvalue())
             return json.loads(stdout.getvalue())
 
@@ -420,9 +411,9 @@ class AppleMailWithoutNativeIdCacheTests(unittest.TestCase):
         self.assertTrue(emitted["messages"])
         for message in emitted["messages"]:
             self.assertRegex(message["uid"], r"^apple_mail:[0-9]+$")
-        shown = run(["show", "2714"])
+        shown = run(["show", prefixed_uid(2714)])
         self.assertEqual(shown_message(shown)["uid"], prefixed_uid(2714))
-        extracted = run(["attachment", "2714", "--index", "1"])
+        extracted = run(["attachment", prefixed_uid(2714), "--index", "1"])
         self.assertEqual(extracted["uid"], prefixed_uid(2714))
         self.assertFalse((fx.home / "db").exists())
         self.assertFalse((fx.home / "db" / "cache.db").exists())

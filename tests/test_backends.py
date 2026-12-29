@@ -17,11 +17,13 @@ import textwrap
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from mailquery import cli
-from mailquery.backends.apple_mail import AppleMailBackend
-from mailquery.backends.base import MailBackend
+from mailquery.backends.registry import BackendRegistry
 from mailquery.errors import MailqueryError
+from mailquery.plugins import MailBackend, PluginContext, PluginError, Reason
+from mailquery_plugins.apple_mail import AppleMailBackend
 from tests.fixtures.make_fixtures import (
     ACCOUNT_ICLOUD,
     DEFAULT_CONFIG,
@@ -60,9 +62,7 @@ EXPECTED_ABSTRACT_OPERATIONS = frozenset(
         "capabilities",
         "describe",
         "accounts",
-        "labels_available",
         "mailboxes",
-        "excluded_stores",
         "resolve_mailbox",
         "query",
         "membership",
@@ -71,14 +71,21 @@ EXPECTED_ABSTRACT_OPERATIONS = frozenset(
         "attachment_names",
         "find_message",
         "load_body",
-        "parse_uid",
         "parse_native_id",
         "doctor_checks",
         "close",
     }
 )
 #: Concrete members the protocol adds on top of the abstract ones.
-EXPECTED_CONCRETE_OPERATIONS = frozenset({"native_order", "attachments", "attachment_stream"})
+EXPECTED_CONCRETE_OPERATIONS = frozenset(
+    {
+        "native_order",
+        "check_compatibility",
+        "load_headers",
+        "attachments",
+        "attachment_stream",
+    }
+)
 EXPECTED_OPERATIONS = EXPECTED_ABSTRACT_OPERATIONS | EXPECTED_CONCRETE_OPERATIONS
 
 
@@ -282,23 +289,21 @@ class AppleMailBackendContractTest(BackendContractMixin, unittest.TestCase):
         )
 
     def test_backend_identity_and_apple_mail_specifics(self) -> None:
-        """driver, excluded_stores, labels_available and describe of the adapter."""
+        """driver and describe of the adapter."""
         self.assertEqual(self.backend.driver, "apple_mail")
-        self.assertEqual(self.backend.excluded_stores(), [])
-        self.assertTrue(self.backend.labels_available)
         info = self.backend.describe()
         self.assertEqual(info["version"], "V10")
         self.assertIn(info["strategy"], ("live_ro", "copy_ro"))
         self.assertTrue(info["schema_ok"])
 
-    def test_parse_uid_is_static_and_offline(self) -> None:
-        """AppleMailBackend.parse_uid: integers only, E_USAGE otherwise."""
-        self.assertEqual(AppleMailBackend.parse_uid("2714"), 2714)
-        self.assertEqual(AppleMailBackend.parse_uid("-5"), -5)
-        with self.assertRaises(MailqueryError) as context:
-            AppleMailBackend.parse_uid("abc")
-        self.assertEqual(context.exception.code, "E_USAGE")
-        self.assertIn("invalid uid 'abc': expected an integer", context.exception.message)
+    def test_parse_native_id_is_static_and_offline(self) -> None:
+        """AppleMailBackend.parse_native_id: integers only, INVALID_UID otherwise."""
+        self.assertEqual(AppleMailBackend.parse_native_id("2714"), 2714)
+        self.assertEqual(AppleMailBackend.parse_native_id("-5"), -5)
+        with self.assertRaises(PluginError) as context:
+            AppleMailBackend.parse_native_id("abc")
+        self.assertEqual(context.exception.reason, Reason.INVALID_UID)
+        self.assertEqual(context.exception.detail, "expected an integer")
 
     def test_doctor_checks_names_and_order(self) -> None:
         """doctor_checks returns the five Apple Mail checks, all ok on the fixture."""
@@ -314,7 +319,7 @@ class OutlookBackendContractTest(BackendContractMixin, unittest.TestCase):
     """UT-BE-04 against the Outlook fake (folder matrix plus a top-level "Facturas")."""
 
     def make_backend(self) -> MailBackend:
-        from mailquery.backends import get_backend
+        from mailquery_plugins.outlook import OutlookBackend
         from tests.fakes.outlook import FakeOutlook
 
         self.fake = FakeOutlook.folder_matrix()
@@ -326,11 +331,16 @@ class OutlookBackendContractTest(BackendContractMixin, unittest.TestCase):
         # Some read messages, so that query(unread=True) is a strict subset (UT-BE-04.03).
         self.fake.item("es_factura").read = True
         self.fake.item("de_inbox_message").read = True
-        return get_backend(
-            platform="win32",
+        tmp = tempfile.TemporaryDirectory(prefix="mailquery-be-")
+        self.addCleanup(tmp.cleanup)
+        home = Path(tmp.name) / ".mailquery"
+        context = PluginContext(home=home, tmp_dir=home / "tmp")
+        return OutlookBackend(
+            context,
             outlook_app=self.fake,
             registry=self.fake.registry,
             security_center=self.fake.security_center,
+            pywin32=True,
         )
 
     def contract_account(self) -> str:
@@ -419,12 +429,12 @@ class OutlookBackendContractTest(BackendContractMixin, unittest.TestCase):
         ]
         self.assertEqual(paths, ["Proyectos/Pendientes", "Archivo/Pendientes"])
 
-    def test_parse_uid_is_static_and_offline(self) -> None:
-        """OutlookBackend.parse_uid: short ids only, E_USAGE otherwise (PRD 12.4)."""
-        from mailquery.backends.outlook import OutlookBackend
+    def test_parse_native_id_is_static_and_offline(self) -> None:
+        """OutlookBackend.parse_native_id: short ids only, INVALID_UID otherwise (PRD 12.4)."""
+        from mailquery_plugins.outlook import OutlookBackend
 
-        self.assertEqual(OutlookBackend.parse_uid("0123456789"), "0123456789")
-        self.assertEqual(OutlookBackend.parse_uid("0123456789-2"), "0123456789-2")
+        self.assertEqual(OutlookBackend.parse_native_id("0123456789"), "0123456789")
+        self.assertEqual(OutlookBackend.parse_native_id("0123456789-2"), "0123456789-2")
         entry_id = self.fake.item("es_inbox_message").entry_id
         for raw in (
             "",
@@ -436,20 +446,21 @@ class OutlookBackendContractTest(BackendContractMixin, unittest.TestCase):
             "012345678",
         ):
             with self.subTest(raw=raw):
-                with self.assertRaises(MailqueryError) as context:
-                    OutlookBackend.parse_uid(raw)
-                self.assertEqual(context.exception.code, "E_USAGE")
-                self.assertIn("expected a short id", context.exception.message)
+                with self.assertRaises(PluginError) as context:
+                    OutlookBackend.parse_native_id(raw)
+                self.assertEqual(context.exception.reason, Reason.INVALID_UID)
+                self.assertEqual(context.exception.detail, "expected a short id")
         self.assertEqual(self.fake.call_log.count(), 0)
 
 
-SRC_ROOT =Path(__file__).resolve().parents[1] / "src" / "mailquery"
+SRC_ROOT = Path(__file__).resolve().parents[1] / "src" / "mailquery"
+PLUGINS_ROOT = SRC_ROOT.parent / "mailquery_plugins"
 _WINDOWS_STDLIB_OK = {"winreg", "msvcrt", "_winapi", "ctypes"}
 _COM_MODULES = {"win32com", "pythoncom", "pywintypes"}
 
 
 def _source_files() -> list[Path]:
-    return sorted(SRC_ROOT.rglob("*.py"))
+    return sorted(SRC_ROOT.rglob("*.py")) + sorted(PLUGINS_ROOT.rglob("*.py"))
 
 
 def _imported_roots(path: Path) -> list[tuple[str, int]]:
@@ -478,60 +489,54 @@ def _imported_modules(path: Path) -> list[str]:
 
 
 class GetBackendSelectionTest(unittest.TestCase):
-    def test_ut_be_01_01_win32_selects_outlook(self) -> None:
-        """UT-BE-01.01: win32 yields the Outlook backend, wired to the injected client."""
-        from mailquery.backends import get_backend
-        from mailquery.backends.outlook import OutlookBackend
+    def test_ut_be_01_01_registry_opens_outlook_by_declared_driver(self) -> None:
+        """UT-BE-01.01: the registry opens outlook from its entry point, wired to the fake."""
         from tests.fakes.outlook import FakeOutlook
+        from tests.fixtures.plugin_harness import outlook_entry
 
         fake = FakeOutlook.default()
-        backend = get_backend(
-            platform="win32",
-            outlook_app=fake,
-            registry=fake.registry,
-            security_center=fake.security_center,
-        )
+        tmp = tempfile.TemporaryDirectory(prefix="mailquery-be-")
+        self.addCleanup(tmp.cleanup)
+        home = Path(tmp.name) / "home"
+        registry = BackendRegistry(entry_points=[outlook_entry(home, fake)])
+        backend = registry.open("outlook", context=PluginContext(home=home, tmp_dir=home / "tmp"))
+        from mailquery_plugins.outlook import OutlookBackend
+
         self.addCleanup(backend.close)
         self.assertIsInstance(backend, OutlookBackend)
         self.assertEqual(backend.driver, "outlook")
-        self.assertTrue(backend.labels_available)
         self.assertIn(
             "Exchange (ana.perez@example.com)",
             [row["label"] for row in backend.accounts()],
         )
         self.assertEqual(fake.call_log.count(member="GetActiveObject"), 1)
 
-    def test_ut_be_01_02_non_win32_platforms_select_apple_mail(self) -> None:
-        """UT-BE-01.02: any platform other than win32 yields the Apple Mail backend."""
-        from mailquery.backends import get_backend
+    def test_ut_be_01_02_registry_opens_apple_mail_without_os_selection(self) -> None:
+        """UT-BE-01.02: the registry opens apple_mail from its entry point on any host."""
+        from tests.fixtures.plugin_harness import apple_mail_entry
 
-        for platform in ("darwin", "linux", "plan9-made-up"):
-            with self.subTest(platform=platform):
-                backend = get_backend(platform=platform)
-                self.assertIsInstance(backend, AppleMailBackend)
-                self.assertEqual(backend.driver, "apple_mail")
+        fx = build_store()
+        self.addCleanup(fx.cleanup)
+        registry = BackendRegistry(entry_points=[apple_mail_entry(fx)])
+        context = PluginContext(home=fx.home, tmp_dir=fx.home / "tmp")
+        backend = registry.open("apple_mail", context=context)
+        self.assertIsInstance(backend, AppleMailBackend)
+        self.assertEqual(backend.driver, "apple_mail")
 
     def test_ut_be_01_02_apple_mail_kwargs_are_passed_through(self) -> None:
         """UT-BE-01.02: mail_root, accounts_db and tmp_root reach AppleMailBackend."""
-        from mailquery.backends import get_backend
-
-        backend = get_backend(
-            platform="linux",
-            mail_root=Path("/m/root"),
-            accounts_db=Path("/a/db"),
-            tmp_root=Path("/t/root"),
+        backend = AppleMailBackend(
+            mail_root=Path("/m/root"), accounts_db=Path("/a/db"), tmp_root=Path("/t/root")
         )
         self.assertEqual(backend._mail_root, Path("/m/root"))
         self.assertEqual(backend._accounts_db, Path("/a/db"))
 
-    def test_ut_be_01_02_win32_imports_outlook_lazily(self) -> None:
-        """UT-BE-01.02: win32 goes through the lazy import of backends.outlook."""
-        from mailquery.backends import get_backend
-
-        if (SRC_ROOT / "backends" / "outlook.py").exists():
-            return  # selection of Outlook is covered by UT-BE-01.01
-        with self.assertRaises(ImportError):
-            get_backend(platform="win32")
+    def test_ut_be_01_02_unknown_driver_has_no_static_fallback(self) -> None:
+        """UT-BE-01.02: a driver absent from the entry points ⇒ E_DRIVER_UNKNOWN."""
+        registry = BackendRegistry(entry_points=[])
+        with self.assertRaises(MailqueryError) as context:
+            registry.open("outlook")
+        self.assertEqual(context.exception.code, "E_DRIVER_UNKNOWN")
 
 
 # --------------------------------------------------------------------------- #
@@ -555,13 +560,15 @@ class AppleMailAttachmentCommandTest(unittest.TestCase):
     def run_cli(self, *args: str) -> tuple[int, dict | None]:
         stdout = io.StringIO()
         stderr = io.StringIO()
-        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-            code = cli.main(
-                list(args),
-                home=self.fx.home,
-                mail_root=self.fx.mail_root,
-                accounts_db=self.fx.accounts_db,
-            )
+        from tests.fixtures.plugin_harness import apple_mail_entry
+
+        registry = BackendRegistry(entry_points=[apple_mail_entry(self.fx)])
+        with (
+            mock.patch.object(cli, "BackendRegistry", lambda *a, **k: registry),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = cli.main(list(args), home=self.fx.home)
         raw = stdout.getvalue()
         return code, json.loads(raw) if raw.strip() else None
 
@@ -574,10 +581,9 @@ class AppleMailAttachmentCommandTest(unittest.TestCase):
         self.assertEqual(code, 4, payload)
         assert payload is not None
         self.assertIs(payload["ok"], False)
-        error = payload["error"]
-        self.assertEqual(error["code"], "E_ATTACHMENT_BLOCKED")
-        self.assertIn(fragment, error["message"])
-        self.assertIn("do not retry", error["hint"])
+        self.assertEqual(payload["code"], "E_ATTACHMENT_BLOCKED")
+        self.assertTrue(any(fragment in line for line in payload["errors"]), payload["errors"])
+        self.assertIn("do not retry", payload["hint"])
         self.assertEqual(self.cache_files(), [], "a blocked message must not write files")
         return payload
 
@@ -600,16 +606,17 @@ class AppleMailAttachmentCommandTest(unittest.TestCase):
                 payload = self.run_blocked("attachment", prefixed_uid(uid), "--index", "1")
                 # The blocked attachment is reported by index; the display name is
                 # sanitized for the message (no path segment, no controls).
-                self.assertIn("attachment 2", payload["error"]["message"])
-                self.assertNotIn("\n", payload["error"]["message"])
+                line = payload["errors"][0]
+                self.assertIn("attachment 2", line)
+                self.assertNotIn("\n", line)
 
     def test_ut_am_01_03_executable_content_blocks_the_whole_message(self) -> None:
         """UT-AM-01.03: an MZ payload blocks --all; the safe attachment is not written."""
         payload = self.run_blocked(
             "attachment", prefixed_uid(UID_ATTACH_EXECUTABLE), "--all", fragment="executable content"
         )
-        self.assertIn("attachment 2 ('presupuesto.pdf')", payload["error"]["message"])
-        self.assertIn("has executable content", payload["error"]["message"])
+        self.assertIn("attachment 2 ('presupuesto.pdf')", payload["errors"][0])
+        self.assertIn("has executable content", payload["errors"][0])
 
     def test_ut_am_01_04_unrequested_hostile_name_still_blocks_the_message(self) -> None:
         """UT-AM-01.04: --index of the safe attachment is blocked by an unrequested hostile name."""
@@ -727,11 +734,12 @@ class ImportBoundaryTest(unittest.TestCase):
 
             sys.meta_path.insert(0, Blocker())
             import mailquery
-            for info in pkgutil.walk_packages(mailquery.__path__, "mailquery."):
-                importlib.import_module(info.name)
-            from mailquery.backends import get_backend
-            for platform in ("darwin", "linux"):
-                get_backend(platform=platform)
+            import mailquery_plugins
+            for package in (mailquery, mailquery_plugins):
+                for info in pkgutil.walk_packages(package.__path__, package.__name__ + "."):
+                    importlib.import_module(info.name)
+            from mailquery.backends.registry import BackendRegistry
+            BackendRegistry().versions()
             bad = [m for m in sys.modules if m.split(".")[0] in ("win32com", "pythoncom")]
             assert not bad, bad
             print("OK")
@@ -756,23 +764,26 @@ class ImportBoundaryTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("OK", result.stdout)
 
-    def test_ut_be_02_02_only_outlook_com_imports_win32com(self) -> None:
-        """UT-BE-02.02: only outlook_com.py imports win32com / pythoncom."""
+    def test_ut_be_02_02_only_com_client_imports_win32com(self) -> None:
+        """UT-BE-02.02: only outlook/com_client.py imports win32com / pythoncom."""
         offenders = []
         for path in _source_files():
-            if path.name == "outlook_com.py":
+            if path.name == "com_client.py":
                 continue
             for root, line in _imported_roots(path):
                 if root in _COM_MODULES:
                     offenders.append(f"{path.name}:{line} imports {root}")
         self.assertEqual(offenders, [])
 
-    def test_ut_be_02_03_outlook_com_imports_only_stdlib_and_pywin32(self) -> None:
-        """UT-BE-02.03: outlook_com.py imports nothing outside stdlib and pywin32."""
-        path = SRC_ROOT / "backends" / "outlook_com.py"
+    def test_ut_be_02_03_com_client_imports_only_stdlib_and_pywin32(self) -> None:
+        """UT-BE-02.03: outlook/com_client.py imports nothing outside stdlib and pywin32."""
+        path = PLUGINS_ROOT / "outlook" / "com_client.py"
         if not path.exists():
             return  # the check applies as soon as the module exists
-        allowed = set(sys.stdlib_module_names) | _COM_MODULES | _WINDOWS_STDLIB_OK | {"mailquery"}
+        allowed = (
+            set(sys.stdlib_module_names) | _COM_MODULES | _WINDOWS_STDLIB_OK
+            | {"mailquery", "mailquery_plugins"}
+        )
         offenders = [
             f"line {line}: {root}"
             for root, line in _imported_roots(path)
@@ -797,7 +808,7 @@ class ImportBoundaryTest(unittest.TestCase):
         for name in ("search.py", "config.py"):
             path = SRC_ROOT / name
             for module in _imported_modules(path):
-                if module in forbidden_modules:
+                if module in forbidden_modules or module.startswith("mailquery_plugins"):
                     offenders.append(f"{name}: imports {module}")
             for root, line in _imported_roots(path):
                 if root in _COM_MODULES | {"sqlite3"}:

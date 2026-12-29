@@ -1,4 +1,4 @@
-"""Subprocess launcher: build the Outlook fake and run ``cli.main(argv, backend=...)``.
+"""Subprocess launcher: build the Outlook fake and run ``cli.main`` with it injected.
 
 Used by the timeout tests (OL-04), which need ``cli`` in its own process because
 the call watchdog ends the process with ``os._exit``. Usage::
@@ -76,27 +76,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     fake = build_fake(options.scenario, hang=options.hang, hang_timeout=options.hang_timeout)
 
+    from unittest import mock
+
     from mailquery import cli
-    from mailquery.plugins import PluginContext
-    from mailquery_plugins.outlook import OutlookBackend
     from mailquery_plugins.outlook import com_proxy, mailboxes
+    from tests.fixtures.outlook_cli_harness import registry_for
 
     mailboxes.get_drive_type = fake.drive_type
     if options.timeout is not None:
         com_proxy.CALL_TIMEOUT_SECONDS = options.timeout
     home = Path(options.home) if options.home else None
     home_path = home if home is not None else Path.home() / ".mailquery"
-    tmp_dir = home_path / "tmp"
-    context = PluginContext(home=home_path, tmp_dir=tmp_dir, driver="outlook")
-    backend = OutlookBackend(
-        context,
-        outlook_app=fake,
-        registry=fake.registry,
-        security_center=fake.security_center,
-        pywin32=True,
-        tmp_root=tmp_dir,
-    )
-    return cli.main(cli_argv, home=home, backend=backend)
+    registry = registry_for(home_path, fake)
+    with mock.patch.object(cli, "BackendRegistry", lambda *a, **k: registry):
+        return cli.main(cli_argv, home=home)
 
 
 if __name__ == "__main__":

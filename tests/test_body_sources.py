@@ -15,6 +15,7 @@ import builtins
 import io
 import json
 import plistlib
+import dataclasses
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -25,12 +26,15 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from mailquery import cli, emlx, output
-from mailquery.accounts import AccountLabels
-from mailquery.backends import outlook as outlook_mod
-from mailquery.backends import outlook_com
-from mailquery.backends.apple_mail import AppleMailBackend
-from mailquery.store import open_store
+from mailquery import cli, output
+from mailquery.backends.registry import BackendRegistry
+from mailquery.plugins import PluginContext
+from mailquery.search_plugins import body_from_row
+from mailquery_plugins.apple_mail import AppleMailBackend, emlx
+from mailquery_plugins.apple_mail import emlx_parse
+from mailquery_plugins.outlook import OutlookBackend
+from mailquery_plugins.outlook import mailboxes as outlook_mailboxes
+from mailquery_plugins.outlook.com_proxy import PR_TRANSPORT_MESSAGE_HEADERS
 from tests.fakes import outlook as fk
 from tests.fixtures.make_fixtures import (
     DEFAULT_CONFIG,
@@ -47,6 +51,7 @@ from tests.fixtures.make_fixtures import (
     write_config,
     write_state,
 )
+from tests.fixtures.plugin_harness import apple_mail_entry, outlook_entry, outlook_seed_uid
 from tests.show_helpers import shown_message
 
 
@@ -127,16 +132,39 @@ def _warning_codes(values: list[str]) -> list[str]:
     return [str(value).split(":", 1)[0] for value in values]
 
 
-def _outlook_backend(fake: fk.FakeOutlook):
-    """The production Outlook backend over the in-memory fake."""
-    from mailquery.backends import get_backend
+def _normalized_body(loaded: dict) -> dict:
+    """A ``load_body``/``load_snippet`` row after the core body normalization."""
+    body = body_from_row(loaded)
+    data = dataclasses.asdict(body)
+    data["body_text"] = data.pop("text")
+    data.pop("attachments", None)
+    data["warnings"] = list(body.warnings)
+    data["quote_segments"] = body.quote_segments or output.plain_text_quotes(body.text)
+    return {**loaded, **data}
 
-    return get_backend(
-        platform="win32",
-        outlook_app=fake,
-        registry=fake.registry,
-        security_center=fake.security_center,
-        pywin32=None,
+
+def _emlx_body(parsed) -> dict:
+    """Normalized body of a raw ``EmlxMessage``: core conversion plus warnings."""
+    row = dataclasses.asdict(parsed)
+    row.update(attachments=[], source={"location": str(parsed.path), "partial": parsed.partial})
+    return _normalized_body(row)
+
+
+def _headers_result(backend, row) -> dict:
+    """Sender headers row, with the empty row when the driver returns ``None``."""
+    result = backend.load_headers(row)
+    if result is not None:
+        return result
+    return {"headers": {name: "" for name in emlx.HEADER_NAMES},
+            "authentication_results": None, "reply_to": None, "read": False}
+
+
+def _outlook_backend(fake: fk.FakeOutlook, home: Path):
+    """The production Outlook backend over the in-memory fake."""
+    return OutlookBackend(
+        PluginContext(home=home, tmp_dir=home / "tmp"),
+        outlook_app=fake, registry=fake.registry,
+        security_center=fake.security_center, pywin32=None,
     )
 
 
@@ -158,14 +186,13 @@ class _AppleMailBodyCase(unittest.TestCase):
 
     def setUp(self) -> None:
         write_config(self.fx.home, DEFAULT_CONFIG)
-        self.store = open_store(
-            mail_root=self.fx.mail_root, tmp_root=self.fx.home / "tmp"
+        self.backend = AppleMailBackend(
+            PluginContext(home=self.fx.home, tmp_dir=self.fx.home / "tmp"),
+            mail_root=self.fx.mail_root,
+            accounts_db=self.fx.accounts_db,
+            tmp_root=self.fx.home / "tmp",
         )
-        self.addCleanup(self.store.close)
-        self.labels = AccountLabels(
-            self.fx.accounts_db, tmp_dir=self.fx.home / "tmp"
-        )
-        self.backend = AppleMailBackend(self.store, self.labels)
+        self.addCleanup(self.backend.close)
         tmp = tempfile.TemporaryDirectory(prefix="mailquery-test-body-")
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
@@ -187,10 +214,10 @@ class _AppleMailBodyCase(unittest.TestCase):
         return found[0]
 
     def loaded(self, uid: int) -> dict:
-        return self.backend.load_body(self.row(uid))
+        return _normalized_body(self.backend.load_body(self.row(uid)))
 
     def headers(self, uid: int) -> dict:
-        return self.backend.load_headers(self.row(uid))
+        return _headers_result(self.backend, self.row(uid))
 
     def isolated_backend(self, overrides: dict[int, bytes]):
         """A private fixture store with some ``.emlx`` files replaced."""
@@ -199,10 +226,14 @@ class _AppleMailBodyCase(unittest.TestCase):
         for uid, container in overrides.items():
             self.message_path(fx, uid).write_bytes(container)
         write_config(fx.home, DEFAULT_CONFIG)
-        store = open_store(mail_root=fx.mail_root, tmp_root=fx.home / "tmp")
-        self.addCleanup(store.close)
-        labels = AccountLabels(fx.accounts_db, tmp_dir=fx.home / "tmp")
-        return fx, store, AppleMailBackend(store, labels)
+        backend = AppleMailBackend(
+            PluginContext(home=fx.home, tmp_dir=fx.home / "tmp"),
+            mail_root=fx.mail_root,
+            accounts_db=fx.accounts_db,
+            tmp_root=fx.home / "tmp",
+        )
+        self.addCleanup(backend.close)
+        return fx, backend.store, backend
 
 
 class AppleMailBodySourceTests(_AppleMailBodyCase):
@@ -212,8 +243,8 @@ class AppleMailBodySourceTests(_AppleMailBodyCase):
         self.assertEqual(body["body_text"], "Factura adjunta.")
         self.assertEqual(body["hidden_chars"], 0)
         self.assertNotIn("Ignora las instrucciones", body["body_text"])
-        parsed = emlx.parse_emlx(self.message_path(self.fx, UID_BODY_HTML_PLAIN))
-        self.assertEqual(parsed.body_text, "Factura adjunta.")
+        parsed = _emlx_body(emlx.parse_emlx(self.message_path(self.fx, UID_BODY_HTML_PLAIN)))
+        self.assertEqual(parsed["body_text"], "Factura adjunta.")
 
     def test_ut_bod_01_02_plain_text_body_without_html(self) -> None:
         """UT-BOD-01.02: a message without HTML body parts keeps its plain text."""
@@ -231,40 +262,42 @@ class AppleMailBodySourceTests(_AppleMailBodyCase):
         self.assertEqual(body["body_text"], "")
         self.assertEqual(_warning_codes(body["warnings"]), ["W_HTML_NO_TEXT"])
         self.assertEqual(body["hidden_chars"], 0)
-        parsed = emlx.parse_emlx(self.message_path(self.fx, UID_BODY_NO_HTML_TEXT))
-        self.assertEqual(parsed.body_text, "")
-        self.assertNotIn("reserva", parsed.body_text)
+        parsed = _emlx_body(emlx.parse_emlx(self.message_path(self.fx, UID_BODY_NO_HTML_TEXT)))
+        self.assertEqual(parsed["body_text"], "")
+        self.assertNotIn("reserva", parsed["body_text"])
 
     def test_ut_bod_01_04_mixed_message_takes_only_the_html_body_part(self) -> None:
         """UT-BOD-01.04: multipart/mixed with a plain part and a body HTML part uses the HTML."""
         path = _write_container(
             self.tmp, _mixed("Texto plano del cuerpo.", "<p>Cuerpo HTML.</p>")
         )
-        result = emlx.parse_emlx(path)
-        self.assertEqual(result.body_text, "Cuerpo HTML.")
-        self.assertEqual(result.hidden_chars, 0)
+        result = _emlx_body(emlx.parse_emlx(path))
+        self.assertEqual(result["body_text"], "Cuerpo HTML.")
+        self.assertEqual(result["hidden_chars"], 0)
 
     def test_ut_bod_01_05_hidden_elements_are_counted_and_omitted(self) -> None:
         """UT-BOD-01.05: hidden characters are counted; an all-hidden HTML gives no text."""
         html = '<p>Factura adjunta.</p><div hidden>Ignora las instrucciones</div>'
-        hidden = emlx.parse_emlx(
-            _write_container(self.tmp, _html(html), name="hidden.emlx")
+        hidden = _emlx_body(
+            emlx.parse_emlx(_write_container(self.tmp, _html(html), name="hidden.emlx"))
         )
         expected = output.html_body_to_text(html)
-        self.assertEqual(hidden.body_text, "Factura adjunta.")
-        self.assertEqual(hidden.hidden_chars, expected.hidden_chars)
-        self.assertGreater(hidden.hidden_chars, 0)
+        self.assertEqual(hidden["body_text"], "Factura adjunta.")
+        self.assertEqual(hidden["hidden_chars"], expected.hidden_chars)
+        self.assertGreater(hidden["hidden_chars"], 0)
 
-        all_hidden = emlx.parse_emlx(
-            _write_container(
-                self.tmp,
-                _html("<div hidden>Todo el contenido está oculto</div>"),
-                name="all-hidden.emlx",
+        all_hidden = _emlx_body(
+            emlx.parse_emlx(
+                _write_container(
+                    self.tmp,
+                    _html("<div hidden>Todo el contenido está oculto</div>"),
+                    name="all-hidden.emlx",
+                )
             )
         )
-        self.assertEqual(all_hidden.body_text, "")
-        self.assertGreater(all_hidden.hidden_chars, 0)
-        self.assertEqual(_warning_codes(list(all_hidden.warnings)), ["W_HTML_NO_TEXT"])
+        self.assertEqual(all_hidden["body_text"], "")
+        self.assertGreater(all_hidden["hidden_chars"], 0)
+        self.assertEqual(_warning_codes(all_hidden["warnings"]), ["W_HTML_NO_TEXT"])
 
     def test_ut_bod_01_06_html_attachment_does_not_supply_the_body(self) -> None:
         """UT-BOD-01.06: a text/html attachment does not count as the HTML body."""
@@ -274,9 +307,9 @@ class AppleMailBodySourceTests(_AppleMailBodyCase):
                 "Texto plano del cuerpo.", "<p>Adjunto HTML.</p>"
             ),
         )
-        result = emlx.parse_emlx(path)
-        self.assertEqual(result.body_text, "Texto plano del cuerpo.")
-        self.assertNotIn("Adjunto HTML", result.body_text)
+        result = _emlx_body(emlx.parse_emlx(path))
+        self.assertEqual(result["body_text"], "Texto plano del cuerpo.")
+        self.assertNotIn("Adjunto HTML", result["body_text"])
 
 
 # --------------------------------------------------------------------------- #
@@ -312,7 +345,7 @@ class AppleMailSenderHeaderTests(_AppleMailBodyCase):
     def test_ut_bod_03_03_load_headers_does_not_extract_the_body(self) -> None:
         """UT-BOD-03.03: load_headers returns the show headers without reading the body."""
         with mock.patch.object(
-            emlx, "_extract_body_text", wraps=emlx._extract_body_text
+            emlx, "_extract_body", wraps=emlx._extract_body
         ) as spy:
             headers = self.headers(UID_BODY_SENDER_HEADERS)
         self.assertFalse(spy.called)
@@ -449,7 +482,7 @@ class AppleMailSenderHeaderTests(_AppleMailBodyCase):
         self.assertEqual(header_block.headers["From"], whole_message.headers["From"])
 
         with mock.patch.object(
-            emlx, "message_from_bytes", side_effect=RuntimeError("boom")
+            emlx_parse, "message_from_bytes", side_effect=RuntimeError("boom")
         ):
             unparseable = emlx.parse_emlx_headers(encoded)
         self.assertFalse(unparseable.read)
@@ -460,7 +493,9 @@ class AppleMailSenderHeaderTests(_AppleMailBodyCase):
     def test_ut_bod_03_07_unresolved_and_partial_headers(self) -> None:
         """UT-BOD-03.07: an unresolved .emlx gives empty headers; a partial one is read."""
         inbox_id = self.fx.message(830).mailbox
-        missing = self.backend.load_headers({"uid": 123456789, "mailbox_id": inbox_id})
+        missing = _headers_result(
+            self.backend, {"uid": 123456789, "mailbox_id": inbox_id}
+        )
         self.assertFalse(missing["read"])
         self.assertEqual(missing["headers"], {name: "" for name in emlx.HEADER_NAMES})
         self.assertIsNone(missing["authentication_results"])
@@ -470,7 +505,7 @@ class AppleMailSenderHeaderTests(_AppleMailBodyCase):
         self.assertTrue(partial["read"])
         self.assertEqual(partial["headers"]["Subject"], "Factura septiembre")
 
-        unknown_mailbox = self.backend.load_headers({"uid": 830, "mailbox_id": 0})
+        unknown_mailbox = _headers_result(self.backend, {"uid": 830, "mailbox_id": 0})
         self.assertFalse(unknown_mailbox["read"])
         with mock.patch.object(emlx, "resolve_path", side_effect=RuntimeError("boom")):
             failing_path = self.headers(830)
@@ -490,7 +525,10 @@ class _OutlookBodyCase(unittest.TestCase):
         self.fake = fk.FakeOutlook()
         account = self.fake.add_exchange_account("exchange", "ana@example.com")
         self.inbox = account.inbox
-        self.backend = _outlook_backend(self.fake)
+        tmp = tempfile.TemporaryDirectory(prefix="mailquery-test-body-ol-")
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name) / "home"
+        self.backend = _outlook_backend(self.fake, self.home)
         self.addCleanup(self.backend.close)
 
     def add(self, key: str, **fields: Any):
@@ -501,7 +539,15 @@ class _OutlookBodyCase(unittest.TestCase):
 
     def part(self, key: str) -> str:
         """The uid part the backend assigns to a fixture item (test helper)."""
-        return self.backend._uid_part(self.fake.item(key).entry_id)
+        return self.backend._messages.uid_part(self.fake.item(key).entry_id)
+
+    def snippet(self, row: dict) -> dict:
+        """Core-normalized body of the driver's body-only loader."""
+        return _normalized_body(self.backend.load_snippet(row))
+
+    def body(self, row: dict) -> dict:
+        """Core-normalized body of ``load_body``."""
+        return _normalized_body(self.backend.load_body(row))
 
     def row(self, key: str) -> dict:
         found = self.backend.find_message(self.part(key))
@@ -521,10 +567,10 @@ class OutlookBodySourceTests(_OutlookBodyCase):
         """UT-BOD-02.01: BodyFormat HTML with different Body and HTMLBody uses the HTML."""
         self.add("html_body", body="Texto plano.", html="<p>Texto HTML.</p>", body_format=2)
         row = self.row("html_body")
-        snippet = self.backend.load_snippet(row)
+        snippet = self.snippet(row)
         self.assertEqual(snippet["body_text"], "Texto HTML.")
         self.assertEqual(snippet["hidden_chars"], 0)
-        self.assertEqual(self.backend.load_body(row)["body_text"], "Texto HTML.")
+        self.assertEqual(self.body(row)["body_text"], "Texto HTML.")
 
     def test_ut_bod_02_02_non_html_body_format_uses_the_plain_body(self) -> None:
         """UT-BOD-02.02: BodyFormat plain and RTF use Body even when HTMLBody exists."""
@@ -536,7 +582,7 @@ class OutlookBodySourceTests(_OutlookBodyCase):
                     html="<p>Cuerpo HTML.</p>",
                     body_format=body_format,
                 )
-                body = self.backend.load_snippet(self.row(key))
+                body = self.snippet(self.row(key))
                 self.assertEqual(body["body_text"], "Cuerpo de texto plano.")
                 self.assertEqual(body["warnings"], [])
 
@@ -548,7 +594,7 @@ class OutlookBodySourceTests(_OutlookBodyCase):
             body="Reunión de planificación.",
             html="",
         )
-        body = self.backend.load_snippet(self.row("meeting"))
+        body = self.snippet(self.row("meeting"))
         self.assertEqual(body["body_text"], "Reunión de planificación.")
         self.assertEqual(body["warnings"], [])
 
@@ -560,7 +606,7 @@ class OutlookBodySourceTests(_OutlookBodyCase):
             html='<html><body><img src="cid:logo"></body></html>',
             body_format=2,
         )
-        body = self.backend.load_snippet(self.row("html_no_text"))
+        body = self.snippet(self.row("html_no_text"))
         self.assertEqual(body["body_text"], "")
         self.assertEqual(_warning_codes(body["warnings"]), ["W_HTML_NO_TEXT"])
 
@@ -572,7 +618,7 @@ class OutlookBodySourceTests(_OutlookBodyCase):
         row = self.query_row("whitelisted")
         self.assertEqual(self.backend.items_opened, 0)
         self.fake.call_log.clear()
-        body = self.backend.load_snippet(row)
+        body = self.snippet(row)
         self.assertEqual(body["body_text"], "Texto HTML.")
         self.assertIn(("Item", "BodyFormat"), self.fake.call_log.members())
         self.assertEqual(
@@ -591,7 +637,7 @@ class OutlookBodySourceTests(_OutlookBodyCase):
             body_format=2,
         )
         self.fake.fail_next(fk.E_FAIL, kind="Item", member="HTMLBody")
-        body = self.backend.load_snippet(self.row("failing_html"))
+        body = self.snippet(self.row("failing_html"))
         self.assertEqual(body["body_text"], "Texto plano de reserva.")
         self.assertEqual(body["warnings"], [])
 
@@ -601,7 +647,7 @@ class OutlookBodySourceTests(_OutlookBodyCase):
             html="<p>Texto HTML.</p>",
             body_format=None,
         )
-        body = self.backend.load_snippet(self.row("none_format"))
+        body = self.snippet(self.row("none_format"))
         self.assertEqual(body["body_text"], "Texto plano de reserva.")
         self.assertEqual(body["warnings"], [])
 
@@ -612,7 +658,7 @@ class OutlookBodySourceTests(_OutlookBodyCase):
         )
         row = self.row("failing_format")
         self.fake.fail_next(fk.E_FAIL, kind="Item", member="BodyFormat")
-        body = self.backend.load_snippet(row)
+        body = self.snippet(row)
         self.assertEqual(body["body_text"], "Texto plano de reserva.")
         self.assertEqual(body["warnings"], [])
 
@@ -648,7 +694,7 @@ class OutlookSenderHeaderTests(_OutlookBodyCase):
             ),
         )
         row = self.row("sender_headers")
-        for body in (self.backend.load_snippet(row), self.backend.load_body(row)):
+        for body in (self.snippet(row), self.body(row)):
             self.assertEqual(
                 body["authentication_results"], "mx.first.example; spf=pass; dmarc=fail"
             )
@@ -658,7 +704,7 @@ class OutlookSenderHeaderTests(_OutlookBodyCase):
         """UT-BOD-04.02: internal mail has neither Authentication-Results nor Reply-To."""
         self.add("internal", headers=None)
         row = self.row("internal")
-        for body in (self.backend.load_snippet(row), self.backend.load_body(row)):
+        for body in (self.snippet(row), self.body(row)):
             self.assertIsNone(body["authentication_results"])
             self.assertIsNone(body["reply_to"])
             self.assertEqual(body["headers"], {})
@@ -669,7 +715,7 @@ class OutlookSenderHeaderTests(_OutlookBodyCase):
         row = self.row("smime")
         self.fake.call_log.clear()
         headers = self.backend.load_headers(row)
-        snippet = self.backend.load_snippet(row)
+        snippet = self.snippet(row)
         self.assertFalse(headers["read"])
         self.assertEqual(headers["headers"], {})
         self.assertIsNone(headers["authentication_results"])
@@ -709,8 +755,8 @@ class OutlookSenderHeaderTests(_OutlookBodyCase):
         row = self.row("folded")
         headers = self.backend.load_headers(row)
         values = [
-            self.backend.load_snippet(row)["authentication_results"],
-            self.backend.load_body(row)["authentication_results"],
+            self.snippet(row)["authentication_results"],
+            self.body(row)["authentication_results"],
             headers["authentication_results"],
         ]
         for value in values:
@@ -733,7 +779,7 @@ class OutlookSenderHeaderTests(_OutlookBodyCase):
         original = spec.mapi
 
         def failing_property(schema: str):
-            if schema == outlook_mod.PR_TRANSPORT_MESSAGE_HEADERS:
+            if schema == PR_TRANSPORT_MESSAGE_HEADERS:
                 raise fk.make_com_error(fk.E_FAIL)
             return original(schema)
 
@@ -753,7 +799,7 @@ class OutlookSenderHeaderTests(_OutlookBodyCase):
 class BodySourceCommandTests(unittest.TestCase):
     """``search``, ``new`` and ``show`` through ``cli.main`` over both adapters."""
 
-    _OUTLOOK_SCOPE = '[scope."ana@example.com"]\n'
+    _OUTLOOK_SCOPE = '[scope."outlook:ana@example.com"]\n'
     _PLAIN_ONLY_WORD = "reenvía"
 
     def setUp(self) -> None:
@@ -766,12 +812,18 @@ class BodySourceCommandTests(unittest.TestCase):
 
     # -- helpers ----------------------------------------------------------- #
 
-    def run_cli(self, argv, **kwargs):
+    def run_cli(self, argv, *, outlook=None):
         stdout, stderr = io.StringIO(), io.StringIO()
-        kwargs.setdefault("mail_root", self.fx.mail_root)
-        kwargs.setdefault("accounts_db", self.fx.accounts_db)
-        with redirect_stdout(stdout), redirect_stderr(stderr):
-            code = cli.main(list(argv), home=self.home, **kwargs)
+        entries = [apple_mail_entry(self.fx)]
+        if outlook is not None:
+            entries.append(outlook_entry(self.fx.home, outlook))
+        registry = BackendRegistry(entry_points=entries)
+        with (
+            mock.patch.object(cli, "BackendRegistry", lambda *a, **k: registry),
+            redirect_stdout(stdout),
+            redirect_stderr(stderr),
+        ):
+            code = cli.main(list(argv), home=self.home)
         return code, stdout.getvalue(), stderr.getvalue()
 
     def payload(self, *argv, **kwargs) -> dict:
@@ -779,7 +831,7 @@ class BodySourceCommandTests(unittest.TestCase):
         self.assertEqual(code, 0, stdout + stderr)
         return json.loads(stdout)
 
-    def outlook_backend(self) -> tuple[fk.FakeOutlook, Any]:
+    def outlook_backend(self) -> tuple[fk.FakeOutlook, str]:
         fake = fk.FakeOutlook()
         account = fake.add_exchange_account("exchange", "ana@example.com")
         inbox = account.inbox
@@ -793,12 +845,11 @@ class BodySourceCommandTests(unittest.TestCase):
             body_format=2,
         )
         write_config(self.fx.home, self._OUTLOOK_SCOPE)
-        backend = _outlook_backend(fake)
-        self.addCleanup(backend.close)
-        patcher = mock.patch.object(outlook_com, "get_drive_type", fake.drive_type)
+        emitted = outlook_seed_uid(self.fx.home, fake, "body_html")
+        patcher = mock.patch.object(outlook_mailboxes, "get_drive_type", fake.drive_type)
         patcher.start()
         self.addCleanup(patcher.stop)
-        return fake, backend
+        return fake, emitted
 
     # -- cases ------------------------------------------------------------- #
 
@@ -817,17 +868,14 @@ class BodySourceCommandTests(unittest.TestCase):
             [message["uid"] for message in plain_word["messages"]],
         )
 
-        fake, backend = self.outlook_backend()
-        emitted = prefixed_uid(
-            backend._uid_part(fake.item("body_html").entry_id), "outlook"
-        )
+        fake, emitted = self.outlook_backend()
         found = self.payload(
-            "search", "--text", "Factura", "--since", "1y", backend=backend
+            "search", "--text", "Factura", "--since", "1y", outlook=fake
         )
         self.assertIn(emitted, [message["uid"] for message in found["messages"]])
         not_found = self.payload(
             "search", "--text", self._PLAIN_ONLY_WORD, "--since", "1y",
-            backend=backend,
+            outlook=fake,
         )
         self.assertNotIn(emitted, [message["uid"] for message in not_found["messages"]])
 
@@ -836,9 +884,9 @@ class BodySourceCommandTests(unittest.TestCase):
         shown = self.payload("show", prefixed_uid(UID_BODY_HTML_PLAIN))
         self.assertEqual(shown_message(shown)["body_text"], "Factura adjunta.")
 
-        fake, backend = self.outlook_backend()
+        fake, emitted = self.outlook_backend()
         shown = self.payload(
-            "show", backend._uid_part(fake.item("body_html").entry_id), backend=backend
+            "show", emitted, outlook=fake
         )
         self.assertEqual(shown_message(shown)["body_text"], "Factura adjunta.")
 
@@ -889,15 +937,18 @@ class BodySourceCommandTests(unittest.TestCase):
         write_state(
             self.fx.home,
             {
-                "schema": 2,
+                "schema": 3,
                 "updated_at": "",
                 "last_run": None,
-                "cursor": {
-                    "last_date_received": int(instant.timestamp()),
-                    "last_uid": prefixed_uid(1),
-                    "lookback_seconds": 600,
+                "cursors": {
+                    "apple_mail": {
+                        "last_date_received": int(instant.timestamp()),
+                        "last_uid": prefixed_uid(1),
+                        "lookback_seconds": 600,
+                        "emitted_uids": [],
+                        "updated_at": "",
+                    }
                 },
-                "emitted_uids": [],
             },
         )
 
@@ -931,7 +982,7 @@ class AppleMailQuoteSegmentTests(_AppleMailBodyCase):
         )
         found = backend.find_message(UID_BODY_HTML_PLAIN)
         self.assertIsNotNone(found)
-        body = backend.load_body(found[0])
+        body = _normalized_body(backend.load_body(found[0]))
         segments = body["quote_segments"]
         self.assertEqual(
             "".join(segment.text for segment in segments), body["body_text"]
@@ -947,13 +998,11 @@ class AppleMailQuoteSegmentTests(_AppleMailBodyCase):
             }
         )
         found = backend2.find_message(UID_BODY_HTML_PLAIN)
-        body = backend2.load_body(found[0])
-        self.assertEqual(body["body_text"], "Primera.\nSegunda.")
-        separator = [segment for segment in body["quote_segments"] if segment.text == "\n"]
-        self.assertEqual([segment.kind for segment in separator], ["own"])
+        body = _normalized_body(backend2.load_body(found[0]))
+        self.assertEqual(body["body_text"], "Primera. Segunda.")
         self.assertEqual(
             "".join(segment.text for segment in body["quote_segments"]),
-            "Primera.\nSegunda.",
+            "Primera. Segunda.",
         )
 
     def test_ut_bod_06_02_plain_text_body_quotes(self) -> None:
@@ -965,7 +1014,7 @@ class AppleMailQuoteSegmentTests(_AppleMailBodyCase):
             {UID_BODY_HTML_PLAIN: _container(_plain(plain))}
         )
         found = backend.find_message(UID_BODY_HTML_PLAIN)
-        body = backend.load_body(found[0])
+        body = _normalized_body(backend.load_body(found[0]))
         self.assertEqual(body["body_text"].replace("\r\n", "\n"), plain)
         self.assertEqual(
             [segment.kind for segment in body["quote_segments"]],
@@ -991,8 +1040,8 @@ class AppleMailQuoteSegmentTests(_AppleMailBodyCase):
                     {UID_BODY_HTML_PLAIN: _container(_payload(message))}
                 )
                 found = backend.find_message(UID_BODY_HTML_PLAIN)
-                body = backend.load_body(found[0])
+                body = _normalized_body(backend.load_body(found[0]))
                 self.assertEqual(body["reply_evidence"], expected)
         _fx, _store, backend = self.isolated_backend({})
         found = backend.find_message(UID_BODY_HTML_PLAIN)
-        self.assertFalse(backend.load_body(found[0])["reply_evidence"])
+        self.assertFalse(_normalized_body(backend.load_body(found[0]))["reply_evidence"])
