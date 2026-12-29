@@ -79,10 +79,10 @@ Ninguno (mantener el hook en `cli.py` y `output.py` neutro en conteo de líneas,
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Actualizar `output.py` (`write_json -> str`), `mcp_server.py` (`MAILQUERY_CALLER=mcp`) y guard perezoso en `cli.py` / `cli_doctor.py` | ⚪ |
-| 2 | Ampliar `tests/test_telemetry.py` (coste cero, CLI/MCP, errores post-config, plugins sin cambios) y `tests/test_architecture.py` | ⚪ |
-| 3 | Actualizar `docs/INTERFACES.md` y `docs/security/threat-model.md` | ⚪ |
-| 4 | Suite completa, cobertura global ≥ 85 %, verificación de límites, evidencia y propuestas de cierre de UC 2 | ⚪ |
+| 1 | Actualizar `output.py` (`write_json -> str`), `mcp_server.py` (`MAILQUERY_CALLER=mcp`) y guard perezoso en `cli.py` / `cli_doctor.py` | ✅ |
+| 2 | Ampliar `tests/test_telemetry.py` (coste cero, CLI/MCP, errores post-config, plugins sin cambios) y `tests/test_architecture.py` | ✅ |
+| 3 | Actualizar `docs/INTERFACES.md` y `docs/security/threat-model.md` | ✅ |
+| 4 | Suite completa, cobertura global ≥ 85 %, verificación de límites, evidencia y propuestas de cierre de UC 2 | ✅ |
 
 ## Pruebas
 
@@ -119,3 +119,4 @@ La indicada en `REGLAS.md`, más confirmación de coste cero (`enabled = false`)
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-29 | 1–4 | Cableado perezoso, tests e2e/AST, docs consumidores, puertas y propuestas listas. |

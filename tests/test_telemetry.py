@@ -1,9 +1,9 @@
 """Tests for ``[runtime.telemetry]`` configuration and ``mailquery.telemetry``.
 
 Covers UT-CFG-13 (strict validation, exclusion from ``mailquery config`` and
-preservation in config rewrites) and the unit part of UT-LOG-07 (record
-schema, per-command metrics, structured errors and warnings, JSONL/CSV
-writing, rotation with five backups, format isolation and best-effort writes).
+preservation in config rewrites) and UT-LOG-07 (record schema, per-command
+metrics, structured errors and warnings, JSONL/CSV writing, rotation with five
+backups, format isolation, best-effort writes and the lazy CLI/MCP wiring).
 Every test uses a temporary home; the real ``~/.mailquery`` is never touched.
 """
 
@@ -17,6 +17,8 @@ import os
 import re
 import shlex
 import stat
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -25,6 +27,7 @@ from unittest import mock
 
 import mailquery
 from mailquery import cli as cli_mod
+from mailquery import mcp_server
 from mailquery import telemetry as telemetry_module
 from mailquery.config import CONFIG_FILENAME, load_config
 from mailquery.config_schema import TelemetryConfig
@@ -44,6 +47,14 @@ from mailquery.telemetry import (
     JSONL_FILENAME,
     record_query,
 )
+from tests.fakes.plugin import (
+    ACCOUNT_LABEL as PLUGIN_ACCOUNT_LABEL,
+    DRIVER as PLUGIN_DRIVER,
+    FakeEntryPoint,
+    FakePluginBackend,
+    plugin_factory,
+)
+from tests.fixtures.make_fixtures import ATTACHMENTS_CONFIG, write_config
 
 TS_RE = re.compile(
     r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}(?:[+-]\d{2}:\d{2}|Z)$"
@@ -62,6 +73,7 @@ RECORD_KEYS = [
     "result",
 ]
 SEARCH_SCAN = {"mode": "metadata", "candidates": 7, "messages_read": 0}
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def _mode(path: Path) -> int:
@@ -82,9 +94,7 @@ class TelemetryConfigTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.root = Path(self._tmp.name)
         self.home = self.root / "home"
-        patcher = mock.patch.dict(
-            os.environ, {"HOME": self._tmp.name, "USERPROFILE": self._tmp.name}
-        )
+        patcher = mock.patch.dict(os.environ, {"HOME": self._tmp.name, "USERPROFILE": self._tmp.name})
         patcher.start()
         self.addCleanup(patcher.stop)
         self.addCleanup(cli_mod.close_logging_handlers)
@@ -757,6 +767,281 @@ class BestEffortTests(_TelemetryCase):
         ):
             self._record()
         self.assertEqual(len(self._records()), 1)
+
+
+def _config(*, telemetry: bool = True, format: str = "jsonl", max_age: str = "none", extra_scopes: str = "") -> str:
+    body = (
+        f'[commands.search]\nmax_age = "{max_age}"\n{ATTACHMENTS_CONFIG}'
+        f'[scope."{PLUGIN_DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]\n{extra_scopes}'
+    )
+    if not telemetry:
+        return body
+    return body + f'[runtime.telemetry]\nenabled = true\nformat = "{format}"\nmax_size_mb = 10\n'
+
+
+class _UnavailablePlugin(FakePluginBackend):
+    """Plugin double whose constructor raises an incompatibility error."""
+
+    def __init__(self, context=None):
+        raise MailqueryError("E_PLUGIN_INCOMPATIBLE", "incompatible plugin")
+
+
+def _unavailable_entry(driver: str) -> FakeEntryPoint:
+    broken = type("_Unavailable", (_UnavailablePlugin,), {"driver": driver})
+    return FakeEntryPoint(driver, plugin=broken)
+
+
+class CliTelemetryTests(unittest.TestCase):
+    """UT-LOG-07 e2e: lazy CLI/MCP wiring, exclusions and public surface."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        self.home = self.root / "home"
+        patcher = mock.patch.dict(
+            os.environ, {"HOME": self._tmp.name, "USERPROFILE": self._tmp.name}
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        os.environ.pop("MAILQUERY_CALLER", None)
+        self.addCleanup(cli_mod.close_logging_handlers)
+
+    def _run(self, *argv: str, entries=None, home=None):
+        entries = entries if entries is not None else [
+            FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin_factory())
+        ]
+        registry = cli_mod.BackendRegistry(entry_points=entries)
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            target = Path(home) if home is not None else self.home
+            code = cli_mod.main(list(argv), home=target)
+        return code, out.getvalue(), err.getvalue()
+
+    def _records(self, home=None, name: str = JSONL_FILENAME):
+        path = (Path(home) if home is not None else self.home) / "logs" / name
+        self.assertTrue(path.exists(), path)
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+    def test_ut_log_07_50_disabled_costs_nothing(self) -> None:
+        write_config(self.home, _config(telemetry=False))
+        original_get = os.environ.get
+
+        def guarded_get(key, default=None):
+            if key == "MAILQUERY_CALLER":
+                raise AssertionError("MAILQUERY_CALLER was read")
+            return original_get(key, default)
+
+        with mock.patch.object(os.environ, "get", side_effect=guarded_get):
+            code, stdout, stderr = self._run("search", "--since", "2020-01-01")
+        self.assertEqual(code, 0, f"{stdout} {stderr}")
+        self.assertEqual(list((self.home / "logs").glob("queries.*")), [])
+        script = "\n".join([
+            "import contextlib, io, sys",
+            "from pathlib import Path",
+            "from mailquery import cli",
+            "from tests.fakes.plugin import DRIVER, FakeEntryPoint, plugin_factory",
+            "home = Path(sys.argv[1])",
+            "registry = cli.BackendRegistry(entry_points=[FakeEntryPoint(DRIVER, plugin=plugin_factory())])",
+            "cli.BackendRegistry = lambda *a, **k: registry",
+            "commands = [['search', '--since', '2020-01-01'], ['new', '--peek'],",
+            "            ['show', DRIVER + ':B'], ['attachment', DRIVER + ':B', '--index', '1'],",
+            "            ['mailboxes'], ['doctor', '--json']]",
+            "bad = []",
+            "for argv in commands:",
+            "    with contextlib.redirect_stdout(io.StringIO()):",
+            "        cli.main(argv, home=home)",
+            "    if 'mailquery.telemetry' in sys.modules:",
+            "        bad.append(argv[0])",
+            "bad += ['files'] if list((home / 'logs').glob('queries.*')) else []",
+            "print('clean' if not bad else 'bad:' + ','.join(bad))",
+            "raise SystemExit(1 if bad else 0)",
+        ])
+        path = self.root / "zero_cost.py"
+        path.write_text(script, encoding="utf-8")
+        env = {
+            **os.environ,
+            "HOME": str(self.root),
+            "USERPROFILE": str(self.root),
+            "PYTHONPATH": os.pathsep.join([str(ROOT / "src"), str(ROOT)]),
+            "MAILQUERY_CALLER": "mcp",
+        }
+        completed = subprocess.run(
+            [sys.executable, str(path), str(self.home)],
+            capture_output=True, text=True, env=env, timeout=180,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        self.assertTrue(completed.stdout.strip().endswith("clean"), completed.stdout)
+
+    def test_ut_log_07_51_e2e_jsonl_success_and_raw_warnings(self) -> None:
+        write_config(self.home, _config())
+        runs = [
+            ["search", "--since", "2020-01-01"], ["new", "--peek"],
+            ["show", f"{PLUGIN_DRIVER}:B"], ["attachment", f"{PLUGIN_DRIVER}:B", "--index", "1"],
+            ["mailboxes", "--text"], ["doctor", "--json"],
+        ]
+        outputs = []
+        for argv in runs:
+            code, stdout, stderr = self._run(*argv)
+            self.assertEqual(code, 0, f"{argv}: {stdout} {stderr}")
+            outputs.append(stdout)
+        records = self._records()
+        self.assertEqual(len(records), len(runs))
+        metrics = {"search": "scan", "new": "truncated", "show": "count", "attachment": "cached_count",
+                   "mailboxes": "count", "doctor": "failed_checks"}
+        for record, argv, stdout in zip(records, runs, outputs):
+            self.assertEqual(list(record), RECORD_KEYS)
+            self.assertEqual(record["args"], argv)
+            self.assertEqual(record["command"], argv[0])
+            self.assertEqual(record["source"], "cli")
+            self.assertEqual(record["version"], mailquery.__version__)
+            self.assertEqual(record["response_bytes"], len(stdout.encode("utf-8")))
+            self.assertEqual(record["response_chars"], len(stdout))
+            self.assertEqual(record["drivers"], [PLUGIN_DRIVER])
+            self.assertRegex(record["ts"], TS_RE)
+            self.assertIsInstance(record["duration_ms"], int)
+            result = record["result"]
+            self.assertEqual(result["exit_code"], 0)
+            self.assertEqual(result["code"], "OK")
+            self.assertEqual(result["errors"], [])
+            self.assertEqual(result["warnings"], ["W_FIRST_RUN"] if argv[0] == "new" else [])
+            self.assertIn(metrics[argv[0]], result, (argv[0], result))
+            self.assertNotIn("ok", result)
+        write_config(
+            self.home,
+            _config(extra_scopes='[scope."other:Other"]\n[scope."third:Third"]\n'),
+        )
+        entries = [
+            FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin_factory()),
+            _unavailable_entry("other"),
+            _unavailable_entry("third"),
+        ]
+        code, stdout, stderr = self._run("search", "--since", "2020-01-01", entries=entries)
+        self.assertEqual(code, 0, f"{stdout} {stderr}")
+        record = self._records()[-1]
+        self.assertEqual(record["drivers"], [PLUGIN_DRIVER, "other", "third"])
+        self.assertEqual(
+            record["result"]["warnings"],
+            [
+                "W_PLUGIN_UNAVAILABLE:other:E_PLUGIN_INCOMPATIBLE",
+                "W_PLUGIN_UNAVAILABLE:third:E_PLUGIN_INCOMPATIBLE",
+            ],
+        )
+
+    def test_ut_log_07_52_e2e_post_config_errors(self) -> None:
+        write_config(self.home, _config(max_age="1y"))
+        expectations = []
+        code, stdout, _ = self._run("search", "--since", "2y")
+        expectations.append((code, stdout, ["search", "--since", "2y"], 4, "E_TIME_OUT_OF_RANGE"))
+        write_config(self.home, _config())
+        argv = ["search", "--since", "7d", "--include-mailbox", "Archivo"]
+        code, stdout, _ = self._run(*argv)
+        expectations.append((code, stdout, argv, 4, "E_INCLUDE_MAILBOX_DISABLED"))
+        with mock.patch.object(
+            cli_mod.RunLock, "__enter__", side_effect=MailqueryError("E_LOCKED", "locked")
+        ):
+            code, stdout, _ = self._run("search", "--since", "7d")
+        expectations.append((code, stdout, ["search", "--since", "7d"], 5, "E_LOCKED"))
+        with mock.patch.object(cli_mod, "_execute", side_effect=RuntimeError("boom")):
+            code, stdout, _ = self._run("search", "--since", "7d")
+        expectations.append((code, stdout, ["search", "--since", "7d"], 1, "E_INTERNAL"))
+        records = self._records()
+        self.assertEqual(len(records), len(expectations))
+        for record, (code, stdout, argv, exit_code, expected_code) in zip(records, expectations):
+            self.assertEqual(code, exit_code)
+            self.assertEqual(record["response_bytes"], len(stdout.encode("utf-8")))
+            self.assertEqual(record["response_chars"], len(stdout))
+            result = record["result"]
+            self.assertEqual(result["exit_code"], exit_code)
+            self.assertEqual(result["code"], expected_code)
+            self.assertEqual(result["errors"], [f"core:{expected_code}"])
+            self.assertEqual(result["warnings"], [])
+        write_config(
+            self.home,
+            '[commands.search]\nmax_age = "none"\n'
+            '[runtime.telemetry]\nenabled = true\nformat = "jsonl"\nmax_size_mb = 10\n'
+            '[scope."other:Other"]\n[scope."third:Third"]\n',
+        )
+        entries = [_unavailable_entry("other"), _unavailable_entry("third")]
+        code, _, _ = self._run("search", "--since", "7d", entries=entries)
+        self.assertEqual(code, 3)
+        record = self._records()[-1]
+        self.assertEqual(record["result"]["code"], "E_PLUGIN_INCOMPATIBLE")
+        self.assertEqual(len(record["result"]["warnings"]), 2)
+
+    def test_ut_log_07_53_e2e_csv_mcp_and_child_env(self) -> None:
+        home = self.root / "csv-home"
+        write_config(home, _config(format="csv"))
+        argv = ["search", "--since", "2020-01-01"]
+        code, stdout, stderr = self._run(*argv, home=home)
+        self.assertEqual(code, 0, f"{stdout} {stderr}")
+        path = home / "logs" / CSV_FILENAME
+        rows = list(csv.reader(io.StringIO(path.read_text(encoding="utf-8"))))
+        self.assertEqual(rows[0], list(CSV_COLUMNS))
+        self.assertEqual(len(rows), 2)
+        row = rows[1]
+        self.assertEqual(len(row), 11)
+        self.assertEqual(row[3], "cli")
+        self.assertEqual(row[4], "search")
+        self.assertEqual(row[5], shlex.join(argv))
+        self.assertEqual(row[6], PLUGIN_DRIVER)
+        self.assertEqual(row[8], str(len(stdout.encode("utf-8"))))
+        self.assertEqual(row[9], str(len(stdout)))
+        result = json.loads(row[10])
+        self.assertEqual(result["exit_code"], 0)
+        self.assertEqual(row[10], json.dumps(result, ensure_ascii=False, separators=(",", ":")))
+        with mock.patch.dict(os.environ, {"MAILQUERY_CALLER": "mcp"}):
+            code, stdout, stderr = self._run(*argv, home=home)
+        self.assertEqual(code, 0, f"{stdout} {stderr}")
+        rows = list(csv.reader(io.StringIO(path.read_text(encoding="utf-8"))))
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows[2][3], "mcp")
+        completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="{}\n", stderr=None)
+        with mock.patch.object(subprocess, "run", return_value=completed) as run:
+            mcp_server.SubprocessToolRunner().run(["mailquery", "search"])
+        self.assertEqual(run.call_args.kwargs["env"]["MAILQUERY_CALLER"], "mcp")
+
+    def test_ut_log_07_54_exclusions_and_public_surface(self) -> None:
+        write_config(self.home, _config())
+        excluded = [
+            ["config", "list", "--json"], ["skill", "install", "--json"],
+            ["mcp", "install", "--json"],
+            ["init", "--dry-run", "--yes", "--account", f"{PLUGIN_DRIVER}:{PLUGIN_ACCOUNT_LABEL}"],
+            ["search", "--limit", "999"], ["--help"],
+        ]
+        for argv in excluded:
+            self._run(*argv)
+            self.assertEqual(list((self.home / "logs").glob("queries.*")), [], argv)
+        out, err = io.StringIO(), io.StringIO()
+        registry = cli_mod.BackendRegistry(
+            entry_points=[FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin_factory())]
+        )
+        with (
+            mock.patch("sys.stdin", io.StringIO("")),
+            mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = cli_mod.main(["mcp", "serve"], home=self.home)
+        self.assertEqual(code, 0, f"{out.getvalue()} {err.getvalue()}")
+        self.assertEqual(list((self.home / "logs").glob("queries.*")), [])
+        write_config(self.home, "invalid = = =\n")
+        code, _, _ = self._run("search", "--since", "7d")
+        self.assertNotEqual(code, 0)
+        self.assertEqual(list((self.home / "logs").glob("queries.*")), [])
+        self.assertNotIn("telemetry", cli_mod.build_parser().format_help().lower())
+        definitions = mcp_server.tool_definitions(cli_mod.build_parser())
+        self.assertNotIn("telemetry", json.dumps(definitions).lower())
+        for relative in ("skills/mailquery/SKILL.md", "docs/config.example.toml"):
+            text = (ROOT / relative).read_text(encoding="utf-8").lower()
+            self.assertNotIn("telemetry", text, relative)
+        for relative in ("README.md", "README.es.md"):
+            text = (ROOT / relative).read_text(encoding="utf-8").lower()
+            self.assertNotIn("runtime.telemetry", text, relative)
 
 
 if __name__ == "__main__":

@@ -1904,10 +1904,10 @@ def configure_streams() -> None:
             reconfigure(encoding="utf-8", newline="\n")
 
 
-def write_json(payload: dict, compact: bool = False) -> None:
-    """Write one JSON object to ``stdout`` followed by a single LF."""
-    sys.stdout.write(serialize_json_line(payload, compact=compact))
-    sys.stdout.flush()
+def write_json(payload: dict, compact: bool = False) -> str:
+    """Write one JSON object to ``stdout`` followed by a single LF; return the written line."""
+    print(line := serialize_json_line(payload, compact=compact), end="", flush=True)
+    return line
 
 
 # The snippet helpers are defined in ``matches`` and imported last, because
