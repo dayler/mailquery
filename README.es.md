@@ -37,7 +37,7 @@ La recuperación de adjuntos, el motor multi-driver, el servidor MCP de
 `develop` anuncia una pre-release de 3.0.0 (`3.0.0aN`) en `--version`, pero
 no publica nada: sin tag, sin release y sin merge a `main`.
 
-Referencias: [`docs/prd/`](docs/prd/00-indice.md) (contrato del producto, v2.24),
+Referencias: [`docs/prd/`](docs/prd/00-indice.md) (contrato del producto, v2.26),
 [`docs/recipes/`](docs/recipes/) (recetas para el harness),
 [`docs/config.example.toml`](docs/config.example.toml) y
 [`docs/INTERFACES.md`](docs/INTERFACES.md) (desarrollo y pruebas),

@@ -1,7 +1,7 @@
 # Interfaz interna y reglas de trabajo — contrato del futuro 3.0.0 (no publicado)
 
 > **Estado del contrato:** implementado en `develop` (plugins de backend y
-> adjuntos, contenido no confiable, salida a medida y servidor MCP; [PRD](prd/00-indice.md) v2.24) y **no publicado**. El paquete anuncia
+> adjuntos, contenido no confiable, salida a medida y servidor MCP; [PRD](prd/00-indice.md) v2.26) y **no publicado**. El paquete anuncia
 > en `develop` una pre-release de 3.0.0 (`3.0.0aN`, PEP 440), declarada solo en
 > `mailquery.__version__`, todavía sin tag de release ni
 > merge a `main`. Este documento describe el contrato tal como está

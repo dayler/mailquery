@@ -34,7 +34,7 @@ and the JSON log are part of the future 3.0.0, not yet released. `develop`
 reports a 3.0.0 pre-release (`3.0.0aN`) from `--version`, but
 publishes nothing: no tag, no release and no `main` merge.
 
-References: [`docs/prd/`](docs/prd/00-indice.md) (product contract, v2.24),
+References: [`docs/prd/`](docs/prd/00-indice.md) (product contract, v2.26),
 [`docs/recipes/`](docs/recipes/) (recipes for the harness),
 [`docs/config.example.toml`](docs/config.example.toml) and
 [`docs/INTERFACES.md`](docs/INTERFACES.md) (development and tests),
