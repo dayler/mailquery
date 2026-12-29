@@ -11,6 +11,7 @@
 - **Veredicto del plan:** ready (fecha 2026-12-28, revisiones en esta corrida: 1 — 1 inicial + 0 revalidaciones; 0 bloqueantes, 0 preguntas; 2 no bloqueantes corregidos)
 - **Aprobación:** aprobado por Ariel Dayler Salazar Hinojosa el 2026-12-28 (`/mplan --approve`)
 - **Veredicto de implementación:** verificado (fecha 2026-12-29; Pass A + Pass B integrales sobre el diff acumulado; Pass A block D-11 resuelto con fix `ff5937e`, Pass B approve; suite 2613 OK, cov 93.1 %, packaging 38/38 sin skip)
+- **PR e integración:** PR #40 mergeado a `develop` (merge commit `99e87e7`, 2026-12-29); veredicto de implementación verificado; ambas UCs `conciliado (2026-12-29)`
 
 ## Preguntas sin resolver
 
@@ -50,7 +51,7 @@ Ninguna.
 | [M17 — Configuración `[runtime.telemetry]` y módulo `src/mailquery/telemetry.py`](M17-telemetry-config-core.md) | — (UC 2) | ✅ | M16 | AC-192, AC-193, AC-194 | 12 | 5 |
 | [M18 — Cableado perezoso en CLI/MCP, AST y documentos de telemetría (UC 2)](M18-telemetry-wiring-docs-uc2.md) | `telemetria-desarrollo` | ✅ | M17 | AC-191, AC-192, AC-193, AC-194, AC-195, AC-196 | 13 | 5 |
 
-Los 23 milestones (M01–M18) están implementados e integrados en la rama de unidad `feature/plugins-agnosticos-y-telemetria` (lotes 1–5 cerrados con `--no-ff`); puertas de cierre en verde y ambas UCs `conciliado (2026-12-29)` (detalle en `BITACORA.md`).
+Los 23 milestones (M01–M18) están implementados e integrados en la rama de unidad `feature/plugins-agnosticos-y-telemetria` (lotes 1–5 cerrados con `--no-ff`) y mergeados a `develop` mediante el PR #40 (`99e87e7`); puertas de cierre en verde y ambas UCs `conciliado (2026-12-29)` (detalle en `BITACORA.md`).
 
 ## Dependencias y oleadas
 
@@ -141,8 +142,8 @@ graph LR
 |---|---|---|
 | 0 Preparación | UCs `aprobado` en `develop` (`3b5b5f2`), plan en veredicto `ready` y aprobado por el dueño (2026-12-28), sonda de infraestructura, línea base de suite (`2333 tests, OK`), rama `feature/plugins-agnosticos-y-telemetria` y rama de lote 1 | ✅ |
 | 1 Implementación | Oleadas 1 a 13 (23 milestones: M01–M13, M14a–M14b, M15a–M15e, M16–M18) en worktrees aislados por lote | ✅ |
-| 2 Integración | Lotes 1 a 5 integrados con `--no-ff`, verificación independiente, conciliación en orden de IDs (UC 1 y luego UC 2), PR único a `develop` con matriz verde | 🟡 |
-| 3 Cierre | Estado `conciliado` en ambas UCs, checks manuales, merge según `--merge` y limpieza de ramas temporales | 🟡 |
+| 2 Integración | Lotes 1 a 5 integrados con `--no-ff`, verificación independiente, conciliación en orden de IDs (UC 1 y luego UC 2), PR único a `develop` con matriz verde | ✅ |
+| 3 Cierre | Estado `conciliado` en ambas UCs, checks manuales, merge según `--merge` y limpieza de ramas temporales | ✅ |
 
 ## Lotes e integración
 
