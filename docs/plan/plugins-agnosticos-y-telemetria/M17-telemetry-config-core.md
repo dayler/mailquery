@@ -72,9 +72,9 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Implementar `TelemetryConfig`, validación y preservación en `config_schema.py`, `config.py` y `config_writer.py` | ⚪ |
-| 2 | Implementar `src/mailquery/telemetry.py` (esquema 11 claves, JSONL/CSV, rotación × 5, best-effort) | ⚪ |
-| 3 | Crear `tests/test_telemetry.py` (`UT-CFG-13`, `UT-LOG-07` unitario), evidencia y cierre | ⚪ |
+| 1 | Implementar `TelemetryConfig`, validación y preservación en `config_schema.py`, `config.py` y `config_writer.py` | ✅ |
+| 2 | Implementar `src/mailquery/telemetry.py` (esquema 11 claves, JSONL/CSV, rotación × 5, best-effort) | ✅ |
+| 3 | Crear `tests/test_telemetry.py` (`UT-CFG-13`, `UT-LOG-07` unitario), evidencia y cierre | ✅ |
 
 ## Pruebas
 
@@ -112,3 +112,4 @@ La indicada en `REGLAS.md`, más confirmación de que `telemetry.py` ≤ 800 lí
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-29 | 1–3 | Configuración `[runtime.telemetry]`, módulo `telemetry.py`, tests unitarios y propuestas listas. |

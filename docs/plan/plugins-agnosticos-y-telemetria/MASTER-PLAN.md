@@ -140,7 +140,7 @@ graph LR
 | Fase | Contenido | Estado |
 |---|---|---|
 | 0 Preparación | UCs `aprobado` en `develop` (`3b5b5f2`), plan en veredicto `ready` y aprobado por el dueño (2026-12-28), sonda de infraestructura, línea base de suite (`2333 tests, OK`), rama `feature/plugins-agnosticos-y-telemetria` y rama de lote 1 | 🟢 |
-| 1 Implementación | Oleadas 1 a 13 (23 milestones: M01–M13, M14a–M14b, M15a–M15e, M16–M18) en worktrees aislados por lote | 🟡 |
+| 1 Implementación | Oleadas 1 a 13 (23 milestones: M01–M13, M14a–M14b, M15a–M15e, M16–M18) en worktrees aislados por lote | ✅ |
 | 2 Integración | Lotes 1 a 5 integrados con `--no-ff`, verificación independiente, conciliación en orden de IDs (UC 1 y luego UC 2), PR único a `develop` con matriz verde | ⚪ |
 | 3 Cierre | Estado `conciliado` en ambas UCs, checks manuales, merge según `--merge` y limpieza de ramas temporales | ⚪ |
 
