@@ -3,8 +3,10 @@
 The core owns the format: every emitted
 uid is an opaque ``str``; the prefix is split at the **first** ``:`` and only the
 ``<native_id>`` is handed to the driver. The plugin validates its own part with
-``parse_native_id``; this module validates syntax, the installed-driver check
-and the legacy unprefixed input resolved with the platform's native driver.
+``parse_native_id``; this module validates syntax and the installed-driver check.
+
+A value without the ``<driver>:`` prefix is rejected with ``E_USAGE``: no driver
+is inferred from the platform.
 
 Everything here is pure and side-effect free: it is safe to call before the
 application home exists, before ``config.toml`` is read and before the store is
@@ -14,7 +16,6 @@ opened.
 from __future__ import annotations
 
 import re
-import sys
 from dataclasses import dataclass
 from typing import Callable, Final
 
@@ -29,8 +30,8 @@ NATIVE_ID_PATTERN: Final[re.Pattern[str]] = re.compile(r"[A-Za-z0-9._=-]{1,1024}
 _STABLE_IDENTIFIER_CHARS: Final[int] = 32
 
 _UID_HINT = (
-    "run `mailquery search` to find the uid of a message; a legacy unprefixed uid "
-    "is accepted for the platform's native driver"
+    "run `mailquery search` to find the uid of a message; every uid has the form "
+    "'<driver>:<native_id>'"
 )
 
 
@@ -47,12 +48,6 @@ class ParsedUid:
         return f"{self.driver}:{self.native_id}"
 
 
-def platform_native_driver(platform: str | None = None) -> str:
-    """Driver of the platform's native backend: ``outlook`` on win32, ``apple_mail`` elsewhere."""
-    current = sys.platform if platform is None else platform
-    return "outlook" if current == "win32" else "apple_mail"
-
-
 def is_valid_driver(value: object) -> bool:
     """Whether ``value`` is a valid driver name (``[a-z0-9_]{1,64}``)."""
     return isinstance(value, str) and DRIVER_PATTERN.fullmatch(value) is not None
@@ -67,18 +62,20 @@ def is_valid_native_id(value: object) -> bool:
     return not value.startswith(".") and ".." not in value
 
 
-def split_uid(text: str, *, native_driver: str | None = None) -> tuple[str, str]:
-    """Split ``text`` at the first ``:``; an unprefixed value uses the native driver.
+def split_uid(text: str) -> tuple[str, str]:
+    """Split ``text`` at the first ``:``; a value without a prefix is rejected.
 
-    No validation is performed: ``split_uid("a:b:c") == ("a", "b:c")`` and the
-    native part is then rejected by :func:`parse_uid` because of the ``:``.
+    No format validation beyond the presence of the prefix is performed:
+    ``split_uid("a:b:c") == ("a", "b:c")`` and the native part is then rejected
+    by :func:`parse_uid` because of the ``:``. A value without ``:`` raises
+    ``E_USAGE``.
     """
     if not isinstance(text, str):
         raise _invalid_uid(text, "expected a string")
-    if ":" in text:
-        driver, native_id = text.split(":", 1)
-        return driver, native_id
-    return (native_driver or platform_native_driver(), text)
+    if ":" not in text:
+        raise _invalid_uid(text, "expected '<driver>:<native_id>'")
+    driver, native_id = text.split(":", 1)
+    return driver, native_id
 
 
 def format_uid(driver: object, native_id: object) -> str:
@@ -96,16 +93,15 @@ def format_uid(driver: object, native_id: object) -> str:
 def parse_uid(
     text: object,
     *,
-    native_driver: str | None = None,
     is_installed: Callable[[str], bool] | None = None,
 ) -> ParsedUid:
     """Validate a user-supplied uid and return its driver and native id.
 
-    ``native_driver`` overrides the platform's native driver for the legacy
-    unprefixed form (tests and non-standard hosts). ``is_installed`` is the
-    registry check (``E_DRIVER_UNKNOWN``); omit it for pure syntax validation.
+    ``text`` must be a ``"<driver>:<native_id>"`` string; an unprefixed value
+    raises ``E_USAGE``. ``is_installed`` is the registry check
+    (``E_DRIVER_UNKNOWN``); omit it for pure syntax validation.
     """
-    driver, native_id = split_uid(text, native_driver=native_driver)
+    driver, native_id = split_uid(text)
     if not is_valid_driver(driver):
         raise _invalid_uid(
             text,
@@ -174,7 +170,6 @@ __all__ = [
     "is_valid_driver",
     "is_valid_native_id",
     "parse_uid",
-    "platform_native_driver",
     "split_uid",
     "stable_identifier",
 ]

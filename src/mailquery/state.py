@@ -1,13 +1,13 @@
-"""Persistent cursor state and run lock.
+"""Persistent per-driver cursor state and run lock.
 
-State lives in ``~/.mailquery/state.json`` only, schema 2: the
-``new`` cursor ``(last_date_received, last_uid)``, the ring of the last 1.000
-emitted uids and the last run metadata. Uids are opaque prefixed strings
-``"<driver>:<native_id>"``; a schema-1 file (integer Apple Mail uids or
-upper-case hexadecimal Outlook ``EntryID``) is migrated in memory by value type
-and persisted as schema 2 by the next non-``--peek`` ``new`` run. Writes are
-atomic (temporary + fsync + ``os.replace``) with mode 0600, and the file never
-contains subjects, bodies or addresses.
+State lives in ``~/.mailquery/state.json`` only, schema 3: a ``cursors`` object
+keyed by driver name, each entry holding the ``new`` watermark
+``(last_date_received, last_uid)``, the ring of the last 1.000 emitted uids of
+that driver, the lookback and the last update time. Uids are opaque prefixed
+strings ``"<driver>:<native_id>"``. Entries of drivers that are not declared or
+not installed are kept intact. Any other schema is rejected with
+``E_STATE_CORRUPT``. Writes are atomic (temporary + fsync + ``os.replace``) with
+mode 0600, and the file never contains subjects, bodies or addresses.
 """
 
 from __future__ import annotations
@@ -15,32 +15,23 @@ from __future__ import annotations
 import errno
 import json
 import os
-import re
-import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
 from fractions import Fraction
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Sequence
+from typing import TYPE_CHECKING, Callable, Sequence
 
-from mailquery import uid as uid_module
+from mailquery import _platform, uid as uid_module
 from mailquery.errors import MailqueryError
 from mailquery.output import now_iso
 
 if TYPE_CHECKING:
     from mailquery.config import LockConfig
 
-if sys.platform == "win32":
-    import msvcrt
-else:
-    import fcntl
-
 MAX_EMITTED_UIDS = 1000
-STATE_SCHEMA = 2
+STATE_SCHEMA = 3
 """Current ``state.json`` schema."""
-
-SUPPORTED_SCHEMAS = (1, 2)
 
 STATE_FILENAME = "state.json"
 LOCK_DIRNAME = "locks"
@@ -49,31 +40,27 @@ LOCK_PAUSE_CAP_MS = 5000
 """Longest pause between two attempts to take the run lock, in milliseconds."""
 DEFAULT_LOOKBACK_SECONDS = 600
 
-#: Shape of a legacy Outlook ``EntryID`` (upper-case hexadecimal).
-_LEGACY_HEX_UID = re.compile(r"[0-9A-F]+")
-
 _RENAME_HINT = (
-    "rename ~/.mailquery/state.json (for example to state.json.bak): the "
-    "next 'mailquery new' is a first run that emits the messages of the "
-    "lookback window"
+    "rename or delete ~/.mailquery/state.json (for example rename it to "
+    "state.json.bak): the next 'mailquery new' is a first run that emits the "
+    "messages of the lookback window"
 )
-_MISSING_DRIVER_HINT = (
-    "reinstall the plugin that provides the driver, or rename "
-    "~/.mailquery/state.json (for example to state.json.bak): the next "
-    "'mailquery new' is a first run that emits the messages of the lookback window"
-)
-
-#: ``state.json`` uid validator: whether a driver name is installed (registry).
-UidInstalled = Callable[[str], bool]
 
 
 @dataclass(frozen=True)
 class Cursor:
-    """Watermark for ``mailquery new``; ``last_uid`` is a prefixed uid string."""
+    """Independent ``new`` cursor of one driver.
+
+    ``last_date_received`` and ``last_uid`` are the watermark, ``emitted_uids``
+    is the ring of the last 1.000 uids the driver emitted and ``updated_at`` is
+    the time of the last advance.
+    """
 
     last_date_received: int
     last_uid: str
     lookback_seconds: int = DEFAULT_LOOKBACK_SECONDS
+    emitted_uids: tuple[str, ...] = ()
+    updated_at: str = ""
 
 
 @dataclass(frozen=True)
@@ -84,13 +71,12 @@ class LastRun:
 
 @dataclass(frozen=True)
 class AppState:
-    """In-memory view of ``state.json`` (always schema 2 after :meth:`StateStore.load`)."""
+    """In-memory view of ``state.json`` (always schema 3 after :meth:`StateStore.load`)."""
 
     schema: int = STATE_SCHEMA
     updated_at: str = ""
     last_run: LastRun | None = None
-    cursor: Cursor | None = None
-    emitted_uids: tuple[str, ...] = ()
+    cursors: dict[str, Cursor] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -98,10 +84,10 @@ class EmittedUid:
     """One uid a ``new`` run emits, with the keys of the total order.
 
     ``native_order_key`` is the backend row's key already typed by the core: an
-    ``int`` for a ``numeric`` driver (Apple Mail) and a ``str`` for a ``text``
-    driver (Outlook and plugins). ``driver`` is part of the sort key so a future
-    multi-driver cursor advances with ``(date_received, driver, native_order_key)``
-    and never compares the uid as text.
+    ``int`` for a ``numeric`` driver and a ``str`` for a ``text`` driver.
+    ``driver`` is part of the sort key so a driver cursor advances with
+    ``(date_received, driver, native_order_key)`` and never compares the uid as
+    text.
     """
 
     date_received: int
@@ -116,18 +102,6 @@ class StateLoadInfo:
 
     exists: bool = False
     persisted_schema: int | None = None
-    migrated: bool = False
-    pruned_emitted_uids: int = 0
-    pruned_drivers: tuple[str, ...] = field(default=())
-
-    @property
-    def migration_pending(self) -> bool:
-        """A schema-1 file was read and migrated in memory but not persisted yet."""
-        return self.exists and self.persisted_schema == 1
-
-
-class _MissingFile(Exception):
-    """Internal marker raised when ``state.json`` does not exist yet."""
 
 
 class StateStore:
@@ -135,23 +109,18 @@ class StateStore:
 
     ``load`` is tolerant with missing keys (they take defaults) and
     with unknown keys (they are ignored), but it is strict about the file being
-    a JSON object with a known ``schema`` and about the types of the known
-    fields: a damaged state must fail loudly with ``E_STATE_CORRUPT``
-    instead of silently re-baselining and re-emitting a window of mail.
+    a JSON object with ``schema: 3``, about the shape of ``cursors`` and about
+    the types of the known fields: a damaged state must fail loudly with
+    ``E_STATE_CORRUPT`` instead of silently re-baselining and re-emitting a
+    window of mail.
 
-    A ``schema: 1`` file is migrated **in memory** to schema 2: integer uids
-    ``>= 1`` become ``apple_mail:<n>`` and upper-case hexadecimal strings become
-    ``outlook:<HEX>``, independent of the platform. The
-    resulting uids are then validated like any schema-2 uid, with
-    ``is_installed`` (the registry) for the driver part: a ``cursor.last_uid``
-    whose driver is not installed is ``E_STATE_CORRUPT``, while ring items of
-    drivers that are not installed are pruned in silence and reported by
-    :attr:`load_info`.
+    Every driver entry is validated on its own: its ``last_uid`` and its ring
+    entries must be prefixed uids of that driver. Entries of drivers that are
+    not declared or not installed are kept intact.
     """
 
-    def __init__(self, home: Path, is_installed: UidInstalled) -> None:
+    def __init__(self, home: Path) -> None:
         self._home = Path(home)
-        self._is_installed = is_installed
         self._load_info = StateLoadInfo()
 
     @property
@@ -164,7 +133,7 @@ class StateStore:
 
     @property
     def load_info(self) -> StateLoadInfo:
-        """Result metadata of the last :meth:`load` (``exists``/schema/pruning)."""
+        """Result metadata of the last :meth:`load` (``exists``/schema)."""
         return self._load_info
 
     def load(self) -> AppState:
@@ -195,17 +164,17 @@ class StateStore:
 
         if not isinstance(payload, dict):
             raise _corrupt("the top-level value must be a JSON object")
-        state, info = _state_from_payload(payload, self._is_installed)
+        state, info = _state_from_payload(payload)
         self._load_info = info
         return state
 
     def save(self, state: AppState) -> None:
-        """Atomically persist ``state`` as schema-2 ``0600`` JSON."""
+        """Atomically persist ``state`` as schema-3 ``0600`` JSON."""
         path = self.path
         directory = path.parent
         try:
             directory.mkdir(parents=True, exist_ok=True)
-            _chmod(directory, 0o700)
+            _platform.chmod_private_dir(directory)
         except OSError as exc:
             raise MailqueryError(
                 "E_PERMISSION",
@@ -246,7 +215,7 @@ class StateStore:
                 handle.write(data)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.chmod(tmp_path, 0o600)
+            _platform.chmod_private_file(tmp_path)
         except OSError as exc:
             _unlink_quietly(tmp_path)
             mapped = _write_error(exc, directory)
@@ -264,61 +233,50 @@ class StateStore:
         emitted: Sequence[EmittedUid],
         lookback_seconds: int,
         command: str = "new",
+        *,
+        drivers: Sequence[str] | None = None,
     ) -> AppState:
-        """Advance the cursor and the emitted-uid ring, returning the new state.
+        """Advance the cursors of the healthy drivers, returning the new state.
 
         ``emitted`` holds the uids this run emits, each with its
-        ``(date_received, driver, native_order_key)`` total-order key. The cursor
-        only ever moves forward (a Mail index rebuild may change uids but never the
-        dates); ``lookback_seconds``
-        is the lookback of the current config and is the one stored in
-        the cursor, and the emitted uids are appended to the ring in total order
-        (newest last) capped at 1.000 entries.
+        ``(date_received, driver, native_order_key)`` total-order key.
+        ``drivers`` names the healthy drivers of the run even when they emit
+        nothing; it defaults to the drivers present in ``emitted``. Each such
+        driver advances its own cursor and appends its emitted uids to its ring
+        in total order (newest last), capped at 1.000 entries; cursors of any
+        other driver are preserved untouched. A cursor only ever moves forward
+        (a rebuild of a mail index may change uids but never the dates);
+        ``lookback_seconds`` is the lookback of the current config and is the
+        one stored in every touched cursor.
 
         This method does **not** persist the new state: the caller
         (``search.run_new``) saves it only when the run is not ``--peek``, so a
         peek can never advance the cursor.
         """
         entries = list(emitted)
-        previous = state.cursor
-        lookback = int(lookback_seconds)
-
-        cursor = previous
-        if previous is not None and previous.lookback_seconds != lookback:
-            cursor = Cursor(
-                last_date_received=previous.last_date_received,
-                last_uid=previous.last_uid,
-                lookback_seconds=lookback,
+        healthy = list(
+            dict.fromkeys(
+                drivers if drivers is not None else (entry.driver for entry in entries)
             )
-        if entries:
-            newest = max(entries, key=_emitted_order_key)
-            if previous is None or _advances(newest, previous):
-                cursor = Cursor(
-                    last_date_received=newest.date_received,
-                    last_uid=newest.uid,
-                    lookback_seconds=lookback,
-                )
-
-        ring = _advance_ring(state.emitted_uids, entries)
+        )
+        by_driver: dict[str, list[EmittedUid]] = {driver: [] for driver in healthy}
+        for entry in entries:
+            by_driver.setdefault(entry.driver, []).append(entry)
         timestamp = now_iso()
+        lookback = int(lookback_seconds)
+        cursors = dict(state.cursors)
+        for driver in sorted(by_driver):
+            cursor = _advance_cursor(
+                cursors.get(driver), by_driver[driver], lookback, timestamp
+            )
+            if cursor is not None:
+                cursors[driver] = cursor
         return AppState(
             schema=STATE_SCHEMA,
             updated_at=timestamp,
             last_run=LastRun(command=command, at=timestamp),
-            cursor=cursor,
-            emitted_uids=ring,
+            cursors=cursors,
         )
-
-
-def migrate_uid(value: object) -> str:
-    """Pure schema-1 -> schema-2 uid conversion.
-
-    Deterministic by the value type and independent of the platform: an integer
-    ``>= 1`` becomes ``apple_mail:<n>`` and an upper-case hexadecimal string
-    becomes ``outlook:<HEX>``; anything else (``0``, negatives, ``bool``,
-    ``None``, lists, lower-case or non-hex formats) is ``E_STATE_CORRUPT``.
-    """
-    return _migrate_legacy_uid(value, "uid")
 
 
 def _write_error(exc: OSError, directory: Path) -> MailqueryError | None:
@@ -349,27 +307,21 @@ def _lock_fd(fd: int) -> None:
 
     It never waits: ``RunLock.acquire`` repeats it between pauses.
     """
-    if sys.platform == "win32":
-        os.lseek(fd, 0, os.SEEK_SET)
-        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-    else:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    _platform.lock_fd(fd)
 
 
 def _unlock_fd(fd: int) -> None:
-    if sys.platform == "win32":
-        os.lseek(fd, 0, os.SEEK_SET)
-        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
-    else:
-        fcntl.flock(fd, fcntl.LOCK_UN)
+    """Release the exclusive lock held on ``fd``."""
+    _platform.unlock_fd(fd)
 
 
 class RunLock:
     """Exclusive run lock under ``~/.mailquery/locks``, retried with growing pauses.
 
-    Uses non-blocking ``fcntl.flock`` on POSIX and ``msvcrt.locking`` on
-    Windows. Every invocation takes the lock before touching the store so two
-    harness calls cannot overlap.
+    Every invocation takes the lock before touching the store so two harness
+    calls cannot overlap. The non-blocking exclusive lock is taken through the
+    platform primitives, so a held lock is reported the same way on every
+    supported operating system.
 
     ``retry`` sets how a held lock is retried: ``retries`` attempts after the
     first one, with a pause of ``initial_delay_ms * backoff_factor ** (n - 1)``
@@ -458,7 +410,7 @@ class RunLock:
         path = self.path
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
-            _chmod(path.parent, 0o700)
+            _platform.chmod_private_dir(path.parent)
             fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
         except OSError as exc:
             raise MailqueryError(
@@ -467,10 +419,7 @@ class RunLock:
                 "check that ~/.mailquery is writable by the current user",
                 "cannot open the run lock",
             ) from exc
-        try:
-            os.chmod(path, 0o600)
-        except OSError:  # pragma: no cover - best effort on foreign filesystems
-            pass
+        _platform.chmod_private_file(path)
         return fd
 
     @staticmethod
@@ -506,7 +455,7 @@ class RunLock:
 
 
 def _state_to_payload(state: AppState) -> dict:
-    """Render ``AppState`` as the stable schema-2 ``state.json`` object (no PII)."""
+    """Render ``AppState`` as the stable schema-3 ``state.json`` object (no PII)."""
     return {
         "schema": STATE_SCHEMA,
         "updated_at": state.updated_at,
@@ -515,25 +464,22 @@ def _state_to_payload(state: AppState) -> dict:
             if state.last_run is None
             else {"command": state.last_run.command, "at": state.last_run.at}
         ),
-        "cursor": (
-            None
-            if state.cursor is None
-            else {
-                "last_date_received": state.cursor.last_date_received,
-                "last_uid": state.cursor.last_uid,
-                "lookback_seconds": state.cursor.lookback_seconds,
+        "cursors": {
+            driver: {
+                "last_date_received": cursor.last_date_received,
+                "last_uid": cursor.last_uid,
+                "emitted_uids": list(cursor.emitted_uids),
+                "lookback_seconds": cursor.lookback_seconds,
+                "updated_at": cursor.updated_at,
             }
-        ),
-        "emitted_uids": list(state.emitted_uids),
+            for driver, cursor in sorted(state.cursors.items())
+        },
     }
 
 
-def _state_from_payload(
-    payload: dict, is_installed: UidInstalled
-) -> tuple[AppState, StateLoadInfo]:
+def _state_from_payload(payload: dict) -> tuple[AppState, StateLoadInfo]:
     """Build ``(AppState, StateLoadInfo)`` from raw JSON, raising E_STATE_CORRUPT."""
     schema = _schema_from_payload(payload)
-    legacy = schema == 1
 
     updated_at = payload.get("updated_at", "")
     if updated_at is None:
@@ -542,35 +488,25 @@ def _state_from_payload(
         raise _corrupt("'updated_at' must be a string")
 
     last_run = _last_run_from_payload(payload.get("last_run"))
-    cursor = _cursor_from_payload(payload.get("cursor"), legacy=legacy, is_installed=is_installed)
-    emitted_uids, pruned, pruned_drivers = _ring_from_payload(
-        payload.get("emitted_uids", []), legacy=legacy, is_installed=is_installed
-    )
+    cursors = _cursors_from_payload(payload.get("cursors", {}))
 
     state = AppState(
         schema=STATE_SCHEMA,
         updated_at=updated_at,
         last_run=last_run,
-        cursor=cursor,
-        emitted_uids=emitted_uids,
+        cursors=cursors,
     )
-    info = StateLoadInfo(
-        exists=True,
-        persisted_schema=schema,
-        migrated=legacy,
-        pruned_emitted_uids=pruned,
-        pruned_drivers=pruned_drivers,
-    )
+    info = StateLoadInfo(exists=True, persisted_schema=schema)
     return state, info
 
 
 def _schema_from_payload(payload: dict) -> int:
-    """Required ``schema`` key: 1 (migrated in memory) or 2; anything else is corrupt."""
+    """Required ``schema`` key: only 3 is accepted; anything else is corrupt."""
     if "schema" not in payload:
-        raise _corrupt("'schema' is required (expected 1 or 2)")
+        raise _corrupt("'schema' is required (expected 3)")
     schema = payload["schema"]
-    if isinstance(schema, bool) or not isinstance(schema, int) or schema not in SUPPORTED_SCHEMAS:
-        raise _corrupt(f"unsupported schema {schema!r} (expected 1 or 2)")
+    if isinstance(schema, bool) or not isinstance(schema, int) or schema != STATE_SCHEMA:
+        raise _corrupt(f"unsupported schema {schema!r} (expected {STATE_SCHEMA})")
     return schema
 
 
@@ -586,92 +522,108 @@ def _last_run_from_payload(value: object) -> LastRun | None:
     return LastRun(command=command, at=at)
 
 
-def _cursor_from_payload(
-    value: object, *, legacy: bool, is_installed: UidInstalled
-) -> Cursor | None:
+def _cursors_from_payload(value: object) -> dict[str, Cursor]:
+    """Validate the per-driver ``cursors`` object, keyed by driver name."""
     if value is None:
-        return None
+        return {}
     if not isinstance(value, dict):
-        raise _corrupt("'cursor' must be an object")
+        raise _corrupt("'cursors' must be an object keyed by driver name")
+    cursors: dict[str, Cursor] = {}
+    for driver, raw in value.items():
+        if not isinstance(driver, str) or not uid_module.is_valid_driver(driver):
+            raise _corrupt(f"'cursors' key {driver!r} is not a valid driver name")
+        cursors[driver] = _cursor_from_payload(raw, driver)
+    return cursors
+
+
+def _cursor_from_payload(value: object, driver: str) -> Cursor:
+    """Validate one per-driver cursor entry."""
+    field_prefix = f"'cursors.{driver}'"
+    if not isinstance(value, dict):
+        raise _corrupt(f"{field_prefix} must be an object")
     date = value.get("last_date_received")
     lookback = value.get("lookback_seconds", DEFAULT_LOOKBACK_SECONDS)
     if not _is_int(date) or not _is_int(lookback):
         raise _corrupt(
-            "'cursor' must hold integer 'last_date_received' and 'last_uid'"
+            f"{field_prefix} must hold integer 'last_date_received' and 'lookback_seconds'"
         )
     if date < 0:
-        raise _corrupt("'cursor.last_date_received' must not be negative")
-    uid = _state_uid(value.get("last_uid"), "'cursor.last_uid'", legacy=legacy)
-    _require_installed(uid.driver, "'cursor.last_uid'", is_installed)
+        raise _corrupt(f"{field_prefix}.last_date_received must not be negative")
     if lookback < 1:
-        raise _corrupt("'cursor.lookback_seconds' must be positive")
+        raise _corrupt(f"{field_prefix}.lookback_seconds must be positive")
+    last_uid = _state_uid(
+        value.get("last_uid"), f"{field_prefix}.last_uid", driver=driver
+    )
+    updated_at = value.get("updated_at", "")
+    if updated_at is None:
+        updated_at = ""
+    if not isinstance(updated_at, str):
+        raise _corrupt(f"{field_prefix}.updated_at must be a string")
+    ring = _ring_from_payload(value.get("emitted_uids", []), driver=driver)
     return Cursor(
         last_date_received=date,
-        last_uid=uid.uid,
+        last_uid=last_uid.uid,
         lookback_seconds=lookback,
+        emitted_uids=ring,
+        updated_at=updated_at,
     )
 
 
-def _ring_from_payload(
-    value: object, *, legacy: bool, is_installed: UidInstalled
-) -> tuple[tuple[str, ...], int, tuple[str, ...]]:
-    """Validate the ring and drop the uids of drivers that are not installed."""
+def _ring_from_payload(value: object, *, driver: str) -> tuple[str, ...]:
+    """Validate the ring of one driver and keep its last 1.000 uids."""
     if value is None:
-        return (), 0, ()
+        return ()
     if not isinstance(value, list):
-        raise _corrupt("'emitted_uids' must be a list of prefixed uids")
-    uids: list[str] = []
-    pruned = 0
-    pruned_drivers: set[str] = set()
-    for index, item in enumerate(value):
-        uid = _state_uid(item, f"'emitted_uids[{index}]'", legacy=legacy)
-        if not is_installed(uid.driver):
-            pruned += 1
-            pruned_drivers.add(uid.driver)
-            continue
-        uids.append(uid.uid)
-    return tuple(uids[-MAX_EMITTED_UIDS:]), pruned, tuple(sorted(pruned_drivers))
+        raise _corrupt(
+            f"'cursors.{driver}.emitted_uids' must be a list of prefixed uids"
+        )
+    uids = tuple(
+        _state_uid(
+            item, f"'cursors.{driver}.emitted_uids[{index}]'", driver=driver
+        ).uid
+        for index, item in enumerate(value)
+    )
+    return uids[-MAX_EMITTED_UIDS:]
 
 
-def _state_uid(value: object, field: str, *, legacy: bool) -> uid_module.ParsedUid:
-    """Migrate (schema 1) or validate (schema 2) one ``state.json`` uid."""
-    if legacy:
-        prefixed = _migrate_legacy_uid(value, field)
-    else:
-        if not isinstance(value, str) or not value:
-            raise _corrupt(
-                f"{field} must be a prefixed uid string '<driver>:<native_id>'"
-            )
-        if ":" not in value:
-            raise _corrupt(
-                f"{field} is not a prefixed uid ('<driver>:<native_id>'): the "
-                "legacy unprefixed form is only accepted in command arguments"
-            )
-        prefixed = value
+def _state_uid(value: object, field: str, *, driver: str) -> uid_module.ParsedUid:
+    """Validate one prefixed ``state.json`` uid and its driver prefix."""
+    if not isinstance(value, str) or not value:
+        raise _corrupt(f"{field} must be a prefixed uid string '<driver>:<native_id>'")
     try:
-        return uid_module.parse_uid(prefixed)
+        parsed = uid_module.parse_uid(value)
     except MailqueryError as exc:
         raise _corrupt(f"{field} is not a valid prefixed uid ({exc.message})") from exc
+    if parsed.driver != driver:
+        raise _corrupt(f"{field} must start with '{driver}:'")
+    return parsed
 
 
-def _migrate_legacy_uid(value: object, field: str) -> str:
-    """Deterministic schema-1 uid conversion by value type."""
-    if isinstance(value, int) and not isinstance(value, bool) and value >= 1:
-        return f"apple_mail:{value}"
-    if isinstance(value, str) and _LEGACY_HEX_UID.fullmatch(value) is not None:
-        return f"outlook:{value}"
-    raise _corrupt(
-        f"{field} is not a schema-1 uid: expected an integer >= 1 (Apple Mail) "
-        "or an upper-case hexadecimal EntryID string (Outlook)"
+def _advance_cursor(
+    previous: Cursor | None,
+    entries: Sequence[EmittedUid],
+    lookback: int,
+    timestamp: str,
+) -> Cursor | None:
+    """Return the cursor of one driver after a run; ``None`` without a watermark."""
+    if previous is not None:
+        date, last_uid = previous.last_date_received, previous.last_uid
+        ring = previous.emitted_uids
+    else:
+        if not entries:
+            return None
+        date, last_uid, ring = 0, "", ()
+    if entries:
+        newest = max(entries, key=_emitted_order_key)
+        if previous is None or _advances(newest, previous):
+            date, last_uid = newest.date_received, newest.uid
+    return Cursor(
+        last_date_received=date,
+        last_uid=last_uid,
+        lookback_seconds=lookback,
+        emitted_uids=_advance_ring(ring, entries),
+        updated_at=timestamp,
     )
-
-
-def _require_installed(driver: str, field: str, is_installed: UidInstalled) -> None:
-    if not is_installed(driver):
-        raise _corrupt(
-            f"{field} uses driver {driver!r}, which is not installed",
-            hint=_MISSING_DRIVER_HINT,
-        )
 
 
 def _advance_ring(
@@ -712,20 +664,13 @@ def _is_int(value: object) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def _corrupt(detail: str, *, hint: str | None = None) -> MailqueryError:
+def _corrupt(detail: str) -> MailqueryError:
     return MailqueryError(
         "E_STATE_CORRUPT",
         f"state.json is corrupt: {detail}",
-        hint or _RENAME_HINT,
+        _RENAME_HINT,
         "state.json is corrupt",
     )
-
-
-def _chmod(path: Path, mode: int) -> None:
-    try:
-        os.chmod(path, mode)
-    except OSError:  # pragma: no cover - best effort on foreign filesystems
-        pass
 
 
 def _unlink_quietly(path: Path) -> None:

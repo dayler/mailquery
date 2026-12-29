@@ -26,16 +26,16 @@ from unittest import mock
 
 from mailquery import cli as cli_mod
 from mailquery import errors
-from mailquery.backends import apple_mail as apple_mail_mod
-from mailquery.backends.base import MessageNotFound
-from mailquery.backends.apple_mail import AppleMailBackend
-from mailquery.backends.registry import BackendRegistry, package_version
+from mailquery.config import APP_HOME_SUBDIRS
+from mailquery.backends.registry import BackendRegistry
 from mailquery.attachments import attachment_path, sanitize_name
 from mailquery.attachments.paths import message_dir
 from mailquery.errors import MailqueryError
 from mailquery.output import CONTENT_NOTICE
 from mailquery.plugins import EXTRACTION_TIMEOUT_SECONDS, PluginError, Reason
 from mailquery.search import Filters
+from mailquery_plugins.apple_mail import AppleMailBackend
+from mailquery_plugins.apple_mail import backend as apple_mail_mod
 
 from tests.fakes.attachment_backend import (
     ACCOUNT_LABEL as ATTACHMENT_LABEL,
@@ -45,28 +45,32 @@ from tests.fakes.attachment_backend import (
     FakeAttachmentBackend,
 )
 from tests.fakes.plugin import (
-    DRIVER as PLUGIN_DRIVER,
-    VERSION as PLUGIN_VERSION,
-    FakeEntryPoint,
+    ACCOUNT_LABEL as PLUGIN_ACCOUNT_LABEL,
     FakePluginBackend,
-    internal_entry_points,
-    plugin_class,
 )
 from tests.fixtures.make_fixtures import (
+    ACCOUNT_ICLOUD,
     DEFAULT_CONFIG,
     GMAIL_LABEL,
     ICLOUD_LABEL,
+    LOCAL_LABEL,
     PREFIXED_CONFIG,
     build_store,
     prefixed_uid,
     write_config,
     write_state,
 )
+from tests.fixtures.cli_harness import (
+    CliTestCase as _CliTestCase,
+    apple_mail_entry_at,
+    error_message,
+    fixture_registry,
+    spy_entry,
+)
 from tests.help_expectations import ATTACHMENT_HELP_EXPECTED
 from tests.mocks import accounts_db_unavailable
 from tests.show_helpers import shown_message
 
-_DEFAULT = object()
 FORBIDDEN_FLAGS = (
     "--format",
     "--config",
@@ -151,82 +155,6 @@ class _BusyLock(_FakeLock):
         )
 
 
-class _CliTestCase(unittest.TestCase):
-    def setUp(self) -> None:
-        self.fx = build_store()
-        self.addCleanup(self.fx.cleanup)
-
-    def run_cli(
-        self,
-        argv,
-        *,
-        home=_DEFAULT,
-        mail_root=_DEFAULT,
-        accounts_db=_DEFAULT,
-        backend=None,
-    ):
-        if home is _DEFAULT:
-            home = self.fx.home
-        if mail_root is _DEFAULT:
-            mail_root = self.fx.mail_root
-        if accounts_db is _DEFAULT:
-            accounts_db = self.fx.accounts_db
-        stdout, stderr = io.StringIO(), io.StringIO()
-        with redirect_stdout(stdout), redirect_stderr(stderr):
-            code = cli_mod.main(
-                argv,
-                home=home,
-                mail_root=mail_root,
-                accounts_db=accounts_db,
-                backend=backend,
-            )
-        return code, stdout.getvalue(), stderr.getvalue()
-
-    def json_object(self, stdout: str) -> dict:
-        self.assertTrue(stdout.endswith("}\n"), f"expected one JSON object + LF: {stdout!r}")
-        parsed = json.loads(stdout)
-        self.assertEqual(
-            stdout,
-            json.dumps(parsed, ensure_ascii=False, indent=2) + "\n",
-            "JSON object must be formatted (2-space indent)",
-        )
-        return parsed
-
-    def assert_error(
-        self,
-        code: int,
-        command_result,
-        expected_error: str,
-        expected_command: str | None = None,
-    ) -> dict:
-        exit_code, stdout, stderr = command_result
-        self.assertEqual(exit_code, code)
-        payload = self.json_object(stdout)
-        self.assertFalse(payload["ok"])
-        self.assertEqual(payload["error"]["code"], expected_error)
-        self.assertNotIn("generated_at", payload)
-        if expected_command is not None:
-            self.assertEqual(payload["command"], expected_command)
-        self.assertIn(expected_error, stderr)
-        return payload
-
-    def success_payload(self, payload: dict | None = None) -> dict:
-        if payload is None:
-            payload = {
-                "messages": [],
-                "truncated": False,
-                "hint": None,
-                "scan": {
-                    "mode": "metadata",
-                    "candidates": 0,
-                    "messages_read": 0,
-                    "duration_ms": 1,
-                },
-                "warnings": [],
-            }
-        return payload
-
-
 # --------------------------------------------------------------------------- #
 # Help and usage errors
 # --------------------------------------------------------------------------- #
@@ -259,8 +187,7 @@ class HelpContractTests(_CliTestCase):
         code, stdout, stderr = self.run_cli(["--help"], home=unused_home)
         self.assertEqual(code, 0)
         self.assertIn("usage: mailquery", stdout)
-        self.assertIn("Apple Mail", stdout)
-        self.assertIn("Outlook", stdout)
+        self.assertIn("installed driver plugins", stdout)
         for section in (
             "Commands:",
             "Global options:",
@@ -274,7 +201,7 @@ class HelpContractTests(_CliTestCase):
             self.assertIn(command, stdout)
         self.assertIn("--log-level LEVEL", stdout)
         self.assertIn("mailquery search --since 1w", stdout)
-        self.assertIn("mailquery show 83143", stdout)
+        self.assertIn("mailquery show <driver>:<native_id>", stdout)
         self.assertIn("mailquery attachment", stdout)
         flat = " ".join(stdout.split())
         self.assertIn(
@@ -420,8 +347,8 @@ class HelpContractTests(_CliTestCase):
             "mailboxes": "mailquery mailboxes",
             "search": 'mailquery search --text "*invoice*" --since 1mo',
             "new": "mailquery new --peek",
-            "show": "mailquery show 83143",
-            "attachment": "mailquery attachment apple_mail:83143 --index 1",
+            "show": "mailquery show <driver>:<native_id>",
+            "attachment": "mailquery attachment <driver>:<native_id> --index 1",
             "mcp": "mailquery mcp serve",
         }
         for command, example in examples.items():
@@ -433,7 +360,7 @@ class HelpContractTests(_CliTestCase):
         payload = self.assert_error(
             2, self.run_cli(["attachment", "--index", "1"]), "E_USAGE", "attachment"
         )
-        self.assertIn("uid", payload["error"]["message"].lower())
+        self.assertIn("uid", error_message(payload).lower())
 
     def test_ut_cli_14_01_root_help_lists_mcp_and_the_mcp_output_line(self) -> None:
         """UT-CLI-14.01: the root help lists mcp and says it speaks MCP on stdout."""
@@ -447,7 +374,7 @@ class HelpContractTests(_CliTestCase):
     def test_ut_cli_14_02_mcp_without_subcommand_is_usage(self) -> None:
         """UT-CLI-14.02: mailquery mcp is E_USAGE with command mcp."""
         payload = self.assert_error(2, self.run_cli(["mcp"]), "E_USAGE", "mcp")
-        self.assertIn("subcommand", payload["error"]["message"])
+        self.assertIn("subcommand", error_message(payload))
 
     def test_ut_cli_14_03_mcp_serve_with_extra_argument_is_usage(self) -> None:
         """UT-CLI-14.03: mailquery mcp serve extra is E_USAGE with command mcp."""
@@ -508,8 +435,8 @@ class HelpContractTests(_CliTestCase):
             "E_USAGE",
             "search",
         )
-        self.assertIn("--format", payload["error"]["message"])
-        self.assertTrue(payload["error"]["hint"])
+        self.assertIn("--format", error_message(payload))
+        self.assertTrue(payload["hint"])
 
     def test_missing_command_returns_usage_json(self) -> None:
         self.assert_error(2, self.run_cli([]), "E_USAGE")
@@ -521,7 +448,7 @@ class HelpContractTests(_CliTestCase):
                 exit_code, stdout, stderr = self.run_cli(["search", flag, "value"])
                 self.assertEqual(exit_code, 2)
                 payload = self.json_object(stdout)
-                self.assertEqual(payload["error"]["code"], "E_USAGE")
+                self.assertEqual(payload["code"], "E_USAGE")
                 self.assertIn("E_USAGE", stderr)
 
     def test_invalid_log_level_returns_usage_json(self) -> None:
@@ -530,7 +457,7 @@ class HelpContractTests(_CliTestCase):
             self.run_cli(["--log-level", "loud", "search"]),
             "E_USAGE",
         )
-        self.assertIn("invalid choice", payload["error"]["message"])
+        self.assertIn("invalid choice", error_message(payload))
 
 
 # --------------------------------------------------------------------------- #
@@ -548,8 +475,8 @@ class LimitValidationTests(_CliTestCase):
                     "E_USAGE",
                     "search",
                 )
-                self.assertRegex(payload["error"]["message"], r"--limit.*\(max 500\)")
-                self.assertIn("1..500", payload["error"]["hint"])
+                self.assertRegex(error_message(payload), r"--limit.*\(max 500\)")
+                self.assertIn("1..500", payload["hint"])
 
     def test_new_limit_out_of_range(self) -> None:
         payload = self.assert_error(
@@ -558,7 +485,7 @@ class LimitValidationTests(_CliTestCase):
             "E_USAGE",
             "new",
         )
-        self.assertIn("1..500", payload["error"]["hint"])
+        self.assertIn("1..500", payload["hint"])
 
     def test_empty_include_mailbox_is_usage_error(self) -> None:
         self.assert_error(
@@ -583,8 +510,8 @@ class ConfigErrorTests(_CliTestCase):
             "E_CONFIG_INVALID",
             "mailboxes",
         )
-        self.assertIn("verbose", payload["error"]["message"])
-        self.assertTrue(payload["error"]["hint"])
+        self.assertIn("verbose", error_message(payload))
+        self.assertTrue(payload["hint"])
 
     def test_command_not_executed_with_broken_config(self) -> None:
         write_config(self.fx.home, "[runtime.logging]\nlevel = \"loud\"\n")
@@ -592,7 +519,7 @@ class ConfigErrorTests(_CliTestCase):
             exit_code, stdout, _ = self.run_cli(["search", "--since", "1y"])
         self.assertEqual(exit_code, 2)
         execute.assert_not_called()
-        self.assertEqual(self.json_object(stdout)["error"]["code"], "E_CONFIG_INVALID")
+        self.assertEqual(self.json_object(stdout)["code"], "E_CONFIG_INVALID")
 
 
 # --------------------------------------------------------------------------- #
@@ -709,11 +636,12 @@ class ErrorContractTests(_CliTestCase):
             ("E_CONFIG_INVALID", 2),
             ("E_CONFIG_ACCOUNT_UNKNOWN", 2),
             ("E_ACCOUNT_AMBIGUOUS", 2),
-            ("E_ACCOUNT_LABELS_UNAVAILABLE", 2),
             ("E_ACCOUNT_NOT_IN_SCOPE", 2),
             ("E_MAILBOX_NOT_FOUND", 2),
             ("E_BAD_TIME", 2),
             ("E_BAD_FILTER", 2),
+            ("E_DRIVER_UNKNOWN", 2),
+            ("E_ATTACHMENTS_DISABLED", 2),
             ("E_STORE_NOT_FOUND", 3),
             ("E_SCHEMA_UNSUPPORTED", 3),
             ("E_PERMISSION", 3),
@@ -721,25 +649,21 @@ class ErrorContractTests(_CliTestCase):
             ("E_CLIENT_UNSUPPORTED", 3),
             ("E_DEPENDENCY_MISSING", 3),
             ("E_CLIENT_TIMEOUT", 3),
-            ("E_TIME_OUT_OF_RANGE", 4),
-            ("E_SCAN_TOO_LARGE", 4), ("E_INCLUDE_MAILBOX_DISABLED", 4),
-            ("E_LOCKED", 5),
-            ("E_DB_BUSY", 5),
-            ("E_CLIENT_BUSY", 5),
-            ("E_OUTLOOK_NOT_RUNNING", 6),
-            ("E_INTERNAL", 1),
-            # PRD §12.6 new codes.
-            ("E_DRIVER_UNKNOWN", 2),
-            ("E_ATTACHMENTS_DISABLED", 2),
             ("E_PLUGIN_INCOMPATIBLE", 3),
             ("E_PLUGIN_FAILED", 3),
             ("E_ATTACHMENT_UNAVAILABLE", 3),
             ("E_ATTACHMENT_UNREADABLE", 3),
+            ("E_IO", 3),
+            ("E_TIME_OUT_OF_RANGE", 4),
+            ("E_SCAN_TOO_LARGE", 4), ("E_INCLUDE_MAILBOX_DISABLED", 4),
             ("E_ATTACHMENT_BLOCKED", 4),
             ("E_ATTACHMENT_TOO_LARGE", 4),
-            ("E_IO", 3),
+            ("E_LOCKED", 5),
+            ("E_CLIENT_BUSY", 5),
+            ("E_CLIENT_NOT_RUNNING", 6),
+            ("E_INTERNAL", 1),
         )
-        self.assertEqual(len(cases), 33)
+        self.assertEqual(len(cases), 31)
         # The full catalogue matches the table exactly, not only the sampled codes.
         catalogue = {
             code: exit_code
@@ -756,9 +680,9 @@ class ErrorContractTests(_CliTestCase):
                 payload = self.json_object(stdout)
                 self.assertFalse(payload["ok"])
                 self.assertEqual(payload["command"], "search")
-                self.assertEqual(payload["error"]["code"], code)
-                self.assertEqual(payload["error"]["message"], f"failure {code}")
-                self.assertEqual(payload["error"]["hint"], "do something useful")
+                self.assertEqual(payload["code"], code)
+                self.assertEqual(error_message(payload), f"failure {code}")
+                self.assertEqual(payload["hint"], "do something useful")
                 self.assertIn(code, stderr)
                 self.assertTrue(stdout.endswith("}\n"))
 
@@ -767,9 +691,9 @@ class ErrorContractTests(_CliTestCase):
             exit_code, stdout, stderr = self.run_cli(["search", "--since", "1y"])
         self.assertEqual(exit_code, 1)
         payload = self.json_object(stdout)
-        self.assertEqual(payload["error"]["code"], "E_INTERNAL")
-        self.assertIn("RuntimeError", payload["error"]["message"])
-        self.assertTrue(payload["error"]["hint"])
+        self.assertEqual(payload["code"], "E_INTERNAL")
+        self.assertIn("RuntimeError", error_message(payload))
+        self.assertTrue(payload["hint"])
         self.assertIn("E_INTERNAL", stderr)
         log_text = (self.fx.home / "logs" / "mailquery.log").read_text(encoding="utf-8")
         self.assertIn("event=internal_error", log_text)
@@ -777,25 +701,28 @@ class ErrorContractTests(_CliTestCase):
 
     def test_store_is_closed_when_the_command_fails(self) -> None:
         backend = _FakeBackend()
+        write_config(self.fx.home, DEFAULT_CONFIG)
         with (
             mock.patch.object(cli_mod, "RunLock", _FakeLock),
-            mock.patch.object(cli_mod, "get_backend", return_value=backend),
             mock.patch.object(
                 cli_mod,
-                "run_search",
+                "_mailboxes_command",
                 side_effect=MailqueryError("E_BAD_FILTER", "bad filter", "fix it"),
             ),
         ):
-            exit_code, stdout, _ = self.run_cli(["search", "--since", "1y"])
+            exit_code, stdout, _ = self.run_cli(
+                ["mailboxes"],
+                entries=[spy_entry("apple_mail", backend)],
+            )
         self.assertEqual(exit_code, 2)
-        self.assertEqual(self.json_object(stdout)["error"]["code"], "E_BAD_FILTER")
+        self.assertEqual(self.json_object(stdout)["code"], "E_BAD_FILTER")
         self.assertTrue(backend.closed)
 
     def test_lock_busy_maps_to_exit_5(self) -> None:
         with mock.patch.object(cli_mod, "RunLock", _BusyLock):
             exit_code, stdout, stderr = self.run_cli(["search", "--since", "1y"])
         self.assertEqual(exit_code, 5)
-        self.assertEqual(self.json_object(stdout)["error"]["code"], "E_LOCKED")
+        self.assertEqual(self.json_object(stdout)["code"], "E_LOCKED")
         self.assertIn("E_LOCKED", stderr)
 
     def test_lock_busy_against_a_real_flock_exits_5(self) -> None:
@@ -807,7 +734,7 @@ class ErrorContractTests(_CliTestCase):
         self.addCleanup(holder.release)
         exit_code, stdout, _ = self.run_cli(["search", "--since", "1y"])
         self.assertEqual(exit_code, 5)
-        self.assertEqual(self.json_object(stdout)["error"]["code"], "E_LOCKED")
+        self.assertEqual(self.json_object(stdout)["code"], "E_LOCKED")
 
 
 # --------------------------------------------------------------------------- #
@@ -816,34 +743,23 @@ class ErrorContractTests(_CliTestCase):
 
 
 class DispatchTests(_CliTestCase):
-    def test_get_backend_receives_test_paths_and_home_tmp(self) -> None:
-        backend = _FakeBackend()
-        with (
-            mock.patch.object(cli_mod, "RunLock", _FakeLock),
-            mock.patch.object(cli_mod, "get_backend", return_value=backend) as backend_mock,
-            mock.patch.object(
-                cli_mod,
-                "run_mailboxes",
-                return_value={"accounts": [], "mailboxes": [], "warnings": []},
-            ),
-        ):
-            exit_code, stdout, _ = self.run_cli(["mailboxes"])
-        self.assertEqual(exit_code, 0)
-        backend_mock.assert_called_once_with(
-            platform="darwin",
-            mail_root=self.fx.mail_root,
-            accounts_db=self.fx.accounts_db,
-            tmp_root=self.fx.home / "tmp",
-        )
-        self.assertTrue(backend.closed)
-        self.assertTrue(self.json_object(stdout)["ok"])
+    def test_mailboxes_opens_the_declared_driver_and_returns_the_payload(self) -> None:
+        write_config(self.fx.home, DEFAULT_CONFIG)
+        exit_code, stdout, stderr = self.run_cli(["mailboxes"])
+        self.assertEqual(exit_code, 0, stderr)
+        payload = self.json_object(stdout)
+        self.assertTrue(payload["ok"])
+        self.assertTrue(payload["accounts"])
 
     def test_search_dispatch_builds_filters(self) -> None:
-        write_config(self.fx.home, '[commands.search]\nallow_include_mailbox = true\n\n' + DEFAULT_CONFIG)
-        backend, config = _FakeBackend(), cli_mod.load_config(self.fx.home)
+        write_config(
+            self.fx.home,
+            '[commands.search]\nallow_include_mailbox = true\n\n' + DEFAULT_CONFIG,
+        )
+        registry = fixture_registry(self.fx)
+        config = cli_mod.load_config(self.fx.home, registry=registry)
         with (
             mock.patch.object(cli_mod, "RunLock", _FakeLock),
-            mock.patch.object(cli_mod, "get_backend", return_value=backend),
             mock.patch.object(
                 cli_mod,
                 "run_search",
@@ -853,35 +769,25 @@ class DispatchTests(_CliTestCase):
             exit_code, stdout, _ = self.run_cli(
                 [
                     "search", "--since", "1y",
-                    "--subject",
-                    "a",
-                    "--subject",
-                    "b",
-                    "--text",
-                    "hello world",
-                    "--from",
-                    "sender@example.com",
-                    "--to",
-                    "me@example.com",
-                    "--cc",
-                    "cc@example.com",
-                    "--unread",
-                    "--flagged",
-                    "--has-attachments",
-                    "--include-mailbox",
-                    "Facturas,Archivo",
-                    "--include-mailbox",
-                    "INBOX",
-                    "--limit",
-                    "5",
-                ]
+                    "--subject", "a", "--subject", "b",
+                    "--text", "hello world",
+                    "--from", "sender@example.com",
+                    "--to", "me@example.com",
+                    "--cc", "cc@example.com",
+                    "--unread", "--flagged", "--has-attachments",
+                    "--include-mailbox", "Facturas,Archivo",
+                    "--include-mailbox", "INBOX",
+                    "--limit", "5",
+                ],
+                registry=registry,
             )
         self.assertEqual(exit_code, 0)
         rendered = self.json_object(stdout)
         self.assertEqual(rendered["count"], 0)
         run_mock.assert_called_once()
-        _, call_config, filters = run_mock.call_args.args
+        call_config, filters = run_mock.call_args.args
         self.assertEqual(call_config.home, config.home)
+        self.assertIs(run_mock.call_args.kwargs["registry"], registry)
         self.assertIsInstance(filters, Filters)
         self.assertEqual(filters.subject, ("a", "b"))
         self.assertEqual(filters.text, ("hello world",))
@@ -898,10 +804,9 @@ class DispatchTests(_CliTestCase):
 
     def test_show_dispatch(self) -> None:
         write_config(self.fx.home, DEFAULT_CONFIG)
-        backend = _FakeBackend()
+        registry = fixture_registry(self.fx)
         with (
             mock.patch.object(cli_mod, "RunLock", _FakeLock),
-            mock.patch.object(cli_mod, "get_backend", return_value=backend),
             mock.patch.object(
                 cli_mod,
                 "run_show",
@@ -913,20 +818,21 @@ class DispatchTests(_CliTestCase):
                 },
             ) as run_mock,
         ):
-            exit_code, stdout, _ = self.run_cli(["show", "83143"])
+            exit_code, stdout, _ = self.run_cli(
+                ["show", prefixed_uid(83143)], registry=registry
+            )
         self.assertEqual(exit_code, 0)
         run_mock.assert_called_once()
-        # run_show(backend, config, uid): it receives the config.
-        _, call_config, call_uid = run_mock.call_args.args
+        call_config, call_uid = run_mock.call_args.args
         self.assertEqual(call_config.home, self.fx.home)
-        self.assertEqual(call_uid, 83143)
+        self.assertEqual(call_uid, prefixed_uid(83143))
+        self.assertIsNotNone(run_mock.call_args.kwargs["session"])
         payload = self.json_object(stdout)
         self.assertEqual(shown_message(payload), {"uid": prefixed_uid(83143)})
         self.assertEqual(payload["failed"], [])
         self.assertEqual(payload["not_delivered"], [])
 
     def test_new_dispatch_peek_and_limit(self) -> None:
-        backend = _FakeBackend()
         state_store = object()
         payload = {
             "messages": [],
@@ -937,17 +843,13 @@ class DispatchTests(_CliTestCase):
         }
         with (
             mock.patch.object(cli_mod, "RunLock", _FakeLock),
-            mock.patch.object(cli_mod, "get_backend", return_value=backend),
             mock.patch.object(cli_mod, "StateStore", return_value=state_store) as state_mock,
             mock.patch.object(cli_mod, "run_new", return_value=payload) as run_mock,
         ):
             exit_code, stdout, _ = self.run_cli(["new", "--peek", "--limit", "7"])
         self.assertEqual(exit_code, 0)
-        state_mock.assert_called_once()
-        store_args, _store_kwargs = state_mock.call_args
-        self.assertEqual(store_args[0], self.fx.home)
-        self.assertTrue(callable(store_args[1]))
-        self.assertEqual(run_mock.call_args.args[2], state_store)
+        state_mock.assert_called_once_with(self.fx.home)
+        self.assertEqual(run_mock.call_args.args[1], state_store)
         self.assertEqual(
             run_mock.call_args.kwargs,
             {
@@ -959,6 +861,7 @@ class DispatchTests(_CliTestCase):
                 "max_bytes": None,
                 "compact": False,
                 "generated_at": mock.ANY,
+                "registry": mock.ANY,
             },
         )
         rendered = self.json_object(stdout)
@@ -966,124 +869,95 @@ class DispatchTests(_CliTestCase):
         self.assertEqual(rendered["count"], 0)
 
 
-class _InjectedBackend(_FakeBackend):
-    """Backend instance passed to ``main(backend=...)`` (the Outlook fake later)."""
+class _InjectedBackend(FakePluginBackend):
+    """Plugin double declared as the ``injected`` driver."""
 
     driver = "injected"
 
     def __init__(self) -> None:
-        super().__init__()
-        self.parsed: list = []
-        self.bound_home: Path | None = None
-
-    def bind_home(self, home: Path) -> None:
-        self.bound_home = home
-
-    def parse_native_id(self, native_id: str) -> str:
-        self.parsed.append(native_id)
-        if not str(native_id).isalnum():
-            raise MailqueryError("E_USAGE", f"invalid uid {native_id!r}", "use a hex uid")
-        return str(native_id).upper()
+        super().__init__(driver="injected")
 
     def doctor_checks(self) -> list[dict]:
         return [{"name": "fake_check", "ok": True, "detail": "from the backend"}]
 
 
 class BackendInjectionTests(_CliTestCase):
-    """``main(..., backend=...)``: the CLI obtains, uses and closes the backend."""
+    """A declared plugin from the registry is opened, used, logged and closed."""
 
-    def run_injected(self, argv, backend, **kwargs):
-        stdout, stderr = io.StringIO(), io.StringIO()
-        with redirect_stdout(stdout), redirect_stderr(stderr):
-            code = cli_mod.main(argv, home=self.fx.home, backend=backend, **kwargs)
-        return code, stdout.getvalue(), stderr.getvalue()
+    SCOPE = f'[scope."injected:{PLUGIN_ACCOUNT_LABEL}"]\n'
+
+    def run_injected(self, argv, backend, *, home=None):
+        return self.run_cli(
+            argv,
+            home=self.fx.home if home is None else home,
+            entries=[spy_entry("injected", backend)],
+        )
 
     def test_injected_backend_is_used_logged_and_closed(self) -> None:
         backend = _InjectedBackend()
-        with (
-            mock.patch.object(cli_mod, "get_backend") as get_mock,
-            mock.patch.object(
-                cli_mod,
-                "run_mailboxes",
-                return_value={"accounts": [], "mailboxes": [], "warnings": []},
-            ) as run_mock,
-        ):
-            exit_code, stdout, _ = self.run_injected(["mailboxes"], backend)
+        write_config(self.fx.home, self.SCOPE)
+        exit_code, stdout, _ = self.run_injected(["mailboxes"], backend)
         self.assertEqual(exit_code, 0)
-        get_mock.assert_not_called()
-        self.assertIs(run_mock.call_args.args[0], backend)
         self.assertTrue(backend.closed)
-        self.assertEqual(backend.bound_home, self.fx.home)
+        self.assertIn("accounts", backend.calls)
         log_text = (self.fx.home / "logs" / "mailquery.log").read_text(encoding="utf-8")
-        self.assertIn("backend=injected", log_text)
-
-    def test_without_injection_the_platform_backend_is_requested(self) -> None:
-        backend = _FakeBackend()
-        with (
-            mock.patch.object(cli_mod, "get_backend", return_value=backend) as get_mock,
-            mock.patch.object(
-                cli_mod,
-                "run_mailboxes",
-                return_value={"accounts": [], "mailboxes": [], "warnings": []},
-            ),
-        ):
-            exit_code, _, _ = self.run_cli(
-                ["mailboxes"], mail_root=None, accounts_db=None
-            )
-        self.assertEqual(exit_code, 0)
-        get_mock.assert_called_once_with(
-            platform=None,
-            mail_root=None,
-            accounts_db=None,
-            tmp_root=self.fx.home / "tmp",
-        )
-        self.assertTrue(backend.closed)
+        self.assertIn("event=start", log_text)
+        self.assertIn("drivers=injected", log_text)
+        self.assertNotIn("backend=injected", log_text)
+        self.assertTrue(self.json_object(stdout)["ok"])
 
     def test_injected_backend_is_closed_when_the_command_fails(self) -> None:
         backend = _InjectedBackend()
+        write_config(self.fx.home, self.SCOPE)
         with mock.patch.object(
             cli_mod,
-            "run_search",
+            "_mailboxes_command",
             side_effect=MailqueryError("E_BAD_FILTER", "bad filter", "fix it"),
         ):
-            exit_code, stdout, _ = self.run_injected(["search", "--since", "1y"], backend)
+            exit_code, stdout, _ = self.run_injected(["mailboxes"], backend)
         self.assertEqual(exit_code, 2)
-        self.assertEqual(self.json_object(stdout)["error"]["code"], "E_BAD_FILTER")
+        self.assertEqual(self.json_object(stdout)["code"], "E_BAD_FILTER")
         self.assertTrue(backend.closed)
 
-    def test_show_uid_is_validated_by_the_backend_before_the_home_exists(self) -> None:
+    def test_show_uid_is_validated_before_the_home_exists(self) -> None:
         backend = _InjectedBackend()
         with tempfile.TemporaryDirectory() as tmp:
             missing_home = Path(tmp) / "no-home"
-            stdout = io.StringIO()
-            with redirect_stdout(stdout), redirect_stderr(io.StringIO()):
-                code = cli_mod.main(
-                    ["show", "not-hex"], home=missing_home, backend=backend
-                )
+            code, stdout, _ = self.run_injected(
+                ["show", "injected:bad!"], backend, home=missing_home
+            )
             self.assertEqual(code, 2)
-            self.assertEqual(self.json_object(stdout.getvalue())["error"]["code"], "E_USAGE")
-            self.assertEqual(backend.parsed, ["not-hex"])
+            self.assertEqual(self.json_object(stdout)["code"], "E_USAGE")
+            self.assertEqual(backend.calls, [])
             self.assertFalse(missing_home.exists())
-            self.assertFalse(backend.closed)  # never obtained, never opened
+            self.assertFalse(backend.closed)
 
-    def test_show_passes_the_backend_uid_to_run_show(self) -> None:
-        write_config(self.fx.home, DEFAULT_CONFIG)
+    def test_show_passes_the_prefixed_uid_to_run_show(self) -> None:
+        write_config(self.fx.home, self.SCOPE)
         backend = _InjectedBackend()
         with mock.patch.object(
             cli_mod, "run_show", return_value={"message": {}, "warnings": []}
         ) as run_mock:
-            exit_code, _, _ = self.run_injected(["show", "ab12"], backend)
+            exit_code, _, _ = self.run_injected(["show", "injected:AB12"], backend)
         self.assertEqual(exit_code, 0)
-        self.assertEqual(run_mock.call_args.args[2], "AB12")
+        self.assertEqual(run_mock.call_args.args[1], "injected:AB12")
+        self.assertIsNotNone(run_mock.call_args.kwargs["session"])
 
-    def test_doctor_is_common_checks_plus_the_backend_checks(self) -> None:
+    def test_doctor_lists_the_plugin_check_and_closes_the_driver(self) -> None:
         backend = _InjectedBackend()
+        write_config(self.fx.home, self.SCOPE)
         exit_code, stdout, _ = self.run_injected(["doctor", "--json"], backend)
         self.assertEqual(exit_code, 0)
-        names = [check["name"] for check in self.json_object(stdout)["checks"]]
+        payload = self.json_object(stdout)
         self.assertEqual(
-            names, ["python", "home", "driver", "fake_check", "config", "state", "lock"]
+            [check["name"] for check in payload["checks"]],
+            ["python", "home", "driver", "config", "state", "lock"],
         )
+        section = payload["plugins"][0]
+        self.assertEqual(section["driver"], "injected")
+        checks = {check["name"]: check for check in section["checks"]}
+        self.assertTrue(checks["fake_check"]["ok"])
+        self.assertTrue(checks["config"]["ok"])
         self.assertTrue(backend.closed)
 
 
@@ -1186,13 +1060,13 @@ class LoggingConfigTests(_CliTestCase):
         self.addCleanup(_close_log_handlers)
         with mock.patch.object(cli_mod, "_execute", side_effect=RuntimeError("boom")):
             payload = self.assert_error(1, self.run_cli(["search", "--since", "1y"]), "E_INTERNAL")
-        hint = payload["error"]["hint"]
+        hint = payload["hint"]
         self.assertIn("mailquery.log", hint)
         self.assertNotIn("mailquery.jsonl", hint)
         write_config(self.fx.home, "[runtime.logging]\njson = true\n")
         with mock.patch.object(cli_mod, "_execute", side_effect=RuntimeError("boom")):
             payload = self.assert_error(1, self.run_cli(["search", "--since", "1y"]), "E_INTERNAL")
-        hint = payload["error"]["hint"]
+        hint = payload["hint"]
         self.assertIn("mailquery.jsonl", hint)
         self.assertNotIn("mailquery.log", hint)
 
@@ -1244,6 +1118,15 @@ class DoctorTests(_CliTestCase):
         self.assertIsInstance(payload["checks"], list)
         return payload
 
+    @staticmethod
+    def _core(payload: dict) -> dict[str, dict]:
+        return {check["name"]: check for check in payload["checks"]}
+
+    @staticmethod
+    def _plugin(payload: dict, driver: str = "apple_mail") -> dict[str, dict]:
+        section = next(item for item in payload["plugins"] if item["driver"] == driver)
+        return {check["name"]: check for check in section["checks"]}
+
     def test_doctor_default_output_is_human_readable(self) -> None:
         exit_code, stdout, stderr = self.run_cli(["doctor"])
         self.assertEqual(exit_code, 0)
@@ -1254,7 +1137,7 @@ class DoctorTests(_CliTestCase):
         self.assertIn("mailquery doctor - environment and read-only diagnosis", stdout)
         self.assertIn("Checks:", stdout)
         self.assertIn("[ok]", stdout)
-        self.assertIn("Result: 11/11 checks passed", stdout)
+        self.assertIn("Result: 6/6 checks passed", stdout)
         self.assertIn("Notes:", stdout)
         self.assertIn("mailquery doctor --json", stdout)
         self.assertNotIn('"checks"', stdout)
@@ -1262,8 +1145,12 @@ class DoctorTests(_CliTestCase):
             self.assertLessEqual(len(line), 100, f"doctor line too long: {line!r}")
 
     def test_doctor_human_report_shows_failures(self) -> None:
+        write_config(self.fx.home, DEFAULT_CONFIG)
         exit_code, stdout, stderr = self.run_cli(
-            ["doctor"], mail_root=self.fx.root / "missing-mail"
+            ["doctor"],
+            entries=[
+                apple_mail_entry_at(self.fx, mail_root=self.fx.root / "missing-mail")
+            ],
         )
         self.assertEqual(exit_code, 0)
         self.assertEqual(stderr, "")
@@ -1274,108 +1161,118 @@ class DoctorTests(_CliTestCase):
         self.assertNotIn('"checks"', stdout)
 
     def test_doctor_validates_account_resolution(self) -> None:
-        write_config(self.fx.home, '[scope."No Such Account"]\n')
+        write_config(self.fx.home, '[scope."apple_mail:No Such Account"]\n')
         payload = self._doctor()
-        config = next(check for check in payload["checks"] if check["name"] == "config")
+        config = self._plugin(payload)["config"]
         self.assertFalse(config["ok"])
         self.assertIn("E_CONFIG_ACCOUNT_UNKNOWN", config["detail"])
 
     def test_doctor_validates_mailbox_resolution(self) -> None:
-        content = f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["No Such Folder"]\n'
+        content = (
+            f'[scope."apple_mail:{ICLOUD_LABEL}"]\n'
+            'mailbox_list = ["No Such Folder"]\n'
+        )
         write_config(self.fx.home, content)
         payload = self._doctor()
-        config = next(check for check in payload["checks"] if check["name"] == "config")
+        config = self._plugin(payload)["config"]
         self.assertFalse(config["ok"])
         self.assertIn("E_MAILBOX_NOT_FOUND", config["detail"])
 
     def test_doctor_distinguishes_missing_and_empty_config(self) -> None:
         payload = self._doctor()
-        config = next(check for check in payload["checks"] if check["name"] == "config")
+        config = self._core(payload)["config"]
         self.assertTrue(config["ok"])
         self.assertIn("no config.toml (optional)", config["detail"])
 
         write_config(self.fx.home, "# template only\n")
         payload = self._doctor()
-        config = next(check for check in payload["checks"] if check["name"] == "config")
+        config = self._core(payload)["config"]
         self.assertTrue(config["ok"])
         self.assertIn("exists but declares no [scope.*] blocks", config["detail"])
 
-    def test_doctor_lists_available_accounts_when_none_declared(self) -> None:
-        payload = self._doctor()
-        config = next(check for check in payload["checks"] if check["name"] == "config")
-        self.assertTrue(config["ok"])
-        self.assertIn("0 account block(s) declared", config["detail"])
-        self.assertIn("available: iCloud (fixture@icloud.com)", config["detail"])
-        self.assertIn("Gmail (fixture@gmail.com)", config["detail"])
-
-        write_config(self.fx.home, '# template\n[scope."No Such Account"]\n')
-        payload = self._doctor()
-        config = next(check for check in payload["checks"] if check["name"] == "config")
-        self.assertFalse(config["ok"])
-        self.assertIn("E_CONFIG_ACCOUNT_UNKNOWN", config["detail"])
-
     def test_doctor_reports_all_required_checks(self) -> None:
+        write_config(self.fx.home, DEFAULT_CONFIG)
         payload = self._doctor()
-        names = [check["name"] for check in payload["checks"]]
         self.assertEqual(
-            names,
+            [check["name"] for check in payload["checks"]],
+            ["python", "home", "driver", "config", "state", "lock"],
+        )
+        for check in payload["checks"]:
+            self.assertEqual(set(check), {"name", "ok", "detail"})
+            self.assertIsInstance(check["ok"], bool)
+            self.assertIsInstance(check["detail"], str)
+        by_name = self._core(payload)
+        self.assertTrue(by_name["python"]["ok"])
+        self.assertTrue(by_name["home"]["ok"])
+        self.assertTrue(by_name["config"]["ok"])
+        self.assertEqual(
+            list(self._plugin(payload)),
             [
-                "python",
-                "home",
-                "driver",
                 "store",
                 "envelope_index",
                 "schema",
                 "readonly_strategy",
                 "accounts_db",
                 "config",
-                "state",
-                "lock",
             ],
         )
-        for check in payload["checks"]:
-            self.assertEqual(set(check), {"name", "ok", "detail"})
-            self.assertIsInstance(check["ok"], bool)
-            self.assertIsInstance(check["detail"], str)
-        by_name = {check["name"]: check for check in payload["checks"]}
-        self.assertTrue(by_name["python"]["ok"])
-        self.assertTrue(by_name["home"]["ok"])
-        self.assertTrue(by_name["config"]["ok"])
+
+    def test_ut_drv_05_02_detail_lists_api_package_and_capabilities(self) -> None:
+        """UT-DRV-05.02: the driver detail lists api, package, capabilities and native order."""
+        write_config(self.fx.home, f'[scope."graph:{PLUGIN_ACCOUNT_LABEL}"]\n')
+        payload = self._doctor(
+            entries=[spy_entry("graph", FakePluginBackend(driver="graph"))]
+        )
+        driver = self._core(payload)["driver"]
+        self.assertTrue(driver["ok"], driver)
+        self.assertEqual(
+            driver["detail"],
+            "graph (api=1; pkg 3.0.0; network=true; readonly=promise; "
+            "body_local=false; attachments=remote; native_order=text)",
+        )
 
     def test_ut_cli_10_01_broken_store_marks_dependants_not_evaluated(self) -> None:
-        """UT-CLI-10.01: store fails => envelope_index/schema/readonly_strategy/config not evaluated."""
-        write_config(self.fx.home)
-        payload = self._doctor(mail_root=self.fx.root / "missing-mail")
-        by_name = {check["name"]: check for check in payload["checks"]}
-        self.assertFalse(by_name["store"]["ok"])
-        self.assertIn("E_STORE_NOT_FOUND", by_name["store"]["detail"])
-        self.assertFalse(by_name["envelope_index"]["ok"])
-        self.assertEqual(by_name["envelope_index"]["detail"], "not evaluated: store failed")
-        for name in ("schema", "readonly_strategy"):
-            self.assertFalse(by_name[name]["ok"])
-            self.assertEqual(by_name[name]["detail"], "not evaluated: envelope_index failed")
-        self.assertFalse(by_name["config"]["ok"])
-        self.assertEqual(by_name["config"]["detail"], "not evaluated: schema failed")
-        for name in ("python", "home", "accounts_db", "state", "lock"):
-            self.assertTrue(by_name[name]["ok"], by_name[name])
-            self.assertFalse(by_name[name]["detail"].startswith("not evaluated"))
-
-    def test_ut_cli_10_02_broken_store_without_blocks_config_is_ok_and_unknown(self) -> None:
-        """UT-CLI-10.02: store fails, no blocks => config ok=true, accounts unknown (schema failed)."""
-        payload = self._doctor(mail_root=self.fx.root / "missing-mail")
-        config = next(check for check in payload["checks"] if check["name"] == "config")
-        self.assertTrue(config["ok"])
-        self.assertIn(
-            "0 account block(s) declared; available accounts: unknown (schema failed)",
-            config["detail"],
+        """UT-CLI-10.01: store fails => envelope_index/schema/readonly_strategy not evaluated."""
+        write_config(self.fx.home, DEFAULT_CONFIG)
+        payload = self._doctor(
+            entries=[
+                apple_mail_entry_at(self.fx, mail_root=self.fx.root / "missing-mail")
+            ]
         )
+        plugin = self._plugin(payload)
+        core = self._core(payload)
+        self.assertFalse(plugin["store"]["ok"])
+        self.assertIn("store_not_found", plugin["store"]["detail"])
+        self.assertEqual(
+            plugin["envelope_index"]["detail"], "not evaluated: store failed"
+        )
+        for name in ("schema", "readonly_strategy"):
+            self.assertFalse(plugin[name]["ok"])
+            self.assertEqual(plugin[name]["detail"], "not evaluated: envelope_index failed")
+        self.assertTrue(plugin["accounts_db"]["ok"], plugin["accounts_db"])
+        for name in ("python", "home", "driver", "config", "state", "lock"):
+            self.assertTrue(core[name]["ok"], core[name])
+            self.assertFalse(core[name]["detail"].startswith("not evaluated"))
+
+    def test_ut_cli_10_02_broken_store_without_blocks_config_is_ok(self) -> None:
+        """UT-CLI-10.02: store fails and no blocks => core config is ok and no plugin opens."""
+        payload = self._doctor(
+            entries=[
+                apple_mail_entry_at(self.fx, mail_root=self.fx.root / "missing-mail")
+            ]
+        )
+        config = self._core(payload)["config"]
+        self.assertTrue(config["ok"])
+        self.assertIn("0 account block(s) declared", config["detail"])
+        self.assertEqual(payload["plugins"], [])
 
     def test_ut_cli_10_03_envelope_index_failure_blocks_schema_and_strategy(self) -> None:
         """UT-CLI-10.03: envelope_index fails with store ok => schema/readonly_strategy not evaluated."""
+        write_config(self.fx.home, DEFAULT_CONFIG)
         error = MailqueryError("E_PERMISSION", "Envelope Index is not readable", "grant access")
         with mock.patch.object(apple_mail_mod, "probe_envelope_index", side_effect=error):
             payload = self._doctor()
-        by_name = {check["name"]: check for check in payload["checks"]}
+        by_name = self._plugin(payload)
         self.assertTrue(by_name["store"]["ok"])
         self.assertFalse(by_name["envelope_index"]["ok"])
         self.assertIn("E_PERMISSION", by_name["envelope_index"]["detail"])
@@ -1383,40 +1280,48 @@ class DoctorTests(_CliTestCase):
             self.assertFalse(by_name[name]["ok"])
             self.assertEqual(by_name[name]["detail"], "not evaluated: envelope_index failed")
 
-    def test_ut_cli_10_04_schema_failure_blocks_resolution_but_not_syntax(self) -> None:
-        """UT-CLI-10.04: schema fails => block resolution not evaluated; invalid syntax still reported."""
-        write_config(self.fx.home)
+    def test_ut_cli_10_04_schema_failure_does_not_block_config_syntax(self) -> None:
+        """UT-CLI-10.04: a failing schema check leaves the core config check to report syntax."""
+        write_config(self.fx.home, DEFAULT_CONFIG)
         with mock.patch.object(apple_mail_mod, "open_store", side_effect=RuntimeError("kaboom")):
             payload = self._doctor()
-            by_name = {check["name"]: check for check in payload["checks"]}
-            self.assertTrue(by_name["envelope_index"]["ok"])
-            self.assertFalse(by_name["schema"]["ok"])
-            self.assertFalse(by_name["config"]["ok"])
-            self.assertEqual(by_name["config"]["detail"], "not evaluated: schema failed")
+        plugin = self._plugin(payload)
+        core = self._core(payload)
+        self.assertTrue(plugin["envelope_index"]["ok"])
+        self.assertFalse(plugin["schema"]["ok"])
+        self.assertTrue(core["config"]["ok"])
 
-            write_config(self.fx.home, "unknown_key = 1\n")
-            payload = self._doctor()
-        by_name = {check["name"]: check for check in payload["checks"]}
-        self.assertFalse(by_name["config"]["ok"])
-        self.assertIn("E_CONFIG_INVALID", by_name["config"]["detail"])
+        write_config(self.fx.home, "unknown_key = 1\n")
+        payload = self._doctor()
+        core = self._core(payload)
+        self.assertFalse(core["config"]["ok"])
+        self.assertIn("E_CONFIG_INVALID", core["config"]["detail"])
 
-    def test_ut_cli_10_05_no_blocks_and_accounts_db_down_reports_unavailable(self) -> None:
-        """UT-CLI-10.05: no blocks, dependency ok, accounts_db down => Accounts4.sqlite unavailable."""
-        payload = self._doctor(accounts_db=self.fx.root / "missing-accounts.sqlite")
-        by_name = {check["name"]: check for check in payload["checks"]}
-        self.assertTrue(by_name["schema"]["ok"])
-        self.assertFalse(by_name["accounts_db"]["ok"])
-        self.assertTrue(by_name["config"]["ok"])
-        self.assertIn(
-            "available accounts: unknown (Accounts4.sqlite unavailable)",
-            by_name["config"]["detail"],
+    def test_ut_cli_10_05_accounts_db_down_reports_unavailable(self) -> None:
+        """UT-CLI-10.05: an unavailable Accounts4.sqlite fails the plugin accounts_db check."""
+        write_config(
+            self.fx.home, f'[scope."apple_mail:{ACCOUNT_ICLOUD}"]\n'
         )
+        payload = self._doctor(
+            entries=[
+                apple_mail_entry_at(
+                    self.fx,
+                    accounts_db=self.fx.root / "missing-accounts.sqlite",
+                )
+            ]
+        )
+        plugin = self._plugin(payload)
+        core = self._core(payload)
+        self.assertTrue(plugin["schema"]["ok"])
+        self.assertFalse(plugin["accounts_db"]["ok"])
+        self.assertIn("Accounts4.sqlite unavailable", plugin["accounts_db"]["detail"])
+        self.assertTrue(core["config"]["ok"])
 
     def test_ut_cli_11_01_state_without_cursor_explains_first_run(self) -> None:
-        """UT-CLI-11.01: lookback = "15min" and no state.json => the section 12.8 detail."""
+        """UT-CLI-11.01: lookback = "15min" and no state.json => the first-run detail."""
         write_config(self.fx.home, '[commands.new]\nlookback = "15min"\n')
         payload = self._doctor()
-        state = next(check for check in payload["checks"] if check["name"] == "state")
+        state = self._core(payload)["state"]
         self.assertTrue(state["ok"])
         self.assertEqual(
             state["detail"],
@@ -1425,140 +1330,76 @@ class DoctorTests(_CliTestCase):
         )
 
     def test_ut_cli_11_02_state_with_cursor_reports_it(self) -> None:
-        """UT-CLI-11.02: with a cursor => cursor last_date_received=<n> last_uid=<n>."""
+        """UT-CLI-11.02: with a schema-3 cursor per driver => schema and last_uid reported."""
         write_state(
             self.fx.home,
             {
-                "schema": 1,
+                "schema": 3,
                 "updated_at": "",
                 "last_run": None,
-                "cursor": {
-                    "last_date_received": 1700000000,
-                    "last_uid": 42,
-                    "lookback_seconds": 600,
+                "cursors": {
+                    "apple_mail": {
+                        "last_date_received": 1700000000,
+                        "last_uid": "apple_mail:42",
+                        "lookback_seconds": 600,
+                        "emitted_uids": [],
+                    }
                 },
-                "emitted_uids": [],
             },
         )
         payload = self._doctor()
-        state = next(check for check in payload["checks"] if check["name"] == "state")
+        state = self._core(payload)["state"]
         self.assertTrue(state["ok"])
         self.assertEqual(
             state["detail"],
-            "schema: 1 (migration pending); cursor last_date_received=1700000000 "
-            "last_uid=apple_mail:42",
+            "schema: 3; cursors: apple_mail last_uid=apple_mail:42",
         )
-
-    def test_ut_st_06_06_doctor_reports_migration_pending_then_schema_2(self) -> None:
-        """UT-ST-06.06: ``doctor`` reports ``schema: 1 (migration pending)`` until it is persisted."""
-        write_config(self.fx.home, DEFAULT_CONFIG)
-        write_state(
-            self.fx.home,
-            {
-                "schema": 1,
-                "updated_at": "",
-                "last_run": None,
-                "cursor": {
-                    "last_date_received": 1700000000,
-                    "last_uid": 42,
-                    "lookback_seconds": 600,
-                },
-                "emitted_uids": [42],
-            },
-        )
-        payload = self._doctor()
-        state = next(check for check in payload["checks"] if check["name"] == "state")
-        self.assertTrue(state["ok"])
-        self.assertEqual(
-            state["detail"],
-            "schema: 1 (migration pending); cursor last_date_received=1700000000 "
-            "last_uid=apple_mail:42",
-        )
-
-        exit_code, _stdout, stderr = self.run_cli(["new"])
-        self.assertEqual(exit_code, 0, stderr)
-        payload = self._doctor()
-        state = next(check for check in payload["checks"] if check["name"] == "state")
-        self.assertTrue(state["ok"])
-        self.assertTrue(state["detail"].startswith("schema: 2; cursor last_date_received="))
-        self.assertTrue(state["detail"].endswith("last_uid=apple_mail:83170"))
-
-    def test_ut_st_06_07_doctor_reports_pruned_ring_and_invalid_cursor_driver(self) -> None:
-        """UT-ST-06.07: ``doctor`` reports the ring pruning and the uninstalled cursor driver."""
-        write_config(self.fx.home, DEFAULT_CONFIG)
-        write_state(
-            self.fx.home,
-            {
-                "schema": 2,
-                "updated_at": "",
-                "last_run": None,
-                "cursor": {
-                    "last_date_received": 1700000000,
-                    "last_uid": "apple_mail:1",
-                    "lookback_seconds": 600,
-                },
-                "emitted_uids": ["graph:1", "graph:2"],
-            },
-        )
-        payload = self._doctor()
-        state = next(check for check in payload["checks"] if check["name"] == "state")
-        self.assertTrue(state["ok"])
-        self.assertIn(
-            "pruned 2 emitted uid(s) of uninstalled drivers: graph", state["detail"]
-        )
-
-        # A cursor of an uninstalled driver is E_STATE_CORRUPT (DP-03 lifecycle).
-        write_state(
-            self.fx.home,
-            {
-                "schema": 2,
-                "updated_at": "",
-                "last_run": None,
-                "cursor": {
-                    "last_date_received": 1700000000,
-                    "last_uid": "graph:1",
-                    "lookback_seconds": 600,
-                },
-                "emitted_uids": [],
-            },
-        )
-        payload = self._doctor()
-        state = next(check for check in payload["checks"] if check["name"] == "state")
-        self.assertFalse(state["ok"])
-        self.assertIn("E_STATE_CORRUPT", state["detail"])
-        self.assertIn("graph", state["detail"])
 
     def test_ut_cli_12_01_envelope_index_with_shm_opens_live_ro(self) -> None:
         """UT-CLI-12.01: -shm present => the live database is opened; strategy live_ro."""
         fx = build_store(extended=True)
         self.addCleanup(fx.cleanup)
-        payload = self._doctor(home=fx.home, mail_root=fx.mail_root, accounts_db=fx.accounts_db)
-        by_name = {check["name"]: check for check in payload["checks"]}
-        self.assertTrue(by_name["envelope_index"]["ok"], by_name["envelope_index"])
-        self.assertTrue(by_name["readonly_strategy"]["ok"])
-        self.assertTrue(by_name["readonly_strategy"]["detail"].startswith("live_ro:"))
+        write_config(fx.home, DEFAULT_CONFIG)
+        payload = self._doctor(
+            home=fx.home,
+            entries=[
+                apple_mail_entry_at(
+                    self.fx, mail_root=fx.mail_root, accounts_db=fx.accounts_db
+                )
+            ],
+        )
+        plugin = self._plugin(payload)
+        self.assertTrue(plugin["envelope_index"]["ok"], plugin["envelope_index"])
+        self.assertTrue(plugin["readonly_strategy"]["ok"])
+        self.assertTrue(
+            plugin["readonly_strategy"]["detail"].startswith("live_ro:"),
+            plugin["readonly_strategy"],
+        )
 
     def test_ut_cli_12_02_unreadable_envelope_index_fails(self) -> None:
         """UT-CLI-12.02: base unreadable (permission, mocked on every OS) => ok=false."""
-        # File modes/ACLs are not reliable across OSes and users: make the
-        # open of the base itself fail with a permission error, on every OS.
-        with mock.patch("mailquery.store.shutil.copy2", side_effect=PermissionError("denied")):
+        write_config(self.fx.home, DEFAULT_CONFIG)
+        with mock.patch(
+            "mailquery_plugins.apple_mail.store.shutil.copy2",
+            side_effect=PermissionError("denied"),
+        ):
             payload = self._doctor()
-        by_name = {check["name"]: check for check in payload["checks"]}
-        self.assertFalse(by_name["envelope_index"]["ok"])
-        self.assertIn("E_PERMISSION", by_name["envelope_index"]["detail"])
-        self.assertFalse(by_name["schema"]["ok"])
+        plugin = self._plugin(payload)
+        self.assertFalse(plugin["envelope_index"]["ok"])
+        self.assertIn("permission", plugin["envelope_index"]["detail"])
+        self.assertFalse(plugin["schema"]["ok"])
 
     def test_doctor_tolerates_unexpected_store_errors(self) -> None:
+        write_config(self.fx.home, DEFAULT_CONFIG)
         with (
             mock.patch.object(apple_mail_mod, "detect_version", side_effect=RuntimeError("kaboom")),
             mock.patch.object(apple_mail_mod, "open_store", side_effect=RuntimeError("kaboom")),
         ):
             payload = self._doctor()
-        by_name = {check["name"]: check for check in payload["checks"]}
-        self.assertFalse(by_name["store"]["ok"])
-        self.assertIn("RuntimeError", by_name["store"]["detail"])
-        self.assertFalse(by_name["schema"]["ok"])
+        plugin = self._plugin(payload)
+        self.assertFalse(plugin["store"]["ok"])
+        self.assertIn("RuntimeError", plugin["store"]["detail"])
+        self.assertFalse(plugin["schema"]["ok"])
 
     def test_doctor_envelope_index_preserves_detection_error(self) -> None:
         error = MailqueryError(
@@ -1566,43 +1407,40 @@ class DoctorTests(_CliTestCase):
             "cannot read ~/Library/Mail/PersistenceInfo.plist: permission denied",
             "grant Full Disk Access to the application running mailquery",
         )
+        write_config(self.fx.home, DEFAULT_CONFIG)
         with (
             mock.patch.object(apple_mail_mod, "detect_version", side_effect=error),
             mock.patch.object(apple_mail_mod, "open_store", side_effect=error),
         ):
             payload = self._doctor()
-        by_name = {check["name"]: check for check in payload["checks"]}
-        # The cause stays in the first failing check; dependants are not evaluated.
-        self.assertIn("E_PERMISSION", by_name["store"]["detail"])
-        self.assertFalse(by_name["envelope_index"]["ok"])
-        self.assertEqual(by_name["envelope_index"]["detail"], "not evaluated: store failed")
+        plugin = self._plugin(payload)
+        self.assertIn("E_PERMISSION", plugin["store"]["detail"])
+        self.assertFalse(plugin["envelope_index"]["ok"])
+        self.assertEqual(
+            plugin["envelope_index"]["detail"], "not evaluated: store failed"
+        )
 
-    def test_doctor_without_blocks_lists_every_account_label(self) -> None:
-        # Labels of accounts that have no folders in the store are still listed.
-        from tests.test_config import MISSING_LABEL, _fake_labels
-
+    def test_doctor_plugin_config_resolves_a_label_without_folders(self) -> None:
+        write_config(self.fx.home, f'[scope."apple_mail:{LOCAL_LABEL}"]\n')
         backend = AppleMailBackend(
             mail_root=self.fx.mail_root,
-            labels=_fake_labels(),
+            accounts_db=self.fx.accounts_db,
             tmp_root=self.fx.home / "tmp",
         )
-        exit_code, stdout, _ = self._run_with_backend(["doctor", "--json"], backend)
-        self.assertEqual(exit_code, 0)
-        config = next(c for c in json.loads(stdout)["checks"] if c["name"] == "config")
-        self.assertTrue(config["ok"])
-        self.assertIn("available:", config["detail"])
-        self.assertIn(MISSING_LABEL, config["detail"])
-
-    def _run_with_backend(self, argv, backend):
-        stdout, stderr = io.StringIO(), io.StringIO()
-        with redirect_stdout(stdout), redirect_stderr(stderr):
-            code = cli_mod.main(argv, home=self.fx.home, backend=backend)
-        return code, stdout.getvalue(), stderr.getvalue()
+        exit_code, stdout, stderr = self.run_cli(
+            ["doctor", "--json"],
+            entries=[spy_entry("apple_mail", backend)],
+        )
+        self.assertEqual((exit_code, stderr), (0, ""))
+        payload = json.loads(stdout)
+        config = self._plugin(payload)["config"]
+        self.assertTrue(config["ok"], config)
+        self.assertIn(LOCAL_LABEL, config["detail"])
 
     def test_doctor_reports_invalid_config_but_exits_zero(self) -> None:
         write_config(self.fx.home, "unknown_key = 1\n")
         payload = self._doctor()
-        by_name = {check["name"]: check for check in payload["checks"]}
+        by_name = self._core(payload)
         self.assertFalse(by_name["config"]["ok"])
         self.assertIn("E_CONFIG_INVALID", by_name["config"]["detail"])
 
@@ -1610,22 +1448,13 @@ class DoctorTests(_CliTestCase):
         broken_home = self.fx.root / "broken-home"
         broken_home.write_text("not a directory", encoding="utf-8")
         payload = self._doctor(home=broken_home)
-        by_name = {check["name"]: check for check in payload["checks"]}
+        by_name = self._core(payload)
         self.assertFalse(by_name["home"]["ok"])
         if sys.platform != "win32":
-            # On Windows reading "<file>/config.toml" is "not found", so the
-            # config check legitimately passes there.
             self.assertFalse(by_name["config"]["ok"])
 
     def _home_check(self, home: Path) -> dict:
-        backend = AppleMailBackend(
-            mail_root=self.fx.mail_root,
-            accounts_db=self.fx.accounts_db,
-            tmp_root=home / "tmp",
-        )
-        self.addCleanup(backend.close)
-        checks = cli_mod._collect_doctor_checks(home, backend)
-        return next(check for check in checks if check["name"] == "home")
+        return self._core(self._doctor(home=home))["home"]
 
     def test_ut_cli_13_01_home_with_mode_0755_fails(self) -> None:
         """UT-CLI-13.01: POSIX home 0755 => home ok=false (Windows: writable => ok)."""
@@ -1633,9 +1462,11 @@ class DoctorTests(_CliTestCase):
         home.mkdir()
         if sys.platform != "win32":
             home.chmod(0o755)
-        # Skip the self-repairing chmod so the doctor sees the real mode.
-        with mock.patch.object(cli_mod, "ensure_app_home"):
-            for name in cli_mod.APP_HOME_SUBDIRS:
+        with (
+            mock.patch.object(cli_mod, "ensure_app_home"),
+            mock.patch("mailquery.cli_doctor.ensure_app_home"),
+        ):
+            for name in APP_HOME_SUBDIRS:
                 (home / name).mkdir(mode=0o700, exist_ok=True)
             check = self._home_check(home)
         if sys.platform != "win32":
@@ -1662,184 +1493,9 @@ class DoctorTests(_CliTestCase):
         holder.acquire()
         self.addCleanup(holder.release)
         payload = self._doctor()
-        by_name = {check["name"]: check for check in payload["checks"]}
+        by_name = self._core(payload)
         self.assertFalse(by_name["lock"]["ok"])
         self.assertIn("another", by_name["lock"]["detail"])
-
-
-# --------------------------------------------------------------------------- #
-# UT-DRV-05 — doctor `driver` check (AC-02, AC-18, PRD §12.8)
-# --------------------------------------------------------------------------- #
-
-MACOS_DRIVER_ORDER = [
-    "python", "home", "driver", "store", "envelope_index", "schema",
-    "readonly_strategy", "accounts_db", "config", "state", "lock",
-]
-WINDOWS_DRIVER_ORDER = [
-    "python", "home", "driver", "pywin32", "outlook", "stores",
-    "readonly_strategy", "object_model_guard", "config", "state", "lock",
-]
-
-
-class DriverDoctorTests(_CliTestCase):
-    """UT-DRV-05 — the ``driver`` check of ``doctor`` (AC-02, AC-18)."""
-
-    def _registry(self, *entry_points) -> BackendRegistry:
-        return BackendRegistry(
-            platform=sys.platform,
-            entry_points=[*internal_entry_points(), *entry_points],
-        )
-
-    def _run_doctor(self, registry: BackendRegistry, *, argv=("doctor", "--json"), **kwargs):
-        with mock.patch.object(cli_mod, "BackendRegistry", lambda: registry):
-            return self.run_cli(list(argv), **kwargs)
-
-    def _doctor(self, registry: BackendRegistry | None = None, **kwargs) -> dict:
-        registry = registry if registry is not None else self._registry()
-        exit_code, stdout, stderr = self._run_doctor(registry, **kwargs)
-        self.assertEqual(exit_code, 0, "doctor must always exit 0")
-        self.assertEqual(stderr, "")
-        return self.json_object(stdout)
-
-    @staticmethod
-    def _by_name(payload: dict) -> dict[str, dict]:
-        return {check["name"]: check for check in payload["checks"]}
-
-    @staticmethod
-    def _windows_ordered() -> list[str]:
-        """``_DoctorRun.ordered()`` with the Windows backend checks (platform-independent)."""
-        run = cli_mod._DoctorRun(Path(tempfile.gettempdir()))
-        for name in ("python", "home", "driver"):
-            run.record(name, True, "detail")
-        run.backend_checks = [
-            {"name": name, "ok": True, "detail": "detail"}
-            for name in ("pywin32", "outlook", "stores", "readonly_strategy", "object_model_guard")
-        ]
-        for name in ("config", "state", "lock"):
-            run.record(name, True, "detail")
-        return [check["name"] for check in run.ordered()]
-
-    def _native_detail(self, version: str | None = None) -> str:
-        version = package_version() if version is None else version
-        return (
-            f"apple_mail (api=1; pkg {version}; network=false; readonly=structural; "
-            "body_local=true; attachments=local; native_order=numeric)"
-        )
-
-    def test_ut_drv_05_01_check_order_is_macos_and_windows_with_driver_after_home(self) -> None:
-        """UT-DRV-05.01: `driver` sits after `home` in the macOS and Windows orders."""
-        payload = self._doctor()
-        self.assertEqual([check["name"] for check in payload["checks"]], MACOS_DRIVER_ORDER)
-        self.assertEqual(self._windows_ordered(), WINDOWS_DRIVER_ORDER)
-
-    def test_ut_drv_05_02_detail_lists_api_package_and_capabilities(self) -> None:
-        """UT-DRV-05.02: the detail has api, pkg, network, readonly, body_local, attachments, native_order."""
-        payload = self._doctor()
-        driver = self._by_name(payload)["driver"]
-        self.assertTrue(driver["ok"], driver)
-        self.assertEqual(driver["detail"], self._native_detail() + "; no declared drivers")
-        for token in (
-            "api=1",
-            "pkg ",
-            "network=false",
-            "readonly=structural",
-            "body_local=true",
-            "attachments=local",
-            "native_order=numeric",
-        ):
-            self.assertIn(token, driver["detail"])
-
-        # A prefixed native block keeps the native entry and drops the suffix.
-        write_config(self.fx.home, PREFIXED_CONFIG)
-        driver = self._by_name(self._doctor())["driver"]
-        self.assertTrue(driver["ok"], driver)
-        self.assertEqual(driver["detail"], self._native_detail())
-        self.assertNotIn("no declared drivers", driver["detail"])
-
-    def test_ut_drv_05_03_incompatible_declared_driver_fails_and_blocks_config(self) -> None:
-        """UT-DRV-05.03: an incompatible declared driver ⇒ ok=false with reason/hint; config not evaluated."""
-        registry = self._registry(
-            FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin_class(plugin_api=2))
-        )
-        write_config(self.fx.home, f'[scope."{PLUGIN_DRIVER}:work"]\n')
-        payload = self._doctor(registry)
-        checks = self._by_name(payload)
-        driver = checks["driver"]
-        self.assertFalse(driver["ok"])
-        self.assertIn("E_PLUGIN_INCOMPATIBLE", driver["detail"])
-        self.assertIn("expected 1, found 2", driver["detail"])
-        self.assertIn("(hint: ", driver["detail"])
-        self.assertFalse(checks["config"]["ok"])
-        self.assertEqual(checks["config"]["detail"], "not evaluated: driver failed")
-
-    def test_ut_drv_05_04_invalid_config_validates_only_the_native_driver(self) -> None:
-        """UT-DRV-05.04: invalid config.toml ⇒ native only plus `declared drivers: unknown (config failed)`."""
-        write_config(self.fx.home, "unknown_key = 1\n")
-        payload = self._doctor()
-        checks = self._by_name(payload)
-        self.assertTrue(checks["driver"]["ok"], checks["driver"])
-        self.assertEqual(
-            checks["driver"]["detail"],
-            self._native_detail() + "; declared drivers: unknown (config failed)",
-        )
-        self.assertFalse(checks["config"]["ok"])
-        self.assertIn("E_CONFIG_INVALID", checks["config"]["detail"])
-
-    def test_ut_drv_05_05_no_config_or_no_blocks_lists_no_declared_drivers(self) -> None:
-        """UT-DRV-05.05: no config.toml or no blocks ⇒ native + `no declared drivers`."""
-        expected = self._native_detail() + "; no declared drivers"
-        self.assertEqual(self._by_name(self._doctor())["driver"]["detail"], expected)
-        write_config(self.fx.home, "# template only\n")
-        self.assertEqual(self._by_name(self._doctor())["driver"]["detail"], expected)
-
-    def test_ut_drv_05_06_several_drivers_are_all_listed(self) -> None:
-        """UT-DRV-05.06: native + plugin are listed; a failing one fails the check."""
-        write_config(
-            self.fx.home,
-            f'[scope."{PLUGIN_DRIVER}:work"]\n\n[scope."{ICLOUD_LABEL}"]\n',
-        )
-        registry = self._registry(FakeEntryPoint(PLUGIN_DRIVER, plugin=FakePluginBackend()))
-        checks = self._by_name(self._doctor(registry))
-        self.assertTrue(checks["driver"]["ok"], checks["driver"])
-        self.assertEqual(
-            checks["driver"]["detail"],
-            self._native_detail()
-            + f"; {PLUGIN_DRIVER} (api=1; pkg {PLUGIN_VERSION}; network=true; "
-            "readonly=promise; body_local=false; attachments=remote; native_order=text)",
-        )
-        self.assertTrue(checks["config"]["ok"], checks["config"])
-
-        broken = self._registry(
-            FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin_class(plugin_api=2))
-        )
-        checks = self._by_name(self._doctor(broken))
-        self.assertFalse(checks["driver"]["ok"])
-        self.assertIn("apple_mail (api=1;", checks["driver"]["detail"])
-        self.assertIn("E_PLUGIN_INCOMPATIBLE", checks["driver"]["detail"])
-        self.assertEqual(checks["config"]["detail"], "not evaluated: driver failed")
-
-    def test_ut_drv_05_07_driver_failure_wins_over_the_backend_dependency(self) -> None:
-        """UT-DRV-05.07: driver and schema fail together ⇒ config reports `not evaluated: driver failed`."""
-        write_config(self.fx.home, f'[scope."{PLUGIN_DRIVER}:work"]\n')
-        registry = self._registry(
-            FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin_class(plugin_api=2))
-        )
-        with mock.patch.object(apple_mail_mod, "open_store", side_effect=RuntimeError("kaboom")):
-            payload = self._doctor(registry)
-        checks = self._by_name(payload)
-        self.assertFalse(checks["driver"]["ok"])
-        self.assertFalse(checks["schema"]["ok"])
-        self.assertFalse(checks["config"]["ok"])
-        self.assertEqual(checks["config"]["detail"], "not evaluated: driver failed")
-
-    def test_ut_drv_05_08_driver_is_third_in_both_platform_orders(self) -> None:
-        """UT-DRV-05.08: `driver` is exactly at position 3 on macOS and on Windows."""
-        payload = self._doctor()
-        names = [check["name"] for check in payload["checks"]]
-        self.assertEqual(names.index("driver"), 2)
-        self.assertEqual(MACOS_DRIVER_ORDER.index("driver"), 2)
-        self.assertEqual(WINDOWS_DRIVER_ORDER.index("driver"), 2)
-        self.assertEqual(self._windows_ordered().index("driver"), 2)
 
 
 # --------------------------------------------------------------------------- #
@@ -1851,9 +1507,11 @@ class EndToEndContractTests(_CliTestCase):
     """Runs the real command functions against the synthetic fixture store."""
 
     def _require_store(self) -> None:
-        from mailquery.store import open_store
+        from mailquery_plugins.apple_mail.store import open_store
 
-        store = open_store(self.fx.mail_root, tmp_root=self.fx.root / "tmp")
+        store = open_store(
+            mail_root=self.fx.mail_root, tmp_root=self.fx.root / "tmp"
+        )
         try:
             store.close()
         except Exception:  # noqa: BLE001 - best effort cleanup
@@ -1891,7 +1549,8 @@ class EndToEndContractTests(_CliTestCase):
         self._insert_candidate_rows(130)
         write_config(
             self.fx.home,
-            f'[commands.search]\nmax_scan = 100\n\n[scope."{ICLOUD_LABEL}"]\n',
+            f'[commands.search]\nmax_scan = 100\n\n'
+            f'[scope."apple_mail:{ICLOUD_LABEL}"]\n',
         )
         payload = self.assert_error(
             4,
@@ -1899,7 +1558,7 @@ class EndToEndContractTests(_CliTestCase):
             "E_SCAN_TOO_LARGE",
             "search",
         )
-        self.assertIn("--since", payload["error"]["hint"])
+        self.assertIn("--since", payload["hint"])
 
     def _insert_candidate_rows(self, count: int) -> None:
         """Add ``count`` recent INBOX rows to the fixture (enough to exceed max_scan)."""
@@ -1967,12 +1626,14 @@ class EndToEndContractTests(_CliTestCase):
             "E_BAD_TIME",
             "search",
         )
-        self.assertIn("ISO 8601", payload["error"]["hint"])
+        self.assertIn("ISO 8601", payload["hint"])
 
     def test_show_returns_the_message_payload(self) -> None:
         self._require_store()
         write_config(self.fx.home, DEFAULT_CONFIG)
-        exit_code, stdout, stderr = self.run_cli(["show", "83143", "--fields", "all"])
+        exit_code, stdout, stderr = self.run_cli(
+            ["show", prefixed_uid(83143), "--fields", "all"]
+        )
         self.assertEqual(exit_code, 0)
         self.assertEqual(stderr, "")
         payload = self.json_object(stdout)
@@ -1981,12 +1642,14 @@ class EndToEndContractTests(_CliTestCase):
         self.assertEqual(message["uid"], prefixed_uid(83143))
         self.assertIn("headers", message)
         self.assertIn("source", message)
-        self.assertIn("emlx_path", message["source"])
+        self.assertIn("location", message["source"])
 
     def test_unknown_uid_show_is_a_usage_error(self) -> None:
         self._require_store()
         write_config(self.fx.home, DEFAULT_CONFIG)
-        self.assert_error(2, self.run_cli(["show", "123"]), "E_USAGE", "show")
+        self.assert_error(
+            2, self.run_cli(["show", prefixed_uid(123)]), "E_USAGE", "show"
+        )
 
 
 if __name__ == "__main__":
@@ -2004,24 +1667,32 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 _LAUNCHER = r"""
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 from mailquery import cli
+from mailquery.backends.registry import BackendRegistry
 from mailquery.errors import MailqueryError
+from tests.fixtures.plugin_harness import apple_mail_entry
 
 mode, root = sys.argv[1], Path(sys.argv[2])
-kwargs = dict(home=root / "home", mail_root=root / "Mail",
-              accounts_db=root / "Library" / "Accounts" / "Accounts4.sqlite")
+home = root / "home"
+fixture = SimpleNamespace(
+    mail_root=root / "Mail",
+    accounts_db=root / "Library" / "Accounts" / "Accounts4.sqlite",
+)
+registry = BackendRegistry(entry_points=[apple_mail_entry(fixture)])
 argv = sys.argv[3:]
-if mode == "ok":
-    payload = {"messages": [{"subject": "Año á \U0001f600"}], "warnings": []}
-    with mock.patch.object(cli, "_execute", return_value=payload):
-        code = cli.main(argv, **kwargs)
-elif mode == "error":
-    error = MailqueryError("E_USAGE", "carpeta ñandú \U0001f600", "pista á")
-    with mock.patch.object(cli, "_execute", side_effect=error):
-        code = cli.main(argv, **kwargs)
-else:
-    code = cli.main(argv, **kwargs)
+with mock.patch.object(cli, "BackendRegistry", lambda *a, **k: registry):
+    if mode == "ok":
+        payload = {"messages": [{"subject": "Año á \U0001f600"}], "warnings": []}
+        with mock.patch.object(cli, "_execute", return_value=payload):
+            code = cli.main(argv, home=home)
+    elif mode == "error":
+        error = MailqueryError("E_USAGE", "carpeta ñandú \U0001f600", "pista á")
+        with mock.patch.object(cli, "_execute", side_effect=error):
+            code = cli.main(argv, home=home)
+    else:
+        code = cli.main(argv, home=home)
 sys.exit(code)
 """
 
@@ -2064,7 +1735,8 @@ class PipeEncodingTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2, result.stderr)
         self.assertIn(_ERROR_MESSAGE.encode("utf-8"), result.stdout)
         self.assertIn(
-            f"mailquery: E_USAGE: {_ERROR_MESSAGE}\n".encode("utf-8"), result.stderr
+            f"mailquery: core [E_USAGE]: {_ERROR_MESSAGE}\n".encode("utf-8"),
+            result.stderr,
         )
         self.assertIn("mailquery: hint: pista á\n".encode("utf-8"), result.stderr)
 
@@ -2118,8 +1790,8 @@ _NO_RETRY_HINT = (
 _DATA_COMMANDS = (
     ("search", "--since", "1y",),
     ("new",),
-    ("show", "83143"),
-    ("attachment", "83143", "--all"),
+    ("show", "apple_mail:83143"),
+    ("attachment", "apple_mail:83143", "--all"),
     ("mailboxes",),
 )
 
@@ -2231,9 +1903,9 @@ class LockRetryCommandTests(_CliTestCase):
         elapsed = time.perf_counter() - started
 
         payload = self.assert_error(5, result, "E_LOCKED", "search")
-        self.assertEqual(payload["error"]["message"], _LOCKED_MESSAGE)
+        self.assertEqual(error_message(payload), _LOCKED_MESSAGE)
         self.assertEqual(
-            payload["error"]["hint"],
+            payload["hint"],
             f"still held after 2 retries: {self.lock_path()}; retry later "
             "([runtime.lock] in ~/.mailquery/config.toml sets the retries)",
         )
@@ -2251,8 +1923,8 @@ class LockRetryCommandTests(_CliTestCase):
         elapsed = time.perf_counter() - started
 
         payload = self.assert_error(5, result, "E_LOCKED", "search")
-        self.assertEqual(payload["error"]["message"], _LOCKED_MESSAGE)
-        self.assertEqual(payload["error"]["hint"], _NO_RETRY_HINT)
+        self.assertEqual(error_message(payload), _LOCKED_MESSAGE)
+        self.assertEqual(payload["hint"], _NO_RETRY_HINT)
         self.assertEqual(record["sleeps"], [])
         self.assertLess(elapsed, 5.0, f"E_LOCKED after {elapsed:.3f} s")
 
@@ -2291,7 +1963,7 @@ class LockRetryCommandTests(_CliTestCase):
                 with mock.patch.object(cli_mod, "RunLock", lock_mock):
                     result = self.run_cli(list(argv))
                 payload = self.assert_error(2, result, "E_CONFIG_INVALID", argv[0])
-                self.assertIn("0..10", payload["error"]["hint"])
+                self.assertIn("0..10", payload["hint"])
                 lock_mock.assert_not_called()
 
     def test_ut_cli_15_06_doctor_lock_check_never_pauses(self) -> None:
@@ -2310,7 +1982,7 @@ class LockRetryCommandTests(_CliTestCase):
                     write_config(self.fx.home, text)
                 factory, record = self.recording_lock()
                 started = time.perf_counter()
-                with mock.patch.object(cli_mod, "RunLock", factory):
+                with mock.patch("mailquery.cli_doctor.RunLock", factory):
                     exit_code, stdout, stderr = self.run_cli(["doctor", "--json"])
                 elapsed = time.perf_counter() - started
                 self.assertEqual((exit_code, stderr), (0, ""))
@@ -2426,10 +2098,6 @@ _DISABLED_CONFIG = _attachment_scope(extra="[commands.attachments]\nenabled = fa
 class AttachmentTestBase(_CliTestCase):
     """Shared helpers for the attachment command and ``show.attachments`` cases."""
 
-    def setUp(self) -> None:
-        super().setUp()
-        self.addCleanup(cli_mod._close_logging_handlers)
-
     def attachment_backend(self, **kwargs):
         return FakeAttachmentBackend(**kwargs)
 
@@ -2437,14 +2105,19 @@ class AttachmentTestBase(_CliTestCase):
         if config is not None:
             write_config(self.fx.home, config)
         backend = backend if backend is not None else self.attachment_backend()
-        return self.run_cli(argv, backend=backend)
+        return self.run_cli(argv, entries=[spy_entry(backend.driver, backend)])
 
     def show_payload(self, backend=None, *, config_text=None, native_uid=None):
         write_config(self.fx.home, config_text or _ATTACHMENT_CONFIG)
-        config = cli_mod.load_config(self.fx.home, registry=BackendRegistry())
         backend = backend if backend is not None else self.attachment_backend()
+        registry = BackendRegistry(
+            entry_points=[spy_entry(backend.driver, backend)]
+        )
+        config = cli_mod.load_config(self.fx.home, registry=registry)
         uid = backend.native_uid if native_uid is None else native_uid
-        result = search_module.run_show(backend, config, uid, driver=backend.driver)
+        result = search_module.run_show(
+            config, uid, driver=backend.driver, registry=registry
+        )
         return {
             "messages": [result["message"]],
             "failed": [],
@@ -2467,19 +2140,15 @@ class AttachmentTestBase(_CliTestCase):
         return FakeAttachmentBackend(**kwargs)
 
     def plugin_registry(self, backend):
-        entry = FakeEntryPoint(ATTACHMENT_PLUGIN_DRIVER, plugin=backend)
-        registry = BackendRegistry(
-            platform=sys.platform,
-            entry_points=[*internal_entry_points(), entry],
-        )
+        entry = spy_entry(ATTACHMENT_PLUGIN_DRIVER, backend)
+        registry = fixture_registry(self.fx, entry)
         return entry, registry
 
     def run_plugin(self, argv, backend, *, config=None):
         entry, registry = self.plugin_registry(backend)
         if config is not None:
             write_config(self.fx.home, config)
-        with mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry):
-            result = self.run_cli(argv)
+        result = self.run_cli(argv, registry=registry)
         return entry, result
 
     def log_text(self) -> str:
@@ -2563,10 +2232,7 @@ class AttachmentShowTests(AttachmentTestBase):
     def test_ut_atc_01_06_smime_returns_empty_and_keeps_the_body_warning(self) -> None:
         """UT-ATC-01.06: S/MIME ⇒ [] without W_ATTACHMENTS_UNAVAILABLE, keeping W_BODY_*."""
         backend = self.attachment_backend(
-            attachments_error=MailqueryError(
-                "E_ATTACHMENT_UNREADABLE",
-                "attachments of message apple_mail:83143 are S/MIME protected",
-            ),
+            attachments_error=PluginError(Reason.SMIME),
             body_readable=False,
             body_warnings=[
                 "W_BODY_UNREADABLE: S/MIME encrypted content is not supported"
@@ -2667,7 +2333,7 @@ class AttachmentArgumentTests(AttachmentTestBase):
                     2, self.run_attachment(argv), "E_USAGE", "attachment"
                 )
                 self.assertEqual(
-                    payload["error"]["message"],
+                    error_message(payload),
                     "attachment requires exactly one of --index or --all",
                 )
 
@@ -2684,7 +2350,7 @@ class AttachmentArgumentTests(AttachmentTestBase):
                     "attachment",
                 )
                 self.assertEqual(
-                    payload["error"]["message"],
+                    error_message(payload),
                     f"invalid --index {value}: expected a positive integer (1 or greater)",
                 )
 
@@ -2702,7 +2368,11 @@ class AttachmentArgumentTests(AttachmentTestBase):
                     backend = self.attachment_backend()
                     payload = self.assert_error(
                         2,
-                        self.run_cli(argv, home=missing_home, backend=backend),
+                        self.run_cli(
+                            argv,
+                            home=missing_home,
+                            entries=[spy_entry(backend.driver, backend)],
+                        ),
                         expected,
                         argv[0],
                     )
@@ -2723,7 +2393,7 @@ class AttachmentArgumentTests(AttachmentTestBase):
             "E_CONFIG_INVALID",
             "attachment",
         )
-        self.assertTrue(payload["error"]["hint"])
+        self.assertTrue(payload["hint"])
         payload = self.assert_error(
             2,
             self.run_attachment(
@@ -2734,7 +2404,7 @@ class AttachmentArgumentTests(AttachmentTestBase):
             "E_DRIVER_UNKNOWN",
             "attachment",
         )
-        self.assertIn("nope", payload["error"]["message"])
+        self.assertIn("nope", error_message(payload))
 
     def test_ut_atc_02_05_enabled_false_is_rejected_before_the_store(self) -> None:
         """UT-ATC-02.05: ``enabled = false`` ⇒ E_ATTACHMENTS_DISABLED (exit 2) before the store."""
@@ -2747,7 +2417,7 @@ class AttachmentArgumentTests(AttachmentTestBase):
             "E_ATTACHMENTS_DISABLED",
             "attachment",
         )
-        self.assertIn("[commands.attachments].enabled", payload["error"]["hint"])
+        self.assertIn("[commands.attachments].enabled", payload["hint"])
         self.assertNotIn("find_message", backend.calls)
         # show is not affected.
         with mock.patch.object(
@@ -2761,7 +2431,9 @@ class AttachmentArgumentTests(AttachmentTestBase):
             },
         ) as show_mock:
             code, stdout, _ = self.run_attachment(
-                ["show", "83143"], backend, config=_DISABLED_CONFIG
+                ["show", f"apple_mail:{ATTACHMENT_NATIVE_UID}"],
+                backend,
+                config=_DISABLED_CONFIG,
             )
         self.assertEqual(code, 0)
         self.assertTrue(self.json_object(stdout)["ok"])
@@ -2783,7 +2455,7 @@ class AttachmentArgumentTests(AttachmentTestBase):
             "E_ACCOUNT_NOT_IN_SCOPE",
             "attachment",
         )
-        self.assertIn("config.toml", payload["error"]["hint"])
+        self.assertIn("config.toml", payload["hint"])
         self.assertEqual(entry.load_calls, 0, "the undeclared driver must not be loaded")
         self.assertEqual(backend.calls, [])
 
@@ -2798,15 +2470,25 @@ class AttachmentArgumentTests(AttachmentTestBase):
             "E_ATTACHMENT_UNAVAILABLE",
             "attachment",
         )
-        self.assertIn("unsupported", payload["error"]["hint"].lower() + payload["error"]["message"].lower())
+        self.assertIn("unsupported", payload["hint"].lower() + error_message(payload).lower())
         self.assertNotIn("find_message", backend.calls)
         self.assertNotIn("attachments", backend.calls)
 
-    def test_ut_atc_02_08_legacy_unprefixed_uid_is_accepted(self) -> None:
-        """UT-ATC-02.08: a legacy unprefixed uid resolves with the native driver and is emitted prefixed."""
+    def test_ut_atc_02_08_unprefixed_uid_is_rejected(self) -> None:
+        """UT-ATC-02.08: an unprefixed uid is E_USAGE; a prefixed uid is emitted prefixed."""
         backend = self.attachment_backend()
+        payload = self.assert_error(
+            2,
+            self.run_attachment(
+                ["attachment", str(ATTACHMENT_NATIVE_UID), "--index", "1"], backend
+            ),
+            "E_USAGE",
+            "attachment",
+        )
+        self.assertIn("expected '<driver>:<native_id>'", error_message(payload))
         code, stdout, _ = self.run_attachment(
-            ["attachment", str(ATTACHMENT_NATIVE_UID), "--index", "1"], backend
+            ["attachment", f"apple_mail:{ATTACHMENT_NATIVE_UID}", "--index", "1"],
+            backend,
         )
         self.assertEqual(code, 0)
         payload = self.json_object(stdout)
@@ -2821,7 +2503,7 @@ class AttachmentArgumentTests(AttachmentTestBase):
             account_label="PST (Fake)",
         )
         code, stdout, _ = self.run_attachment(
-            ["attachment", "k3f9q2m7xa", "--index", "1"],
+            ["attachment", "outlook:k3f9q2m7xa", "--index", "1"],
             outlook_backend,
             config=_attachment_scope(driver="outlook", account="PST (Fake)"),
         )
@@ -2845,7 +2527,7 @@ class AttachmentArgumentTests(AttachmentTestBase):
             "E_USAGE",
             "attachment",
         )
-        self.assertIn("out of range", payload["error"]["message"])
+        self.assertIn("out of range", error_message(payload))
         # Row 4 (enabled) before row 5 (capabilities).
         capabilities = {"network": False, "readonly": "structural", "body_local": True,
                         "attachments": "none", "native_order": "numeric"}
@@ -2860,9 +2542,7 @@ class AttachmentArgumentTests(AttachmentTestBase):
         )
         # Row 8 (S/MIME) before row 10 (index range).
         backend = self.attachment_backend(
-            attachments_error=MailqueryError(
-                "E_ATTACHMENT_UNREADABLE", "message is S/MIME protected"
-            )
+            attachments_error=PluginError(Reason.SMIME)
         )
         self.assert_error(
             3,
@@ -2898,25 +2578,30 @@ class AttachmentValidationTests(AttachmentTestBase):
             "attachment",
         )
         self.assertEqual(
-            payload["error"]["message"], f"message uid {self.UID} was not found"
+            error_message(payload), f"message uid {self.UID} was not found"
         )
-        self.assertIn("mailquery search", payload["error"]["hint"])
+        self.assertIn("mailquery search", payload["hint"])
         self.assertIn("find_message", backend.calls)
         # show keeps its own message for the same condition.
         payload = self.assert_error(
             2,
-            self.run_attachment(["show", str(ATTACHMENT_NATIVE_UID)], backend),
+            self.run_attachment(
+                ["show", f"apple_mail:{ATTACHMENT_NATIVE_UID}"], backend
+            ),
             "E_USAGE",
             "show",
         )
-        self.assertIn("was not found", payload["error"]["message"])
+        self.assertIn("was not found", error_message(payload))
         # A legacy integer uid (UT-CLI-07.03, absorbed): 0 is an integer that is
         # simply not found; it is not an invalid uid.
         payload = self.assert_error(
-            2, self.run_attachment(["show", "0"], backend), "E_USAGE", "show"
+            2,
+            self.run_attachment(["show", "apple_mail:0"], backend),
+            "E_USAGE",
+            "show",
         )
-        self.assertIn("was not found", payload["error"]["message"])
-        self.assertNotIn("invalid uid", payload["error"]["message"])
+        self.assertIn("was not found", error_message(payload))
+        self.assertNotIn("invalid uid", error_message(payload))
 
     def test_ut_atc_03_02_message_without_attachments_is_usage(self) -> None:
         """UT-ATC-03.02: no attachments (no S/MIME signal) ⇒ E_USAGE "has no attachments"."""
@@ -2928,15 +2613,13 @@ class AttachmentValidationTests(AttachmentTestBase):
             "attachment",
         )
         self.assertEqual(
-            payload["error"]["message"], f"message {self.UID} has no attachments"
+            error_message(payload), f"message {self.UID} has no attachments"
         )
 
     def test_ut_atc_03_03_smime_before_the_empty_list_check(self) -> None:
         """UT-ATC-03.03: an S/MIME/unreadable signal wins over "0 attachments" (exit 3)."""
-        for error in (
-            MailqueryError("E_ATTACHMENT_UNREADABLE", "message is S/MIME protected"),
-        ):
-            with self.subTest(error=error.message):
+        for error in (PluginError(Reason.SMIME),):
+            with self.subTest(error=str(error)):
                 backend = self.attachment_backend(
                     attachments=[], attachments_error=error
                 )
@@ -2948,7 +2631,7 @@ class AttachmentValidationTests(AttachmentTestBase):
                     "E_ATTACHMENT_UNREADABLE",
                     "attachment",
                 )
-                self.assertNotIn("has no attachments", payload["error"]["message"])
+                self.assertNotIn("has no attachments", error_message(payload))
 
     def test_ut_atc_03_04_index_out_of_range_text(self) -> None:
         """UT-ATC-03.04: ``--index N > M`` ⇒ the PRD §12.5 example G message and hint."""
@@ -2960,12 +2643,12 @@ class AttachmentValidationTests(AttachmentTestBase):
             "attachment",
         )
         self.assertEqual(
-            payload["error"]["message"],
+            error_message(payload),
             f"attachment index 9 is out of range: message {self.UID} has "
             "3 attachment(s) (valid: 1..3)",
         )
         self.assertEqual(
-            payload["error"]["hint"],
+            payload["hint"],
             f"run `mailquery show {self.UID}` to list the attachment indexes",
         )
 
@@ -3003,8 +2686,8 @@ class AttachmentValidationTests(AttachmentTestBase):
             "E_ATTACHMENT_UNAVAILABLE",
             "attachment",
         )
-        self.assertIn("attachment 1", payload["error"]["message"])
-        self.assertNotIn("attachment 2", payload["error"]["message"])
+        self.assertIn("attachment 1", error_message(payload))
+        self.assertNotIn("attachment 2", error_message(payload))
         self.assertFalse((self.fx.home / "attachments").exists())
 
     def test_ut_atc_03_07_unrequested_attachments_are_not_evaluated(self) -> None:
@@ -3020,49 +2703,31 @@ class AttachmentValidationTests(AttachmentTestBase):
         self.assertEqual(set(backend.stream_calls), {2})
 
 
-class _MessageNotFoundBackend(FakeAttachmentBackend):
-    """Attachment double whose ``find_message`` reports a driver-known miss."""
-
-    def __init__(self, hint: str = "", **kwargs) -> None:
-        super().__init__(**kwargs)
-        self.hint = hint
-
-    def find_message(self, uid):
-        self.calls.append("find_message")
-        raise MessageNotFound(self.hint)
-
-
 class MessageNotFoundHintTests(AttachmentTestBase):
-    """The not-found hint of a driver keeps the command's not-found error."""
+    """The not-found hint a driver declares reaches the ``show`` error."""
 
     HINT = "run `mailquery search` again: the message may have moved"
 
-    def test_driver_not_found_hint_reaches_show_and_attachment(self) -> None:
+    def test_driver_not_found_hint_reaches_show(self) -> None:
         write_config(self.fx.home, _ATTACHMENT_CONFIG)
-        commands = (
-            (["show", str(ATTACHMENT_NATIVE_UID)], "show"),
-            (
-                ["attachment", f"apple_mail:{ATTACHMENT_NATIVE_UID}", "--index", "1"],
-                "attachment",
-            ),
+        argv = ["show", f"apple_mail:{ATTACHMENT_NATIVE_UID}"]
+        plain = self.assert_error(
+            2,
+            self.run_attachment(argv, FakeAttachmentBackend(missing=True)),
+            "E_USAGE",
+            "show",
         )
-        for argv, command in commands:
-            with self.subTest(command=command):
-                plain = self.assert_error(
-                    2,
-                    self.run_attachment(argv, FakeAttachmentBackend(missing=True)),
-                    "E_USAGE",
-                    command,
-                )
-                hinted = self.assert_error(
-                    2,
-                    self.run_attachment(argv, _MessageNotFoundBackend(self.HINT)),
-                    "E_USAGE",
-                    command,
-                )
-                self.assertEqual(hinted["error"]["message"], plain["error"]["message"])
-                self.assertEqual(hinted["error"]["hint"], self.HINT)
-                self.assertNotEqual(plain["error"]["hint"], self.HINT)
+        hinted_backend = FakeAttachmentBackend(missing=True)
+        hinted_backend.not_found_hint = self.HINT
+        hinted = self.assert_error(
+            2,
+            self.run_attachment(argv, hinted_backend),
+            "E_USAGE",
+            "show",
+        )
+        self.assertEqual(error_message(hinted), error_message(plain))
+        self.assertEqual(hinted["hint"], self.HINT)
+        self.assertNotEqual(plain["hint"], self.HINT)
 
 
 class AttachmentJsonCacheTests(AttachmentTestBase):
@@ -3151,12 +2816,12 @@ class AttachmentJsonCacheTests(AttachmentTestBase):
             "attachment",
         )
         self.assertEqual(
-            payload["error"]["message"],
+            error_message(payload),
             f"message {self.UID} was blocked: attachment 2 ('factura.pdf.exe') "
             "has a dangerous filename pattern",
         )
         self.assertEqual(
-            payload["error"]["hint"],
+            payload["hint"],
             "notify the user to inspect the message and its attachments in the "
             "email client at their own risk; do not retry the same request",
         )
@@ -3202,7 +2867,7 @@ class AttachmentJsonCacheTests(AttachmentTestBase):
                         code_name,
                         "attachment",
                     )
-                self.assertTrue(payload["error"]["hint"])
+                self.assertTrue(payload["hint"])
                 self.assertFalse((self.fx.home / "attachments").exists())
 
 
@@ -3224,7 +2889,9 @@ class AttachmentConfigTests(AttachmentTestBase):
         )
         self.assertNotIn("find_message", backend.calls)
         code, stdout, _ = self.run_attachment(
-            ["show", str(ATTACHMENT_NATIVE_UID)], backend, config=_DISABLED_CONFIG
+            ["show", f"apple_mail:{ATTACHMENT_NATIVE_UID}"],
+            backend,
+            config=_DISABLED_CONFIG,
         )
         self.assertEqual(code, 0)
         self.assertTrue(self.json_object(stdout)["ok"])
@@ -3266,7 +2933,7 @@ class AttachmentConfigTests(AttachmentTestBase):
             "E_ATTACHMENT_TOO_LARGE",
             "attachment",
         )
-        self.assertIn("max_file_size_mb=1", payload["error"]["message"])
+        self.assertIn("max_file_size_mb=1", error_message(payload))
         self.assertFalse((self.fx.home / "attachments").exists())
 
 
@@ -3299,8 +2966,8 @@ class AttachmentReasonTests(AttachmentTestBase):
                     "E_ATTACHMENT_UNAVAILABLE",
                     "attachment",
                 )
-                self.assertIn(fragment, payload["error"]["message"])
-                self.assertTrue(payload["error"]["hint"])
+                self.assertIn(fragment, error_message(payload))
+                self.assertTrue(payload["hint"])
                 self.assertFalse((self.fx.home / "attachments").exists())
 
     def test_ut_atc_06_02_unreadable_never_becomes_no_attachments(self) -> None:
@@ -3308,9 +2975,7 @@ class AttachmentReasonTests(AttachmentTestBase):
         # Message-level signal: attachments() raises the protocol error.
         backend = self.attachment_backend(
             attachments=[],
-            attachments_error=MailqueryError(
-                "E_ATTACHMENT_UNREADABLE", "message is S/MIME protected"
-            ),
+            attachments_error=PluginError(Reason.SMIME),
         )
         self.assert_error(
             3,
@@ -3386,11 +3051,11 @@ class AttachmentTimeoutTests(AttachmentTestBase):
                 "attachment",
             )
         self.assertEqual(
-            payload["error"]["hint"],
+            payload["hint"],
             "raise [commands.attachments].timeout_seconds in ~/.mailquery/config.toml if the "
             'driver is slow; run "mailquery doctor" and do not retry in a loop',
         )
-        self.assertIn("did not respond within the timeout", payload["error"]["message"])
+        self.assertIn("did not respond within the timeout", error_message(payload))
         self.assertFalse((self.fx.home / "attachments").exists())
         staging = self.fx.home / "tmp" / "staging"
         self.assertFalse(staging.exists() and any(staging.iterdir()))
@@ -3452,13 +3117,13 @@ class AttachmentLogTests(AttachmentTestBase):
                 self.assertNotIn(forbidden, log)
 
     def test_ut_atc_08_03_event_start_is_preserved(self) -> None:
-        """UT-ATC-08.03: ``event=start`` keeps command, backend and drivers."""
+        """UT-ATC-08.03: ``event=start`` keeps the command and declared drivers."""
         self.run_attachment(
             ["attachment", self.UID, "--index", "1"], self.attachment_backend()
         )
         log = self.log_text()
         self.assertIn(
-            "event=start command=attachment backend=apple_mail drivers=apple_mail",
+            "event=start command=attachment drivers=apple_mail",
             log,
         )
 
@@ -3531,7 +3196,7 @@ class AttachmentPluginTests(AttachmentTestBase):
         code, stdout, _ = result
         payload = self.json_object(stdout)
         self.assertEqual(code, 3)
-        self.assertEqual(payload["error"]["code"], "E_ATTACHMENT_UNAVAILABLE")
+        self.assertEqual(payload["code"], "E_ATTACHMENT_UNAVAILABLE")
         self.assertNotIn("find_message", backend.calls)
 
 
@@ -3586,30 +3251,34 @@ class ShowManyUidsTests(_CliTestCase):
         failure = payload["failed"][0]
         single = self.assert_error(2, self.run_show(self.C), "E_USAGE", "show")
         self.assertEqual(failure["uid"], self.C)
-        self.assertEqual(failure["code"], single["error"]["code"])
-        self.assertEqual(failure["message"], single["error"]["message"])
-        self.assertEqual(failure["hint"], single["error"]["hint"])
+        self.assertEqual(failure["code"], single["code"])
+        self.assertEqual(failure["message"], error_message(single))
+        self.assertEqual(failure["hint"], single["hint"])
         self.assertEqual(payload["not_delivered"], [])
 
     def test_ut_cli_16_02_lock_and_driver_opened_once(self) -> None:
         """UT-CLI-16.02: three uids take the lock once and open the driver once."""
         locks: list[object] = []
         real_lock = cli_mod.RunLock
+        real_open = BackendRegistry.open
+        opened: list[str] = []
 
         def counting_lock(*args, **kwargs):
             instance = real_lock(*args, **kwargs)
             locks.append(instance)
             return instance
 
+        def counting_open(registry, driver, *, context=None):
+            opened.append(driver)
+            return real_open(registry, driver, context=context)
+
         with (
             mock.patch.object(cli_mod, "RunLock", counting_lock),
-            mock.patch.object(
-                cli_mod, "get_backend", wraps=cli_mod.get_backend
-            ) as backend_factory,
+            mock.patch.object(BackendRegistry, "open", counting_open),
         ):
             payload = self.ok(self.A, self.B, prefixed_uid(83150))
         self.assertEqual(len(locks), 1)
-        self.assertEqual(backend_factory.call_count, 1)
+        self.assertEqual(opened, ["apple_mail"])
         self.assertEqual(len(payload["messages"]), 3)
 
     def test_ut_cli_16_03_uids_between_the_options(self) -> None:
@@ -3649,12 +3318,12 @@ class ShowManyUidsTests(_CliTestCase):
         """UT-CLI-16.05: ``show C`` keeps its error object and exit; ``show C D`` gives C's."""
         payload = self.assert_error(2, self.run_show(self.C), "E_USAGE", "show")
         self.assertEqual(
-            payload["error"]["message"], f"message uid '{self.C}' was not found"
+            error_message(payload), f"message uid '{self.C}' was not found"
         )
-        self.assertIsInstance(payload["error"]["hint"], str)
+        self.assertIsInstance(payload["hint"], str)
         self.assertNotIn("messages", payload)
         second = self.assert_error(2, self.run_show(self.C, self.D), "E_USAGE", "show")
-        self.assertEqual(second["error"], payload["error"])
+        self.assertEqual(second["errors"], payload["errors"])
 
     def test_ut_cli_16_06_more_than_fifty_uids(self) -> None:
         """UT-CLI-16.06: 51 uids fail before the home exists, also with 50 repeats."""
@@ -3669,15 +3338,15 @@ class ShowManyUidsTests(_CliTestCase):
             "show",
         )
         self.assertEqual(
-            payload["error"]["message"],
+            error_message(payload),
             "show accepts at most 50 uids, got 51",
         )
-        self.assertEqual(payload["error"]["hint"], "split the uids into several calls")
+        self.assertEqual(payload["hint"], "split the uids into several calls")
         self.assertFalse(unused_home.exists())
         repeated = self.assert_error(
             2, self.run_cli(["show", *([self.A] * 51)]), "E_USAGE", "show"
         )
-        self.assertEqual(repeated["error"]["message"], "show accepts at most 50 uids, got 51")
+        self.assertEqual(error_message(repeated), "show accepts at most 50 uids, got 51")
 
     def test_ut_cli_16_07_fifty_uids_with_repeats_succeed(self) -> None:
         """UT-CLI-16.07: 50 uids with repetitions exit 0."""
@@ -3689,11 +3358,11 @@ class ShowManyUidsTests(_CliTestCase):
         unused_home = self.fx.root / "unused-home"
         payload = self.assert_error(
             2,
-            self.run_cli(["show", self.A, "apple_mail:abc"], home=unused_home),
+            self.run_cli(["show", self.A, "apple_mail:bad!"], home=unused_home),
             "E_USAGE",
             "show",
         )
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
+        self.assertEqual(payload["code"], "E_USAGE")
         self.assertFalse(unused_home.exists())
 
     def test_ut_cli_16_09_field_and_count_validation_order(self) -> None:
@@ -3702,22 +3371,24 @@ class ShowManyUidsTests(_CliTestCase):
         payload = self.assert_error(
             2, self.run_cli([*fifty_one, "--fields", "foo"]), "E_USAGE", "show"
         )
-        self.assertIn("foo", payload["error"]["message"])
+        self.assertIn("foo", error_message(payload))
         invalid = ["show", "apple_mail:abc", *([self.A] * 50)]
         payload = self.assert_error(2, self.run_cli(invalid), "E_USAGE", "show")
         self.assertEqual(
-            payload["error"]["message"], "show accepts at most 50 uids, got 51"
+            error_message(payload), "show accepts at most 50 uids, got 51"
         )
 
     def test_ut_cli_16_10_duplicates_and_written_forms(self) -> None:
-        """UT-CLI-16.10: legacy and prefixed uids collapse; the written form is kept."""
-        payload = self.ok("83143", "apple_mail:83143")
+        """UT-CLI-16.10: prefixed uids collapse; unprefixed uids are rejected."""
+        payload = self.ok(prefixed_uid(83143), prefixed_uid(83143))
         self.assertEqual([message["uid"] for message in payload["messages"]], [self.B])
-        missing = self.ok("99999", "apple_mail:99999", self.A)
-        self.assertEqual([entry["uid"] for entry in missing["failed"]], ["99999"])
+        missing = self.ok(prefixed_uid(99999), prefixed_uid(99999), self.A)
+        self.assertEqual(
+            [entry["uid"] for entry in missing["failed"]], [prefixed_uid(99999)]
+        )
         self.assertEqual(len(missing["messages"]), 1)
-        legacy = self.ok("83143")
-        self.assertEqual(legacy["messages"][0]["uid"], self.B)
+        legacy = self.assert_error(2, self.run_show("83143"), "E_USAGE", "show")
+        self.assertIn("expected '<driver>:<native_id>'", error_message(legacy))
         distinct = self.ok("apple_mail:083143", self.A)
         self.assertEqual(
             [message["uid"] for message in distinct["messages"]], [self.B, self.A]
@@ -3807,10 +3478,15 @@ class ShowManyUidsTests(_CliTestCase):
                 self.fx.message(uid), body=body, html=None
             )
             make_fixtures._write_emlx_files(self.fx.mail_root, message, self.fx.now)
-        write_config(self.fx.home, f'[scope."{ACCOUNT_ICLOUD}"]\n')
+        write_config(self.fx.home, f'[scope."apple_mail:{ACCOUNT_ICLOUD}"]\n')
         code, stdout, stderr = self.run_cli(
             ["show", self.A, self.B, self.C, "--strip-links"],
-            accounts_db=self.fx.root / "missing" / "Accounts4.sqlite",
+            entries=[
+                apple_mail_entry_at(
+                    self.fx,
+                    accounts_db=self.fx.root / "missing" / "Accounts4.sqlite",
+                )
+            ],
         )
         self.assertEqual(code, 0, stdout + stderr)
         payload = self.json_object(stdout)
@@ -3837,12 +3513,17 @@ class ShowManyUidsTests(_CliTestCase):
         """UT-CLI-16.24: the body warnings of each message follow the order of ``messages[]``."""
         from tests.fixtures.make_fixtures import ACCOUNT_ICLOUD
 
-        write_config(self.fx.home, f'[scope."{ACCOUNT_ICLOUD}"]\n')
+        write_config(self.fx.home, f'[scope."apple_mail:{ACCOUNT_ICLOUD}"]\n')
         missing_body = prefixed_uid(83170)
         corrupt_body = prefixed_uid(83180)
         code, stdout, stderr = self.run_cli(
             ["show", missing_body, corrupt_body, self.C],
-            accounts_db=self.fx.root / "missing" / "Accounts4.sqlite",
+            entries=[
+                apple_mail_entry_at(
+                    self.fx,
+                    accounts_db=self.fx.root / "missing" / "Accounts4.sqlite",
+                )
+            ],
         )
         self.assertEqual(code, 0, stdout + stderr)
         payload = self.json_object(stdout)
@@ -3864,11 +3545,11 @@ class ShowManyUidsTests(_CliTestCase):
         """UT-CLI-16.23: ``show -- -x`` validates the uid instead of losing the separator."""
         code, stdout, stderr = self.run_cli(["show", "--", "-x"])
         payload = self.assert_error(2, (code, stdout, stderr), "E_USAGE", "show")
-        self.assertIn("-x", payload["error"]["message"])
+        self.assertIn("-x", error_message(payload))
 
     def test_ut_cli_16_16_a_uid_of_an_undeclared_account_fails_alone(self) -> None:
         """UT-CLI-16.16: an undeclared account is a per-uid failure."""
-        write_config(self.fx.home, f'[scope."{ICLOUD_LABEL}"]\n')
+        write_config(self.fx.home, f'[scope."apple_mail:{ICLOUD_LABEL}"]\n')
         payload = self.ok(self.A, prefixed_uid(83160))
         self.assertEqual([m["uid"] for m in payload["messages"]], [self.A])
         self.assertEqual([e["code"] for e in payload["failed"]], ["E_ACCOUNT_NOT_IN_SCOPE"])
@@ -3928,7 +3609,7 @@ class ShowManyUidsTests(_CliTestCase):
             "the short uid; the native id is not accepted as input",
             flat,
         )
-        self.assertIn("mailquery show 83143 83150 83151", flat)
+        self.assertIn("mailquery show <driver>:<native_id> <driver>:<native_id>", flat)
         self.assertIn("Up to 50 uids per call, read in one run", flat)
 
     def test_ut_cli_16_21_the_end_event_counts_the_delivered_messages(self) -> None:
@@ -3948,7 +3629,8 @@ class ShowManyUidsTests(_CliTestCase):
         self.long_body_store(5)
         write_config(
             self.fx.home,
-            f'[scope."{ICLOUD_LABEL}"]\n[scope."{GMAIL_LABEL}"]\n',
+            f'[scope."apple_mail:{ICLOUD_LABEL}"]\n'
+            f'[scope."apple_mail:{GMAIL_LABEL}"]\n',
         )
         undeclared = prefixed_uid(83210)
         payload = self.ok(
@@ -4008,7 +3690,7 @@ class KeepQuotedOptionTests(unittest.TestCase):
                 code, stdout, _stderr = self.run_cli([command, "--keep-quoted"])
                 self.assertEqual(code, 2)
                 payload = json.loads(stdout)
-                self.assertEqual(payload["error"]["code"], "E_USAGE")
+                self.assertEqual(payload["code"], "E_USAGE")
 
 # --------------------------------------------------------------------------- #
 # UT-CLI-21 -- --not-from and --not-subject exist only in ``search``
@@ -4044,7 +3726,7 @@ class ExclusionOptionTests(_CliTestCase):
                 exit_code, stdout, stderr = self.run_cli(argv)
                 self.assertEqual(exit_code, 2)
                 payload = self.json_object(stdout)
-                self.assertEqual(payload["error"]["code"], "E_USAGE")
+                self.assertEqual(payload["code"], "E_USAGE")
                 self.assertIn("E_USAGE", stderr)
         # Positive control: ``search`` accepts both options on the fixture store.
         exit_code, stdout, stderr = self.run_cli(
@@ -4075,8 +3757,8 @@ class SearchMaxAgeCliTests(_CliTestCase):
     def assert_missing_since(self, argv: list[str]) -> dict:
         """``search`` without ``--since`` is ``E_USAGE`` (exit 2) with a ``--since 3mo`` hint."""
         payload = self.assert_error(2, self.run_cli(argv), "E_USAGE", "search")
-        self.assertIn("--since", payload["error"]["message"])
-        self.assertIn("--since 3mo", payload["error"]["hint"])
+        self.assertIn("--since", error_message(payload))
+        self.assertIn("--since 3mo", payload["hint"])
         return payload
 
     def test_ut_cli_22_01_search_without_since_is_usage_before_the_home_or_config(self) -> None:
@@ -4090,11 +3772,11 @@ class SearchMaxAgeCliTests(_CliTestCase):
         ):
             with self.subTest(argv=argv):
                 payload = self.assert_missing_since(argv)
-                self.assertIn("--since", payload["error"]["message"])
+                self.assertIn("--since", error_message(payload))
         # A broken config.toml is not read and the home is not created.
         write_config(self.fx.home, "this is = not toml\n")
         payload = self.assert_missing_since(["search"])
-        self.assertIn("--since", payload["error"]["message"])
+        self.assertIn("--since", error_message(payload))
         code, stdout, stderr = self.run_cli(["search"], home=unused_home)
         self.assertEqual(code, 2)
         self.assertEqual(stderr.count("E_USAGE"), 1)
@@ -4110,15 +3792,15 @@ class SearchMaxAgeCliTests(_CliTestCase):
         """UT-CLI-22.03 (AC-123): with `[commands.search].max_age = "none"` --since is still required."""
         write_config(self.fx.home, '[commands.search]\nmax_age = "none"\n')
         payload = self.assert_missing_since(["search"])
-        self.assertIn("--since 3mo", payload["error"]["hint"])
+        self.assertIn("--since 3mo", payload["hint"])
 
     def test_ut_cli_22_04_other_commands_do_not_require_since(self) -> None:
         """UT-CLI-22.04: new/show/attachment/mailboxes/doctor run without --since."""
         write_config(self.fx.home, DEFAULT_CONFIG)
         cases = (
             (["new", "--peek"], 0),
-            (["show", "83143"], 0),
-            (["attachment", "2714", "--index", "1"], 0),
+            (["show", "apple_mail:83143"], 0),
+            (["attachment", "apple_mail:2714", "--index", "1"], 0),
             (["mailboxes"], 0),
             (["doctor", "--json"], 0),
         )
@@ -4137,9 +3819,9 @@ class SearchMaxAgeCliTests(_CliTestCase):
             "E_TIME_OUT_OF_RANGE",
             "search",
         )
-        self.assertIn("--since", payload["error"]["message"])
-        self.assertIn('[commands.search].max_age = "1y"', payload["error"]["message"])
-        hint = payload["error"]["hint"]
+        self.assertIn("--since", error_message(payload))
+        self.assertIn('[commands.search].max_age = "1y"', error_message(payload))
+        hint = payload["hint"]
         self.assertIn("3mo", hint)
         self.assertIn("~/.mailquery/config.toml", hint)
 
@@ -4152,8 +3834,8 @@ class SearchMaxAgeCliTests(_CliTestCase):
             "E_CONFIG_INVALID",
             "search",
         )
-        self.assertIn("[commands.search].max_age", payload["error"]["message"])
-        self.assertIn("1d..100y", payload["error"]["hint"])
+        self.assertIn("[commands.search].max_age", error_message(payload))
+        self.assertIn("1d..100y", payload["hint"])
         exit_code, stdout, stderr = self.run_cli(["doctor", "--json"])
         self.assertEqual(exit_code, 0, stderr)
         checks = {check["name"]: check for check in self.json_object(stdout)["checks"]}
@@ -4291,7 +3973,7 @@ class CompactFlagTests(_CliTestCase):
                 self.assertEqual(code, 2, stderr)
                 payload = self.one_line(stdout)
                 self.assertFalse(payload["ok"])
-                self.assertEqual(payload["error"]["code"], expected)
+                self.assertEqual(payload["code"], expected)
                 self.assertEqual(payload["command"], command)
 
     def test_ut_cli_19_03_misplaced_compact_keeps_the_indented_error(self) -> None:
@@ -4305,7 +3987,7 @@ class CompactFlagTests(_CliTestCase):
                 code, stdout, stderr = self.run_cli(argv)
                 self.assertEqual(code, 2, stderr)
                 payload = self.json_object(stdout)
-                self.assertEqual(payload["error"]["code"], "E_USAGE")
+                self.assertEqual(payload["code"], "E_USAGE")
 
     def test_ut_cli_19_04_no_effect_on_the_non_json_outputs(self) -> None:
         """UT-CLI-19.04: help, version, the doctor report and ``mcp serve`` ignore it."""
@@ -4360,7 +4042,7 @@ class CompactFlagTests(_CliTestCase):
                 payload = self.one_line(stdout)
                 self.assertIs(payload["ok"], False)
                 self.assertEqual(payload["command"], "attachment")
-                self.assertEqual(payload["error"]["code"], expected)
+                self.assertEqual(payload["code"], expected)
                 self.assertIn(expected, stderr)
             with self.subTest(uid=uid, compact=False):
                 code, stdout, stderr = self.run_cli(
@@ -4369,7 +4051,7 @@ class CompactFlagTests(_CliTestCase):
                 self.assertEqual(code, 2, stderr)
                 payload = self.json_object(stdout)
                 self.assertIs(payload["ok"], False)
-                self.assertEqual(payload["error"]["code"], expected)
+                self.assertEqual(payload["code"], expected)
 
 
 # --------------------------------------------------------------------------- #
@@ -4389,7 +4071,9 @@ class MaxBytesValidationTests(_CliTestCase):
         missing = self.fx.root / "absent-home"
         self.assertFalse(missing.exists())
         code, stdout, stderr = self.run_cli(
-            argv, home=missing, backend=backend
+            argv,
+            home=missing,
+            entries=None if backend is None else [spy_entry(backend.driver, backend)],
         )
         return code, stdout, stderr, missing
 
@@ -4411,13 +4095,13 @@ class MaxBytesValidationTests(_CliTestCase):
                     code, stdout, _stderr, missing = self.run_absent_home(argv)
                     self.assertEqual(code, 2, stdout)
                     payload = self.error_payload(stdout)
-                    self.assertEqual(payload["error"]["code"], "E_USAGE")
+                    self.assertEqual(payload["code"], "E_USAGE")
                     self.assertEqual(
-                        payload["error"]["message"],
+                        error_message(payload),
                         f"invalid --max-bytes {value}: expected 4096 to 10000000",
                     )
                     self.assertEqual(
-                        payload["error"]["hint"],
+                        payload["hint"],
                         "use --max-bytes between 4096 and 10000000 bytes",
                     )
                     self.assertFalse(missing.exists())
@@ -4428,7 +4112,7 @@ class MaxBytesValidationTests(_CliTestCase):
                 )
                 self.assertEqual(code, 2, stdout)
                 self.assertEqual(
-                    self.error_payload(stdout)["error"]["code"], "E_USAGE"
+                    self.error_payload(stdout)["code"], "E_USAGE"
                 )
                 self.assertFalse(missing.exists())
         with self.subTest(value="abc"):
@@ -4436,20 +4120,20 @@ class MaxBytesValidationTests(_CliTestCase):
                 code, stdout, _stderr = self.run_cli([command, "--max-bytes", "abc"])
                 self.assertEqual(code, 2, stdout)
                 payload = self.error_payload(stdout)
-                self.assertEqual(payload["error"]["code"], "E_USAGE")
-                self.assertIn("--max-bytes", payload["error"]["message"])
+                self.assertEqual(payload["code"], "E_USAGE")
+                self.assertIn("--max-bytes", error_message(payload))
         code, stdout, _stderr, missing = self.run_absent_home(
             ["search", "--since", "1y", "--count", "--max-bytes", "4096"]
         )
         self.assertEqual(code, 2, stdout)
         payload = self.error_payload(stdout)
         self.assertEqual(
-            payload["error"]["message"],
+            error_message(payload),
             "--count cannot be combined with --fields, --group-by, --limit or "
             "--max-bytes",
         )
         self.assertEqual(
-            payload["error"]["hint"],
+            payload["hint"],
             "use --count alone, or drop it to list the messages",
         )
         self.assertFalse(missing.exists())
@@ -4487,8 +4171,8 @@ class MaxBytesValidationTests(_CliTestCase):
                 code, stdout, _stderr, missing = self.run_absent_home(argv)
                 self.assertEqual(code, 2, stdout)
                 payload = self.error_payload(stdout)
-                self.assertEqual(payload["error"]["code"], "E_USAGE")
-                self.assertIn(expected, payload["error"]["message"])
+                self.assertEqual(payload["code"], "E_USAGE")
+                self.assertIn(expected, error_message(payload))
                 self.assertFalse(missing.exists())
 
     def test_ut_cli_20_03_other_commands_reject_the_option(self) -> None:

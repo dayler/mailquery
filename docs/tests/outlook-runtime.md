@@ -26,7 +26,7 @@ Requisitos: RF-26 · Archivo: `tests/test_outlook.py`
 | .02 | N | Outlook no registrado ⇒ `E_CLIENT_UNSUPPORTED` con su hint. |
 | .03 | N | `CurVer` 15.0 ⇒ `E_CLIENT_UNSUPPORTED`. |
 | .04 | B | `CurVer` 16.0 ⇒ continúa. |
-| .05 | N | Sin instancia ⇒ `E_OUTLOOK_NOT_RUNNING`, exit 6, con su hint. |
+| .05 | N | Sin instancia ⇒ `E_CLIENT_NOT_RUNNING`, exit 6, con su hint. |
 | .06 | P | Instancia en ejecución ⇒ conecta con `GetActiveObject`. |
 | .07 | N | El `CallLog` nunca registra `Dispatch`, `DispatchEx` ni `EnsureDispatch`. |
 
@@ -41,20 +41,20 @@ Fallo inyectado en la primera llamada COM.
 | .01 | N | `E_ACCESSDENIED` ⇒ `E_PERMISSION`, exit 3, hint no vacío. |
 | .02 | B | Rechazo transitorio una vez ⇒ éxito tras 100 ms. |
 | .03 | N | Rechazo transitorio dos veces ⇒ `E_CLIENT_BUSY`, exit 5, hint no vacío. |
-| .04 | N | HRESULT desconocido ⇒ `E_INTERNAL`, hint no vacío. |
+| .04 | N | HRESULT desconocido ⇒ `E_PLUGIN_FAILED` (exit 3) con `plugin_code E_OUTLOOK_COM_UNAVAILABLE`, `hint` no vacío, HRESULT en el mensaje y log `event=error code=E_PLUGIN_FAILED` con el `log_message` saneado sin traceback (solo `E_INTERNAL` lo lleva). |
 
 #### OL-04 — Timeout
 
 Requisitos: RF-31 · Archivo: `tests/test_outlook.py`
 
-Plazo de 0,2 s, en subprocess con `run_cli.py`.
+Plazo de 0,2 s, en subprocess con `run_cli.py`; el subproceso declara una cuenta Outlook.
 
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | N | `search` colgado en la primera llamada COM ⇒ `E_CLIENT_TIMEOUT`, exit 3, hint que remite a `doctor`, JSON completo en `stdout`. |
 | .02 | N | `new` colgado ⇒ ídem y el estado no se escribe. |
-| .03 | N | `doctor` colgado en `outlook` ⇒ `outlook` `ok=false` con `timeout after 30 s: Outlook did not respond (possible security prompt)` literal; `stores`, `readonly_strategy` y la resolución de `config` `not evaluated`; el resto evaluado; exit 0; el JSON lleva `plugins: []` (o la sección de los plugins declarados). |
-| .04 | N | `doctor` colgado en `stores` ⇒ `stores` con ese texto; resolución de `config` `not evaluated`; el resto evaluado; exit 0; el JSON lleva `plugins: []`. |
+| .03 | N | `doctor` colgado en `outlook`: `doctor` enlaza `bind_command("doctor")` antes de `doctor_checks()` y el `doctor_handler` del plugin completa el informe con exit 0; `checks[]` comunes todos `ok`; `plugins[]` con `driver` `outlook` y sus `checks` (`outlook` `ok=false` con `timeout after 30 s: Outlook did not respond (possible security prompt)` literal; `stores`/`readonly_strategy` `not evaluated: outlook failed`; `config` `not evaluated: plugin failed`); los plugins posteriores no se evalúan; `--failures` en texto muestra lo mismo y el log `event=end command=doctor exit_code=0`. |
+| .04 | N | `doctor` colgado en `stores`: `checks[]` comunes todos `ok`; `plugins[]` con `driver` `outlook` y `stores` `ok=false` con ese texto; `config` `not evaluated: plugin failed`; exit 0. |
 | .05 | B | Trabajo de Python entre llamadas más largo que el plazo, sin llamada COM en curso ⇒ sin timeout. |
 | .06 | P | El error queda en el log. |
 
@@ -88,9 +88,10 @@ Requisitos: RNF-07 · Archivo: `tests/test_outlook.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `backend=outlook`. |
+| .01 | P | `event=start` con `drivers=outlook`, sin `backend=`. |
 | .02 | P | Estrategia `com_readonly` y versión de Outlook. |
 | .03 | N | Sin uids, `EntryID` ni `StoreID`. |
+| .04 | N | Fallo COM no mapeado (`E_UNEXPECTED`) en `search` ⇒ log `event=error code=E_PLUGIN_FAILED` con `unexpected Outlook COM error`, sin traceback ni `EntryID`; `E_ACCESSDENIED` ⇒ `code=E_PERMISSION` sin traceback. |
 
 #### OL-30 — Gate de solo lectura de Outlook
 
@@ -116,11 +117,11 @@ Requisitos: RF-81, RF-80, AC-63, AC-67, AC-69 · Archivo: `tests/test_outlook.py
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Todo uid de `search`, `new` y `show`, y `cursor.current.last_uid`, es `outlook:` más 10 caracteres del alfabeto (18 en total), o con sufijo `-<n>`. |
+| .01 | P | Todo uid de `search`, `new` y `show` es `outlook:` más 10 caracteres del alfabeto (18 en total), o con sufijo `-<n>`; `cursors.outlook.current` es una marca ISO-8601. |
 | .02 | P | El mismo mensaje da el mismo uid en corridas sucesivas y también después de borrar `cache.db` cuando ningún otro mensaje con su id corto se registró. |
 | .03 | P | `show` y `attachment` resuelven el uid impreso por `search` y por `new`. |
 | .04 | P | El id corto es `short_id(<EntryID en mayúsculas>, 10)`; `native_order_key` sigue siendo el `EntryID` y el orden con la misma fecha no cambia. |
-| .05 | P | Las claves de las respuestas de `search`, `new`, `show`, `attachment`, `mailboxes` y `doctor` en Windows son las mismas que en macOS con solo `apple_mail`, y ninguna salida tiene una clave `short_id` ni `seq` a ningún nivel. |
+| .05 | P | Las claves de las respuestas de `search`, `new`, `show`, `attachment`, `mailboxes` y `doctor` en Windows son las mismas que en macOS con solo `apple_mail` (incluidas las ramas `attachment` y la comparación de claves con `cursors.<driver>` normalizado), y ninguna salida tiene una clave `short_id` ni `seq` a ningún nivel. |
 | .06 | P | `search`, `new`, `show` y `attachment` crean `~/.mailquery/db/cache.db` en un home nuevo, también `search --count`, que no registra filas; `mailboxes`, `doctor` y `--version` no lo crean. |
 
 #### OL-32 — Validación y resolución del uid en Windows
@@ -131,12 +132,12 @@ Requisitos: RF-81, RF-25, RF-38, AC-63, AC-69 · Archivo: `tests/test_outlook.py
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | N | Un `EntryID` como uid, con prefijo o sin él, en `show` y en `attachment` ⇒ `E_USAGE` con `invalid uid part '<id>': expected a short id` y un hint que remite a `mailquery search`, sin crear el home ni la caché. |
-| .02 | N | Id corto en mayúsculas, sufijos `-1`, `-02` y `-0`, 9 u 11 caracteres o un carácter fuera del alfabeto (`i`, `l`, `o`, `u`) ⇒ el mismo `E_USAGE`, sin crear la caché. |
-| .03 | P | El uid legado sin prefijo (id corto) se resuelve con el driver nativo y `show` devuelve el uid prefijado; la forma con sufijo `-2` es válida. |
-| .04 | N | Una forma válida que no está en la caché ⇒ `E_USAGE` con `message uid … was not found` y el hint de repetir la búsqueda, en `show` y en `attachment`. |
-| .05 | N | `show` y `attachment` sin `~/.mailquery/db/` ni `cache.db` ⇒ crean los dos, con la base vacía, y responden `message uid … was not found` con el hint de repetir la búsqueda. |
-| .06 | N | Con el driver `outlook`, en `search`, `show` y `attachment`: base bloqueada (tope acortado) ⇒ `E_LOCKED` (exit 5); sin permiso ⇒ `E_PERMISSION` (exit 3); archivo que no es una base válida ⇒ `E_IO` (exit 3) con el hint de RF-80. |
+| .01 | N | `outlook:<EntryID>` en `show` y `attachment` ⇒ `E_USAGE` con `invalid uid part '<id>': expected a short id` y hint que remite a `mailquery search`; el `EntryID` desnudo ⇒ `E_USAGE` con `expected '<driver>:<native_id>'`; sin crear el home ni la caché. |
+| .02 | N | Formas inválidas prefijadas `outlook:` (id corto en mayúsculas, sufijos `-1`, `-02` y `-0`, 9 u 11 caracteres o carácter fuera del alfabeto `i`, `l`, `o`, `u`) ⇒ el mismo `E_USAGE`, sin crear la caché. |
+| .03 | P | Un uid corto prefijado `outlook:<id>` se resuelve y `show` devuelve el uid prefijado; la forma con sufijo `-2` es válida. |
+| .04 | N | Una forma válida prefijada (`outlook:<id>`) que no está en la caché ⇒ `E_USAGE` con `message uid … was not found` y el hint de repetir la búsqueda, en `show` y en `attachment`. |
+| .05 | N | `show` y `attachment` de `outlook:<id>` sin `~/.mailquery/db/` ni `cache.db` ⇒ crean los dos, con la base vacía, y responden `message uid … was not found` con el hint de repetir la búsqueda. |
+| .06 | N | Con el driver `outlook` en `search`, `show` y `attachment`: caché bloqueada (tope acortado) ⇒ `E_CLIENT_BUSY` (exit 5) con `_LOCKED_HINT` en `search` y vía `E_LOCKED` de `NativeIdCache.resolve` ⇒ `E_CLIENT_BUSY` en `show`/`attachment`; sin permiso ⇒ `E_PERMISSION` (exit 3) con `_PERMISSION_HINT`; caché inválida ⇒ `E_PLUGIN_FAILED` (exit 3) con el mensaje/hint genéricos del núcleo (`driver 'outlook' failed`). |
 | .07 | B | Con el driver `outlook`, un `cache.db` vacío (0 bytes) se inicializa y `search` responde con exit 0 y registra los impresos. |
 
 #### OL-33 — Registro de impresos en Outlook
@@ -178,16 +179,16 @@ Requisitos: RF-81, AC-66, AC-69 · Archivo: `tests/test_outlook.py`
 | .01 | N | Store montado y `GetItemFromID` con `MAPI_E_NOT_FOUND` o `MAPI_E_INVALID_ENTRYID` ⇒ `message uid … was not found` con el hint de repetir la búsqueda y la fila desaparece, en `show` y en `attachment`; el directorio `attachments/outlook/<parte del uid>/` que existiera sigue en disco. |
 | .02 | N | Outlook cerrado ⇒ el error actual de Outlook no abierto; la fila sigue. |
 | .03 | N | Outlook que no responde (rechazo repetido) ⇒ `E_CLIENT_BUSY`; la fila sigue. |
-| .04 | N | Sin conexión (`MAPI_E_NETWORK_ERROR`) ⇒ su error actual; la fila sigue. |
+| .04 | N | Sin conexión (`MAPI_E_NETWORK_ERROR`) ⇒ `E_PLUGIN_FAILED` (exit 3) con HRESULT en el mensaje; la fila sigue. |
 | .05 | N | Store del `EntryID` no montado (fuera del perfil) ⇒ `message uid … was not found` con el hint actual; la fila sigue. |
 | .06 | N | Store ilegible ⇒ el comportamiento actual; la fila sigue. |
 | .07 | N | Item que existe pero no se puede abrir (`E_FAIL`) ⇒ como hoy: `show` responde con la fila de las tablas de su carpeta y `attachment` con `E_ATTACHMENT_UNREADABLE`; la fila sigue. |
 | .08 | N | Item que no es un correo ⇒ "no encontrado" con el hint actual; la fila sigue. |
 | .09 | N | Item en una carpeta oculta ⇒ "no encontrado" con el hint actual; la fila sigue. |
 | .10 | N | Item marcado para borrar ⇒ "no encontrado" con el hint actual; la fila sigue. |
-| .11 | N | Otro error COM (`E_UNEXPECTED`) ⇒ su error actual; la fila sigue. |
+| .11 | N | Otro error COM (`E_UNEXPECTED`) ⇒ `E_PLUGIN_FAILED` (exit 3) con `plugin_code` y HRESULT en el mensaje; la fila sigue. |
 | .12 | N | Timeout de COM (subproceso con `--hang`) ⇒ `E_CLIENT_TIMEOUT`; la fila sigue. |
-| .13 | N | Store excluido ⇒ `E_ACCOUNT_NOT_IN_SCOPE`; la fila sigue. |
+| .13 | N | Store excluido ⇒ `E_USAGE` `message uid … was not found` con `_NOT_FOUND_HINT`; la fila sigue. |
 | .14 | N | Tras todos los casos anteriores, ninguna fila de `cache_native_ids` cambió de `native_id`. |
 | .15 | N | Mensaje movido de carpeta (su `EntryID` cambia en el doble): su uid anterior ⇒ ausente confirmado, "no encontrado" con el hint de repetir la búsqueda y fila borrada; un `search` nuevo le da otro uid; ninguna fila cambió de `native_id`. |
 
@@ -200,7 +201,7 @@ Requisitos: RF-83, AC-68 · Archivo: `tests/test_outlook.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `show <uid> --show-native-id` ⇒ `messages[].uid` es `outlook:<EntryID>`; las demás claves y valores, `cache.db` y `cached_path` son los mismos que sin la opción. |
-| .02 | N | Ese `outlook:<EntryID>`, o el `EntryID` sin prefijo, como entrada de `show` o de `attachment` ⇒ `E_USAGE`. |
+| .02 | N | Ese `outlook:<EntryID>` como entrada de `show` o `attachment` ⇒ `E_USAGE` con `invalid uid part … expected a short id`; el `EntryID` desnudo ⇒ `E_USAGE` con el prefijo obligatorio `expected '<driver>:<native_id>'`. |
 | .03 | P | Los textos de warnings y errores siguen llevando el uid corto. |
 
 #### OL-39 — Uid completo en los warnings de Outlook
@@ -231,7 +232,7 @@ Requisitos: RF-90, AC-85, AC-68 · Archivo: `tests/test_outlook.py`
 | .02 | P | El id corto legado y `outlook:<id corto>` del mismo mensaje: un solo elemento en `messages[]`. |
 | .03 | P | `--show-native-id` con dos uids: cada `messages[].uid` es `outlook:<EntryID>` de su mensaje y sus warnings lo nombran. |
 | .04 | N | Un uid de un store excluido: en `failed[]` con `E_ACCOUNT_NOT_IN_SCOPE` y el motivo de la exclusión; los demás se entregan. |
-| .05 | N | Un fallo de COM al leer el segundo uid ⇒ `E_INTERNAL` y la llamada entera falla, sin `messages` ni `warnings`. |
+| .05 | N | Un fallo de COM al leer el segundo uid (`E_FAIL`) ⇒ `E_PLUGIN_FAILED` (exit 3) y la llamada entera falla, sin `messages` ni `warnings`. |
 
 #### OL-38 — `conversation_id` y `--group-by thread` en Outlook punta a punta
 

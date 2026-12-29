@@ -12,7 +12,7 @@ Formato de texto (estilo log4j):
 
 ```text
 2026-11-02 02:15:00,123 INFO  mailquery.store run=abc123 strategy=live_ro version=V10 schema_ok=true
-2026-11-02 02:15:00,214 INFO  mailquery.cli run=abc123 event=start command=search backend=apple_mail drivers=apple_mail
+2026-11-02 02:15:00,214 INFO  mailquery.cli run=abc123 event=start command=search drivers=apple_mail
 2026-11-02 02:15:00,427 INFO  mailquery.cli run=abc123 event=end command=search exit_code=0 count=1 truncated=False warnings=0 warning_codes=- mode=metadata candidates=1 messages_read=0 duration_ms=304
 ```
 
@@ -26,17 +26,17 @@ Formato JSON (`[runtime.logging].json = true`, RF-88): una línea por evento, ca
 La línea `event=start` del ejemplo anterior, en formato JSON:
 
 ```json
-{"ts": "2026-11-02T02:15:00.214-04:00", "level": "INFO", "logger": "mailquery.cli", "run": "abc123", "fields": {"event": "start", "command": "search", "backend": "apple_mail", "drivers": "apple_mail"}}
+{"ts": "2026-11-02T02:15:00.214-04:00", "level": "INFO", "logger": "mailquery.cli", "run": "abc123", "fields": {"event": "start", "command": "search", "drivers": "apple_mail"}}
 ```
 
 - Niveles: `error`, `warning`, `info`, `debug` (§15.1).
-- Se registran: comando, backend (driver nativo), drivers declarados, estrategia de conexión, versión del store o del cliente, conteos, duración, número de warnings y sus códigos `W_*` (sin el detalle), y errores (`code` + mensaje).
+- Se registran: comando, drivers declarados, estrategia de conexión, versión del store o del cliente, conteos, duración, número de warnings y sus códigos `W_*` (sin el detalle), y errores (`code` + mensaje; en errores de plugin, la gramática `core [<CODE>]: <message>`, `<driver> [<CODE>]: <message>` o `<driver> [<CODE>|<PLUGIN_CODE>]: <message>`).
 - **Nunca** se registran asuntos, cuerpos, direcciones, nombres de personas, nombres originales o sanitizados de adjuntos, carpetas o cuentas, etiquetas de cuenta, rutas, términos de búsqueda ni identificadores de mensajes o stores (uids, `EntryID`, `StoreID`); si el mensaje de un error los contiene, se omiten al escribirlo en el log.
 - Un error inesperado (`E_INTERNAL`) registra además su traceback.
 
 Plugins y `attachment`:
 
-- `event=start`: `command=... backend=<driver nativo> drivers=<lista declarada separada por comas>`. `backend` es siempre el driver nativo; `drivers` es el conjunto declarado, que puede diferir (p. ej. solo un plugin declarado en macOS).
+- `event=start`: `command=... drivers=<lista declarada separada por comas>` (RF-112). No existe el campo `backend=`; `drivers` es el conjunto de plugins declarados en `config.toml`.
 - `event=end` de `attachment` (solo en éxito; en fallo se registra `event=error` y no se emite `end`): `event=end command=attachment exit_code=0 count=<N> cached=<M> bytes=<total> duration_ms=<ms>`.
 - El `log_message` de un plugin se sanea (controles, 200 bytes) y se registra en lugar del `message` si está presente; el núcleo no registra nunca `hint` ni `detail` de plugin con datos personales.
 - El log de un plugin (`~/.mailquery/logs/<driver>.log`) es opcional y propiedad del plugin: el núcleo no lo escribe, no lo rota ni lo lee. El plugin debe aplicar la misma política de privacidad (sin uids, nombres, rutas, cuentas ni secretos).
@@ -47,5 +47,11 @@ Plugins y `attachment`:
 - El servidor registra `event=start command=mcp` al arrancar, una línea `event=call tool=<herramienta> exit_code=<n> duration_ms=<ms>` por llamada, sin parámetros ni valores, y `event=end` al terminar (RF-84). No mantiene abierto el archivo entre dos eventos, y un fallo al escribir el log no llega a `stdout` ni a `stderr`.
 - Cada proceso hijo registra su propia ejecución como cualquier comando, en el archivo de su formato.
 
----
+**Telemetría local de desarrollo (RF-119, RF-120):**
 
+- Se activa solo editando a mano `[runtime.telemetry]` en `~/.mailquery/config.toml` (`enabled`, `format`, `max_size_mb`; §15.1); no se expone en `mailquery config`, flags CLI, variables de entorno, `mcp serve`, `SKILL.md` ni la API de plugins. Con `enabled = false` no se importa el módulo de telemetría, no se mide nada y no se crea ni abre ningún archivo `queries.*` (RNF-24).
+- Con `enabled = true`, cada ejecución post-config de `search`, `new`, `show`, `attachment`, `mailboxes` y `doctor` (éxito o error post-config, desde CLI o `mcp serve`) añade un registro a `~/.mailquery/logs/queries.jsonl` o `~/.mailquery/logs/queries.csv` (`0600`), con el esquema de 11 claves que incluye `args`, `drivers`, la duración, `response_bytes`, `response_chars` y el bloque `result` (§6.16).
+- Rotación por tamaño: al escribir un evento que supere `max_size_mb * 1_048_576` bytes en un archivo no vacío se rota el activo conservando 5 respaldos (`.1`…`.5`); cada formato toca solo su archivo. Es best-effort: un error de E/S se ignora y nunca cambia `exit_code`, `stdout` ni `stderr`.
+- A diferencia de `mailquery.log`/`mailquery.jsonl` (RF-88), esta telemetría registra argumentos de consulta y el tamaño exacto de respuesta; nunca guarda cuerpos de correo ni respuestas.
+
+---

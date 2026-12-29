@@ -86,7 +86,7 @@ Requisitos: AC-08 · Archivo: `tests/test_cli.py`
 | .05 | N | `enabled = false` ⇒ `E_ATTACHMENTS_DISABLED` (exit 2) antes de abrir el store; `show` no se ve afectado. |
 | .06 | N | Driver instalado pero no declarado ⇒ `E_ACCOUNT_NOT_IN_SCOPE` (exit 2) sin cargar el driver; el hint indica declarar la cuenta. |
 | .07 | N | `attachments: "none"` ⇒ `E_ATTACHMENT_UNAVAILABLE` (`unsupported`) antes de abrir el store. |
-| .08 | P | Entrada con uid legado sin prefijo: `attachment 83143 --index 1` en macOS y `attachment <id corto> --index 1` en Windows se resuelven con el driver nativo y devuelven `uid` prefijado. |
+| .08 | N | Un uid sin prefijo ⇒ `E_USAGE` con el hint de formato `<driver>:<native_id>`; con prefijo `apple_mail` u `outlook` se resuelve y el uid emitido conserva el prefijo. |
 | .09 | N | Precedencia de filas adyacentes de la tabla de §12.11, table-driven: `--index 9` sobre mensaje con nombre bloqueado ⇒ `E_USAGE` (fila 10 antes que 11); `enabled=false` + `attachments:none` ⇒ `E_ATTACHMENTS_DISABLED` (fila 4 antes que 5); S/MIME + `--index 9` ⇒ `E_ATTACHMENT_UNREADABLE` (fila 8 antes que 10); uid con driver no instalado + `enabled=false` ⇒ `E_DRIVER_UNKNOWN` (fila 2 antes que 4). |
 
 #### UT-ATC-03 — Validaciones con el store
@@ -156,7 +156,7 @@ Requisitos: AC-19 · Archivo: `tests/test_cli.py`
 |---|---|---|
 | .01 | P | `event=end` de `attachment` con `exit_code`, `count`, `cached`, `bytes` y `duration_ms`. |
 | .02 | N | El log no registra uid, `native_id`, `original_name`, `sanitized_name`, rutas, cuentas ni términos. |
-| .03 | P | `event=start` conserva `command`, `backend` y `drivers`. |
+| .03 | P | `event=start` conserva `command` y `drivers` (sin `backend`). |
 | .04 | N | Un `attachment` fallido registra `event=error` y **no** emite `event=end`. |
 
 #### UT-ATC-09 — Ayuda y exits
@@ -247,3 +247,18 @@ Requisitos: AC-43, AC-45 · Archivo: `tests/test_remote_attachments.py`
 | .03 | B | Un acierto de caché no invoca la factoría del tope; A7 se ejecuta después y no lo consume (con un detector lento simulado y el tope ya vencido, la respuesta es de éxito). |
 | .04 | P | `cli` pasa al motor el valor de `[commands.attachments].timeout_seconds` (espía sobre la factoría con `timeout_seconds = 180`). |
 | .05 | N | Doble de Outlook con el watchdog COM (`outlook_com.CALL_TIMEOUT_SECONDS` parcheado) vencido antes del tope del adjunto ⇒ `E_CLIENT_TIMEOUT` con el mensaje y el hint de RF-31, no los de RF-49. |
+
+#### UT-RMT-06 — Recuperación de adjuntos desde un plugin externo
+
+Requisitos: AC-181, AC-183, AC-185 (parcial) · Archivo: `tests/test_attachment_plugins.py`
+
+**Tabla: Casos de UT-RMT-06**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Plugin externo con `PluginContext` (`short_id`, `native_ids`, `emit_warning`, `log_event`, `abort_on_timeout`), `Capabilities.execution="direct"` y `check_compatibility()` vía `BackendRegistry`: `engine.recover` produce los mismos registros que el driver de referencia (mismos `index`, `original_name`, `sanitized_name`, `saved`, `cached`, `size_bytes`, `sha256`, nombre de archivo y bytes); las operaciones reciben el `native_id` sin prefijo y corren en el hilo llamador; el warning emitido por la sesión se conserva. |
+| .02 | P | `Capabilities.execution="worker_thread"` ejecuta `parse_native_id`/`attachments` en un hilo trabajador; la segunda corrida devuelve `cached: true` igual que el driver de referencia y no pide bytes al plugin. |
+| .03 | N | `engine.recover("m1", [1])` y `parse_uid("m1")` sin prefijo `<driver>:` ⇒ `E_USAGE` (exit 2) con hint de forma `<driver>:<native_id>`, sin llamadas al driver ni artefactos en `attachments/` o `tmp/`. |
+| .04 | N | `open_for_uids(..., command="attachment")` con plugin incompatible (`check_compatibility()` lanza `OS_INCOMPATIBLE`, `plugin_code="E_TEST_OS"`) ⇒ `PluginUnavailableError`; `to_payload("attachment")` con `ok: false`, `command: "attachment"`, `code: E_PLUGIN_INCOMPATIBLE`, `exit != 0`, `errors[0]` = `"bad [E_PLUGIN_INCOMPATIBLE\|E_TEST_OS]: ..."` y `hint`; el plugin no se instancia y el sano declarado no se carga. |
+| .05 | N | `open_for_uids(..., command="attachment")` con un driver no disponible (`CLIENT_NOT_RUNNING`, `plugin_code="E_TEST_NOT_RUNNING"`) y otro incompatible lista todas las líneas en `errors[]` en orden; `code` del primero `E_CLIENT_NOT_RUNNING` (exit 6), `ok: false`, `errors == error.errors`. |
+| .06 | N | `engine.recover` con un doble cuyo `attachment_stream` lanza un `MailqueryError` con `plugin_code="E_TEST_STREAM"` propaga la misma instancia (`E_ATTACHMENT_UNAVAILABLE`, exit 3); `to_payload("attachment")` da `ok: false` y `exit != 0`, la línea de plugin `"ext [E_ATTACHMENT_UNAVAILABLE\|E_TEST_STREAM]: ..."` se compone con `format_error_line`/`build_error_payload` y no se publica ningún archivo. |

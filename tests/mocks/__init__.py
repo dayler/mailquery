@@ -8,7 +8,7 @@ put the suite in the situations the PRD lists under "Mocks de Apple Mail"
   permitted``; commands must fail with ``E_PERMISSION`` (exit 3) and ``doctor``
   must still diagnose (exit 0 with a failed check).
 * **DB busy** — the ``Envelope Index`` is locked; after the single documented
-  retry the command must return ``E_DB_BUSY`` (exit 5).
+  retry the command must return ``E_CLIENT_BUSY`` (exit 5).
 * **Unexpected schema** — a required table/column is gone; the fingerprint must
   fail with ``E_SCHEMA_UNSUPPORTED`` (exit 3). ``drop_required_table`` mutates
   a *fixture* store, so it must only be used on a fixture built for that test.
@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Iterator
 from unittest import mock
 
-from mailquery.store import REQUIRED_COLUMNS
+from mailquery_plugins.apple_mail.store import REQUIRED_COLUMNS
 
 __all__ = [
     "db_busy_error",
@@ -86,10 +86,7 @@ def accounts_db_unavailable() -> Iterator[Path]:
     """Point the default accounts database at a path that does not exist."""
     with tempfile.TemporaryDirectory(prefix="mailquery-noaccounts-") as tmp:
         missing = Path(tmp) / "Accounts4.sqlite"
-        targets = (
-            "mailquery.accounts.default_accounts_db_path",
-            "mailquery.cli.default_accounts_db_path",
-        )
+        targets = ("mailquery_plugins.apple_mail.accounts.default_accounts_db_path",)
         with contextlib.ExitStack() as stack:
             for target in targets:
                 try:

@@ -16,7 +16,7 @@ tags: [prd]
 
 Si un `.pst` es el buzón de entrega de una cuenta POP3, se etiqueta como la cuenta (`POP3 (…)`), no como `PST (…)`.
 
-**Excluidos** (lo que `mailboxes` lista en `excluded_stores[]`; RF-32):
+**Excluidos** (lo que el plugin `outlook` reporta con el warning de sesión `W_STORE_EXCLUDED` en `warnings` y en el chequeo `stores` de `doctor`; `mailboxes` no incluye la relación de stores excluidos, RF-32, RF-117):
 
 **Tabla: Stores excluidos en Windows**
 
@@ -34,6 +34,6 @@ Un store `unavailable` no impide leer el resto: los comandos siguen con los stor
 
 **Carpetas ocultas:** las carpetas internas de sincronización (`Conflicts`, `Sync Issues`, `Local Failures`, `Server Failures` y sus subcarpetas) no se listan ni se leen, en cualquier idioma de Outlook.
 
-Como en macOS, ser candidato no basta: solo se leen las cuentas **declaradas** en `[scope."<driver>:<cuenta>"]` (sin prefijo, con el driver nativo; §15).
+Como en macOS, ser candidato no basta: solo se leen las cuentas **declaradas** en `[scope."outlook:<cuenta>"]` (el prefijo `<driver>:` es obligatorio, §15, RF-115). El detalle de `W_STORE_EXCLUDED: <etiqueta> at <ruta> is excluded: <reason>` usa la tabla anterior; sin ` at <ruta>` si `path` es `null`.
 
 ---

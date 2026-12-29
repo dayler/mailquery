@@ -31,8 +31,8 @@ expected to arrive already mapped by the driver wrapper: this module only maps t
 Stable interface:
 
 * ``AttachmentsEngine(home, config, driver, clock=None, stream_guard=None)``
-  where ``config`` is a duck-typed ``AttachmentsConfig``, ``driver`` a
-  ``MailBackend``, ``clock`` an injectable monotonic clock (tests only) and
+  where ``config`` is a duck-typed ``AttachmentsConfig``, ``driver`` an
+  ``AttachmentDriver``, ``clock`` an injectable monotonic clock (tests only) and
   ``stream_guard`` the optional bound of an external driver's attachment stream.
 * ``recover(uid, indices=None, *, force=False, deadline=None, entries=None)``
   returning the ``attachment`` records; ``indices=None`` means ``--all``; ``entries``
@@ -75,6 +75,11 @@ from mailquery.attachments.screening import (
     screen_content,
     screen_names,
 )
+from mailquery.attachment_errors import (
+    TIMEOUT_HINT as _TIMEOUT_HINT,
+    reason_timeout_error,
+    timeout_error as _timeout_error,
+)
 from mailquery.errors import MailqueryError
 from mailquery.uid import parse_uid
 
@@ -89,11 +94,6 @@ _BLOCKED_HINT: Final[str] = (
 #: Hint pointing to the attachment indexes.
 _INDEX_HINT: Final[str] = (
     "run `mailquery show <uid>` to list the attachment indexes"
-)
-#: Hint of ``E_CLIENT_TIMEOUT``.
-_TIMEOUT_HINT: Final[str] = (
-    "raise [commands.attachments].timeout_seconds in ~/.mailquery/config.toml if the "
-    'driver is slow; run "mailquery doctor" and do not retry in a loop'
 )
 #: Generic, PII-free log line for an attachment that could not be recovered.
 _ATTACHMENT_ERROR_LOG: Final[str] = "attachment could not be recovered"
@@ -198,7 +198,7 @@ class AttachmentLimits(Protocol):
 
 
 class AttachmentDriver(Protocol):
-    """Duck-typed ``MailBackend`` attachment surface; no backend import."""
+    """Duck-typed attachment surface of a loaded driver; no backend import."""
 
     driver: str
 
@@ -347,9 +347,9 @@ class AttachmentsEngine:
         """
         parsed = parse_uid(uid)
         canonical = parsed.uid
-        legacy_uid = self._legacy_uid(canonical, parsed.native_id)
+        native_uid = self._native_uid(canonical, parsed.native_id)
         raw_entries = (
-            self._metadata(canonical, legacy_uid) if entries is None else entries
+            self._metadata(canonical, native_uid) if entries is None else entries
         )
         rows = _normalize_entries(raw_entries)
         by_index = {row["index"]: row for row in rows}
@@ -389,7 +389,7 @@ class AttachmentsEngine:
         try:
             return self._recover_requested(
                 canonical,
-                legacy_uid,
+                native_uid,
                 rows,
                 by_index,
                 requested,
@@ -442,7 +442,7 @@ class AttachmentsEngine:
     def _recover_requested(
         self,
         canonical: str,
-        legacy_uid: object,
+        native_uid: object,
         rows: Sequence[Mapping[str, object]],
         by_index: Mapping[int, Mapping[str, object]],
         requested: Sequence[int],
@@ -507,7 +507,7 @@ class AttachmentsEngine:
 
         def driver_stream(index: int) -> Iterable[bytes]:
             """Fresh driver stream of ``index``, bounded by the external guard."""
-            factory = lambda: self._driver.attachment_stream(legacy_uid, index)
+            factory = lambda: self._driver.attachment_stream(native_uid, index)
             if self._stream_guard is None:
                 return factory()
             return self._stream_guard(factory, tracker.instant(index))
@@ -630,7 +630,7 @@ class AttachmentsEngine:
 
     # -- driver access ------------------------------------------------------ #
 
-    def _legacy_uid(self, canonical: str, native_id: str) -> object:
+    def _native_uid(self, canonical: str, native_id: str) -> object:
         """Native uid handed to the driver operations."""
         try:
             return self._driver.parse_native_id(native_id)
@@ -643,11 +643,11 @@ class AttachmentsEngine:
             raise
 
     def _metadata(
-        self, canonical: str, legacy_uid: object
+        self, canonical: str, native_uid: object
     ) -> Iterable[Mapping[str, object]]:
         """Driver attachment metadata; the command normally supplies it."""
         try:
-            return self._driver.attachments(legacy_uid)
+            return self._driver.attachments(native_uid)
         except MailqueryError:
             raise
         except Exception as exc:
@@ -670,7 +670,7 @@ class AttachmentsEngine:
             return _timeout_error(uid, index, name)
         reason = _reason_of(exc)
         if reason is not None:
-            return _reason_error(uid, self._driver_name, index, name, reason)
+            return _reason_error(uid, self._driver_name, index, name, reason, exc)
         if isinstance(exc, TimeoutError):
             return _timeout_error(uid, index, name)
         if isinstance(exc, PermissionError):
@@ -853,7 +853,12 @@ def _reason_error(
     index: int | None,
     name: str,
     reason: str,
+    exc: Exception | None = None,
 ) -> MailqueryError:
+    if reason == "timeout" and exc is not None:
+        preserved = reason_timeout_error(uid, index, name, exc)
+        if preserved is not None:
+            return preserved
     rule = _REASON_RULES.get(reason)
     if index is None:
         stem = f"attachments of message {uid}"
@@ -935,22 +940,6 @@ def _max_count_error(uid: str, count: int, limit: int) -> MailqueryError:
         "recover attachments one by one with --index, or raise max_count in "
         "~/.mailquery/config.toml",
         f"message exceeds max_count={limit}",
-    )
-
-
-def _timeout_error(uid: str, index: int | None, name: str) -> MailqueryError:
-    if index is None:
-        message = f"attachments of message {uid} did not respond within the timeout"
-    else:
-        message = (
-            f"attachment {index} ('{display_name(name)}') of message {uid} "
-            "did not respond within the timeout"
-        )
-    return MailqueryError(
-        "E_CLIENT_TIMEOUT",
-        message,
-        _TIMEOUT_HINT,
-        "attachment did not respond within the timeout",
     )
 
 

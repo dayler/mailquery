@@ -42,7 +42,7 @@ Requisitos: AC-15/AC-17 · Archivo: `tests/test_outlook.py`
 |---|---|---|
 | .01 | N | `E_ACCESSDENIED` en la materialización ⇒ `E_PERMISSION` (3). |
 | .02 | N | Rechazo transitorio persistente ⇒ `E_CLIENT_BUSY` (5); el doble registra la secuencia de reintentos. |
-| .03 | N | Una llamada COM de materialización que supera 30 s ⇒ `E_CLIENT_TIMEOUT` (3), staging limpio. |
+| .03 | N | Una llamada COM de materialización que supera 30 s con `outlook:<part>` prefijado (el uid corto desnudo no se acepta) ⇒ `E_CLIENT_TIMEOUT` (3), staging limpio. |
 | .04 | N | El tope configurado de extracción vence aunque cada llamada COM esté por debajo de 30 s ⇒ `E_CLIENT_TIMEOUT`. |
 | .05 | N | Un fallo de materialización en `--all` no produce resultados parciales. |
 | .06 | P | Un adjunto de 0 bytes se materializa y publica con `size_bytes: 0`. |

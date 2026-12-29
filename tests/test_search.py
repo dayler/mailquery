@@ -31,9 +31,8 @@ from pathlib import Path
 from unittest import mock
 
 from mailquery import cli as cli_mod
-from mailquery import emlx, output, search
-from mailquery.accounts import AccountLabels
-from mailquery.backends.apple_mail import AppleMailBackend
+from mailquery import output, search, search_plugins
+from mailquery.backends.registry import BackendRegistry
 from mailquery.config import (
     Config,
     LoggingConfig,
@@ -44,7 +43,9 @@ from mailquery.config import (
 )
 from mailquery.errors import MailqueryError
 from mailquery.state import StateStore
-from mailquery.store import open_store
+from mailquery_plugins.apple_mail import AppleMailBackend, emlx
+from mailquery_plugins.apple_mail.accounts import AccountLabels
+from mailquery_plugins.apple_mail.store import open_store
 from tests.fixtures import make_fixtures
 from tests.fixtures.make_fixtures import (
     ACCOUNT_GMAIL,
@@ -77,25 +78,27 @@ from tests.fakes.plugin import (
     DRIVER as PLUGIN_DRIVER,
     FakeEntryPoint,
     FakePluginBackend,
+    PLUGIN_API,
     internal_entry_points,
 )
 from tests.mocks import accounts_db_unavailable
 from tests.show_helpers import shown_message, run_show_message
+from tests.fixtures.plugin_harness import apple_mail_entry, outlook_entry, outlook_seed_uid
 
-ICLOUD_ONLY = f'[scope."{ICLOUD_LABEL}"]\n'
+ICLOUD_ONLY = f'[scope."apple_mail:{ICLOUD_LABEL}"]\n'
 
 ICLOUD_FACTURAS_ARCHIVO = (
-    f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["Facturas", "Archivo"]\n'
+    f'[scope."apple_mail:{ICLOUD_LABEL}"]\nmailbox_list = ["Facturas", "Archivo"]\n'
 )
 
-ICLOUD_WITH_ARCHIVO = f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["Archivo"]\n'
+ICLOUD_WITH_ARCHIVO = f'[scope."apple_mail:{ICLOUD_LABEL}"]\nmailbox_list = ["Archivo"]\n'
 
-ICLOUD_WITH_FACTURAS = f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["Facturas"]\n'
+ICLOUD_WITH_FACTURAS = f'[scope."apple_mail:{ICLOUD_LABEL}"]\nmailbox_list = ["Facturas"]\n'
 
 DEDUPE_CONFIG = (
     ICLOUD_FACTURAS_ARCHIVO
     + "\n"
-    + f'[scope."{GMAIL_LABEL}"]\nmailbox_list = ["[Gmail]/All Mail"]\n'
+    + f'[scope."apple_mail:{GMAIL_LABEL}"]\nmailbox_list = ["[Gmail]/All Mail"]\n'
 )
 
 DEFAULT_UIDS = [
@@ -134,12 +137,22 @@ MESSAGE_KEYS = {
 }
 
 
-def _all_installed(driver: str) -> bool:
-    return True
-
-
 def warning_codes(warnings: list[str]) -> list[str]:
     return [str(warning).split(":", 1)[0] for warning in warnings]
+
+
+def _apple_spy_entry(spy) -> FakeEntryPoint:
+    """Entry point of the fixture Apple Mail backend that receives the command context."""
+    def factory(context):
+        spy._context = context
+        spy._labels_warning_emitted = False
+        return spy
+
+    factory.driver, factory.plugin_api = "apple_mail", PLUGIN_API
+    factory.capabilities = {**AppleMailBackend.capabilities, "execution": "direct"}
+    factory.native_order = "numeric"
+    factory.check_compatibility = staticmethod(lambda: None)
+    return FakeEntryPoint("apple_mail", plugin=factory, version="3.0.0")
 
 
 # --------------------------------------------------------------------------- #
@@ -310,28 +323,42 @@ class SearchFixtureTest(unittest.TestCase):
 
     def setUp(self) -> None:
         write_config(self.fx.home, DEFAULT_CONFIG)
-        self.store = open_store(
-            mail_root=self.fx.mail_root, tmp_root=self.fx.home / "tmp"
+        self.backend = AppleMailBackend(
+            None,
+            mail_root=self.fx.mail_root,
+            accounts_db=self.fx.accounts_db,
+            tmp_root=self.fx.home / "tmp",
         )
-        self.addCleanup(self.store.close)
-        self.labels = AccountLabels(
-            self.fx.accounts_db, tmp_dir=self.fx.home / "tmp"
+        self.backend.capabilities = {
+            **AppleMailBackend.capabilities,
+            "execution": "direct",
+        }
+        self.addCleanup(AppleMailBackend.close, self.backend)
+        self.backend.close = lambda: None
+        self.store = self.backend.store
+        self.labels = self.backend.labels
+        self.config = load_config(self.fx.home, registry=self.registry())
+
+    def registry(self) -> BackendRegistry:
+        return BackendRegistry(entry_points=[_apple_spy_entry(self.backend)])
+
+    def registry_with(self, *entries: FakeEntryPoint) -> BackendRegistry:
+        return BackendRegistry(
+            entry_points=[_apple_spy_entry(self.backend), *entries]
         )
-        self.backend = AppleMailBackend(self.store, self.labels)
-        self.config = load_config(self.fx.home)
 
     # -- helpers ----------------------------------------------------------- #
 
     def use_config(self, content: str) -> Config:
         write_config(self.fx.home, content)
-        self.config = load_config(self.fx.home)
+        self.config = load_config(self.fx.home, registry=self.registry())
         return self.config
 
     def fresh_state(self) -> StateStore:
         path = self.fx.home / "state.json"
         path.unlink(missing_ok=True)
         self.addCleanup(lambda: path.unlink(missing_ok=True))
-        return StateStore(self.fx.home, _all_installed)
+        return StateStore(self.fx.home)
 
     def seed_state(
         self,
@@ -342,22 +369,23 @@ class SearchFixtureTest(unittest.TestCase):
         emitted_uids: tuple[int, ...] = (),
         last_date_received: int | None = None,
     ) -> StateStore:
-        """Seed a schema-2 ``state.json`` from fixture-native Apple Mail uids."""
+        """Seed a schema-3 cursor for Apple Mail from fixture-native uids."""
         state = self.fresh_state()
         if last_date_received is None:
             last_date_received = int((self.fx.now - age).timestamp())
         write_state(
             self.fx.home,
             {
-                "schema": 2,
-                "updated_at": "",
+                "schema": 3,
                 "last_run": None,
-                "cursor": {
-                    "last_date_received": last_date_received,
-                    "last_uid": prefixed_uid(last_uid),
-                    "lookback_seconds": lookback_seconds,
+                "cursors": {
+                    "apple_mail": {
+                        "last_date_received": last_date_received,
+                        "last_uid": prefixed_uid(last_uid),
+                        "lookback_seconds": lookback_seconds,
+                        "emitted_uids": [prefixed_uid(uid) for uid in emitted_uids],
+                    }
                 },
-                "emitted_uids": [prefixed_uid(uid) for uid in emitted_uids],
             },
         )
         return state
@@ -375,7 +403,7 @@ class SearchFixtureTest(unittest.TestCase):
     def run_search(self, **filters: object) -> dict:
         # The F1 assertions read the full row; ``--fields all`` asks for it.
         return search.run_search(
-            self.backend, self.config, search.Filters(**filters), fields=("all",)
+            self.config, search.Filters(**filters), registry=self.registry(), fields=("all",)
         )
 
     def multi_driver_config(self, *, mailbox_list: tuple[str, ...] = ()) -> Config:
@@ -711,18 +739,17 @@ class SearchMetadataTest(SearchFixtureTest):
             mailboxes=[*PLUGIN_MAILBOXES, archive],
         )
         config = self.multi_driver_config()
+        registry = self.registry_with(FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin))
         scoped = search.run_search(
-            self.backend,
             config,
             search.Filters(),
-            drivers={PLUGIN_DRIVER: plugin},
+            registry=registry,
         )
         self.assertNotIn(prefixed_uid("P1", PLUGIN_DRIVER), self.uids(scoped))
         included = search.run_search(
-            self.backend,
             config,
             search.Filters(include_mailboxes=("Archive",)),
-            drivers={PLUGIN_DRIVER: plugin},
+            registry=registry,
         )
         self.assertIn(prefixed_uid("P1", PLUGIN_DRIVER), self.uids(included))
         plugin_only = dataclasses.replace(
@@ -732,11 +759,9 @@ class SearchMetadataTest(SearchFixtureTest):
             ),
         )
         unknown = search.run_search(
-            None,
             plugin_only,
             search.Filters(include_mailboxes=("Archive",)),
-            drivers={PLUGIN_DRIVER: plugin},
-            native="apple_mail",
+            registry=registry,
         )
         self.assertIn(prefixed_uid("P1", PLUGIN_DRIVER), self.uids(unknown))
 
@@ -864,20 +889,23 @@ class SearchTextTest(SearchFixtureTest):
                 scope for scope in config.scopes if scope.driver != PLUGIN_DRIVER
             ),
         )
-        native = search.run_search(self.backend, native_only, filters)
+        native = search.run_search(
+            native_only, filters, registry=self.registry()
+        )
+        plugin_registry = self.registry_with(
+            FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin)
+        )
         only_plugin = search.run_search(
-            None,
             plugin_only,
             filters,
-            drivers={PLUGIN_DRIVER: plugin},
-            native="apple_mail",
+            registry=plugin_registry,
         )
         permissive = dataclasses.replace(
             config,
             search=dataclasses.replace(config.search, max_scan=50000),
         )
         merged = search.run_search(
-            self.backend, permissive, filters, drivers={PLUGIN_DRIVER: plugin}
+            permissive, filters, registry=plugin_registry
         )
         self.assertEqual(
             merged["scan"]["candidates"],
@@ -889,7 +917,7 @@ class SearchTextTest(SearchFixtureTest):
         )
         self.assertEqual(
             search.run_search(
-                self.backend, allowed, filters, drivers={PLUGIN_DRIVER: plugin}
+                allowed, filters, registry=plugin_registry
             )["scan"]["candidates"],
             exact,
         )
@@ -898,7 +926,7 @@ class SearchTextTest(SearchFixtureTest):
         )
         with self.assertRaises(MailqueryError) as context:
             search.run_search(
-                self.backend, too_small, filters, drivers={PLUGIN_DRIVER: plugin}
+                too_small, filters, registry=plugin_registry
             )
         self.assertEqual(context.exception.code, "E_SCAN_TOO_LARGE")
         self.assertIn(str(exact), context.exception.message)
@@ -997,17 +1025,22 @@ class SearchTextTest(SearchFixtureTest):
             search=SearchConfig(default_limit=20, max_scan=3),
             new=NewConfig(),
             scopes=(
-                ScopeEntry(key=ICLOUD_LABEL, mailbox_list=("Facturas", "Archivo")),
-                ScopeEntry(key=GMAIL_LABEL),
+                ScopeEntry(
+                    key=f"apple_mail:{ICLOUD_LABEL}", driver="apple_mail",
+                    account=ICLOUD_LABEL, mailbox_list=("Facturas", "Archivo"),
+                ),
+                ScopeEntry(
+                    key=f"apple_mail:{GMAIL_LABEL}", driver="apple_mail", account=GMAIL_LABEL
+                ),
             ),
         )
         with self.assertRaises(MailqueryError) as context:
             search.run_search(
-                self.backend,
                 config,
                 search.Filters(
                     text=("invoice",), since=search.parse_relative_time("1y")
                 ),
+                registry=self.registry(),
             )
         self.assertEqual(context.exception.code, "E_SCAN_TOO_LARGE")
         self.assertEqual(context.exception.exit_code, 4)
@@ -1025,12 +1058,10 @@ class NewTest(SearchFixtureTest):
 
     def run_new(self, state: StateStore, **kwargs: object) -> dict:
         kwargs.setdefault("fields", ("all",))
-        return search.run_new(
-            self.backend, self.config, state, **kwargs
-        )
+        return search.run_new(self.config, state, registry=self.registry(), **kwargs)
 
     FIRST_RUN_10MIN = (
-        "W_FIRST_RUN: first run: emitted the messages received in the last "
+        "W_FIRST_RUN: first run for apple_mail: emitted the messages received in the last "
         "10min before the newest message"
     )
 
@@ -1058,18 +1089,18 @@ class NewTest(SearchFixtureTest):
             connection.commit()
         finally:
             connection.close()
-        store = open_store(mail_root=fx.mail_root, tmp_root=fx.home / "tmp")
-        self.addCleanup(store.close)
-        labels = AccountLabels(fx.accounts_db, tmp_dir=fx.home / "tmp")
+        registry = BackendRegistry(entry_points=[apple_mail_entry(fx)])
         result = search.run_new(
-            AppleMailBackend(store, labels),
-            load_config(fx.home),
-            StateStore(fx.home, _all_installed),
+            load_config(fx.home, registry=registry),
+            StateStore(fx.home),
+            registry=registry,
             fields=("all",),
         )
         self.assertEqual(self.uids(result), [prefixed_uid(83170)])
         self.assertEqual(result["count"], 1)
-        self.assertEqual(result["cursor"]["current"]["last_uid"], prefixed_uid(83170))
+        self.assertEqual(
+            StateStore(fx.home).load().cursors["apple_mail"].last_uid, prefixed_uid(83170)
+        )
         self.assertEqual(
             warning_codes(result["warnings"]), ["W_EMLX_MISSING", "W_FIRST_RUN"]
         )
@@ -1091,16 +1122,19 @@ class NewTest(SearchFixtureTest):
         )
         self.assertIn("2 more messages", result["warnings"][0])
         persisted = state.load()
-        self.assertEqual(persisted.cursor.last_uid, prefixed_uid(83170))
-        self.assertEqual(persisted.emitted_uids, (prefixed_uid(83160), prefixed_uid(83170)))
+        self.assertEqual(persisted.cursors["apple_mail"].last_uid, prefixed_uid(83170))
+        self.assertEqual(
+            persisted.cursors["apple_mail"].emitted_uids,
+            (prefixed_uid(83160), prefixed_uid(83170)),
+        )
 
     def test_ut_sr_07_05_first_run_peek_emits_and_does_not_write_state(self) -> None:
         """UT-SR-07.05: --peek on a first run emits the window and writes no state."""
         state = self.fresh_state()
         result = self.run_new(state, peek=True)
         self.assertEqual(self.uids(result), [prefixed_uid(83160), prefixed_uid(83170)])
-        self.assertIsNone(result["cursor"]["previous"])
-        self.assertIsNone(result["cursor"]["current"])
+        self.assertIsNone(result["cursors"]["apple_mail"]["previous"])
+        self.assertIsNone(result["cursors"]["apple_mail"]["current"])
         self.assertFalse((self.fx.home / "state.json").exists())
 
     def test_ut_sr_07_06_first_run_sets_cursor_and_ring_to_the_emitted(self) -> None:
@@ -1109,7 +1143,7 @@ class NewTest(SearchFixtureTest):
         result = self.run_new(state)
         self.assertEqual(
             set(result),
-            {"count", "truncated", "hint", "messages", "scan", "cursor", "warnings"},
+            {"count", "truncated", "hint", "messages", "scan", "cursors", "warnings"},
         )
         self.assertEqual(self.uids(result), [prefixed_uid(83160), prefixed_uid(83170)])
         self.assertEqual(result["count"], 2)
@@ -1122,40 +1156,36 @@ class NewTest(SearchFixtureTest):
             warning_codes(result["warnings"]), ["W_EMLX_MISSING", "W_FIRST_RUN"]
         )
         self.assertEqual(result["warnings"][-1], self.FIRST_RUN_10MIN)
-        self.assertIsNone(result["cursor"]["previous"])
-        current = result["cursor"]["current"]
-        self.assertEqual(
-            set(current), {"last_date_received", "last_uid", "lookback_seconds"}
-        )
-        self.assertEqual(current["last_uid"], prefixed_uid(83170))
-        self.assertEqual(current["lookback_seconds"], 600)
-        self.assertGreater(current["last_date_received"], 0)
-
+        self.assertIsNone(result["cursors"]["apple_mail"]["previous"])
+        self.assertIsNotNone(result["cursors"]["apple_mail"]["current"])
         persisted = state.load()
-        self.assertEqual(persisted.cursor.last_uid, prefixed_uid(83170))
-        self.assertEqual(persisted.emitted_uids, (prefixed_uid(83160), prefixed_uid(83170)))
+        self.assertEqual(persisted.cursors["apple_mail"].last_uid, prefixed_uid(83170))
+        self.assertEqual(
+            persisted.cursors["apple_mail"].emitted_uids,
+            (prefixed_uid(83160), prefixed_uid(83170)),
+        )
+        self.assertEqual(persisted.cursors["apple_mail"].lookback_seconds, 600)
+        self.assertGreater(persisted.cursors["apple_mail"].last_date_received, 0)
         self.assertEqual(persisted.last_run.command, "new")
 
     def test_ut_sr_07_07_declared_accounts_without_messages_emit_nothing_and_write_no_state(self) -> None:
         """UT-SR-07.07: declared accounts without messages: count 0, W_FIRST_RUN, no state."""
-        self.use_config(f'[scope."{LOCAL_LABEL}"]\n')
+        self.use_config(f'[scope."apple_mail:{LOCAL_LABEL}"]\n')
         result = self.run_new(self.fresh_state())
         self.assertEqual(result["count"], 0)
         self.assertEqual(result["messages"], [])
         self.assertEqual(result["warnings"], [self.FIRST_RUN_10MIN])
-        self.assertIsNone(result["cursor"]["previous"])
-        self.assertIsNone(result["cursor"]["current"])
+        self.assertIsNone(result["cursors"]["apple_mail"]["previous"])
+        self.assertIsNone(result["cursors"]["apple_mail"]["current"])
         self.assertFalse((self.fx.home / "state.json").exists())
 
     def test_ut_sr_07_08_without_declared_accounts_warns_no_accounts_then_first_run(self) -> None:
-        """UT-SR-07.08: no accounts: W_NO_ACCOUNTS then W_FIRST_RUN, no state."""
+        """UT-SR-07.08: no accounts: W_NO_ACCOUNTS, no state."""
         self.use_config("")
         result = self.run_new(self.fresh_state())
         self.assertEqual(result["count"], 0)
-        self.assertIsNone(result["cursor"]["current"])
-        self.assertEqual(
-            result["warnings"], [search.NO_ACCOUNTS_WARNING, self.FIRST_RUN_10MIN]
-        )
+        self.assertEqual(result["cursors"], {})
+        self.assertEqual(result["warnings"], [search.NO_ACCOUNTS_WARNING])
         self.assertFalse((self.fx.home / "state.json").exists())
 
     def test_ut_sr_07_09_first_run_warning_shows_the_lookback_as_written(self) -> None:
@@ -1164,7 +1194,7 @@ class NewTest(SearchFixtureTest):
         result = self.run_new(self.fresh_state(), peek=True)
         self.assertEqual(
             result["warnings"][-1],
-            "W_FIRST_RUN: first run: emitted the messages received in the last "
+            "W_FIRST_RUN: first run for apple_mail: emitted the messages received in the last "
             "1h before the newest message",
         )
 
@@ -1173,11 +1203,10 @@ class NewTest(SearchFixtureTest):
         # Cursor 25 min old with a stored lookback of 60 s. 83150 (30 min old) is
         # 5 min before the cursor: only the config lookback (10 min) reaches it.
         state = self.seed_state(age=timedelta(minutes=25), lookback_seconds=60)
+        self.assertEqual(state.load().cursors["apple_mail"].lookback_seconds, 60)
         result = self.run_new(state)
         self.assertEqual(self.uids(result), [prefixed_uid(83150), prefixed_uid(83160), prefixed_uid(83170)])
-        self.assertEqual(result["cursor"]["previous"]["lookback_seconds"], 60)
-        self.assertEqual(result["cursor"]["current"]["lookback_seconds"], 600)
-        self.assertEqual(state.load().cursor.lookback_seconds, 600)
+        self.assertEqual(state.load().cursors["apple_mail"].lookback_seconds, 600)
 
     def test_subsequent_run_emits_lookback_window(self) -> None:
         state = self.seed_state(age=timedelta(hours=2))
@@ -1188,13 +1217,14 @@ class NewTest(SearchFixtureTest):
         self.assertEqual(result["scan"]["candidates"], 4)
         self.assertEqual(result["scan"]["messages_read"], 3)
         self.assertIn("W_EMLX_MISSING", warning_codes(result["warnings"]))
-        self.assertEqual(result["cursor"]["previous"]["last_uid"], prefixed_uid(1))
-        self.assertEqual(result["cursor"]["current"]["last_uid"], prefixed_uid(83170))
+        self.assertIsNotNone(result["cursors"]["apple_mail"]["previous"])
+        self.assertEqual(self.uids(result)[-1], prefixed_uid(83170))
 
         persisted = state.load()
-        self.assertEqual(persisted.cursor.last_uid, prefixed_uid(83170))
+        self.assertEqual(persisted.cursors["apple_mail"].last_uid, prefixed_uid(83170))
         self.assertEqual(
-            set(persisted.emitted_uids), {prefixed_uid(83143), prefixed_uid(83150), prefixed_uid(83160), prefixed_uid(83170)}
+            set(persisted.cursors["apple_mail"].emitted_uids),
+            {prefixed_uid(83143), prefixed_uid(83150), prefixed_uid(83160), prefixed_uid(83170)},
         )
 
     def test_rerun_after_cursor_advance_emits_nothing(self) -> None:
@@ -1203,7 +1233,8 @@ class NewTest(SearchFixtureTest):
         result = self.run_new(state)
         self.assertEqual(result["count"], 0)
         self.assertEqual(
-            result["cursor"]["previous"], result["cursor"]["current"]
+            result["cursors"]["apple_mail"]["previous"],
+            result["cursors"]["apple_mail"]["current"],
         )
         self.assertEqual(warning_codes(result["warnings"]), [])
 
@@ -1214,22 +1245,23 @@ class NewTest(SearchFixtureTest):
         self.assertTrue(first["truncated"])
         self.assertIsNotNone(first["hint"])
         self.assertIn("W_RESULTS_TRUNCATED", warning_codes(first["warnings"]))
-        self.assertEqual(first["cursor"]["current"]["last_uid"], prefixed_uid(83150))
-        self.assertEqual(state.load().cursor.last_uid, prefixed_uid(83150))
+        self.assertEqual(self.uids(first)[-1], prefixed_uid(83150))
+        self.assertEqual(state.load().cursors["apple_mail"].last_uid, prefixed_uid(83150))
 
         second = self.run_new(state, limit=2)
         self.assertEqual(self.uids(second), [prefixed_uid(83160), prefixed_uid(83170)])
         self.assertFalse(second["truncated"])
-        self.assertEqual(second["cursor"]["current"]["last_uid"], prefixed_uid(83170))
+        self.assertEqual(self.uids(second)[-1], prefixed_uid(83170))
 
     def test_peek_does_not_advance_cursor(self) -> None:
         state = self.seed_state(age=timedelta(hours=2))
         peeked = self.run_new(state, peek=True)
         self.assertEqual(self.uids(peeked), [prefixed_uid(83143), prefixed_uid(83150), prefixed_uid(83160), prefixed_uid(83170)])
         self.assertEqual(
-            peeked["cursor"]["previous"], peeked["cursor"]["current"]
+            peeked["cursors"]["apple_mail"]["previous"],
+            peeked["cursors"]["apple_mail"]["current"],
         )
-        self.assertEqual(state.load().cursor.last_uid, prefixed_uid(1))
+        self.assertEqual(state.load().cursors["apple_mail"].last_uid, prefixed_uid(1))
         # The same messages are still new for the real run.
         self.assertEqual(self.run_new(state)["count"], 4)
 
@@ -1272,9 +1304,9 @@ class NewDatesTest(ExtendedSearchFixtureTest):
         moment = self.fx.now.timestamp() if now is None else now
         kwargs.setdefault("fields", ("all",))
         return search.run_new(
-            self.backend,
             self.config,
             state,
+            registry=self.registry(),
             clock=lambda: moment,
             **kwargs,
         )
@@ -1284,9 +1316,11 @@ class NewDatesTest(ExtendedSearchFixtureTest):
         return int((self.fx.now - self.fx.message(UID_DATE_FUTURE).age).timestamp())
 
     def assert_cursor_is_real_newest(self, result: dict) -> None:
-        current = result["cursor"]["current"]
-        self.assertEqual(current["last_uid"], prefixed_uid(83170))
-        self.assertLessEqual(current["last_date_received"], self.fx.now.timestamp())
+        current = result["cursors"]["apple_mail"]["current"]
+        self.assertEqual(self.uids(result)[-1], prefixed_uid(83170))
+        self.assertLessEqual(
+            datetime.fromisoformat(current).timestamp(), self.fx.now.timestamp()
+        )
 
     def test_ut_sr_09_01_null_date_does_not_enter_the_first_run(self) -> None:
         """UT-SR-09.01: a NULL date_received is not emitted on a first run."""
@@ -1317,7 +1351,7 @@ class NewDatesTest(ExtendedSearchFixtureTest):
             self.assertNotIn(uid, emitted)
         self.assertIn(prefixed_uid(83170), emitted)
         self.assert_cursor_is_real_newest(result)
-        self.assertEqual(state.load().cursor.last_uid, prefixed_uid(83170))
+        self.assertEqual(state.load().cursors["apple_mail"].last_uid, prefixed_uid(83170))
 
     def test_ut_sr_09_05_search_shows_invalid_dates_as_null_without_aborting(self) -> None:
         """UT-SR-09.05: search lists them with date_received null."""
@@ -1335,7 +1369,10 @@ class NewDatesTest(ExtendedSearchFixtureTest):
         result = self.run_new(self.fresh_state())
         self.assertNotIn(UID_DATE_FUTURE, self.uids(result))
         self.assert_cursor_is_real_newest(result)
-        self.assertLess(result["cursor"]["current"]["last_date_received"], self.future_ts)
+        self.assertLess(
+            datetime.fromisoformat(result["cursors"]["apple_mail"]["current"]).timestamp(),
+            self.future_ts,
+        )
 
     def test_ut_sr_10_02_future_message_does_not_enter_later_runs_nor_move_the_cursor(self) -> None:
         """UT-SR-10.02: in later runs it is not emitted and does not move the cursor."""
@@ -1343,7 +1380,9 @@ class NewDatesTest(ExtendedSearchFixtureTest):
         result = self.run_new(state)
         self.assertNotIn(UID_DATE_FUTURE, self.uids(result))
         self.assert_cursor_is_real_newest(result)
-        self.assertLess(state.load().cursor.last_date_received, self.future_ts)
+        self.assertLess(
+            state.load().cursors["apple_mail"].last_date_received, self.future_ts
+        )
 
     def test_ut_sr_10_03_message_enters_once_it_is_no_longer_in_the_future(self) -> None:
         """UT-SR-10.03: when it stops being future it is emitted in that run."""
@@ -1353,8 +1392,10 @@ class NewDatesTest(ExtendedSearchFixtureTest):
         later = self.fx.now.timestamp() + 31 * 24 * 3600
         second = self.run_new(state, now=later)
         self.assertEqual(self.uids(second), [prefixed_uid(UID_DATE_FUTURE)])
-        self.assertEqual(second["cursor"]["current"]["last_uid"], prefixed_uid(UID_DATE_FUTURE))
-        self.assertEqual(state.load().cursor.last_date_received, self.future_ts)
+        self.assertEqual(self.uids(second)[-1], prefixed_uid(UID_DATE_FUTURE))
+        self.assertEqual(
+            state.load().cursors["apple_mail"].last_date_received, self.future_ts
+        )
 
     def test_ut_sr_10_04_date_equal_to_the_run_time_enters(self) -> None:
         """UT-SR-10.04: a message whose date equals the run time is emitted."""
@@ -1370,7 +1411,7 @@ class NewDatesTest(ExtendedSearchFixtureTest):
         self.assertIsNotNone(expected)
         listed = self.message_by_uid(self.run_search(limit=200), UID_DATE_FUTURE)
         self.assertEqual(listed["date_received"], expected)
-        shown = search.run_show(self.backend, self.config, UID_DATE_FUTURE)
+        shown = search.run_show(self.config, prefixed_uid(UID_DATE_FUTURE), registry=self.registry())
         self.assertEqual(run_show_message(shown)["date_received"], expected)
 
 
@@ -1408,7 +1449,9 @@ class ShowTest(SearchFixtureTest):
     ]
 
     def show(self, uid: int, fields=None) -> dict:
-        return search.run_show(self.backend, self.config, uid, fields=fields)
+        return search.run_show(
+            self.config, prefixed_uid(uid), registry=self.registry(), fields=fields
+        )
 
     def test_ut_sr_11_01_declared_account_folder_in_scope_returns_the_fields_in_order(self) -> None:
         """UT-SR-11.01: a uid of a declared account in an in-scope folder succeeds."""
@@ -1455,8 +1498,8 @@ class ShowTest(SearchFixtureTest):
             message["headers"]["Message-ID"], "<duplicate-4@fixture.example>"
         )
         self.assertTrue(message["headers"]["Date"])
-        self.assertIsNotNone(message["source"]["emlx_path"])
-        self.assertTrue(message["source"]["emlx_path"].endswith("83143.emlx"))
+        self.assertIsNotNone(message["source"]["location"])
+        self.assertTrue(message["source"]["location"].endswith("83143.emlx"))
         self.assertFalse(message["source"]["partial"])
         self.assertEqual(result["warnings"], [])
 
@@ -1464,7 +1507,7 @@ class ShowTest(SearchFixtureTest):
         message = run_show_message(self.show(79658, ("all",)))
         self.assertTrue(message["partial"])
         self.assertTrue(message["source"]["partial"])
-        self.assertTrue(message["source"]["emlx_path"].endswith("79658.partial.emlx"))
+        self.assertTrue(message["source"]["location"].endswith("79658.partial.emlx"))
         self.assertIn("Adjuntamos la factura", message["body_text"])
         self.assertEqual(
             message["attachments"],
@@ -1483,7 +1526,7 @@ class ShowTest(SearchFixtureTest):
         message = run_show_message(result)
         self.assertFalse(message["readable"])
         self.assertEqual(message["body_text"], "")
-        self.assertIsNone(message["source"]["emlx_path"])
+        self.assertIsNone(message["source"]["location"])
         self.assertIn("W_EMLX_MISSING", warning_codes(result["warnings"]))
 
     def test_show_corrupt_emlx(self) -> None:
@@ -1527,7 +1570,7 @@ class ShowTest(SearchFixtureTest):
 
     def test_ut_sr_11_06_unknown_scope_account_fails_like_search(self) -> None:
         """UT-SR-11.06: an unknown account in ``[scope]`` gives search's error."""
-        self.use_config(ICLOUD_ONLY + '\n[scope."Nobody (nobody@fixture.example)"]\n')
+        self.use_config(ICLOUD_ONLY + '\n[scope."apple_mail:Nobody (nobody@fixture.example)"]\n')
         with self.assertRaises(MailqueryError) as from_search:
             self.run_search()
         with self.assertRaises(MailqueryError) as from_show:
@@ -1538,7 +1581,7 @@ class ShowTest(SearchFixtureTest):
 
     def test_ut_sr_11_07_missing_mailbox_list_folder_fails_like_search(self) -> None:
         """UT-SR-11.07: a ``mailbox_list`` folder that does not exist is E_MAILBOX_NOT_FOUND."""
-        self.use_config(f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["NoSuchFolder"]\n')
+        self.use_config(f'[scope."apple_mail:{ICLOUD_LABEL}"]\nmailbox_list = ["NoSuchFolder"]\n')
         with self.assertRaises(MailqueryError) as from_search:
             self.run_search()
         self.assertEqual(from_search.exception.code, "E_MAILBOX_NOT_FOUND")
@@ -1551,15 +1594,15 @@ class ShowTest(SearchFixtureTest):
         fx = build_store()
         self.addCleanup(fx.cleanup)
         write_config(fx.home, DEFAULT_CONFIG)
-        store = open_store(mail_root=fx.mail_root, tmp_root=fx.home / "tmp")
-        self.addCleanup(store.close)
-        labels = AccountLabels(fx.accounts_db, tmp_dir=fx.home / "tmp")
-        config = load_config(fx.home)
+        registry = BackendRegistry(entry_points=[apple_mail_entry(fx)])
+        config = load_config(fx.home, registry=registry)
         for length, truncated in ((20_000, False), (20_001, True)):
             with self.subTest(length=length):
                 message = dataclasses.replace(fx.message(83143), body="a" * length)
                 make_fixtures._write_emlx_files(fx.mail_root, message, fx.now)
-                result = search.run_show(AppleMailBackend(store, labels), config, 83143)
+                result = search.run_show(
+                    config, prefixed_uid(83143), registry=registry
+                )
                 shown = run_show_message(result)
                 self.assertEqual(len(shown["body_text"]), 20_000)
                 self.assertIs(shown["body_truncated"], truncated)
@@ -1572,7 +1615,7 @@ class ShowExtendedTest(ExtendedSearchFixtureTest):
     def test_ut_sr_11_05_deleted_message_is_not_found(self) -> None:
         """UT-SR-11.05: the uid of a deleted message is E_USAGE "was not found"."""
         with self.assertRaises(MailqueryError) as context:
-            search.run_show(self.backend, self.config, UID_DELETED)
+            search.run_show(self.config, prefixed_uid(UID_DELETED), registry=self.registry())
         self.assertEqual(context.exception.code, "E_USAGE")
         self.assertIn("was not found", context.exception.message)
 
@@ -1596,7 +1639,7 @@ class MailboxesTest(SearchFixtureTest):
     }
 
     def mailboxes(self, fields=None) -> dict:
-        return search.run_mailboxes(self.backend, self.config, fields=fields)
+        return search.run_mailboxes(self.config, registry=self.registry(), fields=fields)
 
     def folders(self, payload: dict) -> dict:
         return {
@@ -1608,9 +1651,8 @@ class MailboxesTest(SearchFixtureTest):
     def test_result_shape(self) -> None:
         result = self.mailboxes()
         self.assertEqual(
-            set(result), {"accounts", "excluded_stores", "warnings"}
+            set(result), {"accounts", "warnings"}
         )
-        self.assertEqual(result["excluded_stores"], [])
         self.assertEqual(len(result["accounts"]), 3)
         for account in result["accounts"]:
             self.assertEqual(
@@ -1681,17 +1723,15 @@ class MailboxesTest(SearchFixtureTest):
         )
 
     def test_account_labels_unavailable(self) -> None:
-        self.use_config("")
-        labels = AccountLabels(
+        self.use_config(f'[scope."apple_mail:{ACCOUNT_ICLOUD}"]\n')
+        self.backend._labels = AccountLabels(
             self.fx.root / "missing-accounts.sqlite",
             tmp_dir=self.fx.home / "tmp",
         )
-        result = search.run_mailboxes(
-            AppleMailBackend(self.store, labels), self.config
-        )
+        result = self.mailboxes()
         self.assertEqual(
             warning_codes(result["warnings"]),
-            ["W_NO_ACCOUNTS", "W_ACCOUNT_LABELS_UNAVAILABLE"],
+            ["W_ACCOUNT_LABELS_UNAVAILABLE"],
         )
         for account in result["accounts"]:
             self.assertEqual(account["label"], account["uuid"])
@@ -1711,15 +1751,15 @@ class SearchBodyTest(SearchFixtureTest):
 
     SHARED = ("Shared duplicate",)  # uid 83143: a normal readable message
 
-    def isolated(self) -> tuple[FixturePaths, object, AccountLabels, Config]:
+    def isolated(self) -> tuple[FixturePaths, object, Config, BackendRegistry]:
         """A private store so a test may rewrite ``.emlx`` files."""
         fx = build_store()
         self.addCleanup(fx.cleanup)
         write_config(fx.home, DEFAULT_CONFIG)
         store = open_store(mail_root=fx.mail_root, tmp_root=fx.home / "tmp")
         self.addCleanup(store.close)
-        labels = AccountLabels(fx.accounts_db, tmp_dir=fx.home / "tmp")
-        return fx, store, labels, load_config(fx.home)
+        registry = BackendRegistry(entry_points=[apple_mail_entry(fx)])
+        return fx, store, load_config(fx.home, registry=registry), registry
 
     def search_shared(self) -> dict:
         return self.run_search(subject=self.SHARED)
@@ -1727,7 +1767,7 @@ class SearchBodyTest(SearchFixtureTest):
     def test_ut_sr_05_01_unopenable_emlx_is_unavailable_and_unreadable(self) -> None:
         """UT-SR-05.01: an .emlx that cannot be opened gives false/false/false."""
         denied = PermissionError(1, "Operation not permitted")
-        with mock.patch("mailquery.emlx.open", side_effect=denied, create=True):
+        with mock.patch("mailquery_plugins.apple_mail.emlx.parse_emlx", side_effect=denied):
             result = self.search_shared()
         self.assertEqual(
             result["messages"][0]["body"],
@@ -1743,7 +1783,9 @@ class SearchBodyTest(SearchFixtureTest):
 
     def test_ut_sr_05_02_unresolvable_path_is_unavailable_and_unreadable(self) -> None:
         """UT-SR-05.02: a path that cannot be resolved gives false/false/false."""
-        with mock.patch("mailquery.emlx.resolve_path", side_effect=RuntimeError("boom")):
+        with mock.patch(
+            "mailquery_plugins.apple_mail.emlx.resolve_path", side_effect=RuntimeError("boom")
+        ):
             result = self.search_shared()
         self.assertEqual(
             result["messages"][0]["body"],
@@ -1760,7 +1802,7 @@ class SearchBodyTest(SearchFixtureTest):
     def test_ut_sr_05_03_message_without_mailbox_is_unavailable_and_unreadable(self) -> None:
         """UT-SR-05.03: a message without a folder gives false/false/false."""
         row = {"uid": 83143, "mailbox_id": 0}
-        body = search._load_body(self.backend, row)
+        body = search_plugins.load_body(self.backend, row, with_details=True)
         self.assertEqual(search._body_snippet(body.text, "neutralize"), "")
         self.assertEqual(
             search._body_payload(body, body.text, "neutralize"),
@@ -1772,12 +1814,12 @@ class SearchBodyTest(SearchFixtureTest):
                 "quoted_chars": 0,
             },
         )
-        self.assertIsNone(body.source["emlx_path"])
+        self.assertIsNone(body.source["location"])
         self.assertEqual(warning_codes(body.warnings), ["W_BODY_UNREADABLE"])
 
     def test_ut_sr_05_04_recoverable_corrupt_emlx_is_readable_with_corrupt_warning(self) -> None:
         """UT-SR-05.04: a recoverable corrupt .emlx gives true/true/false + W_EMLX_CORRUPT."""
-        fx, store, labels, config = self.isolated()
+        fx, store, config, registry = self.isolated()
         message = fx.message(83143)
         target = None
         for mailbox in store.mailboxes:
@@ -1793,8 +1835,10 @@ class SearchBodyTest(SearchFixtureTest):
             b"Recovered body.\r\n"
         )
         result = search.run_search(
-            AppleMailBackend(store, labels), config,
-            search.Filters(subject=(message.subject,)), fields=("all",),
+            config,
+            search.Filters(subject=(message.subject,)),
+            registry=registry,
+            fields=("all",),
         )
         self.assertEqual(
             result["messages"][0]["body"],
@@ -1810,15 +1854,15 @@ class SearchBodyTest(SearchFixtureTest):
 
     def test_ut_sr_05_07_snippet_truncation_boundary_is_200_characters(self) -> None:
         """UT-SR-05.07: bodies of 200 and 201 characters: body.truncated false / true."""
-        fx, store, labels, config = self.isolated()
+        fx, store, config, registry = self.isolated()
         for length, truncated in ((200, False), (201, True)):
             with self.subTest(length=length):
                 message = dataclasses.replace(fx.message(83143), body="a" * length)
                 make_fixtures._write_emlx_files(fx.mail_root, message, fx.now)
                 result = search.run_search(
-                    AppleMailBackend(store, labels),
                     config,
                     search.Filters(subject=self.SHARED),
+                    registry=registry,
                     fields=("all",),
                 )
                 body = result["messages"][0]["body"]
@@ -1828,7 +1872,7 @@ class SearchBodyTest(SearchFixtureTest):
 
     def test_ut_sr_05_08_html_without_text_is_readable_with_empty_snippet(self) -> None:
         """UT-SR-05.08: HTML with no text gives true/true, empty snippet, W_HTML_NO_TEXT."""
-        fx, store, labels, config = self.isolated()
+        fx, store, config, registry = self.isolated()
         message = dataclasses.replace(
             fx.message(83200),
             body=None,
@@ -1836,8 +1880,10 @@ class SearchBodyTest(SearchFixtureTest):
         )
         make_fixtures._write_emlx_files(fx.mail_root, message, fx.now)
         result = search.run_search(
-            AppleMailBackend(store, labels), config,
-            search.Filters(subject=(message.subject,)), fields=("all",),
+            config,
+            search.Filters(subject=(message.subject,)),
+            registry=registry,
+            fields=("all",),
         )
         found = [m for m in result["messages"] if m["uid"] == prefixed_uid(83200)]
         self.assertEqual(len(found), 1)
@@ -1911,28 +1957,30 @@ class LabelsUnavailableTest(SearchFixtureTest):
     def setUp(self) -> None:
         super().setUp()
         with accounts_db_unavailable() as missing:
-            self.labels = AccountLabels(missing, tmp_dir=self.fx.home / "tmp")
-        self.backend = AppleMailBackend(self.store, self.labels)
+            self.backend._labels = AccountLabels(missing, tmp_dir=self.fx.home / "tmp")
+        self.backend._labels_warning_emitted = False
         # Labels are unavailable, so the scope is declared by UUID.
-        self.use_config(f'[scope."{ACCOUNT_ICLOUD}"]\n')
+        self.use_config(f'[scope."apple_mail:{ACCOUNT_ICLOUD}"]\n')
 
     def test_ut_sr_06_01_search_warns_that_labels_are_unavailable(self) -> None:
         """UT-SR-06.01: search carries W_ACCOUNT_LABELS_UNAVAILABLE."""
         result = self.run_search(subject=("Shared duplicate",))
         self.assertEqual(self.uids(result), [prefixed_uid(83143)])
-        self.assertEqual(result["warnings"], [search.LABELS_UNAVAILABLE_WARNING])
+        self.assertEqual(warning_codes(result["warnings"]), ["W_ACCOUNT_LABELS_UNAVAILABLE"])
 
     def test_ut_sr_06_02_show_warns_that_labels_are_unavailable(self) -> None:
         """UT-SR-06.02: show carries W_ACCOUNT_LABELS_UNAVAILABLE."""
-        result = search.run_show(self.backend, self.config, 83143)
-        self.assertEqual(result["warnings"], [search.LABELS_UNAVAILABLE_WARNING])
+        result = search.run_show(
+            self.config, prefixed_uid(83143), registry=self.registry()
+        )
+        self.assertEqual(warning_codes(result["warnings"]), ["W_ACCOUNT_LABELS_UNAVAILABLE"])
 
     def test_ut_sr_06_03_first_run_of_new_warns_labels_before_first_run(self) -> None:
         """UT-SR-06.03: first new run: labels warning first of the scope ones, W_FIRST_RUN last."""
         result = search.run_new(
-            self.backend,
             self.config,
             self.fresh_state(),
+            registry=self.registry(),
             peek=True,
             fields=("all",),
         )
@@ -1946,7 +1994,7 @@ class ShowAttachmentsUnreadableTest(ExtendedSearchFixtureTest):
     """``show`` attachments when the body cannot be read (UT-SR-12)."""
 
     def show(self, uid: int) -> dict:
-        return search.run_show(self.backend, self.config, uid)
+        return search.run_show(self.config, prefixed_uid(uid), registry=self.registry())
 
     def test_ut_sr_12_01_missing_emlx_takes_names_from_the_index_and_warns(self) -> None:
         """UT-SR-12.01: absent .emlx with index attachments: ``{index, name, cached_path}`` + warning."""
@@ -2031,7 +2079,7 @@ class DatabaseLockedTest(SearchFixtureTest):
         with mock.patch("time.sleep") as sleep:
             with self.assertRaises(MailqueryError) as context:
                 self.run_search()
-        self.assertEqual(context.exception.code, "E_DB_BUSY")
+        self.assertEqual(context.exception.code, "E_CLIENT_BUSY")
         self.assertEqual(context.exception.exit_code, 5)
         self.assertTrue(context.exception.hint)
         sleep.assert_called_once_with(0.1)
@@ -2039,13 +2087,12 @@ class DatabaseLockedTest(SearchFixtureTest):
 
     def test_ut_sr_13_03_locked_folder_catalog_is_db_busy(self) -> None:
         """UT-SR-13.03: the folder catalog locked => E_DB_BUSY (after one retry)."""
-        proxy = _LockedConnection(self.store.connection, None)
-        self.store.connection = proxy
+        proxy = self.lock(None)
         self.store._mailboxes = None
         with mock.patch("time.sleep") as sleep:
             with self.assertRaises(MailqueryError) as context:
-                self.store.mailboxes
-        self.assertEqual(context.exception.code, "E_DB_BUSY")
+                search.run_mailboxes(self.config, registry=self.registry())
+        self.assertEqual(context.exception.code, "E_CLIENT_BUSY")
         self.assertEqual(context.exception.exit_code, 5)
         self.assertTrue(context.exception.hint)
         sleep.assert_called_once_with(0.1)
@@ -2060,7 +2107,7 @@ class InboxDefinitionTest(ExtendedSearchFixtureTest):
 
     def test_ut_sr_14_01_top_level_inbox_in_lowercase_is_inbox(self) -> None:
         """UT-SR-14.01: a top-level ``inbox`` in lowercase is INBOX."""
-        from mailquery.store import _mailbox_from_row
+        from mailquery_plugins.apple_mail.store import _mailbox_from_row
 
         for url in ("imap://U/inbox", "imap://U/INBOX", "imap://U/Inbox"):
             with self.subTest(url=url):
@@ -2073,7 +2120,7 @@ class InboxDefinitionTest(ExtendedSearchFixtureTest):
         self.assertFalse(self.mailbox(20).is_inbox)
         self.assertFalse(self.mailbox(23).is_inbox)
         self.use_config(ICLOUD_ONLY)
-        resolved = search._resolved_scope(self.config, self.backend)
+        resolved = search._resolved_scope(self.config, {"apple_mail": self.backend})
         self.assertEqual(
             [mailbox["id"] for mailbox in resolved[0].mailboxes], [1]
         )
@@ -2131,17 +2178,17 @@ class FolderReferenceTest(ExtendedSearchFixtureTest):
     def test_ut_sr_16_02_include_mailbox_is_tried_in_block_order(self) -> None:
         """UT-SR-16.02: INBOX with two declared accounts => the one of the first block."""
         gmail_first = (
-            f'[scope."{GMAIL_LABEL}"]\n\n[scope."{ICLOUD_LABEL}"]\n'
+            f'[scope."apple_mail:{GMAIL_LABEL}"]\n\n[scope."apple_mail:{ICLOUD_LABEL}"]\n'
         )
         icloud_first = (
-            f'[scope."{ICLOUD_LABEL}"]\n\n[scope."{GMAIL_LABEL}"]\n'
+            f'[scope."apple_mail:{ICLOUD_LABEL}"]\n\n[scope."apple_mail:{GMAIL_LABEL}"]\n'
         )
         for config, expected in ((gmail_first, 5), (icloud_first, 1)):
             with self.subTest(expected=expected):
                 self.use_config(config)
-                resolved = search._resolved_scope(self.config, self.backend)
+                resolved = search._resolved_scope(self.config, {"apple_mail": self.backend})
                 selected = search._resolve_include_mailboxes(
-                    self.backend, resolved, ("INBOX",)
+                    {"apple_mail": self.backend}, resolved, ("INBOX",)
                 )
                 self.assertEqual([mailbox["id"] for mailbox in selected], [expected])
 
@@ -2182,7 +2229,7 @@ class CanonicalFieldOrderTest(SearchFixtureTest):
     def test_ut_sr_17_01_search_row_keys_follow_the_canonical_order(self) -> None:
         """UT-SR-17.01: every ``search`` row has ``SEARCH_ROW_FIELDS`` keys in order."""
         result = search.run_search(
-            self.backend, self.config, search.Filters(), fields=("all",)
+            self.config, search.Filters(), registry=self.registry(), fields=("all",)
         )
         self.assertEqual(len(result["messages"]), len(DEFAULT_UIDS))
         for message in result["messages"]:
@@ -2192,42 +2239,29 @@ class CanonicalFieldOrderTest(SearchFixtureTest):
     def test_ut_sr_17_02_show_keys_follow_the_canonical_order(self) -> None:
         """UT-SR-17.02: the ``show`` message has ``SHOW_FIELDS`` keys in order."""
         synthetic = run_show_message(
-            search.run_show(self.backend, self.config, 83143, fields=("all",))
+            search.run_show(
+                self.config, prefixed_uid(83143), registry=self.registry(), fields=("all",)
+            )
         )
         self.assertEqual(list(synthetic), list(search.SHOW_FIELDS))
         self.assertEqual(list(self.outlook_show()), list(search.SHOW_FIELDS))
 
     def outlook_show(self) -> dict:
         """The ``show`` message over the in-memory Outlook double."""
-        import tempfile
-        from pathlib import Path
-
-        from mailquery.backends import get_backend, outlook_com
         from tests.fakes import outlook as fk
 
         fake = fk.FakeOutlook.default()
-        patcher = mock.patch.object(outlook_com, "get_drive_type", fake.drive_type)
-        patcher.start()
-        self.addCleanup(patcher.stop)
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         home = Path(temporary.name)
-        write_config(home, '[scope."ana.perez@example.com"]\n')
-        backend = get_backend(
-            platform="win32",
-            outlook_app=fake,
-            registry=fake.registry,
-            security_center=fake.security_center,
-            pywin32=None,
-            tmp_root=home / "tmp",
-        )
-        self.addCleanup(backend.close)
+        write_config(home, '[scope."outlook:ana.perez@example.com"]\n')
+        registry = BackendRegistry(entry_points=[outlook_entry(home, fake)])
+        uid = outlook_seed_uid(home, fake, "normal")
         return run_show_message(
             search.run_show(
-                backend,
-                load_config(home),
-                backend._uid_part(fake.item("normal").entry_id),
-                driver=backend.driver,
+                load_config(home, registry=registry),
+                uid,
+                registry=registry,
                 fields=("all",),
             )
         )
@@ -2244,27 +2278,32 @@ def search_attachments_warning() -> str:
 class MessageWarningUidTest(ExtendedSearchFixtureTest):
     """UT-SR-18: every warning of a message names its full uid."""
 
-    def isolated(self) -> tuple[FixturePaths, object, AccountLabels, Config]:
+    def isolated(self) -> tuple[FixturePaths, object, Config, BackendRegistry]:
         """A private store so a test may rewrite ``.emlx`` files."""
         fx = build_store()
         self.addCleanup(fx.cleanup)
         write_config(fx.home, DEFAULT_CONFIG)
         store = open_store(mail_root=fx.mail_root, tmp_root=fx.home / "tmp")
         self.addCleanup(store.close)
-        labels = AccountLabels(fx.accounts_db, tmp_dir=fx.home / "tmp")
-        return fx, store, labels, load_config(fx.home)
+        registry = BackendRegistry(entry_points=[apple_mail_entry(fx)])
+        return fx, store, load_config(fx.home, registry=registry), registry
 
     def show(self, uid: int) -> dict:
-        return search.run_show(self.backend, self.config, uid)
+        return search.run_show(self.config, prefixed_uid(uid), registry=self.registry())
 
     def snippet_search(self, subject: str) -> dict:
         return search.run_search(
-            self.backend, self.config, search.Filters(subject=(subject,)), fields=("snippet",)
+            self.config,
+            search.Filters(subject=(subject,)),
+            registry=self.registry(),
+            fields=("snippet",),
         )
 
     def snippet_new(self, age: timedelta = timedelta(days=10)) -> dict:
         state = self.seed_state(age=age)
-        return search.run_new(self.backend, self.config, state, fields=("snippet",))
+        return search.run_new(
+            self.config, state, registry=self.registry(), fields=("snippet",)
+        )
 
     def test_ut_sr_18_01_show_names_the_full_uid_in_the_smime_warnings(self) -> None:
         """UT-SR-18.01: show quotes the prefixed uid in the two S/MIME body warnings."""
@@ -2303,29 +2342,35 @@ class MessageWarningUidTest(ExtendedSearchFixtureTest):
 
     def test_ut_sr_18_03_html_without_text_names_the_full_uid(self) -> None:
         """UT-SR-18.03: W_HTML_NO_TEXT ends in `` in apple_mail:<uid>`` in the three commands."""
-        fx, store, labels, config = self.isolated()
+        fx, store, config, registry = self.isolated()
         message = dataclasses.replace(
             fx.message(83200),
             body=None,
             html="<html><head><style>p{}</style></head><body><p> </p></body></html>",
         )
         make_fixtures._write_emlx_files(fx.mail_root, message, fx.now)
-        backend = AppleMailBackend(store, labels)
         expected = [
             f"W_HTML_NO_TEXT: HTML body produced no plain text in apple_mail:{83200}"
         ]
-        shown = search.run_show(backend, config, 83200)
+        shown = search.run_show(
+            config, prefixed_uid(83200), registry=registry
+        )
         self.assertEqual(
             [w for w in shown["warnings"] if "W_HTML_NO_TEXT" in w], expected
         )
         found = search.run_search(
-            backend, config, search.Filters(subject=(message.subject,)), fields=("snippet",)
+            config,
+            search.Filters(subject=(message.subject,)),
+            registry=registry,
+            fields=("snippet",),
         )
         self.assertEqual(
             [w for w in found["warnings"] if "W_HTML_NO_TEXT" in w], expected
         )
         state = self.seed_state(age=timedelta(days=10))
-        fresh = search.run_new(backend, config, state, fields=("snippet",))
+        fresh = search.run_new(
+            config, state, registry=registry, fields=("snippet",)
+        )
         self.assertEqual(
             [w for w in fresh["warnings"] if "W_HTML_NO_TEXT" in w], expected
         )
@@ -2351,8 +2396,7 @@ class MessageWarningUidTest(ExtendedSearchFixtureTest):
 
     def test_ut_sr_18_05_corrupt_emlx_names_the_full_uid_once(self) -> None:
         """UT-SR-18.05: W_EMLX_CORRUPT and W_BODY_UNREADABLE name the full uid once."""
-        fx, store, labels, config = self.isolated()
-        backend = AppleMailBackend(store, labels)
+        fx, store, config, registry = self.isolated()
         for uid, payload in (
             (83143, b"this-is-not-a-length\nFrom: a@b.example\r\n\r\nRecovered.\r\n"),
             (83160, b"\x00\x01 not an emlx at all"),
@@ -2365,7 +2409,9 @@ class MessageWarningUidTest(ExtendedSearchFixtureTest):
                         break
                 self.assertIsNotNone(target)
                 target.write_bytes(payload)
-                shown = search.run_show(backend, config, uid)
+                shown = search.run_show(
+                    config, prefixed_uid(uid), registry=registry
+                )
                 for warning in shown["warnings"]:
                     self.assertIn(f"apple_mail:{uid}", warning)
                     self.assertNotIn(f"uid {uid} ", warning)
@@ -2383,7 +2429,9 @@ class MessageWarningUidTest(ExtendedSearchFixtureTest):
 
     def test_ut_sr_18_07_the_legacy_uid_names_the_prefixed_uid(self) -> None:
         """UT-SR-18.07: ``show <n>`` names ``apple_mail:<n>``, not the bare native id."""
-        shown = search.run_show(self.backend, self.config, UID_SMIME_SIGNED)
+        shown = search.run_show(
+            self.config, prefixed_uid(UID_SMIME_SIGNED), registry=self.registry()
+        )
         self.assertEqual(
             shown["warnings"],
             [
@@ -2408,22 +2456,26 @@ class MessageWarningUidTest(ExtendedSearchFixtureTest):
         fx = build_store(body_samples=True)
         self.addCleanup(fx.cleanup)
         write_config(fx.home, DEFAULT_CONFIG)
-        store = open_store(mail_root=fx.mail_root, tmp_root=fx.home / "tmp")
-        self.addCleanup(store.close)
-        labels = AccountLabels(fx.accounts_db, tmp_dir=fx.home / "tmp")
-        backend = AppleMailBackend(store, labels)
-        config = load_config(fx.home)
-        shown = search.run_show(backend, config, 83304, fields=("body_text",))
+        registry = BackendRegistry(entry_points=[apple_mail_entry(fx)])
+        config = load_config(fx.home, registry=registry)
+        shown = search.run_show(
+            config, prefixed_uid(83304), registry=registry, fields=("body_text",)
+        )
         content = [w for w in shown["warnings"] if w.startswith("W_EXTERNAL_LINKS")]
         self.assertEqual(
             content, ["W_EXTERNAL_LINKS: 1 external link(s) in apple_mail:83304"]
         )
-        write_config(fx.home, f'[scope."{ACCOUNT_ICLOUD}"]\n')
-        quiet_config = load_config(fx.home)
+        write_config(fx.home, f'[scope."apple_mail:{ACCOUNT_ICLOUD}"]\n')
         with accounts_db_unavailable() as missing:
-            quiet = AccountLabels(missing, tmp_dir=fx.home / "tmp")
-            quiet_backend = AppleMailBackend(store, quiet)
-            call = search.run_show(quiet_backend, quiet_config, 83304, fields=("body_text",))
+            fixture = types.SimpleNamespace(mail_root=fx.mail_root, accounts_db=missing)
+            registry = BackendRegistry(entry_points=[apple_mail_entry(fixture)])
+            quiet_config = load_config(fx.home, registry=registry)
+            call = search.run_show(
+                quiet_config,
+                prefixed_uid(83304),
+                registry=registry,
+                fields=("body_text",),
+            )
         for warning in call["warnings"]:
             if warning.startswith("W_ACCOUNT_LABELS_UNAVAILABLE"):
                 self.assertNotIn("uid ", warning)
@@ -2431,7 +2483,7 @@ class MessageWarningUidTest(ExtendedSearchFixtureTest):
 
     def test_ut_sr_18_10_a_text_scan_does_not_warn_for_a_non_matching_row(self) -> None:
         """UT-SR-18.10: a body read only to filter --text does not warn for a non-matching row."""
-        fx, store, labels, config = self.isolated()
+        fx, store, config, registry = self.isolated()
         target = None
         for mailbox in store.mailboxes:
             target = emlx.resolve_path(store, mailbox, 83180)
@@ -2440,9 +2492,9 @@ class MessageWarningUidTest(ExtendedSearchFixtureTest):
         self.assertIsNotNone(target)
         target.write_bytes(b"\x00 corrupt emlx without length")
         found = search.run_search(
-            AppleMailBackend(store, labels),
             config,
             search.Filters(text=("no-such-term",)),
+            registry=registry,
             fields=("snippet",),
         )
         self.assertEqual(found["messages"], [])
@@ -2482,7 +2534,9 @@ class QuotedBodyTests(SearchFixtureTest):
         make_fixtures._write_emlx_files(self.fx.mail_root, message, self.fx.now)
 
     def shown(self, uid: int = UID, **kwargs: object) -> dict:
-        payload = search.run_show(self.backend, self.config, uid, **kwargs)
+        payload = search.run_show(
+            self.config, prefixed_uid(uid), registry=self.registry(), **kwargs
+        )
         return run_show_message(payload)
 
     REPLY = (
@@ -2510,9 +2564,9 @@ class QuotedBodyTests(SearchFixtureTest):
         self.assertEqual(message["snippet"], "Yes. [quoted text omitted: 42 chars]")
         self.assertEqual(message["body"]["quoted_chars"], 42)
         kept = search.run_search(
-            self.backend,
             self.config,
             search.Filters(limit=10),
+            registry=self.registry(),
             fields=("all",),
             keep_quoted=True,
         )
@@ -2520,22 +2574,27 @@ class QuotedBodyTests(SearchFixtureTest):
         self.assertIn("old conversation", message["snippet"])
         self.assertEqual(message["body"]["quoted_chars"], 0)
         store = self.fresh_state()
-        first = search.run_new(self.backend, self.config, store, limit=10)
-        second = search.run_new(self.backend, self.config, store, limit=10)
+        first = search.run_new(self.config, store, registry=self.registry(), limit=10)
+        second = search.run_new(self.config, store, registry=self.registry(), limit=10)
         self.assertGreaterEqual(len(first["messages"]), 1)
         self.assertEqual(second["messages"], [])
         bought = store.load()
-        self.assertIsNotNone(bought.cursor)
+        self.assertIsNotNone(bought.cursors["apple_mail"])
         kept_store = self.fresh_state()
         kept_first = search.run_new(
-            self.backend, self.config, kept_store, limit=10, keep_quoted=True
+            self.config, kept_store, registry=self.registry(), limit=10, keep_quoted=True
         )
         kept_second = search.run_new(
-            self.backend, self.config, kept_store, limit=10, keep_quoted=True
+            self.config, kept_store, registry=self.registry(), limit=10, keep_quoted=True
         )
         self.assertGreaterEqual(len(kept_first["messages"]), 1)
         self.assertEqual(kept_second["messages"], [])
-        self.assertEqual(kept_store.load().cursor, bought.cursor)
+        kept_cursor = kept_store.load().cursors["apple_mail"]
+        bought_cursor = bought.cursors["apple_mail"]
+        self.assertEqual(kept_cursor.last_uid, bought_cursor.last_uid)
+        self.assertEqual(kept_cursor.last_date_received, bought_cursor.last_date_received)
+        self.assertEqual(kept_cursor.emitted_uids, bought_cursor.emitted_uids)
+        self.assertEqual(kept_cursor.lookback_seconds, bought_cursor.lookback_seconds)
 
     def test_ut_sr_20_03_show_body_limits_use_the_cut_text(self) -> None:
         """UT-SR-20.03: four replies with 30,000 quoted characters fit in one response."""
@@ -2551,11 +2610,18 @@ class QuotedBodyTests(SearchFixtureTest):
                 )
             )
         uids = (2714, 79658, 83150, 83170)
-        cut = [search.run_show(self.backend, self.config, uid)["message"] for uid in uids]
+        cut = [
+            search.run_show(
+                self.config, prefixed_uid(uid), registry=self.registry()
+            )["message"]
+            for uid in uids
+        ]
         self.assertTrue(all(message["body_truncated"] is False for message in cut))
         self.assertTrue(all(message["quoted_chars"] > 30_000 for message in cut))
         kept = [
-            search.run_show(self.backend, self.config, uid, keep_quoted=True)["message"]
+            search.run_show(
+                self.config, prefixed_uid(uid), registry=self.registry(), keep_quoted=True
+            )["message"]
             for uid in uids
         ]
         self.assertEqual(
@@ -2673,14 +2739,13 @@ class MaxBytesSearchTests(unittest.TestCase):
         self.home = self.root / "home"
         self.home.mkdir()
         write_config(self.home, _BYTES_CONFIG)
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
 
     # -- helpers ----------------------------------------------------------- #
 
     def _run(self, argv: list[str], plugin: FakePluginBackend):
         argv = _with_since(argv)
-        registry = cli_mod.BackendRegistry(
-            platform=sys.platform,
+        registry = BackendRegistry(
             entry_points=[
                 *internal_entry_points(),
                 FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin),
@@ -2717,15 +2782,15 @@ class MaxBytesSearchTests(unittest.TestCase):
         write_state(
             self.home,
             {
-                "schema": 2,
-                "updated_at": "",
-                "last_run": None,
-                "cursor": {
-                    "last_date_received": int(last_date_received),
-                    "last_uid": prefixed_uid(last_uid, PLUGIN_DRIVER),
-                    "lookback_seconds": 600,
+                "schema": 3,
+                "cursors": {
+                    PLUGIN_DRIVER: {
+                        "last_date_received": int(last_date_received),
+                        "last_uid": prefixed_uid(last_uid, PLUGIN_DRIVER),
+                        "lookback_seconds": 600,
+                        "emitted_uids": [],
+                    }
                 },
-                "emitted_uids": [],
             },
         )
 
@@ -2891,17 +2956,12 @@ class MaxBytesSearchTests(unittest.TestCase):
         plugin = FakePluginBackend(rows=rows)
         # Undated rows carry no date for a --since window, so the byte cap runs
         # through ``run_search`` directly (the CLI date bound is covered elsewhere).
-        registry = cli_mod.BackendRegistry(
-            platform=sys.platform,
+        registry = BackendRegistry(
             entry_points=[*internal_entry_points(), FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin)],
         )
+        config = load_config(self.home, registry=registry)
         payload = search.run_search(
-            None,
-            load_config(self.home, registry=registry),
-            search.Filters(),
-            drivers={PLUGIN_DRIVER: plugin},
-            native="apple_mail",
-            max_bytes=4096,
+            config, search.Filters(), registry=registry, max_bytes=4096
         )
         size = len(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
         self.assertLessEqual(size, 4096)
@@ -2925,8 +2985,9 @@ class MaxBytesSearchTests(unittest.TestCase):
         self.assertLess(first["count"], 8)
         delivered = [str(message["uid"]) for message in first["messages"]]
         last_row = rows[first["count"] - 1]
+        state = json.loads((self.home / "state.json").read_text(encoding="utf-8"))
         self.assertEqual(
-            int(first["cursor"]["current"]["last_date_received"]),
+            state["cursors"][PLUGIN_DRIVER]["last_date_received"],
             int(last_row["date_received"]),
         )
         self.assertEqual(
@@ -3077,7 +3138,7 @@ class ExclusionFiltersTest(unittest.TestCase):
         self.home = Path(tmp.name) / "home"
         self.home.mkdir()
         write_config(self.home, _EXCLUSION_CONFIG)
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
         self.rows = [
             _exclusion_row(
                 "m01", minutes_ago=20, sender=self.JIRA, subject="Weekly report – Sales"
@@ -3117,8 +3178,7 @@ class ExclusionFiltersTest(unittest.TestCase):
     def _run(self, argv: list[str], plugin: FakePluginBackend | None = None):
         argv = _with_since(argv)
         backend = FakePluginBackend(rows=self.rows) if plugin is None else plugin
-        registry = cli_mod.BackendRegistry(
-            platform=sys.platform,
+        registry = BackendRegistry(
             entry_points=[
                 *internal_entry_points(),
                 FakeEntryPoint(PLUGIN_DRIVER, plugin=backend),
@@ -3341,10 +3401,10 @@ class ExclusionFiltersTest(unittest.TestCase):
         )
         self.assertEqual(code, 4)
         assert payload is not None
-        self.assertEqual(payload["error"]["code"], "E_SCAN_TOO_LARGE")
-        self.assertEqual(
-            payload["error"]["message"],
+        self.assertEqual(payload["code"], "E_SCAN_TOO_LARGE")
+        self.assertIn(
             "--text would read 120 messages, above the configured maximum of 100",
+            payload["errors"][0],
         )
         big = FakePluginBackend(rows=rows)
         payload, _ = self._ok(
@@ -3424,8 +3484,8 @@ class ShowMaxBytesTests(unittest.TestCase):
             content=types.SimpleNamespace(url_display="neutralize")
         )
 
-        def fake_run_show(backend, config, native_id, **_kwargs):
-            if native_id == "a":
+        def fake_run_show(config, written, **_kwargs):
+            if written == "graph:a":
                 return {
                     "message": {"uid": "graph:a", "subject": "A"},
                     "warnings": [],
@@ -3443,8 +3503,7 @@ class ShowMaxBytesTests(unittest.TestCase):
             payload = cli_mod._show_call(
                 args,
                 config,
-                {PLUGIN_DRIVER: object()},
-                PLUGIN_DRIVER,
+                None,
                 max_bytes=700,
                 compact=False,
                 generated_at="2026-11-29T00:00:00-04:00",
@@ -3469,7 +3528,7 @@ class ShowMaxBytesTests(unittest.TestCase):
         self.home = self.root / "home"
         self.home.mkdir()
         write_config(self.home, _SHOW_MAX_BYTES_CONFIG)
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
 
     # -- helpers ----------------------------------------------------------- #
 
@@ -3483,8 +3542,7 @@ class ShowMaxBytesTests(unittest.TestCase):
                 return original(native)
 
             plugin.find_message = recording
-        registry = cli_mod.BackendRegistry(
-            platform=sys.platform,
+        registry = BackendRegistry(
             entry_points=[
                 *internal_entry_points(),
                 FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin),
@@ -3621,33 +3679,20 @@ class ShowMaxBytesTests(unittest.TestCase):
         )
         self.assertLessEqual(self._size(short_raw), 4096)
         self.assertEqual(
-            [message["uid"] for message in short_payload["messages"]],
-            ["graph:s0", "graph:s1", "graph:s2"],
-        )
+            [message["uid"] for message in short_payload["messages"]], ["graph:s0", "graph:s1", "graph:s2"], )
         self.assertEqual(short_payload["not_delivered"], ["graph:s3"])
         self.assertEqual(
-            [message["body_text"] for message in short_payload["messages"]],
-            ["y" * 300, "y" * 300, "y" * 300],
-        )
+            [message["body_text"] for message in short_payload["messages"]], ["y" * 300, "y" * 300, "y" * 300], )
 
     def test_ut_sr_22_04_headers_without_body_cut_by_max_bytes(self) -> None:
         """UT-SR-22.04: without ``body_text`` in the output only --max-bytes cuts."""
         uids = [prefixed_uid(f"h{index}", PLUGIN_DRIVER) for index in range(5)]
-        rows = [
-            _show_bytes_row(
-                f"h{index}", subject=f"Header {index} " + "s" * 900, body="ignored body"
-            )
-            for index in range(5)
-        ]
+        rows = [_show_bytes_row(
+                f"h{index}", subject=f"Header {index} " + "s" * 900, body="ignored body" ) for index in range(5) ]
         plugin = FakePluginBackend(rows=rows)
-        raw, payload = self._ok(
-            ["show", "--fields", "headers", "--max-bytes", "4096", *uids], plugin
-        )
+        raw, payload = self._ok(["show", "--fields", "headers", "--max-bytes", "4096", *uids], plugin )
         self.assertLessEqual(self._size(raw), 4096)
-        self.assertEqual(
-            [message["uid"] for message in payload["messages"]],
-            ["graph:h0", "graph:h1", "graph:h2"],
-        )
+        self.assertEqual([message["uid"] for message in payload["messages"]], ["graph:h0", "graph:h1", "graph:h2"], )
         self.assertEqual(payload["not_delivered"], ["graph:h3", "graph:h4"])
         for message in payload["messages"]:
             self.assertEqual(list(message), ["uid", "headers"])
@@ -3656,10 +3701,8 @@ class ShowMaxBytesTests(unittest.TestCase):
 
     def test_ut_sr_22_05_failed_uid_over_the_cap_is_not_delivered(self) -> None:
         """UT-SR-22.05: a failure that no longer fits moves to ``not_delivered[]``."""
-        rows = [
-            _show_bytes_row("m0", subject="Big message", body="q" * 19000),
-            _show_bytes_row("m2", subject="Small message", body="w" * 100),
-        ]
+        rows = [_show_bytes_row("m0", subject="Big message", body="q" * 19000),
+            _show_bytes_row("m2", subject="Small message", body="w" * 100), ]
         uids = ["graph:m0", "nosuchdriver:1", "graph:m2"]
 
         reads: list[str] = []
@@ -3672,13 +3715,8 @@ class ShowMaxBytesTests(unittest.TestCase):
         self.assertEqual(reads, ["m0"])
 
         big_plugin = FakePluginBackend(rows=rows)
-        big_raw, big_payload = self._ok(
-            ["show", "--max-bytes", "10000000", *uids], big_plugin
-        )
-        self.assertEqual(
-            [message["uid"] for message in big_payload["messages"]],
-            ["graph:m0", "graph:m2"],
-        )
+        big_raw, big_payload = self._ok(["show", "--max-bytes", "10000000", *uids], big_plugin )
+        self.assertEqual([message["uid"] for message in big_payload["messages"]], ["graph:m0", "graph:m2"], )
         self.assertEqual([failure["uid"] for failure in big_payload["failed"]], ["nosuchdriver:1"])
         self.assertEqual(big_payload["failed"][0]["code"], "E_DRIVER_UNKNOWN")
         self.assertEqual(big_payload["not_delivered"], [])
@@ -3686,13 +3724,9 @@ class ShowMaxBytesTests(unittest.TestCase):
 
     def test_ut_sr_22_06_first_readable_message_over_the_cap_is_delivered_whole(self) -> None:
         """UT-SR-22.06: the first readable message after a failure is delivered whole."""
-        rows = [
-            _show_bytes_row(
-                "m0", subject="Huge first", body="z" * 5000, warnings=("FIRST-MARKER",)
-            ),
-            _show_bytes_row("m1", subject="Later", body="y" * 100),
-            _show_bytes_row("m2", subject="Later two", body="y" * 100),
-        ]
+        rows = [_show_bytes_row("m0", subject="Huge first", body="z" * 5000, warnings=("FIRST-MARKER",)
+            ), _show_bytes_row("m1", subject="Later", body="y" * 100),
+            _show_bytes_row("m2", subject="Later two", body="y" * 100), ]
         uids = ["graph:m9", "graph:m0", "graph:m1", "graph:m2"]
         reads: list[str] = []
         plugin = FakePluginBackend(rows=rows)
@@ -3731,23 +3765,14 @@ class SearchMaxAgeTests(unittest.TestCase):
     def setUp(self) -> None:
         self.fx = build_store()
         self.addCleanup(self.fx.cleanup)
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
 
-    def run_cli(self, argv: list[str], registry: object | None = None, backend=None):
-        patcher = (
-            mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry)
-            if registry is not None
-            else contextlib.nullcontext()
-        )
+    def run_cli(self, argv: list[str], registry: object | None = None):
+        registry = registry or BackendRegistry(entry_points=[apple_mail_entry(self.fx)] )
         stdout, stderr = io.StringIO(), io.StringIO()
-        with patcher, contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-            code = cli_mod.main(
-                list(argv),
-                home=self.fx.home,
-                mail_root=self.fx.mail_root,
-                accounts_db=self.fx.accounts_db,
-                backend=backend,
-            )
+        with (mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
+            contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr), ):
+            code = cli_mod.main(list(argv), home=self.fx.home)
         raw = stdout.getvalue()
         return code, (json.loads(raw) if raw.strip() else None), stderr.getvalue()
 
@@ -3755,9 +3780,9 @@ class SearchMaxAgeTests(unittest.TestCase):
         code, payload, stderr = self.run_cli(argv)
         self.assertEqual(code, 4, f"{argv}: {payload} {stderr}")
         assert payload is not None
-        self.assertEqual(payload["error"]["code"], "E_TIME_OUT_OF_RANGE")
-        self.assertIn(option, payload["error"]["message"])
-        self.assertIn("[commands.search].max_age", payload["error"]["message"])
+        self.assertEqual(payload["code"], "E_TIME_OUT_OF_RANGE")
+        self.assertIn(option, payload["errors"][0])
+        self.assertIn("[commands.search].max_age", payload["errors"][0])
         return payload
 
     def test_ut_sr_24_01_default_one_year_without_config_toml(self) -> None:
@@ -3772,26 +3797,22 @@ class SearchMaxAgeTests(unittest.TestCase):
         for since in ("366d", "2y", "2020-01-01"):
             with self.subTest(since=since):
                 payload = self.assert_range_error(["search", "--since", since], "--since")
-                self.assertIn("config.toml", payload["error"]["hint"])
+                self.assertIn("config.toml", payload["hint"])
 
     def test_ut_sr_24_03_old_until_is_time_out_of_range(self) -> None:
         """UT-SR-24.03 (AC-124): an --until before now - max_age fails naming --until."""
         for until in ("2020-01-01", "2y"):
             with self.subTest(until=until):
-                payload = self.assert_range_error(
-                    ["search", "--since", "1mo", "--until", until], "--until"
-                )
-                self.assertIn("3mo", payload["error"]["hint"])
+                payload = self.assert_range_error(["search", "--since", "1mo", "--until", until], "--until" )
+                self.assertIn("3mo", payload["hint"])
 
     def test_ut_sr_24_04_time_out_of_range_never_opens_the_driver(self) -> None:
         """UT-SR-24.04 (AC-124): the driver is never opened when the window is out of range."""
-        with mock.patch.object(
-            cli_mod, "_open_drivers", side_effect=AssertionError("driver opened")
-        ) as open_mock:
+        with mock.patch.object(cli_mod, "open_for_command", side_effect=AssertionError("driver opened") ) as open_mock:
             code, payload, _ = self.run_cli(["search", "--since", "2y"])
         self.assertEqual(code, 4)
         assert payload is not None
-        self.assertEqual(payload["error"]["code"], "E_TIME_OUT_OF_RANGE")
+        self.assertEqual(payload["code"], "E_TIME_OUT_OF_RANGE")
         open_mock.assert_not_called()
 
     def test_ut_sr_24_05_max_age_three_months(self) -> None:
@@ -3810,12 +3831,9 @@ class SearchMaxAgeTests(unittest.TestCase):
         for max_age in ("none", "NONE"):
             for since in ("10y", "2000-01-01"):
                 with self.subTest(max_age=max_age, since=since):
-                    write_config(
-                        self.fx.home, f'[commands.search]\nmax_age = "{max_age}"\n\n' + DEFAULT_CONFIG
+                    write_config(self.fx.home, f'[commands.search]\nmax_age = "{max_age}"\n\n' + DEFAULT_CONFIG
                     )
-                    code, payload, stderr = self.run_cli(
-                        ["search", "--since", since, "--count"]
-                    )
+                    code, payload, stderr = self.run_cli(["search", "--since", since, "--count"] )
                     self.assertEqual(code, 0, f"{payload} {stderr}")
 
     def test_ut_sr_24_07_invalid_since_is_bad_time_before_the_config(self) -> None:
@@ -3824,53 +3842,32 @@ class SearchMaxAgeTests(unittest.TestCase):
         code, payload, _ = self.run_cli(["search", "--since", "foo", "--count"])
         self.assertEqual(code, 2)
         assert payload is not None
-        self.assertEqual(payload["error"]["code"], "E_BAD_TIME")
+        self.assertEqual(payload["code"], "E_BAD_TIME")
 
     def test_ut_sr_24_08_text_with_since_is_never_unbounded_scan(self) -> None:
         """UT-SR-24.08 (AC-128): --text with --since never emits E_UNBOUNDED_SCAN; max_scan still guards."""
-        write_config(
-            self.fx.home, '[commands.search]\nmax_scan = 100\nmax_age = "none"\n\n' + self.PLUGIN_SCOPE
+        write_config(self.fx.home, '[commands.search]\nmax_scan = 100\nmax_age = "none"\n\n' + self.PLUGIN_SCOPE
         )
 
         def recent_row(native_id: str, seconds_ago: float) -> dict:
-            stamp = int(
-                (datetime.now(timezone.utc) - timedelta(seconds=seconds_ago)).timestamp()
-            )
+            stamp = int((datetime.now(timezone.utc) - timedelta(seconds=seconds_ago)).timestamp() )
             row = dict(PLUGIN_DEFAULT_ROWS[0])
-            row.update(
-                {
-                    "uid": native_id,
-                    "native_order_key": native_id,
-                    "global_message_id": 0,
-                    "subject": "Factura",
-                    "date_received": stamp,
-                    "date_sent": stamp,
-                    "has_attachments": False,
-                }
-            )
+            row.update({"uid": native_id, "native_order_key": native_id, "global_message_id": 0,
+                    "subject": "Factura", "date_received": stamp, "date_sent": stamp, "has_attachments": False, } )
             return row
 
         small = FakePluginBackend(rows=[recent_row("m001", 60)])
-        registry = cli_mod.BackendRegistry(
-            platform=sys.platform,
-            entry_points=[*internal_entry_points(), FakeEntryPoint(PLUGIN_DRIVER, plugin=small)],
-        )
-        code, payload, stderr = self.run_cli(
-            ["search", "--text", "factura", "--since", "2w"], registry=registry
-        )
+        registry = BackendRegistry(
+            entry_points=[*internal_entry_points(), FakeEntryPoint(PLUGIN_DRIVER, plugin=small)], )
+        code, payload, stderr = self.run_cli(["search", "--text", "factura", "--since", "2w"], registry=registry )
         self.assertEqual(code, 0, f"{payload} {stderr}")
         assert payload is not None
         self.assertTrue(payload["ok"])
 
         rows = [recent_row(f"m{index:03d}", 60 + index) for index in range(120)]
         big = FakePluginBackend(rows=rows)
-        registry = cli_mod.BackendRegistry(
-            platform=sys.platform,
-            entry_points=[*internal_entry_points(), FakeEntryPoint(PLUGIN_DRIVER, plugin=big)],
-        )
-        code, payload, stderr = self.run_cli(
-            ["search", "--text", "factura", "--since", "2w"], registry=registry
-        )
+        registry = BackendRegistry(entry_points=[*internal_entry_points(), FakeEntryPoint(PLUGIN_DRIVER, plugin=big)], )
+        code, payload, stderr = self.run_cli(["search", "--text", "factura", "--since", "2w"], registry=registry )
         self.assertEqual(code, 4, f"{payload} {stderr}")
         assert payload is not None
-        self.assertEqual(payload["error"]["code"], "E_SCAN_TOO_LARGE")
+        self.assertEqual(payload["code"], "E_SCAN_TOO_LARGE")

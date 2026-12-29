@@ -19,7 +19,6 @@ import io
 import json
 import logging
 import sqlite3
-import sys
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from datetime import timedelta
@@ -28,14 +27,12 @@ from unittest import mock
 from mailquery import cli as cli_mod
 from mailquery import search
 from mailquery.search import DEFAULT_ROW_FIELDS
-from mailquery.accounts import AccountLabels
-from mailquery.backends.apple_mail import AppleMailBackend
 from mailquery.backends.registry import BackendRegistry
 from mailquery.config import load_config
 from mailquery.errors import MailqueryError
 from mailquery.plugins import PluginError, Reason
 from mailquery.state import StateStore
-from mailquery.store import open_store
+from mailquery_plugins.apple_mail import AppleMailBackend
 from tests.fakes.plugin import (
     ACCOUNT_LABEL as PLUGIN_ACCOUNT_LABEL,
     ACCOUNT_UUID as PLUGIN_ACCOUNT_UUID,
@@ -44,7 +41,6 @@ from tests.fakes.plugin import (
     DRIVER as PLUGIN_DRIVER,
     FakeEntryPoint,
     FakePluginBackend,
-    internal_entry_points,
     plugin_class,
     plugin_factory,
 )
@@ -60,6 +56,7 @@ from tests.fixtures.make_fixtures import (
     write_config,
     write_state,
 )
+from tests.fixtures.plugin_harness import apple_mail_spy_entry
 from tests.show_helpers import shown_message, run_show_message
 
 PLUGIN_ACCOUNT_BLOCK = f'[scope."{PLUGIN_DRIVER}:{PLUGIN_ACCOUNT_LABEL}"]'
@@ -70,13 +67,13 @@ MULTI_CONFIG = f"{DEFAULT_CONFIG}\n{PLUGIN_ACCOUNT_BLOCK}\n"
 #: Only the plugin declares an account: the native driver stays out of scope.
 PLUGIN_ONLY_CONFIG = f"{PLUGIN_ACCOUNT_BLOCK}\n"
 
-#: Only the native driver (unprefixed block).
-ICLOUD_ONLY_CONFIG = f'[scope."{ICLOUD_LABEL}"]\n'
+#: Only the Apple Mail driver.
+ICLOUD_ONLY_CONFIG = f'[scope."apple_mail:{ICLOUD_LABEL}"]\n'
 
 #: Two Apple Mail accounts with the shared duplicate plus the plugin.
 DEDUPE_MULTI_CONFIG = (
-    f'[scope."{ICLOUD_LABEL}"]\nmailbox_list = ["Facturas", "Archivo"]\n\n'
-    f'[scope."{GMAIL_LABEL}"]\nmailbox_list = ["[Gmail]/All Mail"]\n\n'
+    f'[scope."apple_mail:{ICLOUD_LABEL}"]\nmailbox_list = ["Facturas", "Archivo"]\n\n'
+    f'[scope."apple_mail:{GMAIL_LABEL}"]\nmailbox_list = ["[Gmail]/All Mail"]\n\n'
     f"{PLUGIN_ACCOUNT_BLOCK}\n"
 )
 
@@ -120,31 +117,31 @@ def capturing_factory(**instance_kwargs):
     wrapper.plugin_api = base.plugin_api
     wrapper.capabilities = base.capabilities
     wrapper.native_order = base.native_order
+    wrapper.check_compatibility = base.check_compatibility
     return wrapper, created
-
-
-def registry_for(*entries: FakeEntryPoint, platform: str | None = None) -> BackendRegistry:
-    """Registry with the built-in entry points plus the given plugin entry points."""
-    return BackendRegistry(
-        platform=sys.platform if platform is None else platform,
-        entry_points=[*internal_entry_points(), *entries],
-    )
 
 
 class MultiDriverCase(unittest.TestCase):
     """One temporary Apple Mail fixture plus the plugin double per test."""
 
+    def registry_for(self, *entries: FakeEntryPoint) -> BackendRegistry:
+        """Registry with the fixture Apple Mail entry and the given plugin entries."""
+        return BackendRegistry(entry_points=[apple_mail_spy_entry(self.backend), *entries])
+
     def setUp(self) -> None:
         self.fx = build_store()
         self.addCleanup(self.fx.cleanup)
         self.addCleanup(_close_log_handlers)
-        self.registry = registry_for(
+        self.backend = AppleMailBackend(
+            None, mail_root=self.fx.mail_root, accounts_db=self.fx.accounts_db,
+            tmp_root=self.fx.home / "tmp",
+        )
+        self.backend.capabilities = {**AppleMailBackend.capabilities, "execution": "direct"}
+        self.addCleanup(AppleMailBackend.close, self.backend)
+        self.backend.close = lambda: None
+        self.registry = self.registry_for(
             FakeEntryPoint(PLUGIN_DRIVER, plugin=FakePluginBackend)
         )
-        self.store = open_store(mail_root=self.fx.mail_root, tmp_root=self.fx.home / "tmp")
-        self.addCleanup(self.store.close)
-        self.labels = AccountLabels(self.fx.accounts_db, tmp_dir=self.fx.home / "tmp")
-        self.backend = AppleMailBackend(self.store, self.labels)
         self.use_config(MULTI_CONFIG)
 
     # -- fixture helpers ---------------------------------------------------- #
@@ -190,54 +187,45 @@ class MultiDriverCase(unittest.TestCase):
         path = self.fx.home / "state.json"
         path.unlink(missing_ok=True)
         self.addCleanup(lambda: path.unlink(missing_ok=True))
-        return StateStore(self.fx.home, self.registry.is_installed)
+        return StateStore(self.fx.home)
 
     def read_state(self) -> dict:
         return json.loads((self.fx.home / "state.json").read_text(encoding="utf-8"))
 
     def seed_cursor(
-        self,
-        *,
-        minutes_ago: float = 60,
-        last_uid: str = prefixed_uid(83143),
-        emitted_uids: tuple[str, ...] = (),
-        lookback_seconds: int = 600,
+        self, *, minutes_ago: float = 60, last_uid: str | None = None,
+        emitted_uids: tuple[str, ...] = (), cursors: dict | None = None,
     ) -> StateStore:
-        write_state(
-            self.fx.home,
-            {
-                "schema": 2,
-                "updated_at": "",
-                "last_run": None,
-                "cursor": {
-                    "last_date_received": self.timestamp(minutes_ago=minutes_ago),
-                    "last_uid": last_uid,
-                    "lookback_seconds": lookback_seconds,
-                },
-                "emitted_uids": list(emitted_uids),
-            },
-        )
-        return StateStore(self.fx.home, self.registry.is_installed)
+        if cursors is None:
+            cursor_uid = last_uid or prefixed_uid(83143)
+            driver = cursor_uid.split(":", 1)[0]
+            cursors = {driver: self._cursor(minutes_ago, cursor_uid, emitted_uids)}
+        payload = {
+            "schema": 3, "updated_at": "2023-11-14T00:00:00+00:00",
+            "last_run": None, "cursors": cursors,
+        }
+        write_state(self.fx.home, payload)
+        return StateStore(self.fx.home)
+
+    def _cursor(self, minutes_ago: float, last_uid: str, emitted: tuple[str, ...] = ()) -> dict:
+        """One schema-3 cursor entry dated ``minutes_ago`` before the fixture clock."""
+        return {
+            "last_date_received": self.timestamp(minutes_ago=minutes_ago),
+            "last_uid": last_uid, "emitted_uids": list(emitted),
+            "lookback_seconds": 600, "updated_at": "2023-11-14T00:00:00+00:00",
+        }
 
     # -- command helpers ---------------------------------------------------- #
 
     def run_search(self, plugin: FakePluginBackend, **filters):
+        registry = self.registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin))
         return search.run_search(
-            self.backend,
-            self.config,
-            search.Filters(**filters),
-            drivers={PLUGIN_DRIVER: plugin},
-            fields=("all",),
+            self.config, search.Filters(**filters), registry=registry, fields=("all",),
         )
 
     def run_new(
-        self,
-        plugin: FakePluginBackend | None = None,
-        *,
-        state_store: StateStore | None = None,
-        peek: bool = False,
-        limit: int | None = None,
-        drivers: dict | None = None,
+        self, plugin: FakePluginBackend | None = None, *, state_store: StateStore | None = None,
+        peek: bool = False, limit: int | None = None, drivers: dict | None = None,
     ):
         store = state_store if state_store is not None else self.fresh_state()
         mapping = (
@@ -245,26 +233,22 @@ class MultiDriverCase(unittest.TestCase):
             if drivers is None and plugin is not None
             else (drivers or {})
         )
+        entries = [FakeEntryPoint(driver, plugin=instance) for driver, instance in mapping.items()]
         return search.run_new(
-            self.backend,
             self.config,
             store,
-            drivers=mapping,
             peek=peek,
             limit=limit,
+            registry=self.registry_for(*entries),
             clock=lambda: self.fx.now.timestamp(),
             fields=("all",),
         )
 
     def run_mailboxes(self, plugin: FakePluginBackend, fields=None):
-        return search.run_mailboxes(
-            self.backend,
-            self.config,
-            drivers={PLUGIN_DRIVER: plugin},
-            fields=fields,
-        )
+        registry = self.registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin))
+        return search.run_mailboxes(self.config, registry=registry, fields=fields)
 
-    def run_cli(self, *argv: str, registry: BackendRegistry | None = None, backend=None):
+    def run_cli(self, *argv: str, registry: BackendRegistry | None = None):
         registry = registry or self.registry
         stdout, stderr = io.StringIO(), io.StringIO()
         with (
@@ -272,13 +256,7 @@ class MultiDriverCase(unittest.TestCase):
             redirect_stdout(stdout),
             redirect_stderr(stderr),
         ):
-            code = cli_mod.main(
-                list(argv),
-                home=self.fx.home,
-                mail_root=self.fx.mail_root,
-                accounts_db=self.fx.accounts_db,
-                backend=backend,
-            )
+            code = cli_mod.main(list(argv), home=self.fx.home)
         raw = stdout.getvalue()
         payload = json.loads(raw) if raw.strip() else None
         return code, payload, stderr.getvalue()
@@ -320,26 +298,27 @@ class DriverLifecycleTest(MultiDriverCase):
         """UT-MD-01.01: only drivers declared in [scope] (plus the native) are loaded."""
         graph_entry = FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin_factory())
         other_entry = FakeEntryPoint("other", plugin=plugin_class(driver="other"))
-        registry = registry_for(graph_entry, other_entry)
+        registry = self.registry_for(graph_entry, other_entry)
         payload = self.run_cli_ok("mailboxes", registry=registry)
         self.assertEqual(payload["command"], "mailboxes")
         self.assertEqual(graph_entry.load_calls, 1, "the declared plugin is loaded")
         self.assertEqual(other_entry.load_calls, 0, "the undeclared plugin is not imported")
         start = self.start_lines()
         self.assertEqual(len(start), 1)
-        self.assertRegex(start[0], r"event=start command=mailboxes backend=apple_mail drivers=apple_mail,graph$")
+        self.assertRegex(start[0], r"event=start command=mailboxes drivers=apple_mail,graph$")
         self.assertNotIn("other", start[0])
 
     def test_ut_md_01_02_declared_driver_that_does_not_load_fails_without_partial_results(self) -> None:
         """UT-MD-01.02: an unimportable declared plugin fails with E_PLUGIN_INCOMPATIBLE."""
+        self.use_config(PLUGIN_ONLY_CONFIG)
         broken = FakeEntryPoint(
             PLUGIN_DRIVER, import_error=ImportError("No module named 'missing_dep'")
         )
-        registry = registry_for(broken)
+        registry = self.registry_for(broken)
         code, payload, stderr = self.run_cli_error("mailboxes", registry=registry)
         self.assertEqual(code, 3)
-        self.assertEqual(payload["error"]["code"], "E_PLUGIN_INCOMPATIBLE")
-        self.assertEqual(set(payload), {"ok", "command", "error"})
+        self.assertEqual(payload["code"], "E_PLUGIN_INCOMPATIBLE")
+        self.assertEqual(set(payload), {"ok", "command", "code", "errors", "hint"})
         self.assertTrue(stderr.strip())
 
     def test_ut_md_01_03_runtime_driver_failure_fails_without_partial_messages(self) -> None:
@@ -351,10 +330,10 @@ class DriverLifecycleTest(MultiDriverCase):
                 )
             }
         )
-        registry = registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=failing))
+        registry = self.registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=failing))
         code, payload, _ = self.run_cli_error("search", "--since", "1y", registry=registry)
         self.assertEqual(code, 3)
-        self.assertEqual(payload["error"]["code"], "E_PLUGIN_FAILED")
+        self.assertEqual(payload["code"], "E_PLUGIN_FAILED")
         self.assertNotIn("messages", payload)
 
     def test_ut_md_01_04_every_open_driver_is_closed_even_on_failure(self) -> None:
@@ -366,10 +345,10 @@ class DriverLifecycleTest(MultiDriverCase):
                 )
             }
         )
-        registry = registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=failing))
+        registry = self.registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=failing))
         with mock.patch.object(self.backend, "close", wraps=self.backend.close) as close_mock:
             code, _payload, _ = self.run_cli(
-                "search", "--since", "1y", registry=registry, backend=self.backend
+                "search", "--since", "1y", registry=registry
             )
         self.assertEqual(code, 3)
         self.assertTrue(close_mock.called, "the native driver is closed")
@@ -421,11 +400,17 @@ class MergeOrderTest(MultiDriverCase):
                 prefixed_uid(83170),
             ],
         )
+        state = self.read_state()
         self.assertEqual(
-            payload["cursor"]["current"]["last_uid"], prefixed_uid(83170)
+            state["cursors"]["apple_mail"]["last_uid"], prefixed_uid(83170)
         )
+        emitted = {
+            uid
+            for cursor in state["cursors"].values()
+            for uid in cursor["emitted_uids"]
+        }
         self.assertEqual(
-            set(self.read_state()["emitted_uids"]),
+            emitted,
             {
                 prefixed_uid(83160),
                 prefixed_uid("P1", PLUGIN_DRIVER),
@@ -487,11 +472,11 @@ class MergeOrderTest(MultiDriverCase):
                     capabilities=capabilities,
                 )
                 result = search.run_search(
-                    None,
                     self.config,
                     search.Filters(),
-                    drivers={PLUGIN_DRIVER: plugin},
-                    native="apple_mail",
+                    registry=self.registry_for(
+                        FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin)
+                    ),
                 )
                 self.assertEqual(
                     self.uids(result),
@@ -520,7 +505,7 @@ class MailboxesMergeTest(MultiDriverCase):
     def test_ut_md_03_01_lists_are_concatenated_in_scope_block_order(self) -> None:
         """UT-MD-03.01: accounts and their folders follow the [scope] block order."""
         self.use_config(
-            f"{PLUGIN_ACCOUNT_BLOCK}\n\n[scope.\"{ICLOUD_LABEL}\"]\n"
+            f"{PLUGIN_ACCOUNT_BLOCK}\n\n[scope.\"apple_mail:{ICLOUD_LABEL}\"]\n"
         )
         plugin = FakePluginBackend()
         payload = self.run_mailboxes(plugin)
@@ -538,12 +523,12 @@ class MailboxesMergeTest(MultiDriverCase):
         self.assertTrue(
             all(account["declared"] for account in payload["accounts"][:2])
         )
-        self.assertEqual(payload["excluded_stores"], [])
+        self.assertNotIn("excluded_stores", payload)
 
     def test_ut_md_03_02_plugin_accounts_are_opaque_and_have_no_excluded_stores(self) -> None:
-        """UT-MD-03.02: plugin label/uuid are opaque; excluded_stores is empty."""
+        """UT-MD-03.02: plugin label/uuid are opaque and excluded_stores is omitted."""
         self.use_config(
-            f"{PLUGIN_ACCOUNT_BLOCK}\n\n[scope.\"{ICLOUD_LABEL}\"]\n"
+            f"{PLUGIN_ACCOUNT_BLOCK}\n\n[scope.\"apple_mail:{ICLOUD_LABEL}\"]\n"
         )
         plugin = FakePluginBackend()
         payload = self.run_mailboxes(plugin)
@@ -555,7 +540,7 @@ class MailboxesMergeTest(MultiDriverCase):
         self.assertEqual(
             [folder["path"] for folder in account["mailboxes"]], ["INBOX"]
         )
-        self.assertEqual(payload["excluded_stores"], [])
+        self.assertNotIn("excluded_stores", payload)
 
     def test_ut_md_03_03_undeclared_driver_contributes_nothing(self) -> None:
         """UT-MD-03.03: the native driver is not consulted when only the plugin is declared."""
@@ -576,8 +561,13 @@ class MailboxesMergeTest(MultiDriverCase):
 
 class GlobalCursorTest(MultiDriverCase):
     def test_ut_md_04_01_every_driver_uses_the_same_watermark(self) -> None:
-        """UT-MD-04.01: one global cursor; each driver gets the same last_date/lookback."""
-        state_store = self.seed_cursor(minutes_ago=60)
+        """UT-MD-04.01: each driver is queried with its own last_date and lookback."""
+        state_store = self.seed_cursor(
+            cursors={
+                "apple_mail": self._cursor(60, prefixed_uid(83143)),
+                PLUGIN_DRIVER: self._cursor(60, prefixed_uid("P0", PLUGIN_DRIVER)),
+            }
+        )
         expected_since = self.timestamp(minutes_ago=70)
         plugin = FakePluginBackend(rows=[self.plugin_row("P1", minutes_ago=30)])
         with mock.patch.object(
@@ -601,10 +591,13 @@ class GlobalCursorTest(MultiDriverCase):
         )
         payload = self.run_new(plugin)
         self.assertEqual(payload["count"], 4)
-        ring = self.read_state()["emitted_uids"]
+        state = self.read_state()
+        ring = [
+            uid for cursor in state["cursors"].values() for uid in cursor["emitted_uids"]
+        ]
         self.assertEqual(len(ring), 4)
         self.assertTrue(all(":" in uid for uid in ring))
-        self.assertEqual(payload["cursor"]["current"]["lookback_seconds"], 600)
+        self.assertEqual(state["cursors"]["apple_mail"]["lookback_seconds"], 600)
 
     def test_ut_md_04_03_cursor_of_an_installed_but_undeclared_driver_is_kept(self) -> None:
         """UT-MD-04.03: installed-but-undeclared last_uid keeps the cursor and uses the date."""
@@ -612,31 +605,38 @@ class GlobalCursorTest(MultiDriverCase):
         state_store = self.seed_cursor(
             minutes_ago=10,
             last_uid=prefixed_uid("P9", PLUGIN_DRIVER),
-            emitted_uids=(prefixed_uid(83170), prefixed_uid(83160), prefixed_uid(83150)),
+            emitted_uids=(prefixed_uid("P9", PLUGIN_DRIVER),),
         )
-        payload = self.run_new(state_store=state_store, drivers={})
+        payload = self.run_new(state_store=state_store)
+        self.assertEqual(list(payload["cursors"]), ["apple_mail"])
+        state = self.read_state()
         self.assertEqual(
-            payload["cursor"]["previous"]["last_uid"],
+            state["cursors"][PLUGIN_DRIVER]["last_uid"],
             prefixed_uid("P9", PLUGIN_DRIVER),
         )
         self.assertEqual(
-            payload["cursor"]["current"]["last_uid"],
-            prefixed_uid("P9", PLUGIN_DRIVER),
+            state["cursors"][PLUGIN_DRIVER]["last_date_received"],
+            self.timestamp(minutes_ago=10),
         )
 
     def test_ut_md_04_04_ring_uids_of_undeclared_drivers_survive(self) -> None:
         """UT-MD-04.04: foreign ring uids stay in the ring and do not break new."""
         self.use_config(ICLOUD_ONLY_CONFIG)
-        foreign = ("outlook:ABC123", prefixed_uid("P7", PLUGIN_DRIVER))
-        state_store = self.seed_cursor(
-            minutes_ago=5, emitted_uids=foreign + (prefixed_uid(83170),)
-        )
-        payload = self.run_new(state_store=state_store, drivers={})
-        ring = self.read_state()["emitted_uids"]
-        for uid in foreign:
-            self.assertIn(uid, ring)
-        for uid in payload["messages"]:
-            self.assertIn(uid["uid"], ring)
+        foreign = {
+            "outlook": "outlook:ABC123",
+            PLUGIN_DRIVER: prefixed_uid("P7", PLUGIN_DRIVER),
+        }
+        cursors = {
+            driver: self._cursor(5, uid, (uid,)) for driver, uid in foreign.items()
+        }
+        state_store = self.seed_cursor(cursors=cursors)
+        payload = self.run_new(state_store=state_store)
+        state = self.read_state()
+        for driver, uid in foreign.items():
+            self.assertIn(uid, state["cursors"][driver]["emitted_uids"])
+        for message in payload["messages"]:
+            driver = message["uid"].split(":", 1)[0]
+            self.assertIn(message["uid"], state["cursors"][driver]["emitted_uids"])
 
 
 # --------------------------------------------------------------------------- #
@@ -681,15 +681,13 @@ class LimitsMergeTest(MultiDriverCase):
 
         self.use_config(DEFAULT_CONFIG)
         native = search.run_search(
-            self.backend, self.config, search.Filters(), drivers={}, fields=("all",)
+            self.config, search.Filters(), registry=self.registry_for(), fields=("all",)
         )
         self.use_config(PLUGIN_ONLY_CONFIG)
         only_plugin = search.run_search(
-            None,
             self.config,
             search.Filters(),
-            drivers={PLUGIN_DRIVER: plugin},
-            native="apple_mail",
+            registry=self.registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin)),
             fields=("all",),
         )
         self.assertEqual(
@@ -716,22 +714,22 @@ class LimitsMergeTest(MultiDriverCase):
 
 
 class MultiDriverLogTest(MultiDriverCase):
-    def test_ut_md_06_01_start_logs_native_backend_and_declared_drivers(self) -> None:
-        """UT-MD-06.01: event=start names backend=<native> and drivers=<declared list>."""
+    def test_ut_md_06_01_start_logs_declared_drivers(self) -> None:
+        """UT-MD-06.01: event=start names drivers=<declared list>."""
         entry = FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin_factory())
-        registry = registry_for(entry)
+        registry = self.registry_for(entry)
         self.run_cli_ok("mailboxes", registry=registry)
         start = self.start_lines()
         self.assertEqual(len(start), 1)
         self.assertRegex(
             start[0],
-            r"event=start command=mailboxes backend=apple_mail drivers=apple_mail,graph$",
+            r"event=start command=mailboxes drivers=apple_mail,graph$",
         )
 
     def test_ut_md_06_02_log_has_no_uids_accounts_paths_or_terms(self) -> None:
         """UT-MD-06.02: the log never records uids, accounts, paths, subjects or terms."""
         entry = FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin_factory())
-        registry = registry_for(entry)
+        registry = self.registry_for(entry)
         self.run_cli_ok("search", "--since", "1y", "--subject", "Invoice", registry=registry)
         log = self.log_text()
         forbidden = (
@@ -746,13 +744,12 @@ class MultiDriverLogTest(MultiDriverCase):
         for token in forbidden:
             self.assertNotIn(token, log)
 
-    def test_ut_md_06_03_one_declared_driver_logs_native_backend_and_that_driver(self) -> None:
-        """UT-MD-06.03: with only a plugin declared, backend= is still the native driver."""
+    def test_ut_md_06_03_one_declared_driver_logs_that_driver(self) -> None:
+        """UT-MD-06.03: with only a plugin declared, drivers= names only that driver."""
         self.use_config(PLUGIN_ONLY_CONFIG)
         entry = FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin_factory())
-        registry = registry_for(entry)
-        with mock.patch.object(cli_mod, "get_backend", side_effect=AssertionError):
-            payload = self.run_cli_ok("mailboxes", registry=registry)
+        registry = self.registry_for(entry)
+        payload = self.run_cli_ok("mailboxes", registry=registry)
         self.assertEqual(
             [account["uuid"] for account in payload["accounts"]],
             [PLUGIN_ACCOUNT_UUID],
@@ -760,7 +757,7 @@ class MultiDriverLogTest(MultiDriverCase):
         start = self.start_lines()
         self.assertRegex(
             start[-1],
-            r"event=start command=mailboxes backend=apple_mail drivers=graph$",
+            r"event=start command=mailboxes drivers=graph$",
         )
 
 
@@ -787,7 +784,7 @@ class ShowPluginTest(MultiDriverCase):
             mailboxes=mailboxes,
         )
         entry = FakeEntryPoint(PLUGIN_DRIVER, plugin=factory)
-        return entry, registry_for(entry)
+        return entry, self.registry_for(entry)
 
     def test_ut_md_07_01_show_loads_the_declared_plugin(self) -> None:
         """UT-MD-07.01: show <plugin>:<id> returns prefixed uid, body and attachments."""
@@ -840,12 +837,12 @@ class ShowPluginTest(MultiDriverCase):
         """UT-MD-07.03: show of an installed-but-undeclared driver is E_ACCOUNT_NOT_IN_SCOPE."""
         self.use_config(ICLOUD_ONLY_CONFIG)
         entry = FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin_factory())
-        registry = registry_for(entry)
+        registry = self.registry_for(entry)
         code, payload, _ = self.run_cli_error(
             "show", f"{PLUGIN_DRIVER}:P1", registry=registry
         )
         self.assertEqual(code, 2)
-        self.assertEqual(payload["error"]["code"], "E_ACCOUNT_NOT_IN_SCOPE")
+        self.assertEqual(payload["code"], "E_ACCOUNT_NOT_IN_SCOPE")
         self.assertEqual(entry.load_calls, 0, "the plugin must not be imported")
 
     def test_ut_md_07_04_attachments_none_returns_no_attachments(self) -> None:
@@ -862,7 +859,7 @@ class ShowPluginTest(MultiDriverCase):
         )
         entry = FakeEntryPoint(PLUGIN_DRIVER, plugin=factory)
         payload = self.run_cli_ok(
-            "show", f"{PLUGIN_DRIVER}:P1", registry=registry_for(entry)
+            "show", f"{PLUGIN_DRIVER}:P1", registry=self.registry_for(entry)
         )
         self.assertEqual(shown_message(payload)["attachments"], [])
         self.assertEqual(len(created), 1)
@@ -892,11 +889,9 @@ class ShowPluginTest(MultiDriverCase):
         ]
         plugin = FakePluginBackend(rows=rows)
         payload = search.run_search(
-            None,
             self.config,
             search.Filters(),
-            drivers={PLUGIN_DRIVER: plugin},
-            native="apple_mail",
+            registry=self.registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin)),
             fields=("all",),
         )
         self.assertEqual(
@@ -923,16 +918,16 @@ class PluginRuntimeErrorTest(MultiDriverCase):
         failing, created = capturing_factory(
             failures={"query": PluginError(Reason.BUSY, hint="the plugin is busy")}
         )
-        registry = registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=failing))
+        registry = self.registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=failing))
         with mock.patch.object(
             self.backend, "close", wraps=self.backend.close
         ) as close_mock:
             code, payload, _stderr = self.run_cli_error(
-                "search", "--since", "1y", registry=registry, backend=self.backend
+                "search", "--since", "1y", registry=registry
             )
         self.assertEqual(code, 5)
         assert payload is not None
-        self.assertEqual(payload["error"]["code"], "E_CLIENT_BUSY")
+        self.assertEqual(payload["code"], "E_CLIENT_BUSY")
         self.assertNotIn("messages", payload)
         self.assertNotIn("count", payload)
         self.assertTrue(close_mock.called, "the native driver is closed")
@@ -944,7 +939,7 @@ class PluginRuntimeErrorTest(MultiDriverCase):
     ) -> None:
         """UT-ERR-04.05: a merge timeout is E_CLIENT_TIMEOUT, no messages[], drivers closed."""
         slow, created = capturing_factory(delays={"query": 2.0})
-        registry = registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=slow))
+        registry = self.registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=slow))
         with (
             mock.patch("mailquery.plugins.api.METADATA_TIMEOUT_SECONDS", 0.2),
             mock.patch.object(
@@ -952,11 +947,11 @@ class PluginRuntimeErrorTest(MultiDriverCase):
             ) as close_mock,
         ):
             code, payload, _stderr = self.run_cli_error(
-                "search", "--since", "1y", registry=registry, backend=self.backend
+                "search", "--since", "1y", registry=registry
             )
         self.assertEqual(code, 3)
         assert payload is not None
-        self.assertEqual(payload["error"]["code"], "E_CLIENT_TIMEOUT")
+        self.assertEqual(payload["code"], "E_CLIENT_TIMEOUT")
         self.assertNotIn("messages", payload)
         self.assertTrue(close_mock.called, "the native driver is closed")
         self.assertEqual(len(created), 1)
@@ -989,16 +984,14 @@ class ConversationThreadPluginTest(MultiDriverCase):
                 )
             ]
         )
+        registry = self.registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin))
         filters = search.Filters(since=0.0, limit=200)
-        default = search.run_search(
-            self.backend, self.config, filters, drivers={PLUGIN_DRIVER: plugin}
-        )
+        default = search.run_search(self.config, filters, registry=registry)
         self.assertEqual(list(self.message_of(default, "P1")), list(DEFAULT_ROW_FIELDS))
         selected = search.run_search(
-            self.backend,
             self.config,
             filters,
-            drivers={PLUGIN_DRIVER: plugin},
+            registry=registry,
             fields=("conversation_id",),
         )
         message = self.message_of(selected, "P1")
@@ -1008,10 +1001,9 @@ class ConversationThreadPluginTest(MultiDriverCase):
         )
         complete = self.message_of(
             search.run_search(
-                self.backend,
                 self.config,
                 filters,
-                drivers={PLUGIN_DRIVER: plugin},
+                registry=registry,
                 fields=("all",),
             ),
             "P1",
@@ -1021,13 +1013,12 @@ class ConversationThreadPluginTest(MultiDriverCase):
             list(complete).index("message_id") + 1,
         )
         new_payload = search.run_new(
-            self.backend,
             self.config,
             self.fresh_state(),
             peek=True,
             limit=10,
             clock=lambda: self.fx.now.timestamp(),
-            drivers={PLUGIN_DRIVER: plugin},
+            registry=registry,
             fields=("conversation_id",),
         )
         self.assertEqual(
@@ -1035,22 +1026,20 @@ class ConversationThreadPluginTest(MultiDriverCase):
             f"{PLUGIN_DRIVER}:{self.CONVERSATION}",
         )
         shown = search.run_show(
-            self.backend,
             self.config,
             "P1",
             driver=PLUGIN_DRIVER,
-            drivers={PLUGIN_DRIVER: plugin},
+            registry=registry,
             fields=("all",),
         )
         keys = list(run_show_message(shown))
         self.assertEqual(keys.index("conversation_id"), keys.index("message_id") + 1)
         before = len(plugin.calls)
         selected_show = search.run_show(
-            self.backend,
             self.config,
             "P1",
             driver=PLUGIN_DRIVER,
-            drivers={PLUGIN_DRIVER: plugin},
+            registry=registry,
             fields=("conversation_id",),
         )
         self.assertEqual(list(run_show_message(selected_show)), ["uid", "conversation_id"])
@@ -1078,11 +1067,11 @@ class ConversationThreadPluginTest(MultiDriverCase):
             self.plugin_row("no-key", minutes_ago=1),
         ]
         plugin = FakePluginBackend(rows=rows)
+        registry = self.registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin))
         plain = search.run_search(
-            self.backend,
             self.config,
             search.Filters(since=0.0, limit=200),
-            drivers={PLUGIN_DRIVER: plugin},
+            registry=registry,
             fields=("conversation_id",),
         )
         self.assertEqual(plain["warnings"], [])
@@ -1097,10 +1086,9 @@ class ConversationThreadPluginTest(MultiDriverCase):
             with self.subTest(uid=uid):
                 self.assertIsNone(message["conversation_id"])
         payload = search.run_search(
-            self.backend,
             self.config,
             search.Filters(since=0.0, limit=200),
-            drivers={PLUGIN_DRIVER: plugin},
+            registry=registry,
             fields=("conversation_id",),
             group_by=("thread",),
         )
@@ -1126,18 +1114,27 @@ class ConversationThreadPluginTest(MultiDriverCase):
             connection.commit()
         finally:
             connection.close()
-        store = open_store(mail_root=fx.mail_root, tmp_root=fx.home / "tmp")
-        self.addCleanup(store.close)
-        labels = AccountLabels(fx.accounts_db, tmp_dir=fx.home / "tmp")
-        backend = AppleMailBackend(store, labels)
+        backend = AppleMailBackend(
+            None,
+            mail_root=fx.mail_root,
+            accounts_db=fx.accounts_db,
+            tmp_root=fx.home / "tmp",
+        )
+        backend.capabilities = {**AppleMailBackend.capabilities, "execution": "direct"}
+        self.addCleanup(AppleMailBackend.close, backend)
         plugin = FakePluginBackend(
             rows=[self.plugin_row("P1", minutes_ago=5, conversation_id=self.CONVERSATION)]
         )
+        registry = BackendRegistry(
+            entry_points=[
+                apple_mail_spy_entry(backend),
+                FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin),
+            ]
+        )
         payload = search.run_search(
-            backend,
             self.config,
             search.Filters(since=0.0, limit=200),
-            drivers={PLUGIN_DRIVER: plugin},
+            registry=registry,
             group_by=("thread",),
         )
         threads = [group["thread"] for group in payload["groups"]]
@@ -1153,11 +1150,11 @@ class ConversationThreadPluginTest(MultiDriverCase):
         ]
         rows.append(self.plugin_row("same-thread-2", minutes_ago=1, conversation_id=rows[0]["conversation_id"]))
         plugin = FakePluginBackend(rows=rows)
+        registry = self.registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin))
         payload = search.run_search(
-            self.backend,
             self.config,
             search.Filters(since=0.0, limit=1),
-            drivers={PLUGIN_DRIVER: plugin},
+            registry=registry,
             fields=("all",),
             group_by=("thread",),
         )
@@ -1227,7 +1224,7 @@ class ShowManyDriversTest(ShowPluginTest):
         rows = rows or [self.plugin_row("P1", minutes_ago=12), self.plugin_row("P2", minutes_ago=13)]
         factory = plugin_factory(rows=rows, failures=failures)
         entry = FakeEntryPoint(PLUGIN_DRIVER, plugin=factory)
-        return entry, registry_for(entry)
+        return entry, self.registry_for(entry)
 
     def test_ut_md_10_01_uids_of_two_drivers_keep_the_order(self) -> None:
         """UT-MD-10.01: alternate uids keep the order and each driver opens once."""
@@ -1261,7 +1258,7 @@ class ShowManyDriversTest(ShowPluginTest):
         ]
         factory = plugin_factory(rows=rows)
         entry = FakeEntryPoint(PLUGIN_DRIVER, plugin=factory)
-        registry = registry_for(entry)
+        registry = self.registry_for(entry)
         payload = self.run_cli_ok(
             "show",
             prefixed_uid(2714),
@@ -1283,14 +1280,14 @@ class ShowManyDriversTest(ShowPluginTest):
     def test_ut_md_10_03_a_plugin_that_does_not_load_fails_the_call(self) -> None:
         """UT-MD-10.03: a plugin that cannot be imported fails the whole call."""
         broken = FakeEntryPoint(PLUGIN_DRIVER, import_error=RuntimeError("boom"))
-        registry = registry_for(broken)
+        registry = self.registry_for(broken)
         code, payload, stderr = self.run_cli(
             "show", prefixed_uid(2714), f"{PLUGIN_DRIVER}:P1", registry=registry
         )
         self.assertNotEqual(code, 0, stderr)
         assert payload is not None
         self.assertNotIn("messages", payload)
-        self.assertIn(payload["error"]["code"], {"E_PLUGIN_FAILED", "E_PLUGIN_INCOMPATIBLE"})
+        self.assertIn(payload["code"], {"E_PLUGIN_FAILED", "E_PLUGIN_INCOMPATIBLE"})
 
     def test_ut_md_10_04_a_plugin_without_scope_fails_alone(self) -> None:
         """UT-MD-10.04: an installed plugin with no ``[scope]`` block is not loaded."""
@@ -1318,7 +1315,7 @@ class ShowManyDriversTest(ShowPluginTest):
         assert payload is not None
         self.assertNotIn("messages", payload)
         self.assertNotIn("warnings", payload)
-        self.assertEqual(payload["error"]["code"], "E_CLIENT_BUSY")
+        self.assertEqual(payload["code"], "E_CLIENT_BUSY")
 
 
 class PluginQuotedBodyTests(MultiDriverCase):
@@ -1348,10 +1345,9 @@ class PluginQuotedBodyTests(MultiDriverCase):
         )
         self.assertEqual(message["body"]["quoted_chars"], 57)
         kept = search.run_search(
-            self.backend,
             self.config,
             search.Filters(),
-            drivers={PLUGIN_DRIVER: plugin},
+            registry=self.registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin)),
             fields=("all",),
             keep_quoted=True,
         )
@@ -1397,7 +1393,7 @@ class PluginMailboxStringTests(MultiDriverCase):
         """UT-MD-12.01: ``--fields mailbox``, ``--fields all``, ``new``, ``show`` and the key."""
         expected = f"{PLUGIN_ACCOUNT_LABEL}/INBOX"
         factory = plugin_factory(rows=[self.plugin_row("P1", minutes_ago=12)])
-        registry = registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=factory))
+        registry = self.registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=factory))
 
         searched = self.run_cli_ok(
             "search", "--since", "1y", "--fields", "mailbox", registry=registry
@@ -1462,10 +1458,9 @@ class PluginExclusionTests(MultiDriverCase):
         """``run_search`` over the plugin rows with the two exclusions."""
         filters = search.Filters(**self._EXCLUSIONS, limit=options.pop("limit", None))
         return search.run_search(
-            self.backend,
             self.config,
             filters,
-            drivers={PLUGIN_DRIVER: plugin},
+            registry=self.registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin)),
             fields=("all",),
             **options,
         )
@@ -1495,7 +1490,7 @@ class PluginExclusionTests(MultiDriverCase):
         """UT-MD-13.01 (AC-117): plugin rows drop with no new capability on the driver."""
         self.use_config(PLUGIN_ONLY_CONFIG)
         factory, created = capturing_factory(rows=self.plugin_rows())
-        registry = registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=factory))
+        registry = self.registry_for(FakeEntryPoint(PLUGIN_DRIVER, plugin=factory))
         payload = self.run_cli_ok(
             "search", "--since", "1y",
             "--not-from",

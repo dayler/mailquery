@@ -50,9 +50,9 @@ mailquery search --include-mailbox "Archivo,Facturas" --since 1mo
 mailquery search --since 2w --include-mailbox "Sent Items" --group-by thread --limit 1 --fields mailbox
 
 # Detalle de un mensaje (uid tomado de search/new)
-mailquery show apple_mail:83143       # macOS (uid legado también aceptado: mailquery show 83143)
+mailquery show apple_mail:83143       # macOS (prefijo obligatorio)
 mailquery show apple_mail:83143 apple_mail:83150   # varios uids en una sola ejecución
-mailquery show outlook:k3f9q2m7xa   # Windows (uid legado: mailquery show k3f9q2m7xa)
+mailquery show outlook:k3f9q2m7xa   # Windows (prefijo obligatorio)
 mailquery show apple_mail:83143 --keep-quoted   # cuerpo con el texto citado
 
 # Recuperar adjuntos locales a la caché
@@ -65,7 +65,7 @@ mailquery config path
 mailquery config list
 mailquery config get commands.search.max_age
 mailquery config set commands.mcp.max_bytes 32768
-mailquery config add "iCloud (you@icloud.com)" "Facturas"
+mailquery config add "apple_mail:iCloud (you@icloud.com)" "Facturas"
 
 # Servidor MCP: registro en Claude Code (una sola vez)
 claude mcp add --scope user mailquery -- mailquery mcp serve

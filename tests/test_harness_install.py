@@ -218,8 +218,8 @@ class SkillInstallTests(_HarnessInstallTestCase):
         self.assertEqual(code, 2)
         payload = self.json_object(stdout)
         self.assertFalse(payload["ok"])
-        self.assertEqual(payload["command"], "skill")
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
+        self.assertEqual((payload["command"], payload["code"]), ("skill", "E_USAGE"))
+        self.assertEqual(payload["errors"], ["core [E_USAGE]: --json and --print are mutually exclusive"])
         self.assertIn("E_USAGE", stderr)
         self.assertFalse(self.home.exists())
 

@@ -69,10 +69,10 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Actualizar `src/mailquery/__init__.py` (`3.0.0a9`) y crear `tests/test_architecture.py` (`UT-BE-06`) | ⚪ |
-| 2 | Sincronizar todos los documentos consumidores y `scripts/install.ps1` | ⚪ |
-| 3 | Actualizar tests de docs/empaquetado/scripts y ejecutar suite completa + cobertura global ≥ 85 % | ⚪ |
-| 4 | Verificación de cierre, evidencia y propuestas de estado `implementado` para UC 1 | ⚪ |
+| 1 | Actualizar `src/mailquery/__init__.py` (`3.0.0a9`) y crear `tests/test_architecture.py` (`UT-BE-06`) | ✅ |
+| 2 | Sincronizar todos los documentos consumidores y `scripts/install.ps1` | ✅ |
+| 3 | Actualizar tests de docs/empaquetado/scripts y ejecutar suite completa + cobertura global ≥ 85 % | ✅ |
+| 4 | Verificación de cierre, evidencia y propuestas de estado `implementado` para UC 1 | ✅ |
 
 ## Pruebas
 
@@ -110,3 +110,4 @@ La indicada en `REGLAS.md`, más resultado de `UT-BE-06`, verificación de cero 
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-29 | 1–4 | Partes 1a/1b/1c/2: fixes de núcleo y plugins, AST `UT-BE-06`, `3.0.0a9`, docs consumidores; suite 2569 OK (11 skips de host + 3 condicionales de packaging), cov 92.9 %; review-a APPROVE; merge `919ec70`. |

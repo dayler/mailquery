@@ -126,7 +126,7 @@ Requisitos: RF-22 · Archivo: `tests/test_cli.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Cada uno de los 23 códigos `E_*` ⇒ su exit (6 para `E_OUTLOOK_NOT_RUNNING`); forma `{ok: false, command, error: {code, message, hint}}` formateada, un solo JSON y resumen en `stderr`. |
+| .01 | P | Cada uno de los 31 códigos `E_*` vigentes de `mailquery.errors._EXIT_ERRORS` ⇒ su exit (6 para `E_CLIENT_NOT_RUNNING`); sobre plano `{ok: false, command, code, errors, hint}` con líneas `core [<CODE>]: <msg>`, un solo JSON y resumen en `stderr`. |
 
 #### UT-CLI-10 — `doctor`: dependencias en Apple Mail
 
@@ -134,11 +134,11 @@ Requisitos: RF-23 · Archivo: `tests/test_cli.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | N | `store` falla ⇒ `envelope_index` `not evaluated: store failed`; `schema` y `readonly_strategy` `not evaluated: envelope_index failed`; `config` con bloques `not evaluated: schema failed`; `python`, `home`, `accounts_db`, `state` y `lock` evaluados. |
-| .02 | P | `store` falla sin bloques ⇒ `config` `ok=true` con `0 account block(s) declared; available accounts: unknown (schema failed)`. |
-| .03 | N | `envelope_index` falla con `store` bien ⇒ `schema` y `readonly_strategy` `not evaluated: envelope_index failed`. |
-| .04 | N | `schema` falla ⇒ resolución de `config` `not evaluated: schema failed`; una config con sintaxis inválida se reporta igual. |
-| .05 | P | Sin bloques, dependencia bien y `accounts_db` caído ⇒ `available accounts: unknown (Accounts4.sqlite unavailable)`. |
+| .01 | N | Los checks de `apple_mail` (`store`, `envelope_index`, `schema`, `readonly_strategy`, `accounts_db`) viven en `plugins[apple_mail].checks` con reasons `store_not_found`/`permission` en minúscula; `config` de núcleo queda `ok` y el `config` del plugin reporta `E_STORE_NOT_FOUND`. |
+| .02 | P | Sin bloques `[scope]` ⇒ `config` de núcleo `ok` y `plugins: []`. |
+| .03 | N | `envelope_index` falla con `store` bien ⇒ `schema` y `readonly_strategy` del plugin `not evaluated: envelope_index failed`. |
+| .04 | N | Un `schema` fallido del plugin no bloquea el `config` de núcleo; una config con sintaxis inválida se reporta igual. |
+| .05 | P | Bloque declarado con UUID (`apple_mail:<UUID>`) y `accounts_db` caído ⇒ `accounts_db` del plugin falla con `Accounts4.sqlite unavailable`; el `config` común queda `ok`. |
 
 #### UT-CLI-11 — `doctor`: `state`
 
@@ -147,7 +147,7 @@ Requisitos: RF-23 · Archivo: `tests/test_cli.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `lookback = "15min"` y sin `state.json` ⇒ el detalle de `doctor` (§12.8) con `15min`. |
-| .02 | P | Con cursor ⇒ `ok=true`, `cursor last_date_received=<n> last_uid=<n>`. |
+| .02 | P | Con cursor ⇒ `ok=true`, detalle `schema: 3; cursors: apple_mail last_uid=apple_mail:42`. |
 
 #### UT-CLI-12 — `doctor`: `envelope_index`
 
@@ -155,8 +155,8 @@ Requisitos: RF-23 · Archivo: `tests/test_cli.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Con `-shm` ⇒ abre la base viva; `readonly_strategy` `live_ro`. |
-| .02 | N | Base ilegible (permiso) ⇒ `ok=false`. |
+| .01 | P | Con `-shm` ⇒ abre la base viva; `readonly_strategy` se lee en `plugins[]` con `live_ro`. |
+| .02 | N | Base ilegible (permiso, mock sobre `mailquery_plugins.apple_mail.store`) ⇒ `ok=false` en los checks del plugin. |
 
 #### UT-CLI-13 — Home
 
@@ -209,7 +209,7 @@ Solo en `win32`, con `pipx` y `mailquery` falsos al inicio del `PATH`.
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | N | `import win32com` falla en el venv ⇒ muestra el problema con el hint `pipx reinstall mailquery`, exit ≠ 0. |
-| .02 | N | `mailquery -v` falla o no muestra `backend outlook` ⇒ ídem. |
+| .02 | N | `mailquery -v` falla o no muestra `drivers:` ⇒ ídem. |
 | .03 | P | Todo bien ⇒ exit 0 y `config.toml` sembrado con la ACL restringida. |
 
 #### UT-INS-02 — Aviso de deprecación de los instaladores
@@ -235,23 +235,23 @@ Requisitos: RF-90, AC-85, AC-86, AC-87, AC-88, AC-91, AC-92 · Archivo: `tests/t
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `show A B C A`: exit 0, `content_notice`, `messages[]` con `A` y `B` en ese orden y una vez cada uno, `failed[]` con un objeto para `C` cuyo `code`, `message` y `hint` son los de `show C`, y `not_delivered: []`. |
-| .02 | P | Con tres uids, el lock se construye y se toma una vez y el backend del driver nativo se construye una vez. |
+| .02 | P | Con tres uids, el lock se construye y se toma una vez y `BackendRegistry.open` abre el driver una vez (sin `get_backend`). |
 | .03 | P | `show A --fields subject B`, `show A B --fields subject` y `show --fields subject A B` dan la misma salida salvo `generated_at`. |
 | .04 | P | Con uno y con varios uids, las claves de primer nivel son exactamente `ok`, `command`, `generated_at`, `content_notice`, `messages`, `failed`, `not_delivered` y `warnings`, en ese orden; no hay `message` ni `count`. |
-| .05 | N | `show C`: el mismo objeto de error y el mismo exit que en la línea base (`E_USAGE`, 2, `message uid <C> was not found` y su hint) y el log tiene su `event=error`; `show C D` devuelve el error de `C`. |
+| .05 | N | `show C`: el sobre plano de error (`ok/command/code/errors/hint`) y el mismo exit que en la línea base (`E_USAGE`, 2, `message uid <C> was not found` y su hint), `failed[]` conserva `uid`/`code`/`message`/`hint` y el log tiene su `event=error`; `show C D` devuelve el error de `C`. |
 | .06 | N | 51 uids: `E_USAGE` (exit 2) con el mensaje `show accepts at most 50 uids, got 51` y el hint `split the uids into several calls`, sin crear `~/.mailquery` ni abrir el cliente; también si 50 son el mismo uid. |
 | .07 | B | 50 uids, con repeticiones: exit 0. |
-| .08 | N | `show A X`, con `X` de formato inválido (`apple_mail:abc`): el `E_USAGE` de `show X`, sin crear `~/.mailquery` ni abrir el cliente. |
+| .08 | N | `show A X`, con `X` de formato inválido (`apple_mail:bad!`): el `E_USAGE` de `show X`, sin crear `~/.mailquery` ni abrir el cliente; `apple_mail:abc` ya no es inválido de sintaxis. |
 | .09 | N | `--fields foo` con 51 uids: el error de `--fields`; 51 uids con el primero de formato inválido: el error del número de uids. |
-| .10 | P | `show 83143 apple_mail:83143`: un solo mensaje; `show 99999 apple_mail:99999` (inexistente): un solo elemento en `failed[]`, con `uid` `99999`; en `not_delivered[]` cada uid sale con la forma escrita; `apple_mail:083143` y `apple_mail:83143` cuentan como dos uids distintos. |
+| .10 | P | Los uids sin prefijo (`83143`) ⇒ `E_USAGE`; los prefijados repetidos (`show apple_mail:83143 apple_mail:83143`) colapsan en un solo mensaje; `show apple_mail:99999` (inexistente): un solo elemento en `failed[]` con `uid` `apple_mail:99999`; en `not_delivered[]` cada uid sale con la forma escrita; `apple_mail:083143` y `apple_mail:83143` cuentan como dos uids distintos. |
 | .11 | P | `show B A`: `messages[]` con `B` y después `A`; `failed[]` y `not_delivered[]` siguen el orden pedido. |
 | .12 | P | Cinco mensajes con cuerpos de más de 20.000 caracteres y un uid inexistente pedido después del cuarto: `messages[]` con los tres primeros (`body_truncated: true`), `not_delivered[]` con el cuarto, el inexistente y el quinto, en ese orden, y `failed: []`; con `--fields subject`, los cinco en `messages[]`, `not_delivered: []` y el inexistente en `failed[]`. |
 | .13 | B | Tres cuerpos de 20.000 caracteres se entregan (60.000); un cuarto con un cuerpo de 1 carácter va a `not_delivered[]`; un cuarto con `body_text` `""` se entrega. |
 | .14 | P | Con `--fields attachments` y con `--fields body_truncated`, seis uids de cuerpo largo se entregan todos: sin `body_text` no hay tope. |
 | .15 | P | `show A B C --strip-links`, con `A` y `B` con enlaces externos y sin `Accounts4.sqlite`: las URLs de los dos mensajes se sustituyen; `warnings[]` lleva primero `W_ACCOUNT_LABELS_UNAVAILABLE` una vez, después los de `A` y después los de `B`, cada uno con el uid completo de su mensaje, y ninguno nombra `C`. |
-| .16 | N | Un uid de una cuenta no declarada: en `failed[]` con el `code`, `message` y `hint` de su `show` aislado (`E_ACCOUNT_NOT_IN_SCOPE`); los demás se entregan con exit 0. |
-| .17 | N | `nosuchdriver:1` (driver no instalado) junto a `A`: en `failed[]` con `E_DRIVER_UNKNOWN`; solo, el error de hoy sin crear `~/.mailquery`. |
-| .18 | N | `config.toml` inválido o lock ocupado con varios uids: el objeto de error de la llamada (`E_CONFIG_INVALID` o `E_LOCKED`) con su exit, sin `messages` ni `warnings`. |
+| .16 | N | Un uid de una cuenta no declarada: en `failed[]` con `uid`, `code`, `message` y `hint` de su `show` aislado (`E_ACCOUNT_NOT_IN_SCOPE`); los demás se entregan con exit 0. |
+| .17 | N | `nosuchdriver:1` (driver no instalado) junto a `A`: en `failed[]` con `E_DRIVER_UNKNOWN`; solo, el sobre plano de error sin crear `~/.mailquery`. |
+| .18 | N | `config.toml` inválido o lock ocupado con varios uids: el sobre plano de error de la llamada (`ok/command/code/errors/hint`, `E_CONFIG_INVALID` o `E_LOCKED`) con su exit, sin `messages` ni `warnings`. |
 | .19 | P | `--show-native-id` con varios uids de Apple Mail: la salida es la misma que sin la opción salvo `generated_at`. |
 | .20 | P | `mailquery --help` muestra `show one or more messages by uid`; `show --help` muestra `UID [UID ...]`, la descripción `Show one or more messages by uid.`, el texto del posicional `message uid (see mailquery search); up to 50 per call`, el de `--fields` y el de `--show-native-id` de la sección "Ayuda" de la unidad (comparados con los espacios normalizados) y el epílogo de ejemplos y notas. |
 | .21 | P | El `event=end` de un `show` con dos mensajes entregados y un uid en `failed[]` lleva `count=2`, y el log no tiene `event=error`. |
@@ -367,6 +367,7 @@ Requisitos: RF-105, RF-111, AC-155, AC-177 · Archivo: `tests/test_config_writer
 | .12 | P | `CONFIG_KEYS` contiene exactamente las 19 claves escalares de las 3 raíces; `commands.url_display` tiene 2 segmentos y `commands.mcp.max_bytes` 3, con default `40000`. |
 | .13 | N | `lookup_config_key` y `get_effective_value` rechazan las claves heredadas de 2 segmentos (`search.max_age`, `content.url_display`, `logging.level`, `lock.retries`, `new.lookback`, `attachments.enabled`) con `E_CONFIG_INVALID` y un `hint` que nombra la ruta nueva. |
 | .14 | P | `commands.mcp.max_bytes` se escribe en `[commands.mcp]`, se relee con `get_effective_value` y sobrevive a una escritura válida de `config.toml`. |
+| .15 | N | `apply_config_change` rechaza `[scope."<cuenta>"]` sin prefijo con `E_CONFIG_INVALID` (exit 2) y hint `<driver>:<cuenta>`, sin tocar disco. |
 
 
 #### UT-CFG-10 — Comando `mailquery config`
@@ -413,6 +414,45 @@ Requisitos: RF-110, RF-111, AC-175, AC-176 · Archivo: `tests/test_config_reorg.
 | .14 | N | Sección heredada `[lock]` ⇒ `E_CONFIG_INVALID` (exit `2`) con el `hint` que nombra la ruta nueva (`[runtime.lock]`). |
 | .15 | N | `load_logging_config` y `load_mcp_config` ante un archivo con secciones heredadas siguen sin lanzar en `mcp serve` y devuelven defaults seguros (el proceso hijo devuelve `E_CONFIG_INVALID`). |
 
+#### UT-CFG-12 — Superficies unitarias de `config`, `init` y `mailboxes`
+
+Requisitos: RF-105, RF-106, RF-112, RF-115, RF-117; AC-185, AC-187, AC-188 · Archivo: `tests/test_config_cli_unit.py`
+
+**Tabla: Casos de UT-CFG-12**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | N | `config add` sin `<driver>:` ⇒ `E_USAGE` (exit 2) con hint `<driver>:<cuenta>`, sin escribir `config.toml`. |
+| .02 | N | `config remove` sin `<driver>:` ⇒ `E_USAGE` (exit 2) con hint `<driver>:<cuenta>`. |
+| .03 | N | `init --yes --account` sin `<driver>:` ⇒ `E_USAGE` (exit 2) con hint `<driver>:<cuenta>`, sin escribir. |
+| .04 | P | `config add "<driver>:<cuenta>"` escribe `[scope."<driver>:<cuenta>"]` con `mailbox_list`; `W_STORE_EXCLUDED` y `W_ACCOUNT_LABELS_UNAVAILABLE` del plugin entran por el sink una sola vez. |
+| .05 | P | `config list --json` informa `driver` siempre cadena; `config remove` prefijado elimina el bloque. |
+| .06 | N | Cuenta con `AccountRow.excluded_reason` no se declara con `config add` ⇒ `E_CONFIG_INVALID`. |
+| .07 | P | El sink sanea el detalle (sin ANSI/controles, una línea) e ignora códigos que no cumplen `W_*`. |
+| .08 | P | `init --yes --account "<driver>:<cuenta>"` descubre el plugin, escribe la clave prefijada, verifica y una re-ejecución da `No changes.`. |
+| .09 | P | `init` omite la cuenta con `excluded_reason`, emite `W_STORE_EXCLUDED` una sola vez por el sink y no imprime el bloque «Excluded stores». |
+| .10 | N | `doctor_checks()` fallido en `init` ⇒ `E_PERMISSION` sin escribir. |
+| .11 | N | Plugin incompatible en `init` se reporta y se omite; sin plugins sanos aborta sin escribir. |
+| .12 | P | `render_mailboxes_text` muestra cuentas/carpetas y nunca `excluded_stores`; solo excluidos ⇒ salida vacía. |
+| .13 | P/N | `filter_mailboxes_payload` exige `<driver>:` (`E_USAGE` exit 2), rechaza prefijo inválido y resuelve plugins por etiqueta/UUID exacto (no prefijo de UUID). |
+| .14 | N | Filtrado de un driver no abierto ⇒ `E_DRIVER_UNKNOWN`. |
+| .15 | P | Firmas de `run_config`/`run_init` sin `mail_root`/`accounts_db`/`backend`; helpers nativos retirados; `config_cli` sin `sys.platform`/`platform_native_driver`/`get_backend`; `sys.platform` solo en `_run_environment_checks`. |
+
+#### UT-CFG-13 — Validación y exclusión de `[runtime.telemetry]`
+
+Requisitos: RF-119, RF-120, AC-192 · Archivo: `tests/test_telemetry.py`
+
+**Tabla: Casos de UT-CFG-13**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Ausencia de `[runtime.telemetry]` ⇒ `TelemetryConfig(False, "jsonl", 10)` por defecto. |
+| .02 | P | Valores válidos (`enabled`, `format = "jsonl"\|"csv"`, `max_size_mb` en `1..1024`) se parsean con defaults de claves ausentes. |
+| .03 | N | Clave desconocida en `[runtime.telemetry]` o `telemetry` no tabla ⇒ `E_CONFIG_INVALID`. |
+| .04 | N | `enabled` no booleano, `format` fuera de `jsonl`/`csv` y `max_size_mb` booleano, no entero, `0`, `1025` o decimal ⇒ `E_CONFIG_INVALID`. |
+| .05 | P | `config list --json` mantiene 19 opciones sin telemetría; `config get/set runtime.telemetry.*` ⇒ `E_CONFIG_INVALID` (exit 2) sin escribir. |
+| .06 | P | `render_config_toml` y `apply_config_change` preservan `[runtime.telemetry]` al cambiar otras secciones; una sección inválida no reescribe. |
+
 #### UT-CLI-24 — Ayuda de `mailquery config`
 
 Requisitos: RF-105, RF-111, AC-160, AC-177 · Archivo: `tests/test_config_cli.py`
@@ -439,7 +479,7 @@ Requisitos: RF-106, RF-111, AC-156, AC-157, AC-158, AC-177 · Archivo: `tests/te
 | .05 | P | Re-ejecución: diff unificado al añadir cuenta o `No changes.`, preselecciona y preserva `mailbox_list`, las claves escalares de `[commands]`, las subtablas `[commands.*]` (incluida `[commands.mcp]`) y las subtablas `[runtime.*]` (incluida `[runtime.logging]`); sin `.bak-*` si no hay cambios. |
 | .06 | P/N | `--advanced` actualiza `commands.search.max_age`, `commands.attachments.enabled` y `commands.url_display`, valida los valores y rechaza los inválidos; el resumen de cambios (`render_summary`) muestra esas rutas con puntos. |
 | .07 | P | Re-ejecución con cambios crea respaldo `.bak-<ts>` `0600` y escribe atómicamente `0600`. |
-| .08 | N | Plugin con `accounts()` fallido muestra su `hint`, no toca `<driver>.toml` y continúa con nativo y plugins sanos; plugin sano declarable. |
+| .08 | N | Plugin con `accounts()` fallido muestra su `hint`, no toca `<driver>.toml` y continúa con los drivers sanos; un plugin sano es declarable. |
 | .09 | P | Cuenta sin `INBOX`: aviso con `mailquery mailboxes --text --account` y `mailquery config add`. |
 
 #### UT-CLI-26 — Cierre y ayuda de `mailquery init`

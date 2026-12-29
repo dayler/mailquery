@@ -8,7 +8,7 @@ Requisitos: RF-29, PRD §13.2 · Archivo: `tests/test_install_scripts.py`
 |---|---|---|
 | .01 | P | Sintaxis, `--help`, `--print-config` y `--dry-run` de `install.sh` y `install.ps1` y de `skills/install.*` siguen pasando. |
 | .02 | P | La plantilla de configuración documenta `[commands.attachments]` y sigue siendo TOML válida con defaults. |
-| .03 | P | Se menciona `pipx inject mailquery <paquete>` para plugins y `mailquery -v` conserva `backend <nativo>`. |
+| .03 | P | Se menciona `pipx inject mailquery <paquete>` para plugins y los instaladores exigen `drivers:` en la salida de `mailquery -v`. |
 
 #### SMOKE-ATT-AM — Recuperación real de adjuntos en Apple Mail (macOS)
 
@@ -52,7 +52,7 @@ Con la instalación y la config de SMOKE-INSTALL.
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `mailboxes` ⇒ exit 0 y JSON del contrato de salida (§12.5): seis claves de primer nivel, cada cuenta con sus `mailboxes[]`, cada carpeta con `path` e `included` y ninguna clave `mailboxes` de primer nivel. |
-| .02 | P | `new --peek --fields all` valida la fila completa; `new` valida la fila por defecto de seis campos y el contrato de salida; `cursor` no cambia con `--fields`. |
+| .02 | P | `new --peek --fields all` valida la fila completa; `new` valida la fila por defecto de seis campos y el contrato de salida; `cursors` no cambia con `--fields`. |
 | .03 | P | `search --since 1w` valida la fila por defecto; la misma consulta con `--fields all` valida la fila completa. |
 | .04 | P | `search --text "*e*" --since 1d` valida la fila por defecto y `scan.mode: text`; con `--fields all`, la fila completa. |
 | .05 | P | `show` de `<messages[0].uid del search>` ⇒ exit 0 y `messages[]` con la fila mínima, `failed: []` y `not_delivered: []`. |
@@ -86,6 +86,6 @@ Con la instalación y la configuración de SMOKE-INSTALL; un cliente JSON-RPC de
 | .02 | P | `search` con `since: "1w"` ⇒ exit 0 en el JSON y filas por defecto; `show` del primer `uid` ⇒ `isError: false`. |
 | .03 | P | `new` dos veces seguidas ⇒ el cursor avanza y la segunda no repite mensajes de la primera. |
 | .04 | P | `attachment` con `index: 1` y `force: true` de un mensaje con adjunto local ⇒ `isError: false` y el archivo bajo `~/.mailquery/attachments` del HOME temporal; se salta con motivo si no hay adjunto local. |
-| .05 | N | macOS: con la app que lanza el servidor sin Acceso total al disco ⇒ `E_PERMISSION`; Windows: con Outlook cerrado ⇒ `E_OUTLOOK_NOT_RUNNING`. Se salta con motivo si no se puede preparar la condición. |
-| .06 | P | Con un plugin declarado junto al driver nativo ⇒ resultados de los dos drivers en `search`; con un plugin que falla ⇒ `E_PLUGIN_FAILED`. El plugin de prueba va en el `PYTHONPATH` del servidor, con su `dist-info`. |
+| .05 | N | macOS: con la app que lanza el servidor sin Acceso total al disco ⇒ `E_PERMISSION`; Windows: con Outlook cerrado ⇒ `E_CLIENT_NOT_RUNNING`. Se salta con motivo si no se puede preparar la condición. |
+| .06 | P | Con un plugin declarado junto al driver ya configurado ⇒ resultados de los dos drivers en `search`; con un plugin que falla ⇒ `E_PLUGIN_FAILED`. El plugin de prueba va en el `PYTHONPATH` del servidor, con su `dist-info`. |
 | .07 | N | Los contadores de no leídos de las carpetas incluidas no cambian. |

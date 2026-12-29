@@ -100,7 +100,9 @@ MIN_LOOKBACK_SECONDS = 60  # 1 min
 MAX_LOOKBACK_SECONDS = 86400  # 1 day
 
 COMMANDS_KEYS = ("url_display", "search", "new", "attachments", "mcp")
-RUNTIME_KEYS = ("logging", "lock")
+RUNTIME_KEYS = ("logging", "lock", "telemetry")
+TELEMETRY_KEYS = ("enabled", "format", "max_size_mb")
+TELEMETRY_FORMATS = ("jsonl", "csv")
 ROOT_KEYS = ("scope", "commands", "runtime")
 LEGACY_KEYS = ("logging", "search", "new", "attachments", "content", "lock")
 LEGACY_REPLACEMENTS = {
@@ -169,6 +171,15 @@ class LockConfig:
 
 
 @dataclass(frozen=True)
+class TelemetryConfig:
+    """``[runtime.telemetry]``: opt-in local query logging settings."""
+
+    enabled: bool = False
+    format: str = "jsonl"
+    max_size_mb: int = DEFAULT_MAX_SIZE_MB
+
+
+@dataclass(frozen=True)
 class McpConfig:
     """``[commands.mcp]``: byte cap applied by ``mcp serve`` when a call omits it."""
 
@@ -179,21 +190,20 @@ class McpConfig:
 class ScopeEntry:
     """One ``[scope."<driver>:<cuenta>"]`` block exactly as written by the user.
 
-    ``driver`` is the explicit prefix (or ``None`` when the block uses the
-    platform's native driver) and ``account`` the reference inside that driver;
-    ``key`` keeps the raw key for messages. ``account_ref`` returns the account
-    reference in both forms, so callers do not re-split the key.
+    ``driver`` is the mandatory explicit prefix and ``account`` the reference
+    inside that driver; ``key`` keeps the raw key for messages. ``account_ref``
+    returns the account reference, so callers do not re-split the key.
     """
 
     key: str
     mailbox_list: tuple[str, ...] = ()
-    driver: str | None = None
-    account: str | None = None
+    driver: str = ""
+    account: str = ""
 
     @property
     def account_ref(self) -> str:
-        """Account reference within the driver (the key itself when unprefixed)."""
-        return self.key if self.account is None else self.account
+        """Account reference within the driver (the key itself when no account was split)."""
+        return self.account or self.key
 
 
 @dataclass(frozen=True)
@@ -205,6 +215,7 @@ class Config:
     attachments: AttachmentsConfig = field(default_factory=AttachmentsConfig)
     content: ContentConfig = field(default_factory=ContentConfig)
     lock: LockConfig = field(default_factory=LockConfig)
+    telemetry: TelemetryConfig = field(default_factory=TelemetryConfig)
     mcp: McpConfig = field(default_factory=McpConfig)
     scopes: tuple[ScopeEntry, ...] = ()
 
@@ -244,7 +255,7 @@ def parse_duration(value: str) -> int:
 
 
 def _default_registry() -> "BackendRegistry":
-    """A ``BackendRegistry`` with the platform defaults, imported lazily."""
+    """A ``BackendRegistry`` over the installed entry points, imported lazily."""
     from mailquery.backends.registry import BackendRegistry
 
     return BackendRegistry()
@@ -268,6 +279,7 @@ def _parse_config(
         attachments=_parse_attachments(commands.get("attachments"), "[commands.attachments]"),
         content=_parse_content_domain(commands),
         lock=_parse_lock(runtime.get("lock"), "[runtime.lock]"),
+        telemetry=_parse_telemetry(runtime.get("telemetry"), "[runtime.telemetry]"),
         mcp=_parse_mcp(commands.get("mcp")),
         scopes=_parse_scopes(data.get("scope"), registry),
     )
@@ -656,9 +668,37 @@ def _parse_mcp(value: Any) -> McpConfig:
     return McpConfig(max_bytes=max_bytes)
 
 
+def _parse_telemetry(value: Any, display: str = "[runtime.telemetry]") -> TelemetryConfig:
+    """``telemetry``: closed schema, defaults and accepted ranges."""
+    if value is None:
+        return TelemetryConfig()
+    table = _as_table(value, display)
+    for key in table:
+        if key not in TELEMETRY_KEYS:
+            raise _unknown_key(display, TELEMETRY_KEYS, key)
+    enabled = table.get("enabled", False)
+    if not isinstance(enabled, bool):
+        raise config_error(
+            f"{display}.enabled must be a boolean: {enabled!r}",
+            "use true or false",
+        )
+    fmt = table.get("format", "jsonl")
+    if not isinstance(fmt, str) or fmt not in TELEMETRY_FORMATS:
+        raise config_error(
+            f"invalid {display}.format: {fmt!r}",
+            f"valid values: {', '.join(TELEMETRY_FORMATS)}",
+        )
+    max_size_mb = _parse_int(
+        table, display=display, key="max_size_mb",
+        default=DEFAULT_MAX_SIZE_MB, minimum=MIN_MAX_SIZE_MB, maximum=MAX_MAX_SIZE_MB,
+    )
+    return TelemetryConfig(enabled=enabled, format=fmt, max_size_mb=max_size_mb)
+
+
 def _parse_scopes(
     value: Any, registry: "BackendRegistry | None" = None
 ) -> tuple[ScopeEntry, ...]:
+    """``[scope."<driver>:<cuenta>"]``: every key names its driver prefix."""
     if value is None:
         return ()
     table = _as_table(value, "scope")
@@ -672,28 +712,29 @@ def _parse_scopes(
                 'use a label, a unique email or a UUID, e.g. [scope."iCloud (user@example.com)"]',
                 "invalid account block in config.toml",
             )
-        # The key is split at the FIRST ':' into driver and account.
-        # Without a prefix the block uses the platform's native driver, resolved
-        # later by ``resolve_scope``; a label containing ':' must declare the
-        # prefix explicitly.
-        driver: str | None = None
-        account: str | None = None
-        if ":" in account_key:
-            prefix, account = account_key.split(":", 1)
-            if not is_valid_driver(prefix):
-                raise driver_unknown(prefix)
-            if not account.strip():
-                raise config_error(
-                    f"empty account identifier in {display}",
-                    'declare the account after the driver prefix, e.g. '
-                    '[scope."apple_mail:you@icloud.com"]',
-                    "invalid account block in config.toml",
-                )
-            if catalog is None:
-                catalog = _default_registry()
-            if not catalog.is_installed(prefix):
-                raise driver_unknown(prefix)
-            driver = prefix
+        # The key is split at the FIRST ':' into driver and account; the prefix
+        # is mandatory and validated against the installed drivers.
+        if ":" not in account_key:
+            raise config_error(
+                f"missing driver prefix in {display}",
+                'write the account key as <driver>:<cuenta>, e.g. [scope."<driver>:<cuenta>"]',
+                "account block without a driver prefix in config.toml",
+            )
+        prefix, account = account_key.split(":", 1)
+        if not is_valid_driver(prefix):
+            raise driver_unknown(prefix)
+        if not account.strip():
+            raise config_error(
+                f"empty account identifier in {display}",
+                'declare the account after the driver prefix, e.g. '
+                '[scope."<driver>:<cuenta>"]',
+                "invalid account block in config.toml",
+            )
+        if catalog is None:
+            catalog = _default_registry()
+        if not catalog.is_installed(prefix):
+            raise driver_unknown(prefix)
+        driver = prefix
         if not isinstance(block, dict):
             raise config_error(
                 f"{display} must be a TOML table",

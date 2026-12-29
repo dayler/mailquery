@@ -7,9 +7,9 @@ scope resolution used by the data commands. The schema itself, its dataclasses
 and its strict parser live in :mod:`mailquery.config_schema` and are re-exported
 here, so callers keep importing them from this module.
 
-The driver prefix is split at the **first** ``:``: a block without one uses the
-platform's native driver (``apple_mail`` on macOS, ``outlook`` on Windows). The
-prefix is validated against the installed drivers through an injected registry
+The driver prefix is split at the **first** ``:`` and is mandatory: every
+``[scope."<driver>:<account>"]`` block names its driver explicitly. The prefix
+is validated against the installed drivers through an injected registry
 (``BackendRegistry.is_installed``); this module imports the registry lazily and
 never imports a backend implementation. Scope resolution receives the
 ``MailBackend`` of each driver (``MailBackend``, protocol v1) and only uses its
@@ -86,6 +86,8 @@ from mailquery.config_schema import (  # noqa: F401 - re-exported public API
     ROOT_KEYS,
     RUNTIME_KEYS,
     SEARCH_KEYS,
+    TELEMETRY_FORMATS,
+    TELEMETRY_KEYS,
     URL_DISPLAY_MODES,
     AttachmentsConfig,
     Config,
@@ -96,6 +98,7 @@ from mailquery.config_schema import (  # noqa: F401 - re-exported public API
     NewConfig,
     ScopeEntry,
     SearchConfig,
+    TelemetryConfig,
     _parse_config,
     _parse_logging,
     _parse_max_age,
@@ -103,26 +106,15 @@ from mailquery.config_schema import (  # noqa: F401 - re-exported public API
     parse_duration,
 )
 from mailquery.errors import MailqueryError, config_error
-from mailquery.uid import platform_native_driver
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from mailquery.backends.base import AccountRow, MailBackend, MailboxRow
     from mailquery.backends.registry import BackendRegistry
 
-#: Built-in drivers: ``[scope]`` accounts of these resolve by label, email or UUID/prefix.
-_INTERNAL_DRIVERS = frozenset({"apple_mail", "outlook"})
-
 MIN_UUID_PREFIX = 8
 
 _UUID_RE = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-)
-_UUIDISH_PREFIX_RE = re.compile(r"^[0-9a-fA-F-]{8,}$")
-
-_CONSERVATIVE_LABELS_HINT = (
-    "the accounts database (Accounts4.sqlite) could not be read; use the full "
-    "account UUID (visible in `mailquery mailboxes`) in config.toml, or grant "
-    "Full Disk Access"
 )
 
 
@@ -277,24 +269,22 @@ def resolve_scope(
     excluded: list[dict[str, Any]] | None = None,
     *,
     drivers: "Mapping[str, MailBackend] | None" = None,
-    native: str | None = None,
     with_mailboxes: bool = True,
 ) -> list[ResolvedScope]:
     """Resolve declared accounts and their mailbox list, driver by driver.
 
-    ``backend`` is the platform's native backend and ``native`` its driver name
-    (defaults to ``backend.driver``); ``drivers`` maps additional declared driver
-    names to their backend instance. Blocks without a prefix resolve against the
-    native driver; a prefixed block resolves inside the ``accounts()`` of its
-    driver: label, unique email or UUID/prefix for the built-in drivers and
+    ``backend`` is the backend of one declared driver and ``drivers`` maps the
+    remaining declared driver names to their backend instance. Every block
+    resolves inside the ``accounts()`` of the driver named in its own prefix:
+    label, unique email or UUID/prefix for the reserved built-in drivers and
     opaque ``label``/``uuid`` for plugins (no UUID-prefix matching).
 
     INBOX is always included first; ``mailbox_list`` entries are additive, and
-    blocks that resolve to the same ``(driver, account)`` are merged. A key that
-    resolves to an excluded store (Outlook account row with an ``excluded``
-    entry) is not read and is left out of the result; its
-    ``{label, path, reason}`` entry is appended once to ``excluded`` when the
-    caller passes a list (for ``W_STORE_EXCLUDED``).
+    blocks that resolve to the same ``(driver, account)`` are merged. A declared
+    account whose row carries ``excluded_reason`` is not read and is left out of
+    the result; ``excluded`` is accepted for callers that still pass it, and no
+    entry is added to it because the owning plugin reports its own exclusion
+    warning.
 
     With ``with_mailboxes=False`` the accounts resolve and every ``mailbox_list``
     entry is still checked with ``resolve_mailbox``, but the declared accounts'
@@ -303,16 +293,15 @@ def resolve_scope(
     are listed only to word ``E_MAILBOX_NOT_FOUND``. Callers that need only the
     declared account UUIDs (one message by uid) use it.
     Raises E_DRIVER_UNKNOWN (driver backend not available to this call),
-    E_CONFIG_ACCOUNT_UNKNOWN, E_ACCOUNT_AMBIGUOUS,
-    E_ACCOUNT_LABELS_UNAVAILABLE or E_MAILBOX_NOT_FOUND.
+    E_CONFIG_ACCOUNT_UNKNOWN, E_ACCOUNT_AMBIGUOUS or E_MAILBOX_NOT_FOUND.
     """
     if not config.scopes:
         return []
 
-    native_driver = native or _backend_driver(backend)
     catalog: dict[str, "MailBackend"] = {}
-    if native_driver:
-        catalog[native_driver] = backend
+    backend_driver = _backend_driver(backend)
+    if backend_driver:
+        catalog[backend_driver] = backend
     for driver_name, driver_backend in (drivers or {}).items():
         catalog.setdefault(str(driver_name), driver_backend)
 
@@ -320,7 +309,7 @@ def resolve_scope(
     declared_order: list[tuple[str, str]] = []
     declared_refs: dict[tuple[str, str], list[str]] = {}
     for entry in config.scopes:
-        driver_name = entry.driver or native_driver
+        driver_name = entry.driver
         driver_backend = catalog.get(driver_name)
         if driver_backend is None:
             raise _driver_not_loaded(driver_name, tuple(catalog))
@@ -331,13 +320,9 @@ def resolve_scope(
         account = _resolve_account(
             entry.account_ref,
             accounts,
-            bool(driver_backend.labels_available),
-            opaque=not _is_internal_driver(driver_name),
+            opaque=not accepts_uuid_prefix(driver_backend),
         )
-        excluded_store = account.get("excluded")
-        if excluded_store is not None:
-            if excluded is not None and excluded_store not in excluded:
-                excluded.append(excluded_store)
+        if account.get("excluded_reason") is not None:
             continue
         account_uuid = account["uuid"]
         key = (driver_name, account_uuid)
@@ -401,9 +386,12 @@ def resolve_scope(
     return resolved
 
 
-def _is_internal_driver(driver: str) -> bool:
-    """Whether the driver is one of the built-in adapters."""
-    return driver in _INTERNAL_DRIVERS
+def accepts_uuid_prefix(backend: Any) -> bool:
+    """Whether the driver's account identifiers accept a unique UUID prefix."""
+    capabilities = getattr(backend, "capabilities", None)
+    if not isinstance(capabilities, Mapping):
+        return False
+    return capabilities.get("accepts_uuid_prefix") is True
 
 
 def _backend_driver(backend: "MailBackend") -> str:
@@ -457,7 +445,6 @@ def _accounts_by_driver(
 def _resolve_account(
     key: str,
     accounts: Sequence["AccountRow"],
-    labels_available: bool,
     *,
     opaque: bool = False,
 ) -> "AccountRow":
@@ -465,29 +452,20 @@ def _resolve_account(
 
     ``opaque=True`` is the plugin form: ``label``/``uuid`` are opaque and
     stable identifiers matched exactly (the ``uuid`` prefix of at least 8
-    characters is an internal-backend form only). Returns the matched account
-    row; it may be an excluded store (Outlook row with ``excluded``),
-    which the caller reports instead of reading.
+    characters is a reserved-driver form only). Returns the matched account
+    row; it may carry ``excluded_reason``, which the caller omits with the
+    plugin's own warning instead of reading.
     """
     key_folded = key.casefold()
-    # UUID matching uses the accounts that have folders; label and email
-    # matching and the "known accounts" lists use every label entry. An
-    # unreadable excluded store has no uuid and resolves by label only.
-    in_store = [
-        account
-        for account in accounts
-        if account.get("store_index", 0) is not None and account["uuid"]
-    ]
-    in_store.sort(key=lambda account: account.get("store_index", 0) or 0)
+    # UUID matching uses the accounts that expose a uuid; label and email
+    # matching and the "known accounts" lists use every row. An unreadable
+    # excluded account has no uuid and resolves by label only.
+    in_store = [account for account in accounts if account.get("uuid")]
     account_uuids = [account["uuid"] for account in in_store]
     by_uuid: dict[str, "AccountRow"] = {}
     for account in in_store:
         by_uuid.setdefault(account["uuid"], account)
-    entries: list["AccountRow"] = (
-        [account for account in accounts if account.get("labelled", True)]
-        if labels_available
-        else []
-    )
+    entries: list["AccountRow"] = list(accounts)
 
     label_matches = [
         entry for entry in entries if entry["label"] and entry["label"].casefold() == key_folded
@@ -505,14 +483,14 @@ def _resolve_account(
         raise _ambiguous_account(key, [(entry["label"], entry["uuid"]) for entry in candidates])
     if candidates:
         account = candidates[0]
-        if account.get("excluded") is not None or account["uuid"] in account_uuids:
+        if account.get("excluded_reason") is not None or account.get("uuid") in account_uuids:
             return account
         raise _unknown_account(key, entries)
 
     if opaque:
         # Plugin identifiers are opaque and stable; match the uuid exactly.
         for account in entries:
-            if account["uuid"] and account["uuid"].casefold() == key_folded:
+            if account.get("uuid") and account["uuid"].casefold() == key_folded:
                 return account
         raise _unknown_account(key, entries)
 
@@ -533,20 +511,9 @@ def _resolve_account(
             labels = {account["uuid"]: account["label"] for account in accounts}
             raise _ambiguous_account(
                 key,
-                [(labels[uuid] if labels_available else None, uuid) for uuid in prefixed],
+                [(labels[uuid], uuid) for uuid in prefixed],
             )
 
-    if not labels_available:
-        # A UUID (full or prefix-like) is resolvable without account labels,
-        # so a miss means the account is unknown, not unresolvable.
-        if _UUID_RE.match(key) or _UUIDISH_PREFIX_RE.match(key):
-            raise _unknown_account(key, entries)
-        raise MailqueryError(
-            "E_ACCOUNT_LABELS_UNAVAILABLE",
-            f"cannot resolve account {key!r}: account labels are unavailable",
-            _CONSERVATIVE_LABELS_HINT,
-            "cannot resolve an account: account labels are unavailable",
-        )
     raise _unknown_account(key, entries)
 
 
@@ -564,8 +531,8 @@ def _ambiguous_account(
 
 
 def _unknown_account(key: str, entries: Sequence["AccountRow"]) -> MailqueryError:
-    # Excluded stores (Outlook) are never offered as accounts to declare.
-    entries = [entry for entry in entries if entry.get("excluded") is None]
+    # Accounts with an exclusion reason are never offered as accounts to declare.
+    entries = [entry for entry in entries if entry.get("excluded_reason") is None]
     if entries:
         known = ", ".join(_format_account(entry["label"], entry["uuid"]) for entry in entries)
         hint = f"declare an existing account; known accounts: {known}"
@@ -583,7 +550,7 @@ def _unknown_account(key: str, entries: Sequence["AccountRow"]) -> MailqueryErro
 
 
 def _format_account(label: str | None, account_uuid: str | None) -> str:
-    if account_uuid is None:  # an unreadable excluded store (Outlook)
+    if account_uuid is None:  # an unreadable excluded account
         return label or ""
     if label and label != account_uuid:
         return f"{label} ({account_uuid})"
@@ -616,40 +583,31 @@ def _valid_folders(account_mailboxes: Sequence["MailboxRow"]) -> str:
     return ", ".join(valid) if valid else "(no folders)"
 
 
-def declared_drivers(config: Config, *, native: str | None = None) -> tuple[str, ...]:
+def declared_drivers(config: Config) -> tuple[str, ...]:
     """Drivers a ``[scope]`` config declares, in evaluation order.
 
-    A block without a prefix declares the platform's native driver
-    (``native``, ``apple_mail`` when omitted), listed first; the explicit
-    ``<driver>:`` prefixes follow in declaration order, without duplicates.
+    Every block names its driver explicitly; the ``<driver>:`` prefixes are
+    returned in declaration order, without duplicates.
     """
-    native_driver = platform_native_driver() if native is None else native
     explicit: list[str] = []
-    uses_native = False
     for entry in config.scopes:
-        if entry.driver is None:
-            uses_native = True
-        elif entry.driver not in explicit:
+        if entry.driver and entry.driver not in explicit:
             explicit.append(entry.driver)
-    if uses_native and native_driver:
-        return (native_driver, *(name for name in explicit if name != native_driver))
     return tuple(explicit)
 
 
-def driver_in_scope(config: Config, driver: str, *, native: str | None = None) -> bool:
+def driver_in_scope(config: Config, driver: str) -> bool:
     """Whether ``driver`` appears in a ``[scope]`` block (dispatch check)."""
-    return bool(driver) and driver in declared_drivers(config, native=native)
+    return bool(driver) and driver in declared_drivers(config)
 
 
-def require_driver_in_scope(
-    config: Config, driver: str, *, native: str | None = None
-) -> None:
+def require_driver_in_scope(config: Config, driver: str) -> None:
     """``E_ACCOUNT_NOT_IN_SCOPE`` (exit 2) for an installed but undeclared driver.
 
     ``show``/``attachment`` call it with the driver of the uid prefix before
     loading it: the hint tells the user to declare an account.
     """
-    if driver_in_scope(config, driver, native=native):
+    if driver_in_scope(config, driver):
         return
     raise MailqueryError(
         "E_ACCOUNT_NOT_IN_SCOPE",

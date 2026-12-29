@@ -27,13 +27,10 @@ from pathlib import Path
 from unittest import mock
 
 from mailquery import cli as cli_mod
-from mailquery import emlx
 from mailquery import search
-from mailquery.accounts import AccountLabels
-from mailquery.backends import get_backend
-from mailquery.backends import outlook_com
-from mailquery.backends.apple_mail import AppleMailBackend
+from mailquery.backends.registry import BackendRegistry
 from mailquery.config import load_config
+from mailquery.plugins import PLUGIN_API, PluginContext
 from mailquery.search import (
     DEFAULT_ROW_FIELDS,
     MAILBOX_FIELDS,
@@ -41,7 +38,12 @@ from mailquery.search import (
     SHOW_FIELDS,
 )
 from mailquery.state import StateStore
-from mailquery.store import open_store
+from mailquery_plugins.apple_mail import AppleMailBackend
+from mailquery_plugins.apple_mail import emlx
+from mailquery_plugins.apple_mail.accounts import AccountLabels
+from mailquery_plugins.apple_mail.store import open_store
+from mailquery_plugins.outlook import OutlookBackend
+from mailquery_plugins.outlook import mailboxes as outlook_mailboxes
 from tests.fakes import outlook as fk
 from tests.fakes.plugin import (
     ACCOUNT_LABEL,
@@ -62,6 +64,9 @@ from tests.fixtures.make_fixtures import (
     write_config,
     write_state,
 )
+from tests.fixtures.plugin_harness import (
+    apple_mail_entry, apple_mail_spy_entry, outlook_entry, outlook_seed_uid, run_cli,
+)
 from tests.show_helpers import shown_message, run_show_message
 
 #: Full row of ``search``/``new``, written literally so a change in the module constants shows up here.
@@ -77,10 +82,6 @@ DEFAULT_ROW_TEXT = ", ".join(DEFAULT_ROW_FIELDS)
 _ROOT = Path(__file__).resolve().parents[1]
 
 
-def _all_installed(driver: str) -> bool:
-    return True
-
-
 def _warning_codes(warnings) -> list[str]:
     return [str(warning).split(":", 1)[0] for warning in warnings]
 
@@ -92,13 +93,23 @@ def _plugin_scope(home: Path) -> None:
 
 
 def _registry(plugin: object) -> object:
-    return cli_mod.BackendRegistry(
-        platform=sys.platform,
-        entry_points=[
-            *internal_entry_points(),
-            FakeEntryPoint(DRIVER, plugin=plugin),
-        ],
-    )
+    entries = [*internal_entry_points(), FakeEntryPoint(DRIVER, plugin=plugin)]
+    return BackendRegistry(entry_points=entries)
+
+
+def _entry_for(driver: str, backend: object, capabilities: dict) -> FakeEntryPoint:
+    """Entry point whose factory hands back one prepared backend instance."""
+    setattr(backend, "capabilities", dict(capabilities))
+
+    def factory(context=None):
+        return backend
+
+    factory.driver = driver
+    factory.plugin_api = PLUGIN_API
+    factory.capabilities = dict(capabilities)
+    factory.native_order = capabilities["native_order"]
+    factory.check_compatibility = staticmethod(lambda: None)
+    return FakeEntryPoint(driver, plugin=factory)
 
 
 def _plugin_row(**overrides) -> dict:
@@ -121,16 +132,7 @@ def _plugin(*, rows=None, to_entries=None) -> FakePluginBackend:
 
 
 def _plugin_cli(home: Path, argv, plugin: object):
-    registry = _registry(plugin)
-    stdout, stderr = io.StringIO(), io.StringIO()
-    with (
-        mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
-        contextlib.redirect_stdout(stdout),
-        contextlib.redirect_stderr(stderr),
-    ):
-        code = cli_mod.main(list(argv), home=home)
-    raw = stdout.getvalue()
-    return code, (json.loads(raw) if raw.strip() else None), stderr.getvalue()
+    return run_cli(home, list(argv), registry=_registry(plugin))
 
 
 class _AppleCase(unittest.TestCase):
@@ -147,23 +149,14 @@ class _AppleCase(unittest.TestCase):
             extended=self.extended,
         )
         self.addCleanup(self.fx.cleanup)
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
         write_config(self.fx.home, DEFAULT_CONFIG)
 
+    def fixture_registry(self) -> BackendRegistry:
+        return BackendRegistry(entry_points=[apple_mail_entry(self.fx)])
+
     def run_cli(self, *argv: str):
-        stdout, stderr = io.StringIO(), io.StringIO()
-        with (
-            contextlib.redirect_stdout(stdout),
-            contextlib.redirect_stderr(stderr),
-        ):
-            code = cli_mod.main(
-                list(argv),
-                home=self.fx.home,
-                mail_root=self.fx.mail_root,
-                accounts_db=self.fx.accounts_db,
-            )
-        raw = stdout.getvalue()
-        return code, (json.loads(raw) if raw.strip() else None), stderr.getvalue()
+        return run_cli(self.fx.home, list(argv), registry=self.fixture_registry())
 
     def run_ok(self, *argv: str) -> dict:
         code, payload, stderr = self.run_cli(*argv)
@@ -179,20 +172,11 @@ class _AppleCase(unittest.TestCase):
             datetime(2026, 11, 4, 12, 0, tzinfo=timezone.utc)
         )
 
-    def _outlook_backend(self, fake) -> object:
-        backend = get_backend(
-            platform="win32",
-            outlook_app=fake,
-            registry=fake.registry,
-            security_center=fake.security_center,
-            pywin32=None,
-            tmp_root=self.fx.home / "tmp",
-        )
-        self.addCleanup(backend.close)
-        return backend
+    def _outlook_registry(self, fake) -> BackendRegistry:
+        return BackendRegistry(entry_points=[outlook_entry(self.fx.home, fake)])
 
     def _outlook_config(self):
-        write_config(self.fx.home, '[scope."ana@example.com"]\n')
+        write_config(self.fx.home, '[scope."outlook:ana@example.com"]\n')
         return load_config(self.fx.home)
 
     def run_error(self, *argv: str, exit_code: int, code: str) -> dict:
@@ -200,7 +184,7 @@ class _AppleCase(unittest.TestCase):
         self.assertEqual(actual, exit_code, f"{argv}: {payload} {stderr}")
         assert payload is not None
         self.assertIs(payload.get("ok"), False)
-        self.assertEqual(payload["error"]["code"], code)
+        self.assertEqual(payload["code"], code)
         return payload
 
     def backend(self) -> AppleMailBackend:
@@ -209,7 +193,7 @@ class _AppleCase(unittest.TestCase):
         )
         self.addCleanup(store.close)
         labels = AccountLabels(self.fx.accounts_db, tmp_dir=self.fx.home / "tmp")
-        return AppleMailBackend(store, labels)
+        return AppleMailBackend(store=store, labels=labels)
 
     def config(self):
         return load_config(self.fx.home)
@@ -232,21 +216,23 @@ class DefaultRowTests(_AppleCase):
 
     def test_ut_fld_01_01_default_rows_have_six_fields_with_full_row_values(self) -> None:
         """UT-FLD-01.01: default row has the six canonical fields with the full row values."""
-        backend = self.backend()
         config = self.config()
-        default = search.run_search(backend, config, search.Filters())
-        full = search.run_search(backend, config, search.Filters(), fields=("all",))
+        registry = self.fixture_registry()
+        default = search.run_search(config, search.Filters(), registry=registry)
+        full = search.run_search(
+            config, search.Filters(), registry=registry, fields=("all",)
+        )
         self.assertEqual(list(default["messages"][0]), list(DEFAULT_ROW_FIELDS))
         for short, complete in zip(default["messages"], full["messages"]):
             self.assertEqual(list(short), list(DEFAULT_ROW_FIELDS))
             for name in DEFAULT_ROW_FIELDS:
                 self.assertEqual(short[name], complete[name], name)
 
-        store = StateStore(self.fx.home, _all_installed)
-        new_default = search.run_new(backend, config, store, peek=True)
+        store = StateStore(self.fx.home)
+        new_default = search.run_new(config, store, peek=True, registry=registry)
         new_full = search.run_new(
-            backend, config, StateStore(self.fx.home, _all_installed),
-            peek=True, fields=("all",),
+            config, StateStore(self.fx.home),
+            peek=True, fields=("all",), registry=registry,
         )
         self.assertTrue(new_default["messages"])
         for short, complete in zip(new_default["messages"], new_full["messages"]):
@@ -258,13 +244,13 @@ class DefaultRowTests(_AppleCase):
     def _assert_outlook_default_row(self) -> None:
         """The Outlook double gives the same six-field default row (UT-FLD-01.01)."""
         fake = self._outlook_items()
-        backend = self._outlook_backend(fake)
+        registry = self._outlook_registry(fake)
         config = self._outlook_config()
         default = search.run_search(
-            backend, config, search.Filters(since=0.0, limit=200)
+            config, search.Filters(since=0.0, limit=200), registry=registry
         )
         full = search.run_search(
-            backend, config, search.Filters(since=0.0, limit=200), fields=("all",)
+            config, search.Filters(since=0.0, limit=200), fields=("all",), registry=registry
         )
         self.assertGreater(default["count"], 0)
         for short, complete in zip(default["messages"], full["messages"]):
@@ -289,7 +275,7 @@ class DefaultRowTests(_AppleCase):
         new_default = self.run_ok("new", "--peek", "--limit", "1")
         new_full = self.run_ok("new", "--peek", "--limit", "1", "--fields", "all")
         self.assertEqual(set(new_default), set(new_full))
-        self.assertEqual(new_default["cursor"], new_full["cursor"])
+        self.assertEqual(new_default["cursors"], new_full["cursors"])
         self.assertEqual(new_default["hint"], new_full["hint"])
         self.assertEqual(new_default["scan"]["messages_read"], new_full["scan"]["messages_read"])
 
@@ -306,7 +292,7 @@ class NoBodyReadTests(_AppleCase):
 
     def test_ut_fld_02_01_search_and_new_read_no_bodies(self) -> None:
         """UT-FLD-02.01: without ``--text`` no body is extracted and one header block is read per row."""
-        extract = mock.patch.object(emlx, "_extract_body_text", wraps=emlx._extract_body_text)
+        extract = mock.patch.object(emlx, "_extract_body", wraps=emlx._extract_body)
         with extract as spy:
             payload = self.run_ok("search", "--since", "1y", "--subject", "Invoice 2026-10")
         self.assertEqual(spy.call_count, 0)
@@ -314,7 +300,7 @@ class NoBodyReadTests(_AppleCase):
         self.assertEqual(payload["scan"]["messages_read"], 1)
 
         with mock.patch.object(
-            emlx, "_extract_body_text", wraps=emlx._extract_body_text
+            emlx, "_extract_body", wraps=emlx._extract_body
         ) as spy:
             new_payload = self.run_ok("new", "--limit", "1")
         self.assertEqual(spy.call_count, 0)
@@ -327,7 +313,15 @@ class NoBodyReadTests(_AppleCase):
             datetime(2026, 11, 4, 12, 0, tzinfo=timezone.utc)
         )
         backend = self._backend(fake)
-        write_config(self.fx.home, '[scope."ana@example.com"]\n')
+        write_config(self.fx.home, '[scope."outlook:ana@example.com"]\n')
+        seen: dict[str, object] = {}
+        original_close = backend.close
+
+        def record_close() -> None:
+            seen.update(opened=set(backend._messages._opened), count=backend.items_opened)
+            original_close()
+
+        backend.close = record_close
         payload = self._search(backend)
         self.assertGreater(payload["count"], 0)
         for member in ("Body", "HTMLBody", "BodyFormat"):
@@ -349,15 +343,15 @@ class NoBodyReadTests(_AppleCase):
         returned = {message["uid"].split(":", 1)[1] for message in payload["messages"]}
         self.assertTrue(unopened <= returned)
         self.assertEqual(
-            backend.items_opened, len(returned) - len(unopened & returned)
+            seen["count"], len(returned) - len(unopened & returned)
         )
         for uid in unopened:
-            self.assertNotIn(uid, backend._opened)
+            self.assertNotIn(uid, seen["opened"])
 
     def test_ut_fld_02_03_text_without_body_fields_returns_no_body(self) -> None:
         """UT-FLD-02.03: ``--text`` reads the body to filter but the row carries no body fields."""
         with mock.patch.object(
-            emlx, "_extract_body_text", wraps=emlx._extract_body_text
+            emlx, "_extract_body", wraps=emlx._extract_body
         ) as spy:
             payload = self.run_ok("search", "--text", "Sender headers", "--since", "1d")
         self.assertGreater(spy.call_count, 0)
@@ -426,8 +420,11 @@ class NoBodyReadTests(_AppleCase):
     # -- Outlook helpers ---------------------------------------------------- #
 
     def _backend(self, fake):
-        backend = get_backend(
-            platform="win32",
+        context = PluginContext(
+            home=self.fx.home, tmp_dir=self.fx.home / "tmp", driver="outlook"
+        )
+        backend = OutlookBackend(
+            context,
             outlook_app=fake,
             registry=fake.registry,
             security_center=fake.security_center,
@@ -438,12 +435,13 @@ class NoBodyReadTests(_AppleCase):
         return backend
 
     def _search(self, backend) -> dict:
-        patcher = mock.patch.object(outlook_com, "get_drive_type", self._fake_drive_type)
+        patcher = mock.patch.object(outlook_mailboxes, "get_drive_type", self._fake_drive_type)
         patcher.start()
         self.addCleanup(patcher.stop)
         config = load_config(self.fx.home)
+        registry = BackendRegistry(entry_points=[_entry_for("outlook", backend, dict(OutlookBackend.capabilities))])
         return search.run_search(
-            backend, config, search.Filters(since=0.0, limit=200)
+            config, search.Filters(since=0.0, limit=200), registry=registry
         )
 
     @staticmethod
@@ -499,13 +497,10 @@ class SearchFieldsTests(_AppleCase):
                     "search", "--since", "1y", "--fields", *names, exit_code=2, code="E_USAGE"
                 )
                 name = "" if names != ["remitente"] else "remitente"
-                self.assertEqual(
-                    payload["error"]["message"],
-                    f"unknown field '{name}' in --fields",
+                self.assertIn(
+                    f"unknown field '{name}' in --fields", payload["errors"][0]
                 )
-                self.assertEqual(
-                    payload["error"]["hint"], f"valid fields: {SEARCH_FIELDS_TEXT}"
-                )
+                self.assertEqual(payload["hint"], f"valid fields: {SEARCH_FIELDS_TEXT}")
 
     def test_ut_fld_03_05_error_happens_before_the_home_and_the_store(self) -> None:
         """UT-FLD-03.05: ``--fields`` is validated before creating the home and opening the store."""
@@ -517,7 +512,7 @@ class SearchFieldsTests(_AppleCase):
                     cli_mod, "ensure_app_home", side_effect=AssertionError("home")
                 ),
                 mock.patch(
-                    "mailquery.store.open_store",
+                    "mailquery_plugins.apple_mail.store.open_store",
                     side_effect=AssertionError("store"),
                 ),
                 contextlib.redirect_stdout(stdout),
@@ -526,7 +521,7 @@ class SearchFieldsTests(_AppleCase):
                 code = cli_mod.main(["search", "--since", "1y", "--fields", "nope"], home=home)
         self.assertEqual(code, 2)
         self.assertFalse(home.exists())
-        self.assertEqual(json.loads(stdout.getvalue())["error"]["code"], "E_USAGE")
+        self.assertEqual(json.loads(stdout.getvalue())["code"], "E_USAGE")
 
     def test_ut_fld_03_06_field_names_are_case_sensitive(self) -> None:
         """UT-FLD-03.06: spaces around names are stripped and names stay case-sensitive."""
@@ -538,11 +533,11 @@ class SearchFieldsTests(_AppleCase):
                 payload = self.run_error(
                     "search", "--since", "1y", "--fields", name, exit_code=2, code="E_USAGE"
                 )
-                self.assertEqual(
-                    payload["error"]["message"], f"unknown field '{name}' in --fields"
+                self.assertIn(
+                    f"unknown field '{name}' in --fields", payload["errors"][0]
                 )
         single = self.run_error("search", "--since", "1y", "--fields", " ", exit_code=2, code="E_USAGE")
-        self.assertEqual(single["error"]["message"], "unknown field '' in --fields")
+        self.assertIn("unknown field '' in --fields", single["errors"][0])
 
 
 # --------------------------------------------------------------------------- #
@@ -573,8 +568,9 @@ class ShowFieldsTests(_AppleCase):
     def test_ut_fld_04_02_body_text_does_not_query_attachments(self) -> None:
         """UT-FLD-04.02: ``--fields body_text`` never calls the attachment operations."""
         backend = self.backend()
-        uid = backend.parse_uid(str(UID_ATTACH_MULTI))
         config = self.config()
+        backend.capabilities = {**AppleMailBackend.capabilities, "execution": "direct"}
+        registry = BackendRegistry(entry_points=[apple_mail_spy_entry(backend)])
         with (
             mock.patch.object(backend, "attachments", side_effect=AssertionError("attachments")),
             mock.patch.object(
@@ -582,7 +578,8 @@ class ShowFieldsTests(_AppleCase):
             ),
         ):
             payload = search.run_show(
-                backend, config, uid, fields=("body_text",)
+                config, prefixed_uid(UID_ATTACH_MULTI), registry=registry,
+                fields=("body_text",),
             )
         self.assertEqual(
             list(run_show_message(payload)),
@@ -592,13 +589,14 @@ class ShowFieldsTests(_AppleCase):
 
     def test_ut_fld_04_03_headers_without_reading_the_body(self) -> None:
         """UT-FLD-04.03: ``--fields headers`` reads the header block only."""
-        backend = self.backend()
-        uid = backend.parse_uid(str(2714))
         config = self.config()
         with mock.patch.object(
-            emlx, "_extract_body_text", side_effect=AssertionError("body")
+            emlx, "_extract_body", side_effect=AssertionError("body")
         ):
-            payload = search.run_show(backend, config, uid, fields=("headers",))
+            payload = search.run_show(
+                config, prefixed_uid(2714), registry=self.fixture_registry(),
+                fields=("headers",),
+            )
         self.assertEqual(list(run_show_message(payload)), ["uid", "headers"])
         self.assertEqual(
             set(run_show_message(payload)["headers"]),
@@ -624,8 +622,8 @@ class ShowFieldsTests(_AppleCase):
             "show", prefixed_uid(UID_ATTACH_MULTI), "--fields", "snippet",
             exit_code=2, code="E_USAGE",
         )
-        self.assertEqual(payload["error"]["message"], "unknown field 'snippet' in --fields")
-        self.assertEqual(payload["error"]["hint"], f"valid fields: {SHOW_FIELDS_TEXT}")
+        self.assertIn("unknown field 'snippet' in --fields", payload["errors"][0])
+        self.assertEqual(payload["hint"], f"valid fields: {SHOW_FIELDS_TEXT}")
 
     def test_ut_fld_04_06_source_and_partial_read_and_deliver_the_body(self) -> None:
         """UT-FLD-04.06: ``source`` and ``partial`` alone read the body and keep its warnings."""
@@ -682,7 +680,7 @@ class ConversationIdFieldTests(_AppleCase):
     def test_ut_fld_08_02_fields_selects_it_after_uid_and_all_after_message_id(self) -> None:
         """UT-FLD-08.02: ``--fields conversation_id`` adds it after ``uid``; ``all`` puts it after ``message_id``."""
         with mock.patch.object(
-            emlx, "_extract_body_text", wraps=emlx._extract_body_text
+            emlx, "_extract_body", wraps=emlx._extract_body
         ) as spy:
             selected = self.run_ok(
                 "search", "--since", "1y", "--subject", "Invoice 2026-10", "--fields", "conversation_id"
@@ -730,7 +728,7 @@ class ConversationIdFieldTests(_AppleCase):
         """UT-FLD-08.04: only ``uid`` and ``conversation_id``, without body or attachments."""
         with (
             mock.patch.object(
-                emlx, "_extract_body_text", wraps=emlx._extract_body_text
+                emlx, "_extract_body", wraps=emlx._extract_body
             ) as body_spy,
             mock.patch.object(
                 AppleMailBackend, "attachment_names", autospec=True
@@ -900,22 +898,19 @@ class NewFieldsTests(_AppleCase):
     body_samples = True
 
     def _seed_state(self) -> None:
-        write_state(
-            self.fx.home,
-            {
-                "schema": 2,
-                "updated_at": "",
-                "last_run": None,
-                "cursor": {
-                    "last_date_received": int(
-                        (self.fx.now - timedelta(hours=2)).timestamp()
-                    ),
-                    "last_uid": prefixed_uid(1),
-                    "lookback_seconds": 600,
-                },
-                "emitted_uids": [],
-            },
-        )
+        updated = "2026-01-01T00:00:00Z"
+        cursor = {
+            "last_date_received": int((self.fx.now - timedelta(hours=2)).timestamp()),
+            "last_uid": prefixed_uid(1),
+            "emitted_uids": [],
+            "lookback_seconds": 600,
+            "updated_at": updated,
+        }
+        state = {
+            "schema": 3, "updated_at": updated, "last_run": None,
+            "cursors": {"apple_mail": cursor},
+        }
+        write_state(self.fx.home, state)
 
     def test_ut_fld_06_01_snippet_is_added(self) -> None:
         """UT-FLD-06.01: ``new --fields snippet`` adds the snippet to the default row."""
@@ -934,6 +929,8 @@ class NewFieldsTests(_AppleCase):
         state["updated_at"] = "<ISO>"
         if state.get("last_run"):
             state["last_run"]["at"] = "<ISO>"
+        for cursor in state.get("cursors", {}).values():
+            cursor["updated_at"] = "<ISO>"
         return state
 
     def test_ut_fld_06_02_cursor_advances_the_same(self) -> None:
@@ -987,7 +984,7 @@ class CompatibilityTests(_AppleCase):
                 "warnings",
                 "messages",
                 "scan",
-                "cursor",
+                "cursors",
             },
         )
         show_payload = self.run_ok("show", prefixed_uid(2714), "--fields", "all")
@@ -1212,13 +1209,13 @@ class ShowDefaultRowTests(_AppleCase):
     def test_ut_fld_09_02_default_row_of_outlook(self) -> None:
         """UT-FLD-09.02: the same eight fields and values over the Outlook double."""
         fake = self._outlook_items()
-        backend = self._outlook_backend(fake)
         config = self._outlook_config()
+        uid = outlook_seed_uid(self.fx.home, fake, "normal")
+        registry = self._outlook_registry(fake)
         payload = search.run_show(
-            backend,
             config,
-            backend._uid_part(fake.item("normal").entry_id),
-            driver=backend.driver,
+            uid,
+            registry=registry,
             fields=None,
         )
         message = run_show_message(payload)
@@ -1384,7 +1381,7 @@ class MailboxStringTests(_AppleCase):
         )
         code, payload, stderr = self.run_cli("search", "--since", "1y", "--compact-mailbox")
         self.assertEqual(code, 2)
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
+        self.assertEqual(payload["code"], "E_USAGE")
         self.assertIn("--compact-mailbox", stderr)
 # UT-FLD-10 — quoted_chars in show and body.quoted_chars (RF-69, RF-72, RF-91)
 # --------------------------------------------------------------------------- #

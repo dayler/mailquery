@@ -17,6 +17,7 @@ import unittest
 from unittest import mock
 
 from mailquery import cli as cli_mod
+from tests.fakes.plugin import FakeEntryPoint, FakePluginBackend
 from tests.fixtures.make_fixtures import (
     GMAIL_LABEL,
     ICLOUD_LABEL,
@@ -24,34 +25,40 @@ from tests.fixtures.make_fixtures import (
     build_store,
     write_config,
 )
+from tests.fixtures.plugin_harness import apple_mail_entry
 
 FORBIDDEN_HELP_TERMS = ("preflight", "standard library only", "solo biblioteca estándar")
+ICLOUD_KEY = f"apple_mail:{ICLOUD_LABEL}"
+GMAIL_KEY = f"apple_mail:{GMAIL_LABEL}"
 
 
 class _ConfigCase(unittest.TestCase):
     """One synthetic Apple Mail store and a temporary application home."""
 
     def setUp(self) -> None:
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
         self.fx = build_store()
         self.addCleanup(self.fx.cleanup)
         self.home = self.fx.home
         self.config_path = self.home / "config.toml"
 
-    def _run(self, *argv: str, backend: object | None = None):
+    def _run(self, *argv: str, plugin: object | None = None):
         env = {
             "HOME": str(self.fx.root / "env-home"),
             "USERPROFILE": str(self.fx.root / "env-home"),
         }
+        entries = [apple_mail_entry(self.fx)]
+        if plugin is not None:
+            entries.append(FakeEntryPoint("outlook", plugin=plugin))
+        registry = cli_mod.BackendRegistry(entry_points=entries)
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.dict(os.environ, env), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = cli_mod.main(
-                list(argv),
-                home=self.home,
-                mail_root=self.fx.mail_root,
-                accounts_db=self.fx.accounts_db,
-                backend=backend,
-            )
+        with (
+            mock.patch.dict(os.environ, env),
+            mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = cli_mod.main(list(argv), home=self.home)
         return code, out.getvalue(), err.getvalue()
 
     def run_json(self, *argv: str) -> dict:
@@ -66,7 +73,7 @@ class _ConfigCase(unittest.TestCase):
         self.assertEqual(actual, 2, f"{argv}: {stdout} {stderr}")
         payload = json.loads(stdout)
         self.assertIs(payload.get("ok"), False)
-        self.assertEqual(payload["error"]["code"], code)
+        self.assertEqual(payload["code"], code)
         return payload
 
     def run_text(self, *argv: str) -> str:
@@ -106,7 +113,7 @@ class ListTests(_ConfigCase):
         """UT-CFG-10.02: text, JSON and compact JSON show accounts and defaults."""
         write_config(
             self.home,
-            f'[commands.search]\nmax_age = "3mo"\n\n[scope."{ICLOUD_LABEL}"]\n'
+            f'[commands.search]\nmax_age = "3mo"\n\n[scope."{ICLOUD_KEY}"]\n'
             'mailbox_list = ["Facturas"]\n',
         )
         text = self.run_text("config", "list")
@@ -118,7 +125,7 @@ class ListTests(_ConfigCase):
         self.assertIn("commands.attachments.enabled = true (default)", text)
 
         payload = self.run_json("config", "list", "--json")
-        self.assertEqual(payload["accounts"][0]["key"], ICLOUD_LABEL)
+        self.assertEqual(payload["accounts"][0]["key"], ICLOUD_KEY)
         self.assertEqual(payload["accounts"][0]["mailbox_list"], ["Facturas"])
         options = self.options(payload)
         self.assertEqual(len(options), 19)
@@ -186,7 +193,7 @@ class InvalidKeyTests(_ConfigCase):
         for key, target in cases.items():
             with self.subTest(key=key):
                 payload = self.run_error("config", "get", key, code="E_CONFIG_INVALID")
-                self.assertIn(target, payload["error"]["hint"])
+                self.assertIn(target, payload["hint"])
                 self.run_error(
                     "config", "set", key, "1", code="E_CONFIG_INVALID"
                 )
@@ -243,13 +250,13 @@ class AddAccountTests(_ConfigCase):
 
     def test_ut_cfg_10_06_add_account_is_idempotent(self) -> None:
         """UT-CFG-10.06: declares the block without ``mailbox_list`` and repeats cleanly."""
-        self.run_text("config", "add", ICLOUD_LABEL)
+        self.run_text("config", "add", ICLOUD_KEY)
         content = self.config_path.read_text(encoding="utf-8")
-        self.assertIn(f'[scope."{ICLOUD_LABEL}"]', content)
+        self.assertIn(f'[scope."{ICLOUD_KEY}"]', content)
         self.assertNotIn("mailbox_list", content)
-        self.assertEqual(self.run_text("config", "add", ICLOUD_LABEL), "No changes.\n")
+        self.assertEqual(self.run_text("config", "add", ICLOUD_KEY), "No changes.\n")
         self.assertEqual(
-            self.run_text("config", "add", f"apple_mail:{ICLOUD_LABEL}"), "No changes.\n"
+            self.run_text("config", "add", ICLOUD_KEY), "No changes.\n"
         )
         self.run_error("config", "add", "unknown_driver:Work", code="E_DRIVER_UNKNOWN")
         self.run_error("config", "add", "apple_mail:", code="E_CONFIG_INVALID")
@@ -257,9 +264,9 @@ class AddAccountTests(_ConfigCase):
         self.assertFalse((self.home / "apple_mail.toml").exists())
 
         write_config(self.home, "scope = 1\n")
-        self.run_error("config", "add", ICLOUD_LABEL, code="E_CONFIG_INVALID")
+        self.run_error("config", "add", ICLOUD_KEY, code="E_CONFIG_INVALID")
         write_config(self.home, f'[scope]\n"{ICLOUD_LABEL}" = 1\n')
-        self.run_error("config", "add", ICLOUD_LABEL, code="E_CONFIG_INVALID")
+        self.run_error("config", "add", ICLOUD_KEY, code="E_CONFIG_INVALID")
 
 
 class AddFolderTests(_ConfigCase):
@@ -267,20 +274,20 @@ class AddFolderTests(_ConfigCase):
 
     def test_ut_cfg_10_07_add_folders_validates_and_deduplicates(self) -> None:
         """UT-CFG-10.07: valid folders are added once; invalid ones fail."""
-        self.run_text("config", "add", ICLOUD_LABEL, "Facturas")
+        self.run_text("config", "add", ICLOUD_KEY, "Facturas")
         content = self.config_path.read_text(encoding="utf-8")
         self.assertIn('mailbox_list = ["Facturas"]', content)
-        self.assertEqual(self.run_text("config", "add", ICLOUD_LABEL, "facturas"), "No changes.\n")
-        self.run_text("config", "add", ICLOUD_LABEL, "Archivo")
+        self.assertEqual(self.run_text("config", "add", ICLOUD_KEY, "facturas"), "No changes.\n")
+        self.run_text("config", "add", ICLOUD_KEY, "Archivo")
         content = self.config_path.read_text(encoding="utf-8")
         self.assertIn('mailbox_list = ["Facturas", "Archivo"]', content)
 
         before = self.config_path.read_bytes()
-        self.run_error("config", "add", ICLOUD_LABEL, "No Such Folder", code="E_MAILBOX_NOT_FOUND")
-        self.run_error("config", "add", "No Such Account", code="E_CONFIG_ACCOUNT_UNKNOWN")
+        self.run_error("config", "add", ICLOUD_KEY, "No Such Folder", code="E_MAILBOX_NOT_FOUND")
+        self.run_error("config", "add", "apple_mail:No Such Account", code="E_CONFIG_ACCOUNT_UNKNOWN")
         self.assertEqual(self.config_path.read_bytes(), before)
 
-        self.run_text("config", "add", f"apple_mail:{GMAIL_LABEL}", "Important")
+        self.run_text("config", "add", GMAIL_KEY, "Important")
         self.assertIn(f'[scope."apple_mail:{GMAIL_LABEL}"]', self.config_path.read_text(encoding="utf-8"))
 
 
@@ -290,12 +297,12 @@ class RemoveFolderTests(_ConfigCase):
     def test_ut_cfg_10_08_remove_folders_and_last_key(self) -> None:
         """UT-CFG-10.08: removes a folder; the last one drops ``mailbox_list``."""
         write_config(self.home, DEFAULT_CONFIG)
-        self.run_text("config", "remove", ICLOUD_LABEL, "facturas")
+        self.run_text("config", "remove", ICLOUD_KEY, "facturas")
         content = self.config_path.read_text(encoding="utf-8")
         self.assertIn('mailbox_list = ["Archivo"]', content)
-        self.run_text("config", "remove", ICLOUD_LABEL, "Archivo")
+        self.run_text("config", "remove", ICLOUD_KEY, "Archivo")
         content = self.config_path.read_text(encoding="utf-8")
-        self.assertIn(f'[scope."{ICLOUD_LABEL}"]', content)
+        self.assertIn(f'[scope."{ICLOUD_KEY}"]', content)
         self.assertNotIn("mailbox_list", content)
 
 
@@ -305,13 +312,13 @@ class RemoveAccountTests(_ConfigCase):
     def test_ut_cfg_10_09_remove_account_block(self) -> None:
         """UT-CFG-10.09: the account block disappears."""
         write_config(self.home, DEFAULT_CONFIG)
-        self.run_text("config", "remove", GMAIL_LABEL)
+        self.run_text("config", "remove", GMAIL_KEY)
         content = self.config_path.read_text(encoding="utf-8")
         self.assertNotIn(GMAIL_LABEL, content)
         self.assertIn(ICLOUD_LABEL, content)
 
-        write_config(self.home, f'[scope."{GMAIL_LABEL}"]\n')
-        self.run_text("config", "remove", GMAIL_LABEL)
+        write_config(self.home, f'[scope."{GMAIL_KEY}"]\n')
+        self.run_text("config", "remove", GMAIL_KEY)
         self.assertNotIn("scope", self.config_path.read_text(encoding="utf-8"))
 
 
@@ -322,13 +329,13 @@ class RemoveErrorTests(_ConfigCase):
         """UT-CFG-10.10: exit 2 and the file is untouched."""
         write_config(self.home, DEFAULT_CONFIG)
         before = self.config_path.read_bytes()
-        self.run_error("config", "remove", "No Such Account", code="E_USAGE")
-        self.run_error("config", "remove", ICLOUD_LABEL, "No Such Folder", code="E_USAGE")
-        self.run_error("config", "remove", GMAIL_LABEL, "Anything", code="E_USAGE")
+        self.run_error("config", "remove", "apple_mail:No Such Account", code="E_USAGE")
+        self.run_error("config", "remove", ICLOUD_KEY, "No Such Folder", code="E_USAGE")
+        self.run_error("config", "remove", GMAIL_KEY, "Anything", code="E_USAGE")
         self.assertEqual(self.config_path.read_bytes(), before)
 
-        write_config(self.home, f'[scope]\n"{GMAIL_LABEL}" = 1\n')
-        self.run_error("config", "remove", GMAIL_LABEL, "Anything", code="E_CONFIG_INVALID")
+        write_config(self.home, f'[scope]\n"{GMAIL_KEY}" = 1\n')
+        self.run_error("config", "remove", GMAIL_KEY, "Anything", code="E_CONFIG_INVALID")
 
 
 class DryRunAndBackupTests(_ConfigCase):
@@ -342,8 +349,8 @@ class DryRunAndBackupTests(_ConfigCase):
             "config", "set", "commands.search.max_age", "3mo", "--dry-run"
         )
         self.assertIn('+max_age = "3mo"', preview)
-        self.run_text("config", "add", GMAIL_LABEL, "Important", "--dry-run")
-        self.run_text("config", "remove", ICLOUD_LABEL, "Facturas", "--dry-run")
+        self.run_text("config", "add", GMAIL_KEY, "Important", "--dry-run")
+        self.run_text("config", "remove", ICLOUD_KEY, "Facturas", "--dry-run")
         self.assertEqual(self.config_path.read_bytes(), before)
         self.assertEqual(list(self.home.glob("config.toml.bak-*")), [])
 
@@ -399,33 +406,21 @@ class ConfigHelpTests(_ConfigCase):
         self.assertEqual(stdout.count("\n"), 1)
 
     def test_ut_cfg_10_08_add_rejects_excluded_store(self) -> None:
-        """UT-CFG-10.08: config add refuses an excluded Outlook store (RF-105)."""
-        class _ExcludedBackend:
-            driver = "outlook"
-            labels_available = True
-
-            def accounts(self) -> list[dict]:
-                return [
-                    {
-                        "uuid": "uuid-pub",
-                        "label": "Public Folders (Public Folders - user@example.com)",
-                        "email": None,
-                        "local": False,
-                        "excluded": {
-                            "label": "Public Folders (Public Folders - user@example.com)",
-                            "path": None,
-                            "reason": "public_folders",
-                        },
-                    }
-                ]
-
-            def close(self) -> None:
-                pass
-
-        code, stdout, _ = self._run(
-            "config", "add", "Public Folders (Public Folders - user@example.com)",
-            backend=_ExcludedBackend(),
+        """UT-CFG-10.08: config add refuses an account marked excluded_reason (RF-105)."""
+        label = "Public Folders (Public Folders - user@example.com)"
+        plugin = FakePluginBackend(
+            driver="outlook",
+            accounts=[
+                {
+                    "uuid": "uuid-pub",
+                    "label": label,
+                    "email": None,
+                    "local": False,
+                    "excluded_reason": "public_folders",
+                }
+            ],
         )
+        code, stdout, _ = self._run("config", "add", f"outlook:{label}", plugin=plugin)
         self.assertEqual(code, 2)
         self.assertIn("E_CONFIG_INVALID", stdout)
         self.assertIn("excluded store", stdout)

@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import difflib
 import os
-import sys
 import tempfile
 import tomllib
 from collections.abc import Mapping
@@ -22,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from mailquery import config as _config
+from mailquery._platform import chmod_private_dir, chmod_private_file, fchmod_private
 from mailquery.config import CONFIG_FILENAME, Config
 from mailquery.errors import config_error
 
@@ -32,7 +32,7 @@ _SECTION_ORDER = (
 )
 _SCOPE_SECTION = "scope"
 _COMMAND_TABLES = ("search", "new", "attachments", "mcp")
-_RUNTIME_TABLES = ("logging", "lock")
+_RUNTIME_TABLES = ("logging", "lock", "telemetry")
 _TABLE_CHILDREN = {"commands": _COMMAND_TABLES, "runtime": _RUNTIME_TABLES}
 _BODY_KEYS = {
     "commands": ("url_display",),
@@ -43,6 +43,7 @@ _BODY_KEYS = {
     "runtime": (),
     "runtime.logging": _config.LOG_KEYS,
     "runtime.lock": _config.LOCK_KEYS,
+    "runtime.telemetry": _config.TELEMETRY_KEYS,
     "logging": _config.LOG_KEYS,
     "search": _config.SEARCH_KEYS,
     "new": _config.NEW_KEYS,
@@ -568,8 +569,7 @@ def _unified_diff(path: Path, current: bytes, new_text: str) -> str:
 def _ensure_home(home: Path) -> None:
     try:
         home.mkdir(parents=True, exist_ok=True)
-        if sys.platform != "win32":
-            os.chmod(home, 0o700)
+        chmod_private_dir(home)
     except OSError as exc:
         raise _invalid(
             f"cannot prepare {home}: {exc.strerror or exc}",
@@ -585,8 +585,7 @@ def _write_backup(path: Path, data: bytes) -> Path:
         flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0)
         descriptor = os.open(backup, flags, 0o600)
         try:
-            if sys.platform != "win32":
-                os.fchmod(descriptor, 0o600)
+            fchmod_private(descriptor)
             os.write(descriptor, data)
             os.fsync(descriptor)
         finally:
@@ -616,8 +615,7 @@ def _atomic_write(path: Path, data: bytes) -> None:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
-        if sys.platform != "win32":
-            os.chmod(temporary_path, 0o600)
+        chmod_private_file(temporary_path)
         os.replace(temporary_path, path)
     except OSError as exc:
         try:

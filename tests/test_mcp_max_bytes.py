@@ -17,16 +17,37 @@ from pathlib import Path
 from unittest import mock
 
 from mailquery import cli as cli_mod
+from mailquery.backends.registry import BackendRegistry
 from mailquery.mcp_server import (
     SERVER_INSTRUCTIONS,
     ToolOutcome,
     serve,
     tool_definitions,
 )
-from tests.fixtures.make_fixtures import DEFAULT_CONFIG, build_store, write_config
+from mailquery.plugins import PLUGIN_API
+from mailquery_plugins.apple_mail import AppleMailBackend
+from tests.fakes.plugin import FakeEntryPoint
+from tests.fixtures.make_fixtures import build_store, write_config
 
 DEFAULT_MAX_BYTES = 40000
 _PAGINATION_MAX_BYTES = 4096
+_APPLE_MAIL_CONFIG = (
+    '[scope."apple_mail:iCloud (fixture@icloud.com)"]\nmailbox_list = ["Facturas", "Archivo"]\n'
+    '[scope."apple_mail:Gmail (fixture@gmail.com)"]\n[scope."apple_mail:On My Device"]\n'
+)
+
+
+def _apple_mail_entry(fixture) -> FakeEntryPoint:
+    """Entry point of the real Apple Mail plugin over the fixture store, run inline."""
+    def factory(context):
+        backend = AppleMailBackend(context, mail_root=fixture.mail_root,
+                                   accounts_db=fixture.accounts_db)
+        backend.capabilities = {**AppleMailBackend.capabilities, "execution": "direct"}
+        return backend
+    factory.driver, factory.plugin_api = "apple_mail", PLUGIN_API
+    factory.capabilities, factory.native_order = dict(AppleMailBackend.capabilities), "numeric"
+    factory.check_compatibility = staticmethod(lambda: None)
+    return FakeEntryPoint("apple_mail", plugin=factory, version="3.0.0")
 
 
 class RecordingRunner:
@@ -52,15 +73,10 @@ class FixtureCliRunner:
     def run(self, argv):
         self.calls.append(list(argv))
         stdout = io.StringIO()
-        with mock.patch.object(sys, "stdout", stdout), mock.patch.object(
-            sys, "stderr", io.StringIO()
-        ):
-            code = cli_mod.main(
-                list(argv[4:]),
-                home=self.fixture.home,
-                mail_root=self.fixture.mail_root,
-                accounts_db=self.fixture.accounts_db,
-            )
+        registry = BackendRegistry(entry_points=[_apple_mail_entry(self.fixture)])
+        with mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry), \
+                mock.patch.object(sys, "stdout", stdout), mock.patch.object(sys, "stderr", io.StringIO()):
+            code = cli_mod.main(list(argv[4:]), home=self.fixture.home)
         return ToolOutcome(stdout.getvalue(), code, 0)
 
 
@@ -131,7 +147,7 @@ class _FixtureCase(unittest.TestCase):
     def setUp(self) -> None:
         self.fx = build_store()
         self.addCleanup(self.fx.cleanup)
-        self.addCleanup(cli_mod._close_logging_handlers)
+        self.addCleanup(cli_mod.close_logging_handlers)
         tmp = tempfile.TemporaryDirectory(prefix="mailquery-mcp-max-home-")
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
@@ -223,7 +239,7 @@ class CountAndErrorTests(_FixtureCase):
 
     def test_ut_mcp_27_02_count_without_max_bytes_skips_the_cap(self) -> None:
         """UT-MCP-27.02 (AC-175): count: true without max_bytes runs with no injected cap."""
-        write_config(self.fx.home, DEFAULT_CONFIG)
+        write_config(self.fx.home, _APPLE_MAIL_CONFIG)
         _, replies, _ = _session(
             [_call("search", {"since": "1w", "count": True})], self.runner
         )
@@ -232,11 +248,13 @@ class CountAndErrorTests(_FixtureCase):
             self.runner.calls[0][4:],
             ["--compact", "search", "--since=1w", "--count"],
         )
-        self.assertNotIn("error", _tool_json(replies[0]))
+        payload = _tool_json(replies[0])
+        self.assertTrue(payload["ok"])
+        self.assertNotIn("code", payload)
 
     def test_ut_mcp_27_03_count_with_explicit_max_bytes_returns_usage(self) -> None:
         """UT-MCP-27.03 (AC-175): count: true plus max_bytes is forwarded and gives E_USAGE."""
-        write_config(self.fx.home, DEFAULT_CONFIG)
+        write_config(self.fx.home, _APPLE_MAIL_CONFIG)
         _, replies, _ = _session(
             [_call("search", {"since": "1w", "count": True, "max_bytes": 10000})],
             self.runner,
@@ -246,7 +264,7 @@ class CountAndErrorTests(_FixtureCase):
             ["--compact", "search", "--since=1w", "--max-bytes=10000", "--count"],
         )
         self.assertTrue(replies[0]["result"]["isError"])
-        self.assertEqual(_tool_json(replies[0])["error"]["code"], "E_USAGE")
+        self.assertEqual(_tool_json(replies[0])["code"], "E_USAGE")
 
     def test_ut_mcp_27_06_server_starts_and_the_child_reports_the_config_error(self) -> None:
         """UT-MCP-27.06 (AC-175): a missing or invalid cap never blocks the server."""
@@ -271,7 +289,7 @@ class CountAndErrorTests(_FixtureCase):
                 if error_code is None:
                     self.assertFalse(replies[2]["result"]["isError"], _tool_text(replies[2]))
                 else:
-                    self.assertEqual(_tool_json(replies[2])["error"]["code"], error_code)
+                    self.assertEqual(_tool_json(replies[2])["code"], error_code)
 
 
 class PaginationTests(_FixtureCase):
@@ -279,7 +297,7 @@ class PaginationTests(_FixtureCase):
 
     def test_ut_mcp_27_07_cursor_pagination_respects_the_automatic_cap(self) -> None:
         """UT-MCP-27.07 (AC-175): next_cursor pages stay under the cap without duplicates."""
-        write_config(self.fx.home, DEFAULT_CONFIG)
+        write_config(self.fx.home, _APPLE_MAIL_CONFIG)
         self.write_mcp_config(_PAGINATION_MAX_BYTES)
         uids: list[str] = []
         cursor = None
@@ -306,17 +324,9 @@ class PaginationTests(_FixtureCase):
         self.assertEqual(len(uids), expected)
 
     def _direct_count(self) -> int:
-        stdout = io.StringIO()
-        with mock.patch.object(sys, "stdout", stdout), mock.patch.object(
-            sys, "stderr", io.StringIO()
-        ):
-            cli_mod.main(
-                ["--compact", "search", "--since=200d", "--fields=all", "--limit=200"],
-                home=self.fx.home,
-                mail_root=self.fx.mail_root,
-                accounts_db=self.fx.accounts_db,
-            )
-        return json.loads(stdout.getvalue())["count"]
+        argv = [sys.executable, "-P", "-m", "mailquery", "--compact",
+                "search", "--since=200d", "--fields=all", "--limit=200"]
+        return json.loads(self.runner.run(argv).stdout)["count"]
 
 
 class SchemaAndInstructionsTests(unittest.TestCase):
@@ -355,7 +365,7 @@ class DirectCliTests(unittest.TestCase):
     def test_ut_cli_27_01_direct_cli_has_no_automatic_byte_cap(self) -> None:
         """UT-CLI-27.01 (AC-175): search, new and show keep max_bytes unset without the option."""
         parser = cli_mod.build_parser()
-        for argv in (["search", "--since=1w"], ["new"], ["show", "--", "2714"]):
+        for argv in (["search", "--since=1w"], ["new"], ["show", "--", "apple_mail:2714"]):
             with self.subTest(argv=argv):
                 self.assertIsNone(parser.parse_args(argv).max_bytes)
 

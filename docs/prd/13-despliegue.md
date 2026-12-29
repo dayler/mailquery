@@ -16,17 +16,18 @@ tags: [prd]
 | Python | ≥ 3.11 (el intérprete que use `pipx`) | ≥ 3.11 (el intérprete que use `pipx`) |
 | `pipx` | Instalado (instrucciones en el README) | Instalado (instrucciones en el README) |
 | Dependencias de runtime | `css-inline` `~=0.23.1` (ADR-33; la instala `pipx`) | `css-inline` `~=0.23.1` (ADR-33) y `pywin32` (ADR-14); las instala `pipx` |
-| Permisos | **Acceso total al disco (FDA)** para la app que ejecuta la CLI (§16.1) | Misma sesión interactiva y mismo nivel de integridad que Outlook: un proceso elevado o un servicio de Windows no ve el Outlook del usuario y obtiene `E_OUTLOOK_NOT_RUNNING`; Object Model Guard sin avisos (§12.8) |
+| Permisos | **Acceso total al disco (FDA)** para la app que ejecuta la CLI (§16.1) | Misma sesión interactiva y mismo nivel de integridad que Outlook: un proceso elevado o un servicio de Windows no ve el Outlook del usuario y obtiene `E_CLIENT_NOT_RUNNING`; Object Model Guard sin avisos (§12.8) |
+| Plugins por defecto | `apple_mail` y `outlook` se instalan con `mailquery` como plugins independientes registrados por entry points `mailquery.backends`; cualquier otro plugin se añade con `pipx inject mailquery <paquete>` | `apple_mail` y `outlook` se instalan con `mailquery` como plugins independientes registrados por entry points `mailquery.backends`; cualquier otro plugin se añade con `pipx inject mailquery <paquete>` |
 
 ### 13.2 Instalación
 
-El canal principal de distribución es PyPI: se instala con `pipx install mailquery` o `uv tool install mailquery` en ambas plataformas (ADR-08). La instalación desde el repositorio clonado con `pipx install .` queda como opción de desarrollo. El paquete registra los backends internos en el grupo de entry points `mailquery.backends` y un plugin externo se añade al mismo entorno con `pipx inject mailquery <paquete>` (RF-33); cualquier comando crea `~/.mailquery` y sus subdirectorios si no existen (los instaladores ya lo crean al sembrar `config.toml`); `mailquery doctor` valida el entorno.
+El canal principal de distribución es PyPI: se instala con `pipx install mailquery` o `uv tool install mailquery` en ambas plataformas (ADR-08). La instalación desde el repositorio clonado con `pipx install .` queda como opción de desarrollo. El paquete instala por defecto los plugins `apple_mail` y `outlook` y los registra, como a cualquier otro, en el grupo de entry points `mailquery.backends` (RF-33, RF-113); cualquier otro plugin se añade al mismo entorno con `pipx inject mailquery <paquete>`; cualquier comando crea `~/.mailquery` y sus subdirectorios si no existen (los instaladores ya lo crean al sembrar `config.toml`); `mailquery doctor` valida el entorno.
 
 El paquete Python incluye como recursos embebidos accesibles en ejecución mediante `importlib.resources` la plantilla de configuración (`config.example.toml`) y la skill del harness (`SKILL.md`), sincronizadas con `docs/config.example.toml` y `skills/mailquery/SKILL.md` respectivamente (RF-101). Estos recursos permiten que `mailquery init`, `mailquery mcp install` y `mailquery skill install` funcionen sin el repositorio clonado.
 
 Los scripts de instalación del repositorio —`scripts/install.sh`, `scripts/install.ps1`, `scripts/install.bat`, `skills/install.sh` y `skills/install.ps1`— se mantienen funcionales y actualizados, pero quedan **deprecados**: muestran un aviso en su salida indicando que el método recomendado es instalar desde PyPI y usar `mailquery init`, `mailquery mcp install` y `mailquery skill install` (RF-101).
 
-Al terminar, `install.ps1` comprueba que `pywin32` quedó instalado y que `mailquery -v` muestra `backend outlook`; si la comprobación falla, muestra el problema con el hint `pipx reinstall mailquery` y termina con un código distinto de 0.
+Al terminar, `install.ps1` comprueba que `pywin32` quedó instalado y que `mailquery -v` muestra `outlook` en `drivers:`; si la comprobación falla, muestra el problema con el hint `pipx reinstall mailquery` y termina con un código distinto de 0.
 
 Después de instalar, ejecuta `mailquery init` para crear `~/.mailquery/config.toml` de forma guiada, declarar al menos una cuenta y validar el entorno. Usa `mailquery config` para gestionar cuentas, carpetas adicionales y opciones sin editar TOML a mano (§15, RF-105, RF-106).
 
@@ -34,7 +35,7 @@ Después de instalar, ejecuta `mailquery init` para crear `~/.mailquery/config.t
 
 Se actualiza con `pipx reinstall mailquery` o `pipx upgrade mailquery` (o `uv tool upgrade mailquery`) y se desinstala con `pipx uninstall mailquery`. Desinstalar no borra `~/.mailquery` (estado, logs, caché de adjuntos, caché de ids nativos y configuración); el usuario puede borrarlo a mano o con `scripts/install.sh --uninstall --purge` (macOS/Linux) o `scripts\install.ps1 -Uninstall -Purge` (Windows).
 
-Actualizar un plugin dentro de la API 1 no cambia `config.toml`, `state.json` ni la caché de adjuntos. Desinstalarlo deja sus bloques `[scope]` en `E_DRIVER_UNKNOWN` y su cursor en `E_STATE_CORRUPT`; el anillo se poda, y la caché de adjuntos y sus filas de la caché de ids nativos se conservan (§11.2).
+Actualizar un plugin dentro de la API 1 no cambia `config.toml`, `state.json` ni la caché de adjuntos. Desinstalarlo deja sus bloques `[scope]` en `E_DRIVER_UNKNOWN`, pero su cursor en `cursors` y su anillo se conservan intactos, sin error; la caché de adjuntos y sus filas de la caché de ids nativos se conservan (§11.2, RF-115). Si están declarados los plugins estándar `apple_mail` u `outlook`, ambos se actualizan con `mailquery`.
 
 **Actualización de seguridad de `css-inline`** (contenido de los README, RF-65). Ante un aviso de seguridad de `css-inline`, el usuario sigue estos pasos. La fuente de los avisos es la página de avisos del repositorio (<https://github.com/Stranger6667/css-inline/security/advisories>), y la versión que corrige cada uno, la sección "Security" del changelog (<https://github.com/Stranger6667/css-inline/blob/master/CHANGELOG.md>): un aviso del repositorio puede no aparecer en PyPI ni en las bases de vulnerabilidades que consulta `pip-audit`, y puede no indicar la versión corregida.
 
@@ -73,4 +74,3 @@ Actualizar un plugin dentro de la API 1 no cambia `config.toml`, `state.json` ni
 Permisos: §13.1 y §16.1. En ambos casos, verificar con `mailquery doctor` tras actualizar el intérprete, el sistema o el cliente.
 
 ---
-

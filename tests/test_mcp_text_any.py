@@ -12,9 +12,11 @@ import io
 import json
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from unittest import mock
 
 from mailquery import cli as cli_mod
 from mailquery import mcp_server
+from mailquery.backends.registry import BackendRegistry
 from mailquery.mcp_server import (
     SERVER_INSTRUCTIONS,
     TOOL_NAMES,
@@ -22,8 +24,10 @@ from mailquery.mcp_server import (
     build_argv,
     serve,
 )
+from mailquery.plugins import PLUGIN_API
+from mailquery_plugins.apple_mail import AppleMailBackend
+from tests.fakes.plugin import FakeEntryPoint
 from tests.fixtures.make_fixtures import (
-    DEFAULT_CONFIG,
     build_store,
     prefixed_uid,
     write_config,
@@ -41,6 +45,23 @@ COMBINED_EXAMPLE = (
 )
 #: Native id of the fixture message whose body has "invoice" and "attached".
 MATCHING_UID = prefixed_uid(2714)
+_APPLE_MAIL_CONFIG = (
+    '[scope."apple_mail:iCloud (fixture@icloud.com)"]\nmailbox_list = ["Facturas", "Archivo"]\n'
+    '[scope."apple_mail:Gmail (fixture@gmail.com)"]\n[scope."apple_mail:On My Device"]\n'
+)
+
+
+def _apple_mail_entry(fixture) -> FakeEntryPoint:
+    """Entry point of the real Apple Mail plugin over the fixture store, run inline."""
+    def factory(context):
+        backend = AppleMailBackend(context, mail_root=fixture.mail_root,
+                                   accounts_db=fixture.accounts_db)
+        backend.capabilities = {**AppleMailBackend.capabilities, "execution": "direct"}
+        return backend
+    factory.driver, factory.plugin_api = "apple_mail", PLUGIN_API
+    factory.capabilities, factory.native_order = dict(AppleMailBackend.capabilities), "numeric"
+    factory.check_compatibility = staticmethod(lambda: None)
+    return FakeEntryPoint("apple_mail", plugin=factory, version="3.0.0")
 
 
 class _RecordingRunner:
@@ -90,18 +111,15 @@ class _CliCase(unittest.TestCase):
     def setUp(self) -> None:
         self.fx = build_store()
         self.addCleanup(self.fx.cleanup)
-        write_config(self.fx.home, DEFAULT_CONFIG)
+        write_config(self.fx.home, _APPLE_MAIL_CONFIG)
 
     def run_cli(self, argv):
         """Run ``cli.main`` against the fixture and return code, stdout, stderr."""
         stdout, stderr = io.StringIO(), io.StringIO()
-        with redirect_stdout(stdout), redirect_stderr(stderr):
-            code = cli_mod.main(
-                argv,
-                home=self.fx.home,
-                mail_root=self.fx.mail_root,
-                accounts_db=self.fx.accounts_db,
-            )
+        registry = BackendRegistry(entry_points=[_apple_mail_entry(self.fx)])
+        with mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry), \
+                redirect_stdout(stdout), redirect_stderr(stderr):
+            code = cli_mod.main(argv, home=self.fx.home)
         return code, stdout.getvalue(), stderr.getvalue()
 
 
@@ -137,9 +155,9 @@ class UsageRejectionTests(_CliCase):
                 self.assertEqual(code, 2)
                 payload = json.loads(stdout)
                 self.assertFalse(payload["ok"])
-                self.assertEqual(payload["error"]["code"], "E_USAGE")
+                self.assertEqual(payload["code"], "E_USAGE")
                 self.assertIn("E_USAGE", stderr)
-                self.assertIn("--text-any", payload["error"]["message"])
+                self.assertIn("--text-any", payload["errors"][0])
 
 
 class ToolSchemaTests(unittest.TestCase):
@@ -172,8 +190,8 @@ class ToolSchemaTests(unittest.TestCase):
             [_call("new", {"text_any": ["x"]})], runner
         )
         payload = _tool_json(replies[0])
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
-        self.assertIn("text_any", payload["error"]["hint"])
+        self.assertEqual(payload["code"], "E_USAGE")
+        self.assertIn("text_any", payload["hint"])
         self.assertTrue(replies[0]["result"]["isError"])
         self.assertEqual(runner.calls, [])
 
@@ -237,7 +255,7 @@ class ArgvAndParityTests(_CliCase):
                 _code, replies = _serve(
                     [_call("search", {"since": "1w", "text_any": bad})], runner
                 )
-                self.assertEqual(_tool_json(replies[0])["error"]["code"], "E_USAGE")
+                self.assertEqual(_tool_json(replies[0])["code"], "E_USAGE")
                 self.assertEqual(runner.calls, [])
 
 

@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/arquitectura-plugins-agnostica.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 1 / 1. **Rama de lote:** `feature/plugins-agnosticos-y-telemetria-batch-1`. **Rama de milestone:** `feature/plugins-agnosticos-y-telemetria-m01`, creada desde la punta de la rama de lote.
-- **Commit base:** (entregado por el orquestador al lanzar; copiar aquí en el primer commit). **Línea base de suite:** (entregada por el orquestador al lanzar; copiar aquí).
+- **Commit base:** ea957b99f32e06293860566e4faacb04a88b57ae. **Línea base de suite:** "Ran 2333 tests, OK (skipped=9)".
 - **Depende de:** ninguno. **Usado por:** M02, M03, M04, M10, M11, M13, M16.
 - **ACs:** AC-179 (primitivas SO en `_platform.py`), AC-186 (sobre plano de errores y códigos generalizados), AC-187 (catálogo extensible de warnings sin referencias a clientes).
 
@@ -68,10 +68,10 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Crear `_platform.py` con primitivas puras de runtime | ⚪ |
-| 2 | Actualizar `errors.py` al sobre plano y códigos generalizados | ⚪ |
-| 3 | Actualizar `warnings.py` a catálogo genérico y `W_PLUGIN_UNAVAILABLE` | ⚪ |
-| 4 | Tests unitarios, evidencia y verificación de cierre | ⚪ |
+| 1 | Crear `_platform.py` con primitivas puras de runtime | ✅ |
+| 2 | Actualizar `errors.py` al sobre plano y códigos generalizados | ✅ |
+| 3 | Actualizar `warnings.py` a catálogo genérico y `W_PLUGIN_UNAVAILABLE` | ✅ |
+| 4 | Tests unitarios, evidencia y verificación de cierre | ✅ |
 
 ## Pruebas
 
@@ -109,3 +109,4 @@ La indicada en `REGLAS.md`, más confirmación de que `_platform.py`, `errors.py
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 1–4 | `_platform.py`, sobre plano en `errors.py`, catálogo genérico en `warnings.py`, `UT-OUT-07` y evidencia; puertas en verde en `e5ccaac` (evidencia en commit posterior). |

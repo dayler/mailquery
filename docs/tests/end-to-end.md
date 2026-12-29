@@ -73,7 +73,7 @@ Requisitos: AC-01, AC-18 · Archivo: `tests/test_packaging.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | `pyproject.toml` toma la versión de `mailquery.__version__` (versión dinámica, sin `version` propio), y declara el console script y el grupo `mailquery.backends` con los dos backends internos. |
+| .01 | P | `pyproject.toml` toma la versión de `mailquery.__version__` (versión dinámica, sin `version` propio), y declara el console script y el grupo `mailquery.backends` con los plugins `apple_mail` y `outlook`. |
 | .02 | P | `mailquery.__version__` coincide con la metadata del paquete; entry points resolubles con metadata inyectada. |
 | .03 | P | Las dependencias de ejecución son exactamente `css-inline~=0.23.1` (sin marcador de plataforma) y `pywin32; sys_platform == "win32"`. |
 
@@ -111,8 +111,8 @@ Requisitos: AC-07, AC-10, AC-12, AC-15 · Archivo: `tests/test_outlook.py`
 |---|---|---|
 | .01 | P | `attachment_saved.json` (`cached:false`, ruta/tamaño/hash). |
 | .02 | P | `attachment_cached.json` (`cached:true`; primera corrida documentada que siembra la caché). |
-| .03 | N | `attachment_unavailable.json` (`not_downloaded`, exit 3). |
-| .04 | N | `attachment_blocked.json` (contenido ejecutable, exit 4). |
+| .03 | N | `attachment_unavailable.json` (`not_downloaded`, exit 3) con el sobre plano `code`/`errors`/`hint`. |
+| .04 | N | `attachment_blocked.json` (contenido ejecutable, exit 4) con el sobre plano `code`/`errors`/`hint`. |
 | .05 | P | Los goldens `outlook/show*.json` tienen la forma `attachments[{index, name, cached_path}]`. |
 
 #### TC-10 — Goldens multi-driver

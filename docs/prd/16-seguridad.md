@@ -13,7 +13,7 @@ tags: [prd]
 
 ### 16.2 Privacidad
 
-- Cero telemetría o analytics. El núcleo y los backends internos no abren red; un plugin externo puede hacerlo si declara `network: true` (§4).
+- Cero telemetría o analytics externos y cero red. El núcleo y los plugins estándar `apple_mail` y `outlook` no abren red; cualquier plugin puede hacerlo si declara `network: true` (§4). La telemetría local de desarrollo (`[runtime.telemetry]`, opt-in manual en `config.toml`, RF-119) no sale del equipo: escribe `queries.jsonl`/`queries.csv` con permisos `0600` y puede contener argumentos de búsqueda, pero nunca cuerpos ni respuestas (RNF-05, RNF-24).
 - Permisos de `~/.mailquery`: RNF-05.
 - El estado no guarda contenido de correos (§11.2); los logs tampoco (§14); la caché de ids nativos tampoco: solo guarda identificadores (§11.4).
 - Las fuentes de cuentas (`Accounts4.sqlite`, cuentas del perfil de Outlook) se leen solo para identificadores, proveedor y email visible (§4, regla 1).

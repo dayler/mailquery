@@ -19,34 +19,9 @@
       "detail": "outlook (api=1; pkg <VERSION>; network=false; readonly=structural; body_local=true; attachments=local; native_order=text)"
     },
     {
-      "name": "pywin32",
-      "ok": true,
-      "detail": "win32com importable"
-    },
-    {
-      "name": "outlook",
-      "ok": true,
-      "detail": "classic Outlook 16.0.0.20430 running (attached with GetActiveObject)"
-    },
-    {
-      "name": "stores",
-      "ok": true,
-      "detail": "1 candidate(s): Exchange (ana.perez@example.com) [Exchange]; 1 excluded: Exchange shared (Soporte) [shared_mailbox]"
-    },
-    {
-      "name": "readonly_strategy",
-      "ok": true,
-      "detail": "com_readonly: read-only whitelist proxy active, attached with GetActiveObject (Outlook is never launched), pywin32 cache confined to <ROOT>/.mailquery/tmp/gen_py"
-    },
-    {
-      "name": "object_model_guard",
-      "ok": true,
-      "detail": "no Outlook security policy decides; active antivirus: Fake Defender"
-    },
-    {
       "name": "config",
       "ok": true,
-      "detail": "ana.perez@example.com → Exchange (ana.perez@example.com) (D70DBCF6-1C2A-4B6E-9A51-E0C3B2A49F10): INBOX; W_STORE_EXCLUDED: Exchange shared (Soporte) is excluded: shared_mailbox"
+      "detail": "2 account block(s) declared for driver(s): outlook"
     },
     {
       "name": "state",
@@ -59,6 +34,44 @@
       "detail": "available: <ROOT>/.mailquery/locks/mailquery.lock"
     }
   ],
-  "plugins": [],
-  "warnings": []
+  "plugins": [
+    {
+      "driver": "outlook",
+      "checks": [
+        {
+          "name": "pywin32",
+          "ok": true,
+          "detail": "win32com importable"
+        },
+        {
+          "name": "outlook",
+          "ok": true,
+          "detail": "classic Outlook 16.0.0.20430 running (attached with GetActiveObject)"
+        },
+        {
+          "name": "stores",
+          "ok": true,
+          "detail": "1 candidate(s): Exchange (ana.perez@example.com) [Exchange]; 1 excluded: Exchange shared (Soporte) [shared_mailbox]"
+        },
+        {
+          "name": "readonly_strategy",
+          "ok": true,
+          "detail": "com_readonly: read-only whitelist proxy active, attached with GetActiveObject (Outlook is never launched), pywin32 cache confined to <ROOT>/.mailquery/tmp/gen_py"
+        },
+        {
+          "name": "object_model_guard",
+          "ok": true,
+          "detail": "no Outlook security policy decides; active antivirus: Fake Defender"
+        },
+        {
+          "name": "config",
+          "ok": true,
+          "detail": "outlook:ana.perez@example.com → Exchange (ana.perez@example.com) (D70DBCF6-1C2A-4B6E-9A51-E0C3B2A49F10): INBOX"
+        }
+      ]
+    }
+  ],
+  "warnings": [
+    "W_STORE_EXCLUDED: Exchange shared (Soporte) is excluded: shared_mailbox"
+  ]
 }

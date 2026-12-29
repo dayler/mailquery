@@ -25,18 +25,19 @@ para que un harness de agentes la invoque **bajo demanda** y consuma su salida.
   lectura es estructural (SQLite y `.emlx` abiertos en solo lectura); en Windows
   la impone un proxy de lista blanca sobre el modelo de objetos de Outlook.
 - **`uid` opaco en forma de string:** todo identificador de mensaje es
-  `"<driver>:<native_id>"`, tanto para los drivers internos como para plugins.
+  `"<driver>:<native_id>"`, tanto para los plugins instalados por defecto como para
+  cualquier otro plugin.
   En Outlook la parte nativa es un id corto de 10 caracteres, así que un uid
   mide 18 caracteres (`outlook:k3f9q2m7xa`) o 20 y más con sufijo de secuencia;
-  el `EntryID` nunca se acepta como uid. El uid legado sin prefijo se acepta en
-  la entrada para el driver nativo de la plataforma.
+  el `EntryID` nunca se acepta como uid. Un uid sin el prefijo `<driver>:` se
+  rechaza con `E_USAGE` (exit 2).
 
 La recuperación de adjuntos, el motor multi-driver, el servidor MCP de
 `mcp serve` y el log JSON forman parte del futuro 3.0.0, todavía no publicado.
 `develop` anuncia una pre-release de 3.0.0 (`3.0.0aN`) en `--version`, pero
 no publica nada: sin tag, sin release y sin merge a `main`.
 
-Referencias: [`docs/prd/`](docs/prd/00-indice.md) (contrato del producto, v2.22),
+Referencias: [`docs/prd/`](docs/prd/00-indice.md) (contrato del producto, v2.26),
 [`docs/recipes/`](docs/recipes/) (recetas para el harness),
 [`docs/config.example.toml`](docs/config.example.toml) y
 [`docs/INTERFACES.md`](docs/INTERFACES.md) (desarrollo y pruebas),
@@ -90,7 +91,7 @@ una copia `config.toml.bak-<AAAAMMDDhhmmss>`), `--python`/`-Python`,
 `--from-git`/`-FromGit`, `--uninstall`/`-Uninstall` y `--purge`/`-Purge`.
 Al terminar,
 `install.ps1` comprueba que `pywin32` se importa desde el venv de `pipx` y que
-`mailquery -v` muestra `backend outlook`; si falla, indica
+`mailquery -v` muestra la lista de drivers (`drivers:`); si falla, indica
 `pipx reinstall mailquery` y termina con un código distinto de 0. En Windows,
 cierra cualquier cliente MCP que esté ejecutando `mailquery mcp serve` antes de
 reinstalar: un proceso activo bloquea `mailquery.exe` y el venv de `pipx` (ver
@@ -308,15 +309,15 @@ archivo; `search`, `new`, `show`, `attachment`, `mailboxes`, `doctor`, `mcp` y
 de la carpeta que muestra `mailquery mailboxes`; el `name` o la `url` que
 muestra `mailquery mailboxes --fields name,url` también sirven. Una clave
 desconocida da `E_CONFIG_INVALID`
-(exit 2). La clave de cuenta puede llevar el prefijo del driver:
-`[scope."<driver>:<cuenta>"]`; sin prefijo se usa el driver nativo de la
-plataforma (`apple_mail` en macOS, `outlook` en Windows).
+(exit 2). La clave de cuenta lleva siempre el prefijo del driver:
+`[scope."<driver>:<cuenta>"]`; un bloque sin él falla con
+`E_CONFIG_INVALID` (exit 2).
 
 ```toml
 [scope."apple_mail:iCloud (you@icloud.com)"]              # prefijo de driver explícito
 mailbox_list = ["Facturas"]
 
-[scope."Exchange (you@company.com)"]                      # driver nativo (outlook en Windows)
+[scope."outlook:Exchange (you@company.com)"]              # prefijo de driver explícito
 mailbox_list = ["INBOX/Facturas"]
 ```
 
@@ -521,15 +522,12 @@ control.
 
 ```text
 $ mailquery -v          # sin efectos: no crea ~/.mailquery ni abre el cliente
-mailquery <versión> (backend outlook; Python 3.14.7; Windows 10.0.26200 AMD64; drivers: graph 0.1.0, outlook <versión>)
+mailquery <versión> (Python 3.14.7; Windows 10.0.26200 AMD64; drivers: graph 0.1.0, outlook <versión>)
 ```
 
-La línea conserva `backend <driver nativo>` y añade `; drivers: <driver>
-<versión>, ...` dentro del paréntesis, en orden alfabético. Los drivers internos
-se listan solo en la plataforma actual (`apple_mail` en macOS, `outlook` en
-Windows); los plugins externos se listan siempre. `--version` solo lee metadata
-de distribución: no lee `config.toml`, no importa plugins y no crea
-`~/.mailquery`.
+La línea lista `; drivers: <driver> <versión>, ...` dentro del paréntesis, en
+orden alfabético, sin filtrar por plataforma. `--version` solo lee metadata de
+distribución: no lee `config.toml`, no importa plugins y no crea `~/.mailquery`.
 
 ### `mailquery doctor [--json] [--failures]`
 
@@ -539,9 +537,8 @@ payload máquina con `checks[]` y `plugins[]`). Sale con exit 0 si puede
 diagnosticar; un chequeo fallido se marca `[FAIL]` y nunca aborta. Los chequeos
 comunes son `python`, `home`, `driver`, `config`, `state` y `lock`. El chequeo
 `driver` valida cada driver declarado y muestra sus capacidades, la versión del
-paquete y la versión de API. En macOS los chequeos son `python`, `home`,
-`driver`, `store`, `envelope_index`, `schema`, `readonly_strategy`,
-`accounts_db`, `config`, `state` y `lock`. Ejemplo:
+paquete y la versión de API. Cada resto de chequeos pertenece a su plugin declarado y se muestra bajo
+`Plugins:`. Ejemplo:
 
 ```text
 $ mailquery doctor
@@ -553,29 +550,27 @@ Checks:
   [ok]   home                …\.mailquery (writable)
   [ok]   driver              outlook (api=1; pkg <versión>; network=false; readonly=structural;
                              body_local=true; attachments=local; native_order=text)
-  [ok]   pywin32             win32com importable
-  [ok]   outlook             classic Outlook 16.0.0.20430 running (attached with GetActiveObject)
-  [ok]   stores              1 candidate(s): Exchange (ana.perez@example.com) [Exchange]; 1
-                             excluded: Exchange shared (Soporte) [shared_mailbox]
-  [ok]   readonly_strategy   com_readonly: read-only whitelist proxy active, attached with …
-  [ok]   object_model_guard  no Outlook security policy decides; active antivirus: Fake Defender
-  [ok]   config              Exchange (ana.perez@example.com) → Exchange (ana.perez@example.com)
-                             (…): INBOX, Facturas
+  [ok]   config              1 account block(s) declared for driver(s): outlook
   [ok]   state               no state yet; the next new run is a first run and emits the messages
                              received in the last 10min before the newest message
   [ok]   lock                available: …\.mailquery\locks\mailquery.lock
 
-Result: 11/11 checks passed
+Plugins:
+  outlook
+    [ok]   outlook           classic Outlook 16.0.0.20430 running (attached with GetActiveObject)
+    [ok]   config            outlook:Exchange (ana.perez@example.com) → Exchange (ana.perez@example.com)
+                             (…): INBOX, Facturas
+
+Result: 8/8 checks passed
 
 Notes:
-  This report is read-only with respect to Outlook.
   mailquery writes only its own logs and temporaries under ~/.mailquery.
   Use `mailquery doctor --json` for the machine-readable payload.
 ```
 
-Cuando un driver declarado es incompatible, `driver` queda `ok=false` y sus
-dependientes informan `not evaluated: driver failed`; `doctor` sigue saliendo
-con exit 0.
+Cuando un plugin declarado es incompatible o falla, se informa bajo `plugins[]`
+con un chequeo `plugin` `ok=false` y `W_PLUGIN_UNAVAILABLE`; `doctor` sigue
+saliendo con exit 0.
 
 Con `--failures`, `doctor` muestra solo los chequeos que fallan y los que no se
 evaluaron, en el informe de texto y en el payload JSON: `checks` conserva los
@@ -586,13 +581,12 @@ texto dice `all checks passed` y el JSON tiene `"checks": []`,
 diagnosticar un comando que falló, por ejemplo
 `mailquery doctor --json --failures` tras un exit 3 o 6.
 
-Cada plugin externo declarado en `[scope."<driver>:<cuenta>"]` añade un elemento
+Cada plugin declarado en `[scope."<driver>:<cuenta>"]` añade un elemento
 a `plugins[]`, en el orden de su primer bloque, con su `driver` y sus `checks`:
 los que devuelve `doctor_checks()` del plugin y, después, un chequeo `config`
 que resuelve los bloques `[scope]` del propio plugin con sus cuentas y carpetas.
-Un plugin que no pasa el chequeo `driver` no se llama (`config` es
-`not evaluated: driver failed`); un `doctor_checks()` que falla o se cuelga
-(corte de 30 s) da un chequeo `plugin` con `ok=false`. El informe de texto los
+Un plugin que no se puede cargar, es incompatible o se cuelga (corte de 30 s)
+da un chequeo `plugin` con `ok=false` y emite `W_PLUGIN_UNAVAILABLE`. El informe de texto los
 muestra bajo `Plugins:`:
 
 ```text
@@ -603,9 +597,9 @@ Plugins:
 ```
 
 `Result:` cuenta todos los chequeos, también los de los plugins. El chequeo
-`config` de primer nivel ya no lista los bloques de los plugins; cuando todos
-los bloques son de plugins, informa `0 account block(s) declared for driver
-<nativo>` con `ok=true`, salvo que haya fallado un chequeo del que depende
+`config` de primer nivel ya no lista los bloques de los plugins; con todos los
+bloques de plugins informa `0 account block(s) declared (commands return
+W_NO_ACCOUNTS)` con `ok=true`, salvo que haya fallado un chequeo del que depende
 (`not evaluated: <chequeo> failed`, `ok=false`).
 
 ### `mailquery mailboxes`
@@ -615,9 +609,8 @@ Cuentas y sus carpetas, con si cada carpeta está incluida en el alcance
 carpeta solo tiene su `path` e `included`. `--fields name,url` añade el nombre y
 la URL de la carpeta, y `--fields total,unread` añade los contadores: sin
 `total` ni `unread` no se cuenta ningún mensaje, así que el comando sigue
-siendo barato. `excluded_stores` lista, solo en Windows, los stores que no se
-leen y el motivo (`shared_mailbox`, `public_folders`, `online_mode`,
-`network_path`, `unsupported_account_type`, `unavailable`); en macOS es `[]`.
+siendo barato. Los stores excluidos los informa el plugin propietario como una
+entrada `W_STORE_EXCLUDED` en `warnings`, nunca como campo de primer nivel.
 
 ```json
 {
@@ -633,7 +626,6 @@ leen y el motivo (`shared_mailbox`, `public_folders`, `online_mode`,
        {"path": "Conversation History/Team Chat", "included": false}
      ]}
   ],
-  "excluded_stores": [{"label": "Exchange shared (Soporte)", "path": null, "reason": "shared_mailbox"}],
   "warnings": []
 }
 ```
@@ -648,19 +640,19 @@ nombre.
 
 `--account "<cuenta>"` filtra el JSON y la vista de texto a una sola cuenta;
 acepta la etiqueta, un email único, un UUID completo o un prefijo de al menos
-ocho caracteres, con prefijo `<driver>:` opcional. Una cuenta desconocida o
+ocho caracteres, y exige el prefijo `<driver>:`. Una cuenta desconocida o
 ambigua falla con `E_CONFIG_ACCOUNT_UNKNOWN` o `E_ACCOUNT_AMBIGUOUS` (exit 2).
 `--text` imprime una vista agrupada y legible en lugar de JSON, con el `path`
-exacto de cada carpeta y un `*` en las incluidas, más `excluded_stores` cuando
-existe. `mailquery mailboxes --text --account "<cuenta>"` es la vía del operador
+exacto de cada carpeta y un `*` en las incluidas.
+`mailquery mailboxes --text --account "<cuenta>"` es la vía del operador
 para encontrar el `path` de una carpeta antes de `mailquery config add`; la
 herramienta MCP `mailboxes` nunca expone `text`.
 
 ### `mailquery init`
 
 Creación o actualización guiada de `~/.mailquery/config.toml`. Ejecuta las
-comprobaciones de `doctor`, lista cuentas del backend nativo y de los plugins
-sanos y nunca lista carpetas: cada cuenta seleccionada se declara solo con
+comprobaciones de `doctor`, lista cuentas de los plugins sanos y nunca lista
+carpetas: cada cuenta seleccionada se declara solo con
 `INBOX`. En una re-ejecución conserva los `mailbox_list` y las secciones
 existentes e imprime un diff unificado (`No changes.` cuando no hay cambios).
 `--dry-run` imprime el archivo o el diff sin escribir; `--yes --account
@@ -980,28 +972,29 @@ dimensiona la consulta con `--count`, resúmela con `--group-by` o acótala con
 
 ### `mailquery new [--peek] [--limit N] [--strip-links] [--fields LIST]`
 
-Mensajes recibidos desde la última ejecución, **una sola vez**: usa un cursor
-global guardado en `~/.mailquery/state.json`; `--limit` vale
+Mensajes recibidos desde la última ejecución, **una sola vez**: cada driver
+mantiene su propio cursor en `~/.mailquery/state.json`; `--limit` vale
 `[commands.new].default_limit` (100) por defecto y admite como máximo 500. `--peek`
-devuelve los nuevos sin avanzar el cursor ni escribir estado. `--fields` añade
+devuelve los nuevos sin avanzar los cursores ni escribir estado. `--fields` añade
 campos a la misma fila mínima de seis campos que `search` (`new --fields
-snippet` para un resumen; el cursor avanza igual con cualquier selección).
+snippet` para un resumen; los cursores avanzan igual con cualquier selección).
 `--strip-links` fuerza `strip` en esa ejecución. La **primera
-corrida** (sin cursor) emite, en orden ascendente, los mensajes recibidos en la
-ventana `[commands.new].lookback` (default `10min`) anteriores al más reciente del
-alcance, al menos ese, y añade `W_FIRST_RUN`; las siguientes emiten lo que llegó
-después del cursor. Las cuentas o carpetas añadidas después no emiten su
-histórico (usa `search`). Los mensajes con fecha nula o futura se ignoran hasta
-que su fecha sea válida.
+corrida** de un driver (sin cursor guardado para él) emite, en orden ascendente,
+los mensajes recibidos en la ventana `[commands.new].lookback` (default `10min`)
+anteriores al más reciente del alcance, al menos ese, y añade `W_FIRST_RUN`
+nombrando los drivers; las siguientes emiten lo que llegó después de su cursor.
+Las cuentas o carpetas añadidas después no emiten su histórico (usa `search`).
+Los mensajes con fecha nula o futura se ignoran hasta que su fecha sea válida.
+Un driver que falla conserva su cursor intacto.
 
 **Tope de bytes.** `--max-bytes N` también acota la respuesta de `new` (mismo
 rango; en la CLI no hay clave en `config.toml` y en MCP aplica el tope
-automático de `commands.mcp.max_bytes`). Con cursor guardado entrega los mensajes más
+automático de `commands.mcp.max_bytes`). Con cursor guardado para un driver entrega los mensajes más
 antiguos de la página que caben (siempre al menos uno); la primera corrida
 entrega los más recientes de la ventana, en orden ascendente (siempre el más
 reciente). Sin `--peek`, una corrida truncada **avanza el cursor y el anillo de
-uids solo con los mensajes entregados**, así que la corrida siguiente emite los
-omitidos; `--peek` nunca escribe estado. Cuando quedan mensajes fuera,
+uids solo con los mensajes entregados** por cada driver sano, así que la corrida
+siguiente emite los omitidos; `--peek` nunca escribe estado. Cuando quedan mensajes fuera,
 `truncated` es `true`, `warnings[]` lleva `W_RESULTS_TRUNCATED: <n> more
 message(s) omitted by --max-bytes` (el total de mensajes nuevos no entregados) y
 `hint` es `raise --max-bytes, reduce --fields or process the mail across several
@@ -1019,14 +1012,13 @@ runs`. Los mensajes omitidos por `--max-bytes` no añaden ningún warning a
   "hint": null,
   "messages": [ … ],
   "scan": {"mode": "metadata", "candidates": 1, "messages_read": 1, "duration_ms": 4},
-  "cursor": {"previous": null,
-             "current": {"last_date_received": 1793627649, "last_uid": "apple_mail:83143", "lookback_seconds": 600}},
-  "warnings": ["W_FIRST_RUN: first run: emitted the messages received in the last 10min before the newest message"]
+  "cursors": {"apple_mail": {"previous": null, "current": "2026-11-13T09:15:00-04:00"}},
+  "warnings": ["W_FIRST_RUN: first run for apple_mail: emitted the messages received in the last 10min before the newest message"]
 }
 ```
 
 La corrida siguiente, sin correo nuevo, devuelve `"count": 0`, `"messages": []`
-y `warnings: []`, con `cursor.previous` igual a `cursor.current`.
+y `warnings: []`, con `cursors.apple_mail.previous` igual a `cursors.apple_mail.current`.
 
 ### `mailquery show <uid> [<uid> …]`
 
@@ -1086,7 +1078,7 @@ corte no añade ningún warning.
 
 El `uid` es un **string opaco** `"<driver>:<native_id>"`: pásalo tal cual, sin
 aritmética. En Outlook la parte nativa es el id corto; un `EntryID` no es un uid
-válido. El uid legado sin prefijo se acepta para el driver nativo. Un uid que no
+válido. Un uid sin el prefijo del driver se rechaza con `E_USAGE`. Un uid que no
 se encuentra, que pertenece a una cuenta no declarada
 (`E_ACCOUNT_NOT_IN_SCOPE`) o que nombra un driver no instalado
 (`E_DRIVER_UNKNOWN`) no para la llamada: va a `failed[]` con el `code`, el
@@ -1176,7 +1168,7 @@ mailquery attachment apple_mail:83301 --index 2 --force
 
 | Opción | Significado |
 |--------|-------------|
-| `<uid>` | `"<driver>:<native_id>"` o, en la entrada, el uid legado sin prefijo del driver nativo |
+| `<uid>` | `"<driver>:<native_id>"` |
 | `--index N` | índice 1-based a recuperar (el que muestra `show`); mutuamente excluyente con `--all` |
 | `--all` | recupera todos los adjuntos del mensaje |
 | `--force` | ignora la caché, re-extrae y reemplaza el archivo de forma atómica (`cached: false`) |
@@ -1304,7 +1296,7 @@ JSON compacta sin sangría, tanto en éxito como en error; `compact` no es un
 parámetro de herramienta porque lo fija el propio servidor.
 `isError` es true si el hijo termina con un código distinto de 0; el JSON
 mantiene el contrato de la CLI, así que el código de salida se deduce de
-`error.code`. El servidor escribe `event=start command=mcp`, una línea
+`code`. El servidor escribe `event=start command=mcp`, una línea
 `event=call tool=… exit_code=… duration_ms=…` por llamada (nunca los valores de
 los parámetros) y `event=end` en el archivo de log activo, y no lo mantiene
 abierto entre eventos.
@@ -1481,7 +1473,8 @@ contiene las reglas del agente del mismo checklist.
 ## Códigos de salida
 
 Los errores también son JSON en `stdout` (`{"ok": false, "command":
-"<comando>", "error": {"code", "message", "hint"}}`) más un resumen en `stderr`. Reintenta **solo con 5**; los
+"<comando>", "code": "<CODE>", "errors": ["<fuente> [<CODE>]: <mensaje>"], "hint": "..."}`)
+más un resumen en `stderr`. Reintenta **solo con 5**; los
 adjuntos bloqueados son un rechazo (4), no un error transitorio.
 
 Línea: `0 ok | 2 usage or config error | 3 environment error | 4 rejected query
@@ -1493,11 +1486,11 @@ or blocked attachments | 5 busy or transient error | 6 mail client not running`.
 |------|-------------|---------------|
 | 0 | Éxito (incluye 0 resultados, `--help` y `--version`) | — |
 | 1 | Error interno inesperado | `E_INTERNAL` |
-| 2 | Uso, uid o configuración inválidos | `E_USAGE`, `E_CONFIG_INVALID`, `E_CONFIG_ACCOUNT_UNKNOWN`, `E_ACCOUNT_AMBIGUOUS`, `E_ACCOUNT_LABELS_UNAVAILABLE`, `E_ACCOUNT_NOT_IN_SCOPE`, `E_MAILBOX_NOT_FOUND`, `E_BAD_TIME`, `E_BAD_FILTER`, `E_DRIVER_UNKNOWN`, `E_ATTACHMENTS_DISABLED` |
+| 2 | Uso, uid o configuración inválidos | `E_USAGE`, `E_CONFIG_INVALID`, `E_CONFIG_ACCOUNT_UNKNOWN`, `E_ACCOUNT_AMBIGUOUS`, `E_ACCOUNT_NOT_IN_SCOPE`, `E_MAILBOX_NOT_FOUND`, `E_BAD_TIME`, `E_BAD_FILTER`, `E_DRIVER_UNKNOWN`, `E_ATTACHMENTS_DISABLED` |
 | 3 | Entorno inválido o fallo del driver | `E_STORE_NOT_FOUND`, `E_SCHEMA_UNSUPPORTED`, `E_PERMISSION`, `E_STATE_CORRUPT`, `E_CLIENT_UNSUPPORTED`, `E_DEPENDENCY_MISSING`, `E_CLIENT_TIMEOUT`, `E_PLUGIN_INCOMPATIBLE`, `E_PLUGIN_FAILED`, `E_ATTACHMENT_UNAVAILABLE`, `E_ATTACHMENT_UNREADABLE`, `E_IO` |
 | 4 | Consulta rechazada o adjuntos bloqueados | `E_TIME_OUT_OF_RANGE`, `E_SCAN_TOO_LARGE`, `E_ATTACHMENT_BLOCKED`, `E_ATTACHMENT_TOO_LARGE` |
-| 5 | Ocupado o transitorio (`E_LOCKED`: el lock de ejecución sigue ocupado tras los reintentos de `[runtime.lock]`, o la caché de ids nativos está bloqueada) | `E_LOCKED`, `E_DB_BUSY`, `E_CLIENT_BUSY` |
-| 6 | Cliente de correo no disponible | `E_OUTLOOK_NOT_RUNNING` |
+| 5 | Ocupado o transitorio (`E_LOCKED`: el lock de ejecución sigue ocupado tras los reintentos de `[runtime.lock]`) | `E_LOCKED`, `E_CLIENT_BUSY` |
+| 6 | Cliente de correo no disponible | `E_CLIENT_NOT_RUNNING` |
 
 ```text
 $ mailquery search --since 2y            # anterior a la ventana permitida: exit 4
@@ -1506,13 +1499,13 @@ mailquery: hint: request a window inside the last 1y (for example: --since 3mo) 
 ```
 
 Con Outlook cerrado, `mailquery search --since 1w` termina con exit 6 y
-`E_OUTLOOK_NOT_RUNNING` (`classic Outlook is not running (mailquery never launches
+`E_CLIENT_NOT_RUNNING` (`classic Outlook is not running (mailquery never launches
 it)`; hint: `open classic Outlook with the same user, without elevation, and
 retry`).
 
 ## Drivers de plugin y capacidades
 
-Cada driver — los internos `apple_mail` y `outlook` y cada plugin externo —
+Cada driver — los plugins instalados por defecto `apple_mail` y `outlook` y cada otro plugin —
 declara un nombre `driver` único (`[a-z0-9_]{1,64}`), `plugin_api = 1` y el mapa
 de capacidades de abajo. `doctor` lo muestra en el chequeo `driver`; un plugin
 incompatible falla con `E_PLUGIN_INCOMPATIBLE` (exit 3) y un fallo en runtime con
@@ -1544,11 +1537,10 @@ objeto tiene `ts` (ISO 8601 local con milisegundos y desfase), `level`,
 y `traceback` para un error interno, por ejemplo:
 
 ```json
-{"ts": "2026-11-02T02:15:00.214-04:00", "level": "INFO", "logger": "mailquery.cli", "run": "abc123", "fields": {"event": "start", "command": "search", "backend": "apple_mail", "drivers": "apple_mail"}}
+{"ts": "2026-11-02T02:15:00.214-04:00", "level": "INFO", "logger": "mailquery.cli", "run": "abc123", "fields": {"event": "start", "command": "search", "drivers": "apple_mail"}}
 ```
 
-La línea `event=start` registra `backend=` (el driver nativo) y `drivers=` (la
-lista declarada); el éxito de `attachment` registra `event=end` con conteos y
+La línea `event=start` registra `drivers=` (la lista declarada); el éxito de `attachment` registra `event=end` con conteos y
 bytes. Asuntos, cuerpos, direcciones, carpetas, cuentas, rutas, términos de
 búsqueda, uids y nombres de adjuntos nunca se registran. Cero red y cero
 telemetría desde el núcleo; las credenciales y tokens nunca se leen.
@@ -1562,7 +1554,7 @@ telemetría desde el núcleo; las credenciales y tokens nunca se leen.
   `store`/`accounts_db`. Mail.app no necesita estar abierto.
 - **Windows:** Outlook clásico debe estar **abierto** y `mailquery` debe
   ejecutarse en la misma sesión y con el mismo nivel de integridad: no lo
-  ejecutes elevado ni como servicio (verías `E_OUTLOOK_NOT_RUNNING`). El chequeo
+  ejecutes elevado ni como servicio (verías `E_CLIENT_NOT_RUNNING`). El chequeo
   `object_model_guard` de `doctor` anticipa el aviso de seguridad de Outlook
   (Object Model Guard): debe mostrar `[ok]`; si aparece el aviso, la llamada
   aborta a los 30 s con `E_CLIENT_TIMEOUT` (exit 3). Revisa el antivirus o la
@@ -1573,8 +1565,8 @@ telemetría desde el núcleo; las credenciales y tokens nunca se leen.
   ACL del perfil. Nunca los hagas legibles por todos. `attachment` solo publica
   archivos regulares y nunca sigue un symlink. Sin permiso sobre la caché de
   ids nativos, el comando falla con `E_PERMISSION` (exit 3); con la caché
-  bloqueada por otro proceso, con `E_LOCKED` (exit 5); cualquier otro fallo de
-  la caché, con `E_IO` (exit 3).
+  bloqueada por otro proceso, con `E_CLIENT_BUSY` (exit 5); una caché inválida o
+  ilegible falla con `E_PLUGIN_FAILED` (exit 3).
 - Ejecuta `mailquery doctor` tras actualizar el intérprete, el sistema o el
   cliente de correo.
 
@@ -1593,13 +1585,13 @@ abren ni ejecutan los archivos recuperados.
 | `Failed to delete ...\pipx\trash\...`, `symlink missing or pointing to unexpected location` o `Access to the path ... is denied` en `mailquery.exe` (Windows) | Un proceso `mailquery` en ejecución (normalmente `mailquery mcp serve` lanzado por un cliente MCP como Claude Code o Antigravity) bloquea `mailquery.exe` y el venv de `pipx`, impidiendo que `pipx` o `Remove-Item` los reemplacen incluso como Administrador | Cierra los clientes MCP (o desactiva el servidor MCP de `mailquery`), luego ejecuta `Stop-Process -Name mailquery -Force -ErrorAction SilentlyContinue`, `Remove-Item -Force "$HOME\.local\bin\mailquery.exe"`, `Remove-Item -Recurse -Force "$env:LOCALAPPDATA\pipx\pipx\trash\*mailquery*"` y `pipx reinstall mailquery` |
 | `count: 0` y `W_NO_ACCOUNTS` | No hay cuentas declaradas | Ejecuta `mailquery init` o `mailquery config add "<cuenta>"` (ver `mailquery mailboxes --text`) |
 | `count: 0` sin warnings | Rango de fechas, patrón o carpeta | Revisa `--since`/`--until`, prueba un patrón más corto y mira `included` en `mailboxes`; añade carpetas permanentes con `mailquery config add` (o pregunta al usuario antes de usar `--include-mailbox` si `commands.search.allow_include_mailbox = true`); `new` no emite histórico: usa `search` |
-| `W_STORE_EXCLUDED` (Windows) | La cuenta declarada es un store excluido (compartido, online, ruta de red…) | Mira el motivo en `mailboxes` → `excluded_stores` |
+| `W_STORE_EXCLUDED` (Windows) | La cuenta declarada es un store excluido (compartido, online, ruta de red…) | Mira el aviso `W_STORE_EXCLUDED` en `warnings` (la cuenta se omite de `accounts`) |
 | `E_PERMISSION` (3) | Falta FDA en macOS, o no hay permiso sobre el home o sobre una caché | Ver [Permisos](#permisos) |
 | `E_DEPENDENCY_MISSING` / `E_CLIENT_UNSUPPORTED` (3, Windows) | Falta `pywin32` / no hay Outlook clásico 16.0 | `pipx reinstall mailquery` / instala Outlook clásico |
-| `E_OUTLOOK_NOT_RUNNING` (6) | Outlook cerrado, o sesión o nivel de integridad distinto | Abre Outlook clásico con el mismo usuario y sin elevar; reintenta |
+| `E_CLIENT_NOT_RUNNING` (6) | Cliente de correo cerrado, o sesión o nivel de integridad distinto | Abre el cliente de correo con el mismo usuario y sin elevar; reintenta |
 | `E_CLIENT_TIMEOUT` (3) | Una operación de metadatos de un driver tardó más de 30 s (en Outlook, posible aviso de seguridad), una llamada a un plugin superó su corte duro, o un adjunto superó `[commands.attachments].timeout_seconds` (60 s por defecto) | Revisa `mailquery doctor`; para un plugin remoto lento sube `timeout_seconds` (10–600); no reintentes en bucle |
-| `E_DB_BUSY`, `E_LOCKED`, `E_CLIENT_BUSY` (5) | Store u Outlook ocupados, lock de ejecución aún ocupado tras los reintentos de `[runtime.lock]` (5 por defecto, 4,65 s en total) o caché de ids nativos bloqueada | Reintenta una vez tras una pausa; con muchas ejecuciones en paralelo sube `[runtime.lock].retries` |
-| `E_STATE_CORRUPT` (3) | `state.json` dañado, migración imposible o un uid del cursor cuyo driver no está instalado (solo afecta a `new`) | Renómbralo (la siguiente ejecución de `new` será primera corrida y emitirá la ventana de `lookback` otra vez) o reinstala el plugin |
+| `E_CLIENT_BUSY`, `E_LOCKED` (5) | Store u cliente de correo ocupados, lock de ejecución aún ocupado tras los reintentos de `[runtime.lock]` (5 por defecto, 4,65 s en total) o caché de ids nativos bloqueada | Reintenta una vez tras una pausa; con muchas ejecuciones en paralelo sube `[runtime.lock].retries` |
+| `E_STATE_CORRUPT` (3) | `state.json` dañado, esquema distinto de 3 o un cursor mal formado | Renómbralo (la siguiente ejecución de `new` será primera corrida y emitirá la ventana de `lookback` otra vez) |
 | `E_DRIVER_UNKNOWN` (2) | El prefijo de driver de un bloque `[scope]` o del uid no está instalado | `mailquery -v` lista los drivers instalados; `pipx inject mailquery <paquete-del-plugin>`; revisa la forma `[a-z0-9_]{1,64}` |
 | `E_PLUGIN_INCOMPATIBLE` / `E_PLUGIN_FAILED` (3) | El plugin no cumple la API 1 o falló en runtime | Reinstala/actualiza el plugin; `mailquery doctor` muestra el detalle del `driver` |
 | `E_ATTACHMENTS_DISABLED` (2) | `[commands.attachments].enabled = false` | Pon `enabled = true` en `config.toml` |

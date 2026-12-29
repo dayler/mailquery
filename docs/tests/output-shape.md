@@ -7,7 +7,7 @@ Requisitos: AC-46 · Archivo: `tests/test_fields.py`
 | Caso | Tipo | Verifica                                                                                                                                                                                                                                                                |
 | ---- | ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | .01  | P    | Sin `--fields`, cada fila de `search` y `new` tiene exactamente `uid`, `subject`, `from`, `date_received`, `is_read` y `has_attachments`, en ese orden, con los mismos valores que la fila completa; se comprueba sobre el store sintético y sobre el doble de Outlook. |
-| .02  | P    | Los campos fuera de `messages[]` son los de antes más `content_notice`; `hint`, `scan` y, en `new`, `cursor` no cambian.                                                                                                                                                |
+| .02  | P    | Los campos fuera de `messages[]` son los de antes más `content_notice`; `hint` y `scan` no cambian y, en `new`, los cursores son `cursors` por driver (schema 3), con `errors`/`hint` planos.                                                                                                                                                |
 
 #### UT-FLD-02 — Sin lectura de cuerpos
 
@@ -144,7 +144,7 @@ Requisitos: AC-59 · Archivo: `tests/test_mailboxes.py`
 
 | Caso | Tipo | Verifica |
 |---|---|---|
-| .01 | P | Sin `--fields`: claves de primer nivel exactamente `ok`, `command`, `generated_at`, `accounts`, `excluded_stores`, `warnings`, con el store sintético, el doble de Outlook y un plugin falso. |
+| .01 | P | Sin `--fields`: claves de primer nivel exactamente `ok`, `command`, `generated_at`, `accounts`, `warnings` (`excluded_stores` retirado), con el store sintético, el doble de Outlook y un plugin falso. |
 | .02 | P | Cada cuenta tiene `uuid`, `label`, `email`, `declared` y `mailboxes`, en ese orden; cada carpeta solo `path` e `included`, con los mismos valores e igual orden que el catálogo plano anterior. |
 | .03 | N | Ninguna carpeta lleva `account`; no hay `mailboxes` de primer nivel. |
 | .04 | B | Una cuenta declarada sin carpetas tiene `mailboxes: []`; con dos drivers declarados, el orden de cuentas es el del PRD §11.3; una carpeta sin cuenta se agrupa en una cuenta con `uuid: ""`, `label: ""`, `email: null` y `declared: false`. |
@@ -179,7 +179,7 @@ Requisitos: AC-60 · Archivo: `tests/test_mailboxes.py`
 | .03 | P | Plugin falso que entrega contadores: sin `--fields`, la salida no los incluye. |
 | .04 | B | `search`, `new` y `show` en Apple Mail ya no ejecutan el recuento de carpetas (espía), con la misma salida que antes. |
 | .05 | B | Apple Mail, mismo proceso: dos peticiones de contadores reutilizan el recuento (la consulta se ejecuta una vez). |
-| .06 | N | Apple Mail: un error de SQLite durante el recuento diferido de `mailboxes --fields total` da el mismo error que el recuento al cargar el catálogo (`E_INTERNAL`, exit 1); sin contadores el comando no falla. |
+| .06 | N | Apple Mail: un error de SQLite durante el recuento diferido de `mailboxes --fields total` ⇒ `E_PLUGIN_FAILED` (exit 3) y `errors` menciona al driver; sin contadores el comando no falla. |
 | .07 | B | Plugin falso cuyas filas no traen contadores: `mailboxes --fields total` no falla y emite `null`; con contadores, los valores del plugin. |
 
 #### UT-MBX-05 — Ayudas
@@ -201,8 +201,8 @@ Requisitos: RF-104, AC-152 · Archivo: `tests/test_mailboxes_cli.py`
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `mailboxes --account "<label>"` conserva el contrato JSON por defecto (mismas claves de sobre y de cuenta) y deja solo esa cuenta. |
-| .02 | P | `--account` resuelve etiqueta (sin distinguir mayúsculas), email único, UUID completo, prefijo de ≥ 8 caracteres y la forma `<driver>:<cuenta>`. |
+| .02 | P | `--account` exige `<driver>:<cuenta>` y resuelve etiqueta (sin distinguir mayúsculas), email único, UUID completo y prefijo de ≥ 8 caracteres; sin prefijo de driver ⇒ `E_USAGE`. |
 | .03 | P | `mailboxes --text` termina con exit `0`, imprime texto en inglés agrupado por cuenta con el `path` exacto, marca `*` las carpetas incluidas y no emite JSON. |
-| .04 | P | `mailboxes --text --account "<cuenta>"` limita la vista legible a esa única cuenta. |
-| .05 | P | `mailboxes --text` con `excluded_stores` cierra la salida con el bloque de stores excluidos y su motivo. |
+| .04 | P | `mailboxes --text --account "<driver>:<cuenta>"` limita la vista legible a esa única cuenta. |
+| .05 | P | `mailboxes --text` no muestra bloque de stores excluidos; el plugin emite `W_STORE_EXCLUDED` en `warnings` del JSON. |
 | .06 | N | Cuenta inexistente ⇒ `E_CONFIG_ACCOUNT_UNKNOWN` (exit `2`), cuenta ambigua ⇒ `E_ACCOUNT_AMBIGUOUS` (exit `2`) y driver inexistente ⇒ `E_DRIVER_UNKNOWN` (exit `2`). |

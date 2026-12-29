@@ -1,0 +1,21 @@
+# Handoff M06 — `AppleMailBackend` como plugin
+
+- **Estado:** completo y en verde. `verify-milestone.py` PASS; puerta de tests 148/148 OK; árbol limpio; sin merges, pushes ni tags.
+- **Rama:** `feature/plugins-agnosticos-y-telemetria-m06`. **Base:** `a3179ea`. **Commits:** `1db2684` (brief), `5b9d49c` (código, tests y mocks), `640dccd` (evidencia/propuestas/handoff), `aec5de4` (corrección autorizada de `PluginImportBoundaryTests` en `tests/test_store.py`), más el commit posterior de documentación de esta resolución.
+- **Hecho:**
+  - Creados `src/mailquery_plugins/apple_mail/__init__.py` (reexporta `AppleMailBackend`) y `backend.py` (795 líneas; solo `mailquery.plugins`, stdlib y módulos hermanos).
+  - `check_compatibility()` rechaza no-macOS con `Reason.OS_INCOMPATIBLE` y `plugin_code="E_APPLE_MAIL_UNSUPPORTED_OS"`; `Capabilities` con `execution="worker_thread"`; `BodySource.location`, `MessageRow.dedupe_key`, `BodyRow.body_html`/`reply_evidence`, `load_headers()`, `parse_native_id` con `Reason.INVALID_UID`; `PluginContext.tmp_dir` como `tmp_root` del store; `W_ACCOUNT_LABELS_UNAVAILABLE` emitido una vez vía `PluginContext.emit_warning`; retirados `labels_available`, `excluded_stores`, `parse_uid` y `E_ACCOUNT_LABELS_UNAVAILABLE`.
+  - Eliminados los 4 legados de `src/mailquery/`: `backends/apple_mail.py`, `store.py`, `emlx.py`, `accounts.py`.
+  - Actualizado `tests/mocks/__init__.py`: `REQUIRED_COLUMNS` desde `mailquery_plugins.apple_mail.store`; parche de cuentas a `mailquery_plugins.apple_mail.accounts.default_accounts_db_path`; se conserva el parche de `mailquery.cli` hasta M13.
+  - Creado `tests/test_apple_mail_plugin.py` (590 líneas, 27 tests): casos UT-PL-09 `.01`–`.05` y cobertura de frontera de imports, retirada de legados, cuerpo/cabeceras, adjuntos, modelo común, `describe`/`doctor`, `tmp_dir`, `parse_native_id` y `tests/mocks`.
+  - **Ampliación de ámbito autorizada:** corregido `tests/test_store.py::PluginImportBoundaryTests` (de 835 a 843 líneas): la frontera de AC-180/RF-113 solo prohíbe imports de `mailquery` fuera de `mailquery.plugins`; se admiten las raíces opcionales de pywin32 (`win32com`, `pythoncom`, `pywintypes`) que `outlook/com_client.py` importa de forma perezosa; docstring y método (`test_plugin_modules_import_only_public_plugin_api`) corregidos. No se debilitó la frontera del núcleo ni se tocó `src/`.
+- **Pendiente (otros hitos):** el núcleo aún no cablea `PluginContext.emit_warning` en `warnings[]` de la operación ni ha migrado los consumidores de `labels_available`/`global_message_id` (`search.py`, `config.py`, `cli.py`, `mailboxes_text.py`, `init_wizard.py`); entry points y cobertura de `src/mailquery_plugins` son de M09; los tests legados que importan los módulos borrados se migran en M15a.
+- **Siguiente comando:**
+  - `python3 scripts/run-test.py one tests/test_apple_mail_plugin.py tests/test_store.py tests/test_emlx.py tests/test_accounts.py` → 148/148 OK.
+  - `python3 .agents/skills/mplan/scripts/verify-milestone.py --worktree . --base feature/plugins-agnosticos-y-telemetria-batch-2 --scope-limit src/=800 --scope-limit scripts/=800 --scope-limit tests/=1050 --max-line-length 120 --max-nesting 4` → PASS.
+- **Fallos abiertos:** ninguno en el ámbito de M06. El bloqueo cruzado por `outlook/com_client.py` quedó resuelto con la ampliación autorizada; `tests/test_store.py` pasa 52/52.
+- **Notas para M08/M09/M13:**
+  - `tests/mocks.accounts_db_unavailable` conserva el parche a `mailquery.cli.default_accounts_db_path`; en esta base importar `mailquery.cli` falla por R-01, así que el helper no se ejercita en la puerta de M06.
+  - `AppleMailBackend.__init__` acepta `context: PluginContext | None = None` como primer argumento posicional (contrato del registry) y, por palabras clave, `store`, `labels`, `mail_root`, `accounts_db`, `tmp_root`; `tmp_root` explícito gana sobre `context.tmp_dir`.
+  - No se tocaron `src/mailquery_plugins/outlook/`, `tests/test_outlook_plugin.py` ni `pyproject.toml`.
+  - La suite completa no se ejecuta (R-01/D-05 por diseño); cobertura de `src/mailquery_plugins` diferida a M09.

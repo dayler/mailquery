@@ -25,6 +25,7 @@ import json
 import os
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tests.fixtures.make_fixtures import (
     DEFAULT_CONFIG,
@@ -44,6 +45,8 @@ from tests.fixtures.make_fixtures import (
 )
 
 from mailquery import cli
+from mailquery.backends.registry import BackendRegistry
+from tests.fixtures.plugin_harness import apple_mail_entry
 from tests.show_helpers import shown_message
 
 
@@ -95,24 +98,29 @@ class ReadOnlyStoreTest(unittest.TestCase):
             self.fx.home,
             "[commands.search]\nallow_include_mailbox = true\n\n" + DEFAULT_CONFIG,
         )
+        self.addCleanup(cli.close_logging_handlers)
         self.initial_files, self.initial_dirs = _snapshot(self.fx.root)
 
     # -- helpers ---------------------------------------------------------- #
 
-    def run_cli(self, *args: str) -> tuple[int, dict | None, str]:
-        """Invoke ``cli.main`` with the fixture paths and capture the JSON."""
+    def main_text(self, *args: str) -> tuple[int, str, str]:
+        """Invoke ``cli.main`` with the fixture registry and capture both streams."""
         stdout = io.StringIO()
         stderr = io.StringIO()
-        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-            code = cli.main(
-                list(args),
-                home=self.fx.home,
-                mail_root=self.fx.mail_root,
-                accounts_db=self.fx.accounts_db,
-            )
-        raw = stdout.getvalue()
+        registry = BackendRegistry(entry_points=[apple_mail_entry(self.fx)])
+        with (
+            mock.patch.object(cli, "BackendRegistry", lambda *a, **k: registry),
+            contextlib.redirect_stdout(stdout),
+            contextlib.redirect_stderr(stderr),
+        ):
+            code = cli.main(list(args), home=self.fx.home)
+        return code, stdout.getvalue(), stderr.getvalue()
+
+    def run_cli(self, *args: str) -> tuple[int, dict | None, str]:
+        """Invoke ``cli.main`` over the fixture and capture the JSON payload."""
+        code, raw, stderr = self.main_text(*args)
         payload = json.loads(raw) if raw.strip() else None
-        return code, payload, stderr.getvalue()
+        return code, payload, stderr
 
     def assert_store_unchanged(self) -> None:
         """Assert the Mail store is byte-identical to the initial snapshot."""
@@ -200,29 +208,23 @@ class ReadOnlyStoreTest(unittest.TestCase):
             (("new", "--strip-links"), "new"),
             (("new", "--strip-links"), "new"),
             (("new", "--peek", "--strip-links"), "new"),
-            (("show", "2714", "83143", "99999", "--strip-links"), "show"),
-            (("show", "83143", "2714", "--fields", "subject"), "show"),
-            (("show", "2714", "--strip-links"), "show"),
-            (("show", "2714", "--fields", "attachments"), "show"),
-            (("show", "79658", "--strip-links"), "show"),
-            (("show", "83170", "--strip-links"), "show"),
-            (("show", "83180", "--strip-links"), "show"),
-            (("show", str(UID_SMIME_ENCRYPTED), "--strip-links"), "show"),
-            (("show", str(UID_SMIME_SIGNED), "--strip-links"), "show"),
+            (("show", prefixed_uid(2714), prefixed_uid(83143), prefixed_uid(99999),
+              "--strip-links"), "show"),
+            (("show", prefixed_uid(83143), prefixed_uid(2714), "--fields", "subject"), "show"),
+            (("show", prefixed_uid(2714), "--strip-links"), "show"),
+            (("show", prefixed_uid(2714), "--fields", "attachments"), "show"),
+            (("show", prefixed_uid(79658), "--strip-links"), "show"),
+            (("show", prefixed_uid(83170), "--strip-links"), "show"),
+            (("show", prefixed_uid(83180), "--strip-links"), "show"),
+            (("show", prefixed_uid(UID_SMIME_ENCRYPTED), "--strip-links"), "show"),
+            (("show", prefixed_uid(UID_SMIME_SIGNED), "--strip-links"), "show"),
         ]
         # The filtered text report is read-only too (it prints no JSON).
         with self.subTest(argv=("doctor", "--failures")):
-            stdout, stderr = io.StringIO(), io.StringIO()
-            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-                code = cli.main(
-                    ["doctor", "--failures"],
-                    home=self.fx.home,
-                    mail_root=self.fx.mail_root,
-                    accounts_db=self.fx.accounts_db,
-                )
+            code, stdout, stderr = self.main_text("doctor", "--failures")
             self.assertEqual(code, 0)
-            self.assertEqual(stderr.getvalue(), "")
-            self.assertIn("all checks passed", stdout.getvalue())
+            self.assertEqual(stderr, "")
+            self.assertIn("all checks passed", stdout)
             self.assert_store_unchanged()
 
         payloads: dict[str, list[dict]] = {}
@@ -272,11 +274,11 @@ class ReadOnlyStoreTest(unittest.TestCase):
             )
 
         # Out of scope: only iCloud declared, a Gmail uid is rejected (exit 2).
-        write_config(self.fx.home, f'[scope."{ICLOUD_LABEL}"]\n')
-        code, payload, _stderr = self.run_cli("show", "83160")
+        write_config(self.fx.home, f'[scope."apple_mail:{ICLOUD_LABEL}"]\n')
+        code, payload, _stderr = self.run_cli("show", prefixed_uid(83160))
         self.assertEqual(code, 2)
         assert payload is not None
-        self.assertEqual(payload["error"]["code"], "E_ACCOUNT_NOT_IN_SCOPE")
+        self.assertEqual(payload["code"], "E_ACCOUNT_NOT_IN_SCOPE")
         self.assert_store_unchanged()
 
     def test_tc_03_02_attachment_flows_leave_the_store_untouched(self) -> None:
@@ -315,7 +317,7 @@ class ReadOnlyStoreTest(unittest.TestCase):
                 else:
                     assert payload is not None
                     self.assertIs(payload.get("ok"), False)
-                    self.assertEqual(payload["error"]["code"], expected_code)
+                    self.assertEqual(payload["code"], expected_code)
                 self.assert_store_unchanged()
 
         # Known-size limit: needs its own config (restored before finishing).
@@ -326,25 +328,17 @@ class ReadOnlyStoreTest(unittest.TestCase):
             )
             self.assertEqual(code, 4, payload)
             assert payload is not None
-            self.assertEqual(payload["error"]["code"], "E_ATTACHMENT_TOO_LARGE")
+            self.assertEqual(payload["code"], "E_ATTACHMENT_TOO_LARGE")
             self.assert_store_unchanged()
         write_config(self.fx.home, DEFAULT_CONFIG)
         self.assert_store_unchanged()
 
     def test_doctor_human_report_does_not_touch_the_store(self) -> None:
         """The default human-readable doctor report is read-only too."""
-        stdout = io.StringIO()
-        stderr = io.StringIO()
-        with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
-            code = cli.main(
-                ["doctor"],
-                home=self.fx.home,
-                mail_root=self.fx.mail_root,
-                accounts_db=self.fx.accounts_db,
-            )
+        code, stdout, stderr = self.main_text("doctor")
         self.assertEqual(code, 0)
-        self.assertEqual(stderr.getvalue(), "")
-        self.assertIn("Checks:", stdout.getvalue())
+        self.assertEqual(stderr, "")
+        self.assertIn("Checks:", stdout)
         self.assert_store_unchanged()
 
     def test_store_snapshot_sees_no_new_files_after_whole_suite(self) -> None:
@@ -357,8 +351,8 @@ class ReadOnlyStoreTest(unittest.TestCase):
             ("new",),
             ("new", "--fields", "all"),
             ("new", "--peek"),
-            ("show", "83170"),
-            ("show", "83170", "--fields", "attachments"),
+            ("show", prefixed_uid(83170)),
+            ("show", prefixed_uid(83170), "--fields", "attachments"),
         ):
             self.run_cli(*argv)
         self.assert_store_unchanged()
@@ -388,7 +382,7 @@ class ReadOnlyStoreTest(unittest.TestCase):
             path: (self.fx.root / path).stat().st_mode for path in mail_files
         }
         self.run_cli("mailboxes")
-        self.run_cli("show", "2714")
+        self.run_cli("show", prefixed_uid(2714))
         after = {
             path: (self.fx.root / path).stat().st_mode for path in mail_files
         }

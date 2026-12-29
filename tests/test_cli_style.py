@@ -36,14 +36,14 @@ class TerminalStyleTests(unittest.TestCase):
         plain = _FakeStream(tty=False)
         tty = _FakeStream(tty=True)
         with mock.patch.dict(os.environ, {}, clear=True):
-            with mock.patch("mailquery.cli_style.sys.platform", "darwin"):
+            with mock.patch("mailquery._platform.is_windows", return_value=False):
                 self.assertFalse(supports_color(plain))
                 self.assertTrue(supports_color(tty))
         with mock.patch.dict(os.environ, {"NO_COLOR": "1"}, clear=True):
-            with mock.patch("mailquery.cli_style.sys.platform", "darwin"):
+            with mock.patch("mailquery._platform.is_windows", return_value=False):
                 self.assertFalse(supports_color(tty))
         with mock.patch.dict(os.environ, {"TERM": "dumb"}, clear=True):
-            with mock.patch("mailquery.cli_style.sys.platform", "darwin"):
+            with mock.patch("mailquery._platform.is_windows", return_value=False):
                 self.assertFalse(supports_color(tty))
 
     def test_supports_unicode_falls_back_on_cp1252(self) -> None:

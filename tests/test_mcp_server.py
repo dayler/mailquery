@@ -27,7 +27,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from mailquery import __version__, cli as cli_mod, mcp_server
+from mailquery import __version__, _platform, cli as cli_mod, mcp_server
+from mailquery.backends.registry import BackendRegistry
 from mailquery.errors import MailqueryError
 from mailquery.mcp_server import (
     LATEST_PROTOCOL_VERSION,
@@ -40,11 +41,31 @@ from mailquery.mcp_server import (
     serve,
     tool_definitions,
 )
+from mailquery.plugins import PLUGIN_API
 from mailquery.search import MAILBOX_FIELDS, SEARCH_ROW_FIELDS, SHOW_FIELDS
+from mailquery_plugins.apple_mail import AppleMailBackend
+from tests.fakes.plugin import FakeEntryPoint
 from tests.show_helpers import shown_message
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _TOOL_NAMES = ("search", "new", "show", "attachment", "mailboxes", "doctor")
+_APPLE_MAIL_CONFIG = (
+    '[scope."apple_mail:iCloud (fixture@icloud.com)"]\nmailbox_list = ["Facturas", "Archivo"]\n'
+    '[scope."apple_mail:Gmail (fixture@gmail.com)"]\n[scope."apple_mail:On My Device"]\n'
+)
+
+
+def _apple_mail_entry(fixture) -> FakeEntryPoint:
+    """Entry point of the real Apple Mail plugin over the fixture store, run inline."""
+    def factory(context):
+        backend = AppleMailBackend(context, mail_root=fixture.mail_root,
+                                   accounts_db=fixture.accounts_db)
+        backend.capabilities = {**AppleMailBackend.capabilities, "execution": "direct"}
+        return backend
+    factory.driver, factory.plugin_api = "apple_mail", PLUGIN_API
+    factory.capabilities, factory.native_order = dict(AppleMailBackend.capabilities), "numeric"
+    factory.check_compatibility = staticmethod(lambda: None)
+    return FakeEntryPoint("apple_mail", plugin=factory, version="3.0.0")
 
 
 class RecordingRunner:
@@ -484,7 +505,7 @@ class ResultTests(_ServerCase):
 
     def test_ut_mcp_05_02_error_exit_keeps_the_text_and_sets_is_error(self) -> None:
         """UT-MCP-05.02: a non-zero exit keeps the child text and sets isError."""
-        raw = '{"ok": false, "command": "search", "error": {"code": "E_USAGE"}}\n'
+        raw = '{"ok": false, "command": "search", "code": "E_USAGE"}\n'
         _, replies, _ = _session([_call("search", {"since": "1w"})], RecordingRunner(raw, 2))
         result = replies[0]["result"]
         self.assertEqual(result["content"][0]["text"], raw[:-1])
@@ -496,9 +517,9 @@ class ResultTests(_ServerCase):
             with self.subTest(raw=raw):
                 _, replies, _ = _session([_call("search", {"since": "1w"})], RecordingRunner(raw, 0))
                 payload = _tool_json(replies[0])
-                self.assertEqual(payload["error"]["code"], "E_INTERNAL")
-                self.assertEqual(payload["error"]["message"], "the command did not write a JSON object")
-                self.assertEqual(payload["error"]["hint"], "run `mailquery doctor` and check the mailquery log")
+                self.assertEqual(payload["code"], "E_INTERNAL")
+                self.assertEqual(payload["errors"], ["core [E_INTERNAL]: the command did not write a JSON object"])
+                self.assertEqual(payload["hint"], "run `mailquery doctor` and check the mailquery log")
                 self.assertEqual(payload["command"], "search")
                 self.assertTrue(replies[0]["result"]["isError"])
 
@@ -510,7 +531,7 @@ class ResultTests(_ServerCase):
 
         with self.assertLogs("mailquery.mcp", level="INFO") as captured:
             _, replies, _ = _session([_call("search", {"since": "1w"})], FailingRunner())
-        self.assertEqual(_tool_json(replies[0])["error"]["code"], "E_INTERNAL")
+        self.assertEqual(_tool_json(replies[0])["code"], "E_INTERNAL")
         self.assertTrue(replies[0]["result"]["isError"])
         self.assertTrue(any("event=call tool=search" in line for line in captured.output))
 
@@ -522,7 +543,7 @@ class ResultTests(_ServerCase):
         _, replies, _ = _session(
             [_call("search", {"since": "1w"}, 1), _call("search", {"since": "1w"}, 2)], runner
         )
-        self.assertEqual(_tool_json(replies[0])["error"]["code"], "E_INTERNAL")
+        self.assertEqual(_tool_json(replies[0])["code"], "E_INTERNAL")
         self.assertFalse(replies[1]["result"]["isError"])
 
     def test_ut_mcp_05_06_internal_json_has_the_cli_format(self) -> None:
@@ -530,16 +551,12 @@ class ResultTests(_ServerCase):
         _, replies, _ = _session([_call("attachment", {"uid": "apple_mail:1"})], RecordingRunner("", 0))
         text = _tool_text(replies[0])
         expected = json.dumps(
-            MailqueryError(
-                "E_INTERNAL",
-                "the command did not write a JSON object",
-                "run `mailquery doctor` and check the mailquery log",
-            ).to_payload("attachment"),
-            ensure_ascii=False,
-            separators=(",", ":"),
+            MailqueryError("E_INTERNAL", "the command did not write a JSON object",
+                           "run `mailquery doctor` and check the mailquery log").to_payload("attachment"),
+            ensure_ascii=False, separators=(",", ":"),
         )
         self.assertEqual(text, expected)
-        self.assertEqual(list(json.loads(text)), ["ok", "command", "error"])
+        self.assertEqual(list(json.loads(text)), ["ok", "command", "code", "errors", "hint"])
 
     def test_ut_mcp_05_07_real_runner_launches_without_shell(self) -> None:
         """UT-MCP-05.07: subprocess.run gets no shell, empty stdin, captured stdout and discarded stderr."""
@@ -554,7 +571,7 @@ class ResultTests(_ServerCase):
         self.assertIs(kwargs["stdout"], subprocess.PIPE)
         self.assertIs(kwargs["stderr"], subprocess.DEVNULL)
         self.assertEqual(kwargs["cwd"], os.getcwd())
-        self.assertEqual(kwargs["env"], dict(os.environ))
+        self.assertEqual(kwargs["env"], {**os.environ, "MAILQUERY_CALLER": "mcp"})
         self.assertEqual(outcome.exit_code, 0)
 
 
@@ -566,9 +583,9 @@ class ValidationTests(_ServerCase):
         runner = RecordingRunner()
         _, replies, _ = _session([_call("search", {"bogus": 1})], runner)
         payload = _tool_json(replies[0])
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
+        self.assertEqual(payload["code"], "E_USAGE")
         self.assertEqual(payload["command"], "search")
-        self.assertIn("bogus", payload["error"]["hint"])
+        self.assertIn("bogus", payload["hint"])
         self.assertTrue(replies[0]["result"]["isError"])
         self.assertEqual(runner.calls, [])
 
@@ -584,8 +601,8 @@ class ValidationTests(_ServerCase):
                 runner = RecordingRunner()
                 _, replies, _ = _session([_call(tool, arguments)], runner)
                 payload = _tool_json(replies[0])
-                self.assertEqual(payload["error"]["code"], "E_USAGE")
-                self.assertTrue(payload["error"]["hint"])
+                self.assertEqual(payload["code"], "E_USAGE")
+                self.assertTrue(payload["hint"])
                 self.assertEqual(runner.calls, [])
 
     def test_ut_mcp_06_03_missing_uid_is_usage(self) -> None:
@@ -595,8 +612,8 @@ class ValidationTests(_ServerCase):
                 runner = RecordingRunner()
                 _, replies, _ = _session([_call(tool, {})], runner)
                 payload = _tool_json(replies[0])
-                self.assertEqual(payload["error"]["code"], "E_USAGE")
-                self.assertIn("uid", payload["error"]["hint"])
+                self.assertEqual(payload["code"], "E_USAGE")
+                self.assertIn("uid", payload["hint"])
                 self.assertEqual(runner.calls, [])
 
     def test_ut_mcp_06_04_show_native_id_is_rejected(self) -> None:
@@ -605,30 +622,28 @@ class ValidationTests(_ServerCase):
         _, replies, _ = _session(
             [_call("show", {"uid": ["apple_mail:1"], "show_native_id": True})], runner
         )
-        self.assertEqual(_tool_json(replies[0])["error"]["code"], "E_USAGE")
+        self.assertEqual(_tool_json(replies[0])["code"], "E_USAGE")
         self.assertEqual(runner.calls, [])
 
     def test_ut_mcp_06_05_nul_character_is_rejected(self) -> None:
         """UT-MCP-06.05: a value with NUL ⇒ E_USAGE without a child."""
         runner = RecordingRunner()
         _, replies, _ = _session([_call("search", {"since": "1w\x00"})], runner)
-        self.assertEqual(_tool_json(replies[0])["error"]["code"], "E_USAGE")
+        self.assertEqual(_tool_json(replies[0])["code"], "E_USAGE")
         self.assertEqual(runner.calls, [])
 
     def test_ut_mcp_06_06_argv_over_the_platform_limit_is_rejected(self) -> None:
         """UT-MCP-06.06: an argv above the platform limit ⇒ E_USAGE without a child."""
-        limit = 32_767 if sys.platform == "win32" else mcp_server._arg_max()
-        cases = (
-            ("search", {"since": "x" * (limit + 1_000_000)}),
-            ("show", {"uid": ["u" * (limit + 1_000_000)]}),
-        )
+        limit = _platform.command_line_limit()
+        cases = (("search", {"since": "x" * (limit + 1_000_000)}),
+                 ("show", {"uid": ["u" * (limit + 1_000_000)]}))
         for tool, arguments in cases:
             with self.subTest(tool=tool):
                 runner = RecordingRunner()
                 _, replies, _ = _session([_call(tool, arguments)], runner)
                 payload = _tool_json(replies[0])
-                self.assertEqual(payload["error"]["code"], "E_USAGE")
-                self.assertIn("uid" if tool == "show" else "since", payload["error"]["hint"])
+                self.assertEqual(payload["code"], "E_USAGE")
+                self.assertIn("uid" if tool == "show" else "since", payload["hint"])
                 self.assertEqual(runner.calls, [])
 
     def test_ut_mcp_06_07_unknown_tool_is_32602(self) -> None:
@@ -641,8 +656,8 @@ class ValidationTests(_ServerCase):
         _, replies, _ = _session([_call("search", {"bogus": 1})])
         text = _tool_text(replies[0])
         parsed = json.loads(text)
-        self.assertEqual(list(parsed), ["ok", "command", "error"])
-        self.assertEqual(list(parsed["error"]), ["code", "message", "hint"])
+        self.assertEqual(list(parsed), ["ok", "command", "code", "errors", "hint"])
+        self.assertEqual(parsed["errors"], ["core [E_USAGE]: unknown parameter 'bogus'"])
         self.assertEqual(
             text, json.dumps(parsed, ensure_ascii=False, separators=(",", ":"))
         )
@@ -771,12 +786,12 @@ class ConversationToolsTests(_ServerCase):
     HEX = 918_273_645
 
     def setUp(self) -> None:
-        from tests.fixtures.make_fixtures import DEFAULT_CONFIG, build_store, write_config
+        from tests.fixtures.make_fixtures import build_store, write_config
 
         self.fx = build_store()
         self.addCleanup(self.fx.cleanup)
         self.addCleanup(_close_mailquery_log_handlers)
-        write_config(self.fx.home, DEFAULT_CONFIG)
+        write_config(self.fx.home, _APPLE_MAIL_CONFIG)
         connection = sqlite3.connect(self.fx.envelope_index)
         try:
             for uid in (2714, 79658):
@@ -956,10 +971,10 @@ class RealServerTests(_ProcessCase):
         self.assertEqual(len(self.request(proc, 2, "tools/list")["result"]["tools"]), 6)
         reply = self.call(proc, "search", {"since": "1w"}, 3)
         self.assertTrue(reply["result"]["isError"])
-        self.assertEqual(self.tool_payload(reply)["error"]["code"], "E_CONFIG_INVALID")
+        self.assertEqual(self.tool_payload(reply)["code"], "E_CONFIG_INVALID")
         _write_config(self.home, "")
         reply = self.call(proc, "search", {"since": "1w"}, 4)
-        self.assertNotEqual(self.tool_payload(reply)["error"]["code"], "E_CONFIG_INVALID")
+        self.assertNotEqual(self.tool_payload(reply).get("code"), "E_CONFIG_INVALID")
         self.assertEqual(self.stop(proc)[0], 0)
 
     def test_ut_mcp_09_03_real_executor_matches_the_cli(self) -> None:
@@ -1024,10 +1039,10 @@ class RealServerTests(_ProcessCase):
         reply = self.call(proc, "attachment", {"uid": "apple_mail:1", "index": 1, "all": True}, 2)
         self.assertTrue(reply["result"]["isError"])
         observed = self.tool_payload(reply)
-        self.assertEqual(observed["error"]["code"], "E_USAGE")
+        self.assertEqual(observed["code"], "E_USAGE")
         direct = self.run_cli("attachment", "apple_mail:1", "--index", "1", "--all")
         expected = json.loads(direct.stdout)
-        self.assertEqual(observed["error"], expected["error"])
+        self.assertEqual(observed, expected)
         self.assertEqual(self.stop(proc)[0], 0)
 
     def test_ut_mcp_09_07_two_servers_share_the_same_home(self) -> None:
@@ -1208,15 +1223,10 @@ class _FixtureCliRunner:
         self.calls.append(list(argv))
         stdout = io.StringIO()
         started = time.perf_counter()
-        with mock.patch.object(sys, "stdout", stdout), mock.patch.object(
-            sys, "stderr", io.StringIO()
-        ):
-            code = cli_mod.main(
-                list(argv[4:]),
-                home=self.fixture.home,
-                mail_root=self.fixture.mail_root,
-                accounts_db=self.fixture.accounts_db,
-            )
+        registry = BackendRegistry(entry_points=[_apple_mail_entry(self.fixture)])
+        with mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry), \
+                mock.patch.object(sys, "stdout", stdout), mock.patch.object(sys, "stderr", io.StringIO()):
+            code = cli_mod.main(list(argv[4:]), home=self.fixture.home)
         return ToolOutcome(stdout.getvalue(), code, int((time.perf_counter() - started) * 1000))
 
 
@@ -1246,12 +1256,12 @@ class LockBusyCallTests(_ServerCase):
     """UT-MCP-13.01 — a call waits for the lock exactly as its command does."""
 
     def setUp(self) -> None:
-        from tests.fixtures.make_fixtures import DEFAULT_CONFIG, build_store, write_config
+        from tests.fixtures.make_fixtures import build_store, write_config
 
         self.fx = build_store()
         self.addCleanup(self.fx.cleanup)
         self.addCleanup(_close_mailquery_log_handlers)
-        write_config(self.fx.home, DEFAULT_CONFIG)
+        write_config(self.fx.home, _APPLE_MAIL_CONFIG)
 
     def hold_lock(self, seconds: float) -> float:
         """Hold the run lock from another process; return the ``perf_counter`` time it confirmed."""
@@ -1321,9 +1331,9 @@ class LockConfigServerTests(_ProcessCase):
         self.assertEqual(len(self.request(proc, 2, "tools/list")["result"]["tools"]), 6)
         reply = self.call(proc, "search", {"since": "1w"}, 3)
         self.assertTrue(reply["result"]["isError"])
-        error = self.tool_payload(reply)["error"]
-        self.assertEqual(error["code"], "E_CONFIG_INVALID")
-        self.assertIn("0..10", error["hint"])
+        payload = self.tool_payload(reply)
+        self.assertEqual(payload["code"], "E_CONFIG_INVALID")
+        self.assertIn("0..10", payload["hint"])
         self.assertEqual(self.stop(proc)[0], 0)
 
 
@@ -1359,24 +1369,21 @@ class ShowUidArrayTests(_ServerCase):
                 runner = RecordingRunner()
                 _, replies, _ = _session([_call("show", arguments)], runner)
                 payload = _tool_json(replies[0])
-                self.assertEqual(payload["error"]["code"], "E_USAGE")
+                self.assertEqual(payload["code"], "E_USAGE")
                 self.assertEqual(payload["command"], "show")
-                self.assertIn("uid", payload["error"]["hint"])
+                self.assertIn("uid", payload["hint"])
                 self.assertIs(replies[0]["result"]["isError"], True)
                 self.assertEqual(runner.calls, [])
 
     def test_ut_mcp_15_04_a_wrong_type_is_usage_without_a_child(self) -> None:
         """UT-MCP-15.04: a string for ``show`` and an array for ``attachment`` are type errors."""
-        for tool, arguments in (
-            ("show", {"uid": "A"}),
-            ("attachment", {"uid": ["A"]}),
-        ):
+        for tool, arguments in (("show", {"uid": "A"}), ("attachment", {"uid": ["A"]})):
             with self.subTest(tool=tool):
                 runner = RecordingRunner()
                 _, replies, _ = _session([_call(tool, arguments)], runner)
                 payload = _tool_json(replies[0])
-                self.assertEqual(payload["error"]["code"], "E_USAGE")
-                self.assertIn("uid", payload["error"]["hint"])
+                self.assertEqual(payload["code"], "E_USAGE")
+                self.assertIn("uid", payload["hint"])
                 self.assertEqual(runner.calls, [])
 
     def test_ut_mcp_15_05_a_dash_element_reaches_the_child(self) -> None:
@@ -1388,7 +1395,7 @@ class ShowUidArrayTests(_ServerCase):
         runner = RecordingRunner()
         _, replies, _ = _session([_call("show", {"uid": ["a\u0000b"]})], runner)
         payload = _tool_json(replies[0])
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
+        self.assertEqual(payload["code"], "E_USAGE")
         self.assertEqual(runner.calls, [])
 
     def test_ut_mcp_15_07_the_real_executor_returns_the_cli_error(self) -> None:
@@ -1400,7 +1407,7 @@ class ShowUidArrayTests(_ServerCase):
             home = Path(tmp) / "home"
             home.mkdir(parents=True)
             (home / "config.toml").write_text(
-                '[scope."nobody@example.com"]\n', encoding="utf-8"
+                '[scope."apple_mail:nobody@example.com"]\n', encoding="utf-8"
             )
             stdout, stderr = io.StringIO(), io.StringIO()
             with (
@@ -1411,10 +1418,8 @@ class ShowUidArrayTests(_ServerCase):
                 code = cli_mod.main(argv, home=home)
         self.assertEqual(code, 2, stderr.getvalue())
         payload = json.loads(stdout.getvalue())
-        self.assertEqual(
-            payload["error"]["message"], "show accepts at most 50 uids, got 51"
-        )
-        self.assertEqual(payload["error"]["hint"], "split the uids into several calls")
+        self.assertEqual(payload["errors"], ["core [E_USAGE]: show accepts at most 50 uids, got 51"])
+        self.assertEqual(payload["hint"], "split the uids into several calls")
         self.assertFalse((home / "logs").exists())
 
 
@@ -1465,7 +1470,7 @@ class KeepQuotedParameterTests(_ServerCase):
         runner = RecordingRunner()
         _, replies, _ = _session([_call("search", {"since": "1w", "keep_quoted": "yes"})], runner)
         payload = _tool_json(replies[0])
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
+        self.assertEqual(payload["code"], "E_USAGE")
         self.assertTrue(replies[0]["result"]["isError"])
         self.assertEqual(runner.calls, [])
 
@@ -1480,12 +1485,12 @@ class CompactOutputTests(_ServerCase):
     TOOLS = ("search", "new", "show", "attachment", "mailboxes", "doctor")
 
     def setUp(self) -> None:
-        from tests.fixtures.make_fixtures import DEFAULT_CONFIG, build_store, write_config
+        from tests.fixtures.make_fixtures import build_store, write_config
 
         self.fx = build_store()
         self.addCleanup(self.fx.cleanup)
         self.addCleanup(_close_mailquery_log_handlers)
-        write_config(self.fx.home, DEFAULT_CONFIG)
+        write_config(self.fx.home, _APPLE_MAIL_CONFIG)
 
     def compact_object(self, text: str) -> dict:
         """Parse ``text`` and check that it is the compact serialization of the object."""
@@ -1520,7 +1525,7 @@ class CompactOutputTests(_ServerCase):
         result = replies[0]["result"]
         self.assertIs(result["isError"], True)
         payload = self.compact_object(_tool_text(replies[0]))
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
+        self.assertEqual(payload["code"], "E_USAGE")
         self.assertEqual(payload["command"], "search")
         self.assertEqual(runner.calls, [])
 
@@ -1549,8 +1554,8 @@ class CompactOutputTests(_ServerCase):
         calls = {
             "search": {"since": "1w"},
             "new": {"peek": True},
-            "show": {"uid": ["2714"]},
-            "attachment": {"uid": "2714", "index": 1},
+            "show": {"uid": ["apple_mail:2714"]},
+            "attachment": {"uid": "apple_mail:2714", "index": 1},
             "mailboxes": {},
             "doctor": {},
         }
@@ -1568,17 +1573,12 @@ class CompactOutputTests(_ServerCase):
         result = replies[0]["result"]
         self.assertIs(result["isError"], True)
         payload = self.compact_object(_tool_text(replies[0]))
-        self.assertEqual(payload["error"]["code"], "E_BAD_TIME")
+        self.assertEqual(payload["code"], "E_BAD_TIME")
         expected = io.StringIO()
         with mock.patch.object(sys, "stdout", expected), mock.patch.object(
             sys, "stderr", io.StringIO()
         ):
-            cli_mod.main(
-                ["--compact", "search", "--since=bogus"],
-                home=self.fx.home,
-                mail_root=self.fx.mail_root,
-                accounts_db=self.fx.accounts_db,
-            )
+            cli_mod.main(["--compact", "search", "--since=bogus"], home=self.fx.home)
         self.assertEqual(_tool_text(replies[0]), expected.getvalue()[:-1])
 
     def test_ut_mcp_17_05_the_real_subprocess_runner_delivers_compact_json(self) -> None:
@@ -1633,21 +1633,18 @@ class CompactOutputTests(_ServerCase):
         usage = replies[0]["result"]
         self.assertIs(usage["isError"], True)
         usage_payload = self.compact_object(_tool_text(replies[0]))
-        self.assertEqual(usage_payload["error"]["code"], "E_USAGE")
-        self.assertEqual(list(usage_payload), ["ok", "command", "error"])
+        self.assertEqual(usage_payload["code"], "E_USAGE")
+        self.assertEqual(list(usage_payload), ["ok", "command", "code", "errors", "hint"])
 
         _, replies, _ = _session([_call("search", {"since": "1w"})], RecordingRunner("not json", 0))
         internal = replies[0]["result"]
         self.assertIs(internal["isError"], True)
         internal_payload = self.compact_object(_tool_text(replies[0]))
-        self.assertEqual(internal_payload["error"]["code"], "E_INTERNAL")
+        self.assertEqual(internal_payload["code"], "E_INTERNAL")
 
     def test_ut_mcp_17_06_attachment_uid_errors_are_compact(self) -> None:
         """UT-MCP-17.06 (AC-108, AC-109): the attachment uid errors are one compact line."""
-        cases = (
-            ("not-a-uid", "E_USAGE"),
-            ("unknown_driver:1", "E_DRIVER_UNKNOWN"),
-        )
+        cases = (("not-a-uid", "E_USAGE"), ("unknown_driver:1", "E_DRIVER_UNKNOWN"))
         for uid, expected in cases:
             with self.subTest(uid=uid):
                 runner = _FixtureCliRunner(self.fx)
@@ -1658,7 +1655,7 @@ class CompactOutputTests(_ServerCase):
                 self.assertIs(result["isError"], True)
                 payload = self.compact_object(_tool_text(replies[0]))
                 self.assertEqual(payload["command"], "attachment")
-                self.assertEqual(payload["error"]["code"], expected)
+                self.assertEqual(payload["code"], expected)
 
 
 # --------------------------------------------------------------------------- #
@@ -1760,12 +1757,12 @@ class MaxBytesParameterTests(_ProcessCase):
                     text = _tool_text(replies[0])
                     self.assertNotIn("\n", text)
                     payload = json.loads(text)
-                    self.assertEqual(payload["error"]["code"], "E_USAGE")
+                    self.assertEqual(payload["code"], "E_USAGE")
                     self.assertEqual(
                         text,
                         json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
                     )
-                    self.assertIn("max_bytes", payload["error"]["hint"])
+                    self.assertIn("max_bytes", payload["hint"])
 
     def test_ut_mcp_18_03_the_real_server_caps_the_compact_text(self) -> None:
         """UT-MCP-18.03: a real ``tools/call`` returns ``≤ N − 1`` bytes and rows ``≥`` the CLI."""
@@ -1876,8 +1873,8 @@ class ExclusionParameterTests(_ServerCase):
                 self.assertEqual(runner.calls, [])
                 self.assertIs(replies[0]["result"]["isError"], True)
                 payload = json.loads(_tool_text(replies[0]))
-                self.assertEqual(payload["error"]["code"], "E_USAGE")
-                self.assertEqual(payload["error"]["message"], f"unknown parameter {name!r}")
+                self.assertEqual(payload["code"], "E_USAGE")
+                self.assertEqual(payload["errors"][0], f"core [E_USAGE]: unknown parameter {name!r}")
 
     def test_ut_mcp_19_03_calls_become_the_equivalent_cli_options(self) -> None:
         """UT-MCP-19.03: search calls with exclusions become the CLI options; a wrong type is E_USAGE."""
@@ -1899,19 +1896,19 @@ class ExclusionParameterTests(_ServerCase):
                 self.assertEqual(runner.calls, [])
                 self.assertIs(replies[0]["result"]["isError"], True)
                 payload = json.loads(_tool_text(replies[0]))
-                self.assertEqual(payload["error"]["code"], "E_USAGE")
+                self.assertEqual(payload["code"], "E_USAGE")
 
 
 class RequiredSinceTests(_ServerCase):
     """UT-MCP-20: ``since`` is mandatory in the MCP ``search`` tool (AC-127)."""
 
     def setUp(self) -> None:
-        from tests.fixtures.make_fixtures import DEFAULT_CONFIG, build_store, write_config
+        from tests.fixtures.make_fixtures import build_store, write_config
 
         self.fx = build_store()
         self.addCleanup(self.fx.cleanup)
         self.addCleanup(_close_mailquery_log_handlers)
-        write_config(self.fx.home, DEFAULT_CONFIG)
+        write_config(self.fx.home, _APPLE_MAIL_CONFIG)
         self.runner = _FixtureCliRunner(self.fx)
 
     def test_ut_mcp_20_01_since_is_required_in_the_search_schema(self) -> None:
@@ -1939,9 +1936,9 @@ class RequiredSinceTests(_ServerCase):
         _, replies, raw = _session([_call("search", {})], runner)
         self.assert_single_line(raw)
         payload = _tool_json(replies[0])
-        self.assertEqual(payload["error"]["code"], "E_USAGE")
-        self.assertEqual(payload["error"]["message"], "the since parameter is required")
-        self.assertIn("since", payload["error"]["hint"])
+        self.assertEqual(payload["code"], "E_USAGE")
+        self.assertEqual(payload["errors"], ["core [E_USAGE]: the since parameter is required"])
+        self.assertIn("since", payload["hint"])
         self.assertIs(replies[0]["result"]["isError"], True)
         self.assertEqual(runner.calls, [])
 
@@ -1950,7 +1947,7 @@ class RequiredSinceTests(_ServerCase):
         _, replies, raw = _session([_call("search", {"since": "2000-01-01"})], self.runner)
         self.assert_single_line(raw)
         payload = _tool_json(replies[0])
-        self.assertEqual(payload["error"]["code"], "E_TIME_OUT_OF_RANGE")
+        self.assertEqual(payload["code"], "E_TIME_OUT_OF_RANGE")
         self.assertIs(replies[0]["result"]["isError"], True)
         self.assertEqual(
             self.runner.calls,

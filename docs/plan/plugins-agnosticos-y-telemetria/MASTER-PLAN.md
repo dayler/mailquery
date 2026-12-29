@@ -1,8 +1,8 @@
 # Plan — Arquitectura orientada a plugins agnóstica del SO y telemetría local de desarrollo
 
 - **Especificaciones (UCs):**
-  1. `docs/changes/arquitectura-plugins-agnostica.md` (`aprobado`, sin dependencias, `RF-112…RF-118`, `RNF-23`, `ADR-59…ADR-61`, `AC-179…AC-190`, pre-release `3.0.0a9`).
-  2. `docs/changes/telemetria-desarrollo.md` (`aprobado`, depende de `arquitectura-plugins-agnostica`, `RF-119`, `RF-120`, `RNF-24`, `ADR-62`, `AC-191…AC-196`, sin cambio de versión).
+  1. `docs/changes/arquitectura-plugins-agnostica.md` (`conciliado (2026-12-29)`, sin dependencias, `RF-112…RF-118`, `RNF-23`, `ADR-59…ADR-61`, `AC-179…AC-190`, pre-release `3.0.0a9`).
+  2. `docs/changes/telemetria-desarrollo.md` (`conciliado (2026-12-29)`, depende de `arquitectura-plugins-agnostica`, `RF-119`, `RF-120`, `RNF-24`, `ADR-62`, `AC-191…AC-196`, sin cambio de versión).
 - **Rama de unidad:** `feature/plugins-agnosticos-y-telemetria`, creada desde `develop` (commit base de planificación: `3b5b5f2`; línea base de suite: `Ran 2333 tests, OK (skipped=9)`).
 - **Archivos del plan:** reglas de subagentes en [REGLAS.md](REGLAS.md); trazabilidad en [TRAZABILIDAD.md](TRAZABILIDAD.md); decisiones, riesgos y respuestas del dueño en [DECISIONES.md](DECISIONES.md); bitácora de ejecución en [BITACORA.md](BITACORA.md); evidencia en `evidencia/M<NN>.md`; notas de handoff y propuestas en `work/`.
 
@@ -10,7 +10,7 @@
 
 - **Veredicto del plan:** ready (fecha 2026-12-28, revisiones en esta corrida: 1 — 1 inicial + 0 revalidaciones; 0 bloqueantes, 0 preguntas; 2 no bloqueantes corregidos)
 - **Aprobación:** aprobado por Ariel Dayler Salazar Hinojosa el 2026-12-28 (`/mplan --approve`)
-- **Veredicto de implementación:** no verificado (fecha —, revisiones —)
+- **Veredicto de implementación:** verificado (fecha 2026-12-29; Pass A + Pass B integrales sobre el diff acumulado; Pass A block D-11 resuelto con fix `ff5937e`, Pass B approve; suite 2613 OK, cov 93.1 %, packaging 38/38 sin skip)
 
 ## Preguntas sin resolver
 
@@ -18,7 +18,7 @@ Ninguna.
 
 ## Leyenda
 
-⚪ pendiente · 🟡 en progreso · 🟢 hecho · 🔴 bloqueado
+⚪ pendiente · 🟡 en progreso · 🟢 hecho · 🔴 bloqueado · ✅ hecho e integrado en el lote
 
 ## Milestones
 
@@ -26,29 +26,31 @@ Ninguna.
 
 | Milestone | UC que completa | Estado | Depende de | ACs | Oleada | Lote |
 |---|---|---|---|---|---|---|
-| [M01 — Primitivas de plataforma, errores planos y warnings extensibles](M01-plataforma-errores-warnings.md) | — (UC 1) | ⚪ | — | AC-179, AC-186, AC-187 | 1 | 1 |
-| [M02 — Superficie ampliada `mailquery.plugins` y protocolo `backends/base.py`](M02-plugins-api-base.md) | — (UC 1) | ⚪ | M01 | AC-181, AC-186, AC-187 | 2 | 1 |
-| [M03 — `uid` prefijado, `state.json` `schema: 3` y `logging_setup` con `_platform.py`](M03-uid-state-logging.md) | — (UC 1) | ⚪ | M01 | AC-179, AC-185 | 2 | 1 |
-| [M04 — Registro dinámico de entry points y migración a `_platform.py`](M04-registry-platform.md) | — (UC 1) | ⚪ | M02 | AC-182, AC-188, AC-189 | 3 | 1 |
-| [M05 — Módulos base del plugin `apple_mail` (`store`, `emlx`, `accounts`)](M05-apple-mail-modulos.md) | — (UC 1) | ⚪ | M04 | AC-180, AC-187 | 4 | 2 |
-| [M06 — `AppleMailBackend`, retirada de legados y tests de `apple_mail`](M06-apple-mail-backend.md) | — (UC 1) | ⚪ | M05 | AC-180, AC-187 | 5 | 2 |
-| [M07 — Módulos base del plugin `outlook` (COM y auxiliares)](M07-outlook-modulos.md) | — (UC 1) | ⚪ | M04 | AC-180, AC-187 | 4 | 2 |
-| [M08 — `OutlookBackend`, retirada de legados y tests de `outlook`](M08-outlook-backend.md) | — (UC 1) | ⚪ | M07 | AC-180, AC-187 | 5 | 2 |
-| [M09 — Empaquetado y configuración con prefijo `<driver>:` obligatorio](M09-packaging-config.md) | — (UC 1) | ⚪ | M03, M06, M08 | AC-180, AC-185 | 6 | 3 |
-| [M10 — `config_cli`, `init_wizard` y `mailboxes_text` sin backend nativo](M10-config-cli-init-mailboxes.md) | — (UC 1) | ⚪ | M09 | AC-185, AC-188 | 7 | 3 |
-| [M11 — Motor de consultas (`search_plugins`, `search`, `output`): degradación parcial, `body_html` y `cursors`](M11-search-degradacion-cursors.md) | — (UC 1) | ⚪ | M03, M09 | AC-181, AC-182, AC-183, AC-185, AC-187, AC-188 | 7 | 3 |
-| [M12 — Motor de adjuntos (`attachments/engine.py`) y tests de plugins de adjuntos](M12-attachments-search-tests.md) | — (UC 1) | ⚪ | M11 | AC-181, AC-183, AC-188 | 8 | 3 |
-| [M13 — CLI (`cli_doctor`, `cli`, `cli_help`), retirada de shims, `doctor` y `--version`](M13-cli-doctor-version.md) | — (UC 1) | ⚪ | M10, M12 | AC-179, AC-181, AC-183, AC-184, AC-185, AC-186, AC-188, AC-189 | 9 | 4 |
-| [M14a — `mcp_server.py` y tests de MCP](M14a-mcp-server.md) | — (UC 1) | ⚪ | M13 | AC-183, AC-186, AC-188 | 10 | 4 |
-| [M14b — Sincronización de tests de integración, contenido, harness y humo](M14b-integration-smoke-tests.md) | — (UC 1) | ⚪ | M13 | AC-183, AC-186, AC-188 | 10 | 4 |
-| [M15a — Migración de tests legados de plugins, backends, Outlook y UID](M15a-legacy-tests-backends-outlook.md) | — (UC 1) | ⚪ | M13 | AC-180, AC-185, AC-186, AC-188 | 10 | 4 |
-| [M15b — Migración de tests legados de configuración, `init`, `mailboxes` y campos](M15b-legacy-tests-config-mailboxes.md) | — (UC 1) | ⚪ | M13 | AC-185, AC-186, AC-188 | 10 | 4 |
-| [M15c — Migración de tests legados de búsqueda, `group_count` y multidriver](M15c-legacy-tests-search.md) | — (UC 1) | ⚪ | M13 | AC-185, AC-186, AC-188 | 10 | 4 |
-| [M15d — Migración de tests legados de adjuntos y warnings](M15d-legacy-tests-attachments-warnings.md) | — (UC 1) | ⚪ | M13 | AC-186, AC-188 | 10 | 4 |
-| [M15e — Migración de tests legados de CLI, `logging` y `state`](M15e-legacy-tests-cli-logging-state.md) | — (UC 1) | ⚪ | M13 | AC-179, AC-185, AC-186, AC-188 | 10 | 4 |
-| [M16 — Test AST arquitectónico, `3.0.0a9`, documentos consumidores y scripts (UC 1)](M16-ast-version-docs-uc1.md) | `arquitectura-plugins-agnostica` | ⚪ | M14a, M14b, M15a–M15e | AC-179, AC-180, AC-190 | 11 | 4 |
-| [M17 — Configuración `[runtime.telemetry]` y módulo `src/mailquery/telemetry.py`](M17-telemetry-config-core.md) | — (UC 2) | ⚪ | M16 | AC-192, AC-193, AC-194 | 12 | 5 |
-| [M18 — Cableado perezoso en CLI/MCP, AST y documentos de telemetría (UC 2)](M18-telemetry-wiring-docs-uc2.md) | `telemetria-desarrollo` | ⚪ | M17 | AC-191, AC-192, AC-193, AC-194, AC-195, AC-196 | 13 | 5 |
+| [M01 — Primitivas de plataforma, errores planos y warnings extensibles](M01-plataforma-errores-warnings.md) | — (UC 1) | ✅ | — | AC-179, AC-186, AC-187 | 1 | 1 |
+| [M02 — Superficie ampliada `mailquery.plugins` y protocolo `backends/base.py`](M02-plugins-api-base.md) | — (UC 1) | ✅ | M01 | AC-181, AC-186, AC-187 | 2 | 1 |
+| [M03 — `uid` prefijado, `state.json` `schema: 3` y `logging_setup` con `_platform.py`](M03-uid-state-logging.md) | — (UC 1) | ✅ | M01 | AC-179, AC-185 | 2 | 1 |
+| [M04 — Registro dinámico de entry points y migración a `_platform.py`](M04-registry-platform.md) | — (UC 1) | ✅ | M02 | AC-182, AC-188, AC-189 | 3 | 1 |
+| [M05 — Módulos base del plugin `apple_mail` (`store`, `emlx`, `accounts`)](M05-apple-mail-modulos.md) | — (UC 1) | ✅ | M04 | AC-180, AC-187 | 4 | 2 |
+| [M06 — `AppleMailBackend`, retirada de legados y tests de `apple_mail`](M06-apple-mail-backend.md) | — (UC 1) | ✅ | M05 | AC-180, AC-187 | 5 | 2 |
+| [M07 — Módulos base del plugin `outlook` (COM y auxiliares)](M07-outlook-modulos.md) | — (UC 1) | ✅ | M04 | AC-180, AC-187 | 4 | 2 |
+| [M08 — `OutlookBackend`, retirada de legados y tests de `outlook`](M08-outlook-backend.md) | — (UC 1) | ✅ | M07 | AC-180, AC-187 | 5 | 2 |
+| [M09 — Empaquetado y configuración con prefijo `<driver>:` obligatorio](M09-packaging-config.md) | — (UC 1) | ✅ | M03, M06, M08 | AC-180, AC-185 | 6 | 3 |
+| [M10 — `config_cli`, `init_wizard` y `mailboxes_text` sin backend nativo](M10-config-cli-init-mailboxes.md) | — (UC 1) | ✅ | M09 | AC-185, AC-188 | 7 | 3 |
+| [M11 — Motor de consultas (`search_plugins`, `search`, `output`): degradación parcial, `body_html` y `cursors`](M11-search-degradacion-cursors.md) | — (UC 1) | ✅ | M03, M09 | AC-181, AC-182, AC-183, AC-185, AC-187, AC-188 | 7 | 3 |
+| [M12 — Motor de adjuntos (`attachments/engine.py`) y tests de plugins de adjuntos](M12-attachments-search-tests.md) | — (UC 1) | ✅ | M11 | AC-181, AC-183, AC-188 | 8 | 3 |
+| [M13 — CLI (`cli_doctor`, `cli`, `cli_help`), retirada de shims, `doctor` y `--version`](M13-cli-doctor-version.md) | — (UC 1) | ✅ | M10, M12 | AC-179, AC-181, AC-183, AC-184, AC-185, AC-186, AC-188, AC-189 | 9 | 4 |
+| [M14a — `mcp_server.py` y tests de MCP](M14a-mcp-server.md) | — (UC 1) | ✅ | M13 | AC-183, AC-186, AC-188 | 10 | 4 |
+| [M14b — Sincronización de tests de integración, contenido, harness y humo](M14b-integration-smoke-tests.md) | — (UC 1) | ✅ | M13 | AC-183, AC-186, AC-188 | 10 | 4 |
+| [M15a — Migración de tests legados de plugins, backends, Outlook y UID](M15a-legacy-tests-backends-outlook.md) | — (UC 1) | ✅ | M13 | AC-180, AC-185, AC-186, AC-188 | 10 | 4 |
+| [M15b — Migración de tests legados de configuración, `init`, `mailboxes` y campos](M15b-legacy-tests-config-mailboxes.md) | — (UC 1) | ✅ | M13 | AC-185, AC-186, AC-188 | 10 | 4 |
+| [M15c — Migración de tests legados de búsqueda, `group_count` y multidriver](M15c-legacy-tests-search.md) | — (UC 1) | ✅ | M13 | AC-185, AC-186, AC-188 | 10 | 4 |
+| [M15d — Migración de tests legados de adjuntos y warnings](M15d-legacy-tests-attachments-warnings.md) | — (UC 1) | ✅ | M13 | AC-186, AC-188 | 10 | 4 |
+| [M15e — Migración de tests legados de CLI, `logging` y `state`](M15e-legacy-tests-cli-logging-state.md) | — (UC 1) | ✅ | M13 | AC-179, AC-185, AC-186, AC-188 | 10 | 4 |
+| [M16 — Test AST arquitectónico, `3.0.0a9`, documentos consumidores y scripts (UC 1)](M16-ast-version-docs-uc1.md) | `arquitectura-plugins-agnostica` | ✅ | M14a, M14b, M15a–M15e | AC-179, AC-180, AC-190 | 11 | 4 |
+| [M17 — Configuración `[runtime.telemetry]` y módulo `src/mailquery/telemetry.py`](M17-telemetry-config-core.md) | — (UC 2) | ✅ | M16 | AC-192, AC-193, AC-194 | 12 | 5 |
+| [M18 — Cableado perezoso en CLI/MCP, AST y documentos de telemetría (UC 2)](M18-telemetry-wiring-docs-uc2.md) | `telemetria-desarrollo` | ✅ | M17 | AC-191, AC-192, AC-193, AC-194, AC-195, AC-196 | 13 | 5 |
+
+Los 23 milestones (M01–M18) están implementados e integrados en la rama de unidad `feature/plugins-agnosticos-y-telemetria` (lotes 1–5 cerrados con `--no-ff`); puertas de cierre en verde y ambas UCs `conciliado (2026-12-29)` (detalle en `BITACORA.md`).
 
 ## Dependencias y oleadas
 
@@ -137,10 +139,10 @@ graph LR
 
 | Fase | Contenido | Estado |
 |---|---|---|
-| 0 Preparación | UCs `aprobado` en `develop` (`3b5b5f2`), plan en veredicto `ready` y aprobado por el dueño (2026-12-28), sonda de infraestructura, línea base de suite (`2333 tests, OK`), rama `feature/plugins-agnosticos-y-telemetria` y rama de lote 1 | ⚪ |
-| 1 Implementación | Oleadas 1 a 13 (23 milestones: M01–M13, M14a–M14b, M15a–M15e, M16–M18) en worktrees aislados por lote | ⚪ |
-| 2 Integración | Lotes 1 a 5 integrados con `--no-ff`, verificación independiente, conciliación en orden de IDs (UC 1 y luego UC 2), PR único a `develop` con matriz verde | ⚪ |
-| 3 Cierre | Estado `conciliado` en ambas UCs, checks manuales, merge según `--merge` y limpieza de ramas temporales | ⚪ |
+| 0 Preparación | UCs `aprobado` en `develop` (`3b5b5f2`), plan en veredicto `ready` y aprobado por el dueño (2026-12-28), sonda de infraestructura, línea base de suite (`2333 tests, OK`), rama `feature/plugins-agnosticos-y-telemetria` y rama de lote 1 | ✅ |
+| 1 Implementación | Oleadas 1 a 13 (23 milestones: M01–M13, M14a–M14b, M15a–M15e, M16–M18) en worktrees aislados por lote | ✅ |
+| 2 Integración | Lotes 1 a 5 integrados con `--no-ff`, verificación independiente, conciliación en orden de IDs (UC 1 y luego UC 2), PR único a `develop` con matriz verde | 🟡 |
+| 3 Cierre | Estado `conciliado` en ambas UCs, checks manuales, merge según `--merge` y limpieza de ramas temporales | 🟡 |
 
 ## Lotes e integración
 
@@ -175,8 +177,8 @@ graph LR
 ## Protocolo de lanzamiento
 
 1. **Antes de lanzar.** Ningún milestone se lanza si el veredicto del plan no es `ready`, si «Preguntas sin resolver» no está vacía o si falta la aprobación del dueño. Antes de M01, el orquestador ejecuta la sonda de infraestructura (lista modelos autorizados y lanza un subagente trivial que devuelve un token fijo), confirma que las dependencias están en 🟢, crea/resetea el worktree `.worktrees/m<NN>` a la punta del lote y pasa el commit base y la línea base de la suite.
-2. **Contexto.** Cada subagente recibe únicamente `REGLAS.md` y su brief `M<NN>-<slug>.md` (más `work/M<NN>-handoff.md` en relanzamientos). Lee `AGENTS.md` (si no viene precargado), `REGLAS.md` y su brief enteros, y luego solo los rangos citados de la UC correspondiente y los puntos de entrada de código.
-3. **Entregables.** Commits en `feature/plugins-agnosticos-y-telemetria-m<NN>`, evidencia en `evidencia/M<NN>.md`, propuestas a documentos compartidos en `work/M<NN>-proposals.md`, nota de handoff en `work/M<NN>-handoff.md` si corresponde y mensaje final ≤ 60 líneas.
-4. **Semáforos.** El subagente actualiza únicamente las fases internas de su brief `M<NN>-<slug>.md` y propone la transición. El orquestador actualiza `MASTER-PLAN.md`, `TRAZABILIDAD.md`, `BITACORA.md`, `docs/tests/*.md` y las tablas de seguimiento de ambas UCs.
-5. **Cierre de milestone.** El orquestador verifica la telemetría del subagente con `python3 .agents/skills/mplan/scripts/session-telemetry.py --harness auto --recent 10 --fail-on-alert --call-limit 100 --context-limit 150000`, valida puertas, aplica propuestas en documentos compartidos, integra con `--no-ff`, elimina el worktree y sincroniza la bitácora.
+2. **Contexto (prompt de lanzamiento `≤ subagent-prompt-lines: 25`; plantilla base ~10–15 líneas).** Cada subagente recibe únicamente punteros a `REGLAS.md` y su brief `M<NN>-<slug>.md` (y `work/M<NN>-handoff.md` solo si existe), más deltas de 1 línea de `plan-preflight.py`. Lee `AGENTS.md` (si no viene precargado), `REGLAS.md` y su brief enteros, y luego solo los rangos citados de la UC correspondiente y los puntos de entrada de código.
+3. **Entregables.** Commits en `feature/plugins-agnosticos-y-telemetria-m<NN>`, evidencia compacta (`≤ 35` líneas) en `evidencia/M<NN>.md`, propuestas a documentos compartidos en `work/M<NN>-proposals.md`, nota de handoff en `work/M<NN>-handoff.md` si corresponde y mensaje final ≤ 60 líneas.
+4. **Semáforos.** El subagente actualiza únicamente las fases internas de su brief `M<NN>-<slug>.md` y propone la transición. El orquestador actualiza `MASTER-PLAN.md` mediante `plan-state.py set-status`/`set-phase` y registra eventos cerrados en `work/execution-log.jsonl` mediante `plan-log.py add` (commiteados tras cada merge de milestone).
+5. **Cierre de milestone y lote.** El orquestador verifica la telemetría del subagente (`session-telemetry.py`) y la puerta consolidada (`verify-milestone.py --evidence --proposals`), integra con `--no-ff`, elimina el worktree, registra `plan-log.py add` + `plan-state.py set-status` y commitea el seguimiento. Al cerrar el lote genera el brief de punteros con `prepare-scribe-brief.py`, delega en `scribe` la sincronización de documentos compartidos y `plan-log.py render --output BITACORA.md`, y audita la sesión raíz con `session-telemetry.py --orchestrator-health --cursor`.
 6. **Defectos y bloqueos.** Un defecto descubierto tras cerrar devuelve el milestone a 🟡 y se registra en `BITACORA.md`. Cualquier contradicción o cambio fuera de ámbito se devuelve al orquestador sin improvisar; las respuestas HITL se registran en `DECISIONES.md`.

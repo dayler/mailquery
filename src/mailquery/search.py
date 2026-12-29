@@ -1,10 +1,10 @@
 """Search, new-mail, show and mailboxes queries.
 
-Applies the configured scope (declared accounts only,
-INBOX always included), deduplicates by ``global_message_id`` with INBOX
-priority, bounds content scans (``--text``) and assembles the JSON message
-objects. This module renders no JSON: it returns plain dictionaries that the
-CLI wraps with ``ok``/``command``/``generated_at``.
+Applies the configured scope (declared accounts only, INBOX always included),
+deduplicates by ``dedupe_key`` with INBOX priority, bounds content scans
+(``--text``) and assembles the JSON message objects. This module renders no
+JSON: it returns plain dictionaries that the CLI wraps with
+``ok``/``command``/``generated_at``.
 
 Everything backend-specific goes through :class:`mailquery.backends.base.MailBackend`:
 this module holds no SQL and no COM, never opens a database, a
@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import re
 import time
-import dataclasses
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from functools import cmp_to_key
@@ -24,13 +23,14 @@ from typing import TYPE_CHECKING, Any, Callable, Collection, Iterable, Mapping, 
 from mailquery import config as config_module
 from mailquery import cursor as cursor_module
 from mailquery import output
+from mailquery import search_plugins
 from mailquery import uid as uid_module
 from mailquery.attachments import classify_name
 from mailquery.attachments.cache import cached_path as attachment_cached_path
-from mailquery.backends.base import ExcludedStoreError, MessageNotFound
+from mailquery.backends.base import MessageNotFound
+from mailquery.backends.registry import BackendRegistry
 from mailquery.errors import MailqueryError
-from mailquery.matches import body_snippet as _body_snippet, build_matches, stripped_body
-from mailquery.plugins import wrap_driver
+from mailquery.matches import body_snippet as _body_snippet
 from mailquery.plugins.api import call_optional_operation
 from mailquery.search_filters import (
     _content_flags,
@@ -45,19 +45,15 @@ from mailquery.search_filters import (
     matches,
     wildcard_to_regex,
 )
-from mailquery.state import Cursor, EmittedUid
+from mailquery.search_plugins import LoadedBody as _LoadedBody
+from mailquery.state import EmittedUid
+from mailquery.uid_validation import show_target
 from mailquery.warnings import assemble_search_warnings, scope_expanded_warning
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from mailquery.backends.base import AccountRow, BodyRow, MailBackend, MailboxRow
     from mailquery.config import Config
     from mailquery.state import StateStore
-
-#: Built-in drivers: their ``show`` attachment fallback predates the
-#: ``attachments`` metadata operation; the API 1 ``attachments`` call is
-#: preferred for every driver once it is implemented.
-_INTERNAL_DRIVERS = frozenset({"apple_mail", "outlook"})
-
 
 # Limits fixed by the product contract.
 SEARCH_MAX_LIMIT = SEARCH_MAX_LIMIT_BODY = 200
@@ -167,10 +163,7 @@ _ATTACHMENTS_UNAVAILABLE_WARNING = (
     "W_ATTACHMENTS_UNAVAILABLE: attachment names come from the envelope index; "
     "the message body could not be read"
 )
-FIRST_RUN_WARNING_TEMPLATE = (
-    "W_FIRST_RUN: first run: emitted the messages received in the last "
-    "{lookback} before the newest message"
-)
+FIRST_RUN_WARNING_TEMPLATE = search_plugins.FIRST_RUN_WARNING_TEMPLATE
 
 
 # --------------------------------------------------------------------------- #
@@ -333,43 +326,6 @@ def parse_relative_time(value: str, now: datetime | None = None) -> float:
 # --------------------------------------------------------------------------- #
 
 
-def _native_driver(backend: "MailBackend | None", native: str | None) -> str:
-    """Native driver name of the command (injected backend or the platform)."""
-    if native:
-        return str(native)
-    driver = _driver(backend) if backend is not None else ""
-    return driver or str(uid_module.platform_native_driver())
-
-
-def _driver_pool(
-    backend: "MailBackend | None",
-    drivers: "Mapping[str, MailBackend] | None",
-    native: str | None,
-) -> tuple[str, "dict[str, MailBackend]"]:
-    """Native driver name and every backend the caller opened for this command.
-
-    ``backend`` is the platform driver (``None`` when the config does not declare
-    it); ``drivers`` maps the other declared drivers. The order is the caller's:
-    native first, then the mapping order. Every backend is wrapped with the
-    driver-call wrapper, so all metadata operations are mapped and bounded by the
-    metadata deadline (the wrapper is idempotent: wrapping twice is a no-op).
-    """
-    native_name = _native_driver(backend, native)
-    pool: dict[str, Any] = {}
-    if backend is not None:
-        key = _driver(backend) or native_name
-        pool[key] = wrap_driver(
-            backend, driver=key, internal=key in _INTERNAL_DRIVERS
-        )
-    for name, driver_backend in (drivers or {}).items():
-        key = str(name)
-        if key not in pool:
-            pool[key] = wrap_driver(
-                driver_backend, driver=key, internal=key in _INTERNAL_DRIVERS
-            )
-    return native_name, pool
-
-
 def _scopes_by_driver(resolved: Sequence[Any]) -> "dict[str, list[Any]]":
     """Resolved scopes grouped by driver, in ``[scope]`` block order."""
     groups: dict[str, list[Any]] = {}
@@ -448,33 +404,20 @@ def _page_recipients(
     }
 
 
-def _activation_warnings(
-    backends: "Iterable[MailBackend]", excluded: Sequence[dict]
-) -> list[str]:
-    """Scope warnings of the run: excluded stores first, then labels (deduplicated)."""
-    warnings = [_store_excluded_warning(entry) for entry in excluded]
-    for backend in backends:
-        warnings.extend(_labels_warnings(backend))
-    return list(dict.fromkeys(warnings))
-
-
 def _driver_output_order(
     config: "Config",
-    native: str,
     groups: "Mapping[str, Sequence[Any]]",
     pool: "Mapping[str, MailBackend]",
 ) -> list[str]:
     """Drivers in the order their ``[scope]`` blocks first appear."""
     order: list[str] = []
     for entry in config.scopes:
-        driver = str(entry.driver or native)
+        driver = str(entry.driver)
         if driver not in order and (driver in groups or driver in pool):
             order.append(driver)
     for driver in groups:
         if driver not in order:
             order.append(driver)
-    if not config.scopes and native in pool and native not in order:
-        order.insert(0, native)
     return order
 
 
@@ -567,17 +510,14 @@ def _notify_printed_messages(
             run.backend,
             native_ids,
             driver=driver,
-            internal=driver in _INTERNAL_DRIVERS,
         )
 
 
 def run_search(
-    backend: "MailBackend | None",
     config: "Config",
     filters: Filters,
     *,
-    drivers: "Mapping[str, MailBackend] | None" = None,
-    native: str | None = None,
+    registry: "BackendRegistry | None" = None,
     url_mode: str = "neutralize",
     fields: Sequence[str] | None = None,
     group_by: Sequence[str] | None = None,
@@ -591,46 +531,50 @@ def run_search(
     cursor_token: str | None = None,
     raw_cursor: bool = False,
 ) -> dict:
-    """Return the ``search`` payload.
-
-    Without grouping or counting:
-    ``{"count", "truncated", "hint", "messages", "scan", "warnings"}``. With
-    ``group_by`` the messages are grouped by one or two of :data:`GROUP_KEYS`
-    and ``groups`` replaces ``messages``: every group carries its keys in the
-    requested order, its ``count`` and its newest messages (at most
-    ``filters.limit``, five by default), and the response carries at most
-    :data:`GROUP_MAX_GROUPS` groups. With ``count`` only
-    ``{"count", "hint", "warnings", "scan"}`` is returned.
-
-    The scope is the set of accounts declared in ``config.toml`` (INBOX always
-    included) plus their ``mailbox_list`` folders and the ``--include-mailbox``
-    folders of this run. Every declared driver is queried with the same filters;
-    the per-driver results are deduplicated inside their driver,
-    merged with the total order ``(date_received DESC, driver ASC,
-    native_order_key DESC)`` and paginated after the merge. Grouping and
-    counting happen after the filters and the deduplication. A row dropped by
-    ``filters.not_from`` or ``filters.not_subject`` is never a candidate: its
-    recipients and body are not read.
-
-    ``fields`` extends the default row with the requested fields (``all``
-    delivers the full row); the body is read only when the row delivers
-    ``snippet`` or ``body`` or when ``--text``/``--text-any`` filters on it. ``url_mode``
-    renders the URLs of the content fields (``neutralize``, ``keep`` or
-    ``strip``); the link and sender signals do not depend on it. A
-    ``search`` without results of a read account carries the scope hint of
-    :func:`_no_results_hint`; ``count`` returns only scope warnings.
-    ``include_matches`` adds the ``matches`` list of every delivered row, built
-    from the body already read by the ``--text`` scan.
-    """
+    """Return the ``search`` payload, opening the declared plugins with degradation."""
     started = time.perf_counter()
+    registry = registry if registry is not None else BackendRegistry()
+    session = search_plugins.open_for_command(config, registry, "search", home=config.home)
+    try:
+        return _search_command(
+            config, filters, session, started, url_mode=url_mode, fields=fields,
+            group_by=group_by, count=count, keep_quoted=keep_quoted,
+            include_matches=include_matches, max_bytes=max_bytes, compact=compact,
+            generated_at=generated_at, allow_include_mailbox=allow_include_mailbox,
+            cursor_token=cursor_token, raw_cursor=raw_cursor,
+        )
+    finally:
+        session.close()
+
+
+def _search_command(
+    config: "Config",
+    filters: Filters,
+    session: search_plugins.DriverSession,
+    started: float,
+    *,
+    url_mode: str = "neutralize",
+    fields: Sequence[str] | None = None,
+    group_by: Sequence[str] | None = None,
+    count: bool = False,
+    keep_quoted: bool = False,
+    include_matches: bool = False,
+    max_bytes: int | None = None,
+    compact: bool = False,
+    generated_at: str | None = None,
+    allow_include_mailbox: bool = False,
+    cursor_token: str | None = None,
+    raw_cursor: bool = False,
+) -> dict:
+    """Execute ``search`` with the plugins already opened by ``session``."""
     delivered = search_row_fields(fields)
     group_keys = tuple(group_by or ())
     loads_body = bool(_SEARCH_BODY_FIELDS & set(delivered))
-    native_name, pool = _driver_pool(backend, drivers, native)
-
-    excluded: list[dict] = []
-    resolved = _resolved_scope(config, backend, excluded, drivers=drivers, native=native_name)
+    pool = session.backends
+    healthy_config = search_plugins.config_for_drivers(config, pool)
+    resolved = _resolved_scope(healthy_config, pool)
     runs = _driver_runs(_scopes_by_driver(resolved), pool)
+    scope_warnings = session.warnings
 
     text_terms = _filter_terms(filters.text)
     any_terms = _filter_terms(filters.text_any)
@@ -655,15 +599,9 @@ def run_search(
     }
     opens_any = any(opens_recipients.values())
     content_flags = _content_flags(filters, opens_any)
-    warning_backends = (
-        [run.backend for run in runs.values()] if runs else list(pool.values())
-    )
-    scope_warnings = _activation_warnings(warning_backends, excluded)
 
     allow_include = bool(getattr(config.search, "allow_include_mailbox", False))
-    includes = _include_entries(
-        backend, resolved, filters.include_mailboxes, drivers=drivers, native=native_name
-    )
+    includes = _include_entries(pool, resolved, filters.include_mailboxes)
     scope_size = _scope_size(resolved, includes)
     if not resolved and not includes:
         hint = _no_results_hint(*scope_size, allow_include_mailbox=allow_include)
@@ -839,15 +777,13 @@ def run_search(
 
 
 def run_new(
-    backend: "MailBackend | None",
     config: "Config",
     state_store: "StateStore",
     *,
     peek: bool = False,
     limit: int | None = None,
     clock: Callable[[], float] | None = None,
-    drivers: "Mapping[str, MailBackend] | None" = None,
-    native: str | None = None,
+    registry: "BackendRegistry | None" = None,
     url_mode: str = "neutralize",
     fields: Sequence[str] | None = None,
     keep_quoted: bool = False,
@@ -856,92 +792,95 @@ def run_new(
     generated_at: str | None = None,
     allow_include_mailbox: bool = False,
 ) -> dict:
-    """Return ``{"count", "messages", "truncated", "scan", "cursor", "warnings"}``.
-
-    Messages with a null, non-positive or future ``date_received`` (relative to
-    ``clock``, Unix seconds, ``time.time`` by default) never enter ``new`` and
-    never move the cursor.
-
-    The cursor is global (one ``last_date_received``/``last_uid``): every
-    declared driver is queried with the same watermark and lookback and each one
-    contributes its deduplicated messages to the merged ascending order
-    ``(date_received ASC, driver ASC, native_order_key ASC)``.
-    The first run emits the window ``[D - lookback, D]`` over the merged set
-    (``D`` = newest valid date of the merged set, the newest ``limit`` of them)
-    and reports ``W_FIRST_RUN`` last. Later runs emit, in arrival order, the
-    messages received since ``cursor - lookback`` whose prefixed uid is not in
-    the ring. ``peek`` never writes state. ``fields`` extends the default row;
-    the cursor advances the same way with any selection.
-    """
+    """Return the ``new`` payload, opening the declared plugins with degradation."""
     started = time.perf_counter()
+    registry = registry if registry is not None else BackendRegistry()
+    session = search_plugins.open_for_command(config, registry, "new", home=config.home)
+    try:
+        return _new_command(
+            config, state_store, session, started, peek=peek, limit=limit, clock=clock,
+            url_mode=url_mode, fields=fields, keep_quoted=keep_quoted,
+            max_bytes=max_bytes, compact=compact, generated_at=generated_at,
+            allow_include_mailbox=allow_include_mailbox,
+        )
+    finally:
+        session.close()
+
+
+def _new_command(
+    config: "Config",
+    state_store: "StateStore",
+    session: search_plugins.DriverSession,
+    started: float,
+    *,
+    peek: bool = False,
+    limit: int | None = None,
+    clock: Callable[[], float] | None = None,
+    url_mode: str = "neutralize",
+    fields: Sequence[str] | None = None,
+    keep_quoted: bool = False,
+    max_bytes: int | None = None,
+    compact: bool = False,
+    generated_at: str | None = None,
+    allow_include_mailbox: bool = False,
+) -> dict:
+    """Execute ``new`` with the plugins already opened by ``session``.
+
+    Each healthy driver uses its own cursor and lookback window; a driver
+    without a saved cursor emits its lookback window and reports ``W_FIRST_RUN``
+    last, naming the drivers in first run. Messages with a null, non-positive or
+    future ``date_received`` never enter ``new`` and never move a cursor.
+    """
     delivered = search_row_fields(fields)
     loads_body = bool(_SEARCH_BODY_FIELDS & set(delivered))
     now = float(clock()) if clock is not None else time.time()
-    native_name, pool = _driver_pool(backend, drivers, native)
-
-    excluded: list[dict] = []
-    resolved = _resolved_scope(config, backend, excluded, drivers=drivers, native=native_name)
+    pool = session.backends
+    healthy_config = search_plugins.config_for_drivers(config, pool)
+    resolved = _resolved_scope(healthy_config, pool)
     runs = _driver_runs(_scopes_by_driver(resolved), pool)
+    driver_names = tuple(runs)
+    scope_warnings = session.warnings
+    if not resolved:
+        scope_warnings.insert(0, NO_ACCOUNTS_WARNING)
 
     app_state = state_store.load()
-    previous = app_state.cursor
-    previous_payload = _cursor_payload(previous)
     limit_value = _new_limit(config, limit)
     lookback_seconds = int(config.new.lookback_seconds)
-    first_run = previous is None
-    first_run_warnings = (
-        [FIRST_RUN_WARNING_TEMPLATE.format(lookback=config.new.lookback)]
-        if first_run
-        else []
+    first_run_drivers = [
+        driver for driver in driver_names if driver not in app_state.cursors
+    ]
+    first_run = bool(first_run_drivers)
+    first_run_text = search_plugins.first_run_warning(
+        first_run_drivers, config.new.lookback
     )
-
-    # Scope warnings of any run come first; W_FIRST_RUN is always last.
-    scope_warnings: list[str] = [] if resolved else [NO_ACCOUNTS_WARNING]
-    warning_backends = (
-        [run.backend for run in runs.values()] if runs else list(pool.values())
-    )
-    scope_warnings.extend(_activation_warnings(warning_backends, excluded))
+    first_run_warnings = [first_run_text] if first_run_text is not None else []
     if not resolved or not any(run.allowed_ids for run in runs.values()):
         return _new_result(
             started,
-            scope_warnings + first_run_warnings,
-            previous_payload,
-            previous_payload,
+            [*scope_warnings, *first_run_warnings],
+            search_plugins.cursor_entries(
+                app_state.cursors, app_state.cursors, driver_names
+            ),
             candidates=0,
             messages_read=0,
         )
-
-    ring: set = set()
-    if previous is None:
-        newest_date: int | None = None
-        for run in runs.values():
-            if not run.allowed_ids:
-                continue
-            newest = _newest_scoped_message(
-                run.backend, sorted(run.allowed_ids), now
-            )
-            if newest is not None and (newest_date is None or newest[0] > newest_date):
-                newest_date = int(newest[0])
-        if newest_date is None:
-            return _new_result(
-                started,
-                scope_warnings + first_run_warnings,
-                None,
-                None,
-                candidates=0,
-                messages_read=0,
-            )
-        threshold = newest_date - lookback_seconds
-    else:
-        threshold = int(previous.last_date_received) - lookback_seconds
-        ring = set(app_state.emitted_uids)
 
     opened_before = {driver: _items_opened(run.backend) for driver, run in runs.items()}
     canonical: dict[str, list[dict]] = {}
     candidates = 0
     for driver, run in runs.items():
         ids = sorted(run.allowed_ids)
-        rows = run.backend.query(ids, since=threshold, order="asc") if ids else []
+        previous_cursor = app_state.cursors.get(driver)
+        rows: list[dict] = []
+        if ids:
+            threshold = _new_threshold(
+                run, ids, previous_cursor, lookback_seconds, now
+            )
+            if threshold is not None:
+                rows = run.backend.query(ids, since=threshold, order="asc")
+        ring = (
+            set(previous_cursor.emitted_uids) if previous_cursor is not None else set()
+        )
         rows = [
             row
             for row in rows
@@ -998,15 +937,19 @@ def run_new(
         for row in page
     ]
 
-    def _cursor_after(length: int) -> dict | None:
-        """Cursor of the response that delivers ``length`` items, without saving."""
+    def _cursor_after(length: int) -> dict:
+        """Cursors of the response that delivers ``length`` items, without saving."""
         if peek or not length:
-            return previous_payload
+            return search_plugins.cursor_entries(
+                app_state.cursors, app_state.cursors, driver_names
+            )
         subset = emitted[-length:] if first_run else emitted[:length]
         candidate = state_store.record_new(
-            app_state, subset, lookback_seconds, command="new"
+            app_state, subset, lookback_seconds, command="new", drivers=driver_names
         )
-        return _cursor_payload(candidate.cursor)
+        return search_plugins.cursor_entries(
+            app_state.cursors, candidate.cursors, driver_names
+        )
 
     def _delivered(length: int) -> list:
         return messages[-length:] if first_run else messages[:length]
@@ -1028,10 +971,7 @@ def run_new(
             "hint": _new_hint(truncated),
             "messages": messages,
             "scan": scan,
-            "cursor": {
-                "previous": previous_payload,
-                "current": _cursor_after(len(page)),
-            },
+            "cursors": _cursor_after(len(page)),
             "warnings": standard_warnings,
         }
 
@@ -1046,10 +986,7 @@ def run_new(
             "hint": _new_bytes_hint(),
             "messages": _delivered(length),
             "scan": scan,
-            "cursor": {
-                "previous": previous_payload,
-                "current": _cursor_after(length),
-            },
+            "cursors": _cursor_after(length),
             "warnings": cut_warnings,
         }
 
@@ -1077,23 +1014,22 @@ def run_new(
             emitted[-length:] if first_run else emitted[:length],
             lookback_seconds,
             command="new",
+            drivers=driver_names,
         )
         state_store.save(new_state)
-        payload["cursor"] = {
-            "previous": previous_payload,
-            "current": _cursor_payload(new_state.cursor),
-        }
+        payload["cursors"] = search_plugins.cursor_entries(
+            app_state.cursors, new_state.cursors, driver_names
+        )
     return payload
 
 
 def run_show(
-    backend: "MailBackend | None",
     config: "Config",
     uid: Any,
     *,
     driver: str | None = None,
-    drivers: "Mapping[str, MailBackend] | None" = None,
-    native: str | None = None,
+    registry: "BackendRegistry | None" = None,
+    session: search_plugins.DriverSession | None = None,
     url_mode: str = "neutralize",
     fields: Sequence[str] | None = None,
     show_native_id: bool = False,
@@ -1101,54 +1037,66 @@ def run_show(
 ) -> dict:
     """Return ``{"message", "warnings"}`` for one uid of a declared account.
 
-    The driver of the uid prefix is the one that serves ``show``: the
-    core splits the prefix, resolves only that driver's ``[scope]`` blocks and
-    calls its ``find_message``/``load_body`` plus the API 1 ``attachments``
-    operation (the core composes ``{index, name, cached_path}``). ``show``
-    writes only to the native id cache, through a driver that uses it. A uid in
-    an undeclared account (or with no declared accounts)
-    raises ``E_ACCOUNT_NOT_IN_SCOPE``. A uid that does not exist, or is deleted,
-    raises ``E_USAGE`` with an actionable hint. A uid whose store is excluded
-    (Outlook) raises ``E_ACCOUNT_NOT_IN_SCOPE`` with the reason, declared or not.
-
-    ``fields`` selects the delivered message fields (``uid`` is always
-    delivered; without ``fields`` the whole message is). The body is read only
-    when a body field or ``attachments`` is selected, and the attachments are
-    queried only when ``attachments`` is delivered. ``url_mode`` renders the
-    URLs of the subject, the names, the headers and the body before the body is
-    truncated. With ``show_native_id`` the message is built as without the
-    option and only its ``uid`` changes: the driver's optional
-    ``display_native_id`` hook returns the native form rendered after the driver
-    prefix, and a driver without that hook leaves the uid unchanged.
+    The driver of the uid prefix serves the message and is opened on demand; a
+    driver that fails is a direct failure with every failed driver in
+    ``errors[]``. ``fields`` selects the delivered parts, ``url_mode`` renders
+    URLs, ``keep_quoted`` keeps the quoted text and ``show_native_id`` renders
+    the driver's optional native display form.
     """
+    target, native_uid = show_target(uid, driver)
+    owns = session is None
+    if session is None:
+        registry = registry if registry is not None else BackendRegistry()
+        session = search_plugins.open_for_uids(
+            config, registry, (target,), command="show", home=config.home
+        )
+    try:
+        return _show_command(
+            config, native_uid, target, session, url_mode=url_mode, fields=fields,
+            show_native_id=show_native_id, keep_quoted=keep_quoted,
+        )
+    finally:
+        if owns:
+            session.close()
+
+
+def _show_command(
+    config: "Config",
+    uid: Any,
+    target: str,
+    session: search_plugins.DriverSession,
+    *,
+    url_mode: str = "neutralize",
+    fields: Sequence[str] | None = None,
+    show_native_id: bool = False,
+    keep_quoted: bool = False,
+) -> dict:
+    """Execute ``show`` for one native uid with the opened session."""
     delivered = show_message_fields(fields)
     delivered_set = set(delivered)
     reads_body = bool(_SHOW_BODY_READ_FIELDS & delivered_set)
     delivers_body = bool(_SHOW_BODY_DELIVERED_FIELDS & delivered_set)
     needs_attachments = "attachments" in delivered_set
     needs_headers = "headers" in delivered_set
-    native_name, pool = _driver_pool(backend, drivers, native)
-    target = str(driver or (backend is not None and _driver(backend)) or native_name)
+    pool = session.backends
     target_backend = pool.get(target)
-    if target_backend is None:  # pragma: no cover - the CLI opens the target driver
+    if target_backend is None:
+        if session.failures:
+            raise search_plugins.PluginUnavailableError("show", session.failures)
         raise uid_module.driver_unknown(target)
 
-    target_config = _config_for_driver(config, target, native_name)
-    excluded: list[dict] = []
-    resolved = _resolved_scope(
-        target_config, target_backend, excluded, native=target, with_mailboxes=False
-    )
+    target_config = _config_for_driver(config, target)
+    resolved = _resolved_scope(target_config, pool, with_mailboxes=False)
     accounts = _accounts_by_uuid(target_backend)
     declared = {_scope_account_uuid(scope) for scope in resolved}
     show_uid = uid_module.format_uid(target, str(uid))
+    native_uid = target_backend.parse_native_id(str(uid))
 
     try:
-        found = target_backend.find_message(uid)
+        found = target_backend.find_message(native_uid)
     except MessageNotFound as exc:
         raise _message_not_found(show_uid, exc.hint) from None
-    except ExcludedStoreError as exc:
-        raise _excluded_store_error(show_uid, exc.entry) from None
-    # A backend may word the not-found hint itself (Outlook points to excluded_stores).
+    # A backend may word the not-found hint itself.
     not_found_hint = getattr(target_backend, "not_found_hint", None)
     if found is None:
         raise _message_not_found(show_uid, not_found_hint)
@@ -1166,19 +1114,18 @@ def run_show(
             "the message belongs to an account that is not declared",
         )
     if "to" in delivered_set or "cc" in delivered_set or needs_headers:
-        recipients = target_backend.recipients([uid])
-        to_list, cc_list = _recipient_lists(recipients, uid)
+        recipients = target_backend.recipients([native_uid])
+        to_list, cc_list = _recipient_lists(recipients, native_uid)
     else:
         to_list, cc_list = [], []
 
-    warnings = _activation_warnings([target_backend], excluded)
     message_warnings: list[str] = []
     if reads_body:
-        body = _load_body(target_backend, row, with_details=True)
+        body = search_plugins.load_body(target_backend, row, with_details=True)
         if delivers_body:
             message_warnings.extend(body.warnings)
     else:
-        body, _read = _headers_body(target_backend, row)
+        body, _read = search_plugins.headers_body(target_backend, row)
     fields = _content_fields(
         row,
         to_list,
@@ -1186,7 +1133,6 @@ def run_show(
         body,
         delivered_set,
         keep_quoted=keep_quoted,
-        internal=target in _INTERNAL_DRIVERS,
     )
 
     body_text = ""
@@ -1204,7 +1150,7 @@ def run_show(
             target_backend,
             config,
             show_uid,
-            uid,
+            native_uid,
             target,
             row,
             body,
@@ -1223,7 +1169,7 @@ def run_show(
                 "partial": body.partial,
                 "readable": body.readable,
                 "source": {
-                    "emlx_path": body.source.get("emlx_path"),
+                    "location": body.source.get("location"),
                     "partial": bool(body.source.get("partial")),
                 },
             }
@@ -1236,7 +1182,6 @@ def run_show(
             target_backend,
             str(row["uid"]),
             driver=target,
-            internal=target in _INTERNAL_DRIVERS,
         )
         if native_form is not None:
             message["uid"] = f"{target}:{native_form}"
@@ -1248,53 +1193,60 @@ def run_show(
         show_uid,
         (*_native_parts(show_uid), *_native_parts(str(row["uid"]))),
     )
+    call_warnings = list(session.warnings)
     return {
         "message": _ordered_fields(message, delivered),
-        "warnings": [*warnings, *named_warnings],
-        "call_warnings": list(warnings),
+        "warnings": [*call_warnings, *named_warnings],
+        "call_warnings": call_warnings,
         "message_warnings": named_warnings,
     }
 
 
 def run_mailboxes(
-    backend: "MailBackend | None",
     config: "Config",
     *,
-    drivers: "Mapping[str, MailBackend] | None" = None,
-    native: str | None = None,
+    registry: "BackendRegistry | None" = None,
     fields: Sequence[str] | None = None,
 ) -> dict:
-    """Return ``{"accounts", "excluded_stores", "warnings"}``.
+    """Return ``{"accounts", "warnings"}``, opening the declared plugins with degradation.
 
-    Drivers are concatenated in the order their ``[scope]`` blocks first appear
-    in the config: each account of the driver (declared first, with its
-    ``declared`` flag) carries its folders in ``mailboxes[]``, and then its
-    ``excluded_stores[]``. The native driver stays out of a command whose
-    config declares only other drivers; with no ``[scope]`` blocks at all it is
-    listed with every account undeclared (2.0.1 behavior: discovery and
-    ``W_NO_ACCOUNTS``).
-
-    Every folder carries ``path`` and ``included``; ``name``, ``url``,
-    ``total`` and ``unread`` are added only when ``fields`` requests them, in
-    the order of :data:`MAILBOX_FIELDS`. Without ``total`` or ``unread`` the
-    folders are listed without counting any message (a driver that offers a
-    counter-less catalog is asked for it).
+    Without ``[scope]`` blocks it returns ``accounts: []`` and
+    ``W_NO_ACCOUNTS`` without opening any plugin. Drivers are concatenated in
+    the order their ``[scope]`` blocks first appear; each account carries its
+    folders in ``mailboxes[]``. Every folder carries ``path`` and ``included``;
+    ``name``, ``url``, ``total`` and ``unread`` are added only when ``fields``
+    requests them, in the order of :data:`MAILBOX_FIELDS`.
     """
+    if not config.scopes:
+        return {"accounts": [], "warnings": [NO_ACCOUNTS_WARNING]}
+    registry = registry if registry is not None else BackendRegistry()
+    session = search_plugins.open_for_command(
+        config, registry, "mailboxes", home=config.home
+    )
+    try:
+        return _mailboxes_command(config, session, fields=fields)
+    finally:
+        session.close()
+
+
+def _mailboxes_command(
+    config: "Config",
+    session: search_plugins.DriverSession,
+    *,
+    fields: Sequence[str] | None = None,
+) -> dict:
+    """Execute ``mailboxes`` with the plugins already opened by ``session``."""
     requested = frozenset(fields or ())
     need_counters = bool(requested & {"total", "unread"})
-    native_name, pool = _driver_pool(backend, drivers, native)
-    excluded: list[dict] = []
-    resolved = _resolved_scope(config, backend, excluded, drivers=drivers, native=native_name)
+    pool = session.backends
+    healthy_config = search_plugins.config_for_drivers(config, pool)
+    resolved = _resolved_scope(healthy_config, pool)
     groups = _scopes_by_driver(resolved)
-    order = _driver_output_order(config, native_name, groups, pool)
-
-    warnings: list[str] = []
+    order = _driver_output_order(healthy_config, groups, pool)
+    warnings = session.warnings
     if not resolved:
-        warnings.append(NO_ACCOUNTS_WARNING)
-    warnings.extend(_activation_warnings([pool[driver] for driver in order], excluded))
-
+        warnings.insert(0, NO_ACCOUNTS_WARNING)
     accounts: list[dict] = []
-    excluded_stores: list[dict] = []
     seen_accounts: set[tuple[str, str]] = set()
     for driver in order:
         driver_backend = pool.get(driver)
@@ -1354,11 +1306,9 @@ def run_mailboxes(
                 _listed_mailbox_payload(mailbox, allowed_ids, requested)
             )
         accounts.extend(driver_accounts)
-        excluded_stores.extend(driver_backend.excluded_stores())
 
     return {
         "accounts": accounts,
-        "excluded_stores": excluded_stores,
         "warnings": warnings,
     }
 
@@ -1417,6 +1367,22 @@ def _newest_scoped_message(
     return None
 
 
+def _new_threshold(
+    run: _DriverRun,
+    mailbox_ids: Sequence[Any],
+    previous: Any,
+    lookback_seconds: int,
+    now: float,
+) -> int | None:
+    """Lower bound of the messages one driver contributes to ``new``."""
+    if previous is not None:
+        return int(previous.last_date_received) - lookback_seconds
+    newest = _newest_scoped_message(run.backend, mailbox_ids, now)
+    if newest is None:
+        return None
+    return int(newest[0]) - lookback_seconds
+
+
 # --------------------------------------------------------------------------- #
 # Scope resolution
 # --------------------------------------------------------------------------- #
@@ -1424,36 +1390,22 @@ def _newest_scoped_message(
 
 def _resolved_scope(
     config: "Config",
-    backend: "MailBackend | None",
-    excluded: list[dict] | None = None,
+    pool: "Mapping[str, MailBackend]",
     *,
-    drivers: "Mapping[str, MailBackend] | None" = None,
-    native: str | None = None,
     with_mailboxes: bool = True,
 ) -> list[Any]:
     """Resolve ``[scope.*]`` accounts through :mod:`mailquery.config`.
 
-    ``excluded`` receives the entry of each declared account that is an
-    excluded store (Outlook). ``drivers`` maps the other declared
-    backends and ``native`` names the platform driver. With
-    ``with_mailboxes=False`` the declared accounts' folders are not listed and
-    every resolved scope has ``mailboxes=()``.
-
-    The catalog handed to :mod:`mailquery.config` uses the wrapped drivers,
-    so the ``accounts``/``mailboxes``/``resolve_mailbox`` calls of the scope
-    resolution are mapped and bounded too.
+    ``pool`` maps every opened driver to its wrapped backend, so the
+    ``accounts``/``mailboxes``/``resolve_mailbox`` calls of the scope resolution
+    are mapped and bounded too. With ``with_mailboxes=False`` the declared
+    accounts' folders are not listed and every resolved scope has
+    ``mailboxes=()``.
     """
-    native_name, pool = _driver_pool(backend, drivers, native)
-    native_backend = pool.get(native_name)
-    other_backends = {
-        name: instance for name, instance in pool.items() if name != native_name
-    }
     resolved = config_module.resolve_scope(
         config,
-        native_backend,
-        excluded=excluded,
-        drivers=other_backends,
-        native=native_name,
+        None,
+        drivers=dict(pool),
         with_mailboxes=with_mailboxes,
     )
     return list(resolved or ())
@@ -1499,12 +1451,9 @@ def _scope_size(
 
 
 def _include_entries(
-    backend: "MailBackend | None",
+    pool: "Mapping[str, MailBackend]",
     resolved: Sequence[Any],
     references: Sequence[str],
-    *,
-    drivers: "Mapping[str, MailBackend] | None" = None,
-    native: str | None = None,
 ) -> "tuple[tuple[str, MailboxRow], ...]":
     """Resolve ``--include-mailbox`` refs inside the declared accounts.
 
@@ -1518,7 +1467,6 @@ def _include_entries(
     """
     if not references:
         return ()
-    _native_name, pool = _driver_pool(backend, drivers, native)
     declared = {
         (str(getattr(scope, "driver", "") or ""), _scope_account_uuid(scope))
         for scope in resolved
@@ -1557,18 +1505,15 @@ def _include_entries(
 
 
 def _resolve_include_mailboxes(
-    backend: "MailBackend | None",
+    pool: "Mapping[str, MailBackend]",
     resolved: Sequence[Any],
     references: Sequence[str],
-    *,
-    drivers: "Mapping[str, MailBackend] | None" = None,
-    native: str | None = None,
 ) -> tuple["MailboxRow", ...]:
     """The included mailboxes as rows (compatibility wrapper around ``_include_entries``)."""
     return tuple(
         mailbox
         for _driver, mailbox in _include_entries(
-            backend, resolved, references, drivers=drivers, native=native
+            pool, resolved, references
         )
     )
 
@@ -1814,16 +1759,16 @@ def _scan_bodies(
     """
     matched: list[dict] = []
     messages_read = 0
-    load = _body_loader(backend)
+    load = search_plugins.body_loader(backend)
     for row in rows:
         if any(recipient_terms) and not _filter_recipients([row], *recipient_terms, backend):
             continue
-        body = _received_body(load(row))
+        body = search_plugins.body_from_row(load(row))
         row_uid = uid_module.format_uid(getattr(backend, "driver", ""), str(row["uid"]))
         row_warnings = _message_warnings(
             body.warnings, row_uid, row_uid, _native_parts(row_uid)
         )
-        if _was_read(body):
+        if search_plugins.was_read(body):
             messages_read += 1
         if not body.available or not body.readable:
             continue
@@ -1844,11 +1789,6 @@ def _scan_bodies(
     return matched, messages_read
 
 
-def _was_read(body: "_LoadedBody") -> bool:
-    """Whether loading the body touched a message (a located file or a read item)."""
-    return body.source.get("emlx_path") is not None or bool(body.available)
-
-
 def _dedupe(
     rows: list[dict],
     mailbox_map: dict[Any, "MailboxRow"],
@@ -1856,12 +1796,12 @@ def _dedupe(
     duplicate_counts: dict[Any, int],
     backend: "MailBackend",
 ) -> list[dict]:
-    """Dedupe by the global message key (INBOX > normal folder > aggregate).
+    """Dedupe by the driver message key (INBOX > normal folder > aggregate).
 
     The canonical copy is chosen by that mailbox priority, and the result
     is returned in the total order ``(date_received DESC, driver
     ASC, native_order_key DESC)``. Messages without a usable
-    ``global_message_id`` are unique.
+    ``dedupe_key`` are unique.
     """
     if not rows:
         return []
@@ -1871,8 +1811,8 @@ def _dedupe(
     }
     groups: dict[tuple[str, Any], list[dict]] = {}
     for row in rows:
-        global_id = int(row.get("global_message_id") or 0)
-        key = ("global", global_id) if global_id else ("uid", row["uid"])
+        dedupe_key = row.get("dedupe_key")
+        key = ("message", dedupe_key) if dedupe_key else ("uid", row["uid"])
         groups.setdefault(key, []).append(row)
 
     canonical: list[dict] = []
@@ -1885,10 +1825,9 @@ def _dedupe(
                 ),
             )
         )
-        if kind == "global":
-            global_id = int(chosen.get("global_message_id") or 0)
+        if kind == "message":
             chosen["duplicate_count"] = int(
-                duplicate_counts.get(global_id, len(group))
+                duplicate_counts.get(_identifier, len(group))
             )
         else:
             chosen["duplicate_count"] = 1
@@ -1958,7 +1897,6 @@ def _content_fields(
     delivered: Collection[str],
     *,
     keep_quoted: bool = False,
-    internal: bool = False,
     include_matches: bool = False, match_texts: Sequence[str] = (),
 ) -> _ContentFields:
     """Sanitize the content fields and count the signals of one message.
@@ -1975,8 +1913,8 @@ def _content_fields(
     sender_name = output.sanitize_text(str(row.get("sender_name") or ""))
     to_list = _sanitized_recipients(to_list)
     cc_list = _sanitized_recipients(cc_list)
-    body_text, quoted_chars = stripped_body(
-        str(row.get("subject") or ""), body, keep_quoted=keep_quoted, internal=internal
+    body_text, quoted_chars = search_plugins.strip_body_quotes(
+        str(row.get("subject") or ""), body, keep_quoted=keep_quoted
     )
     texts: list[str] = []
     if "subject" in delivered:
@@ -2124,26 +2062,24 @@ def _build_messages(
         body: _LoadedBody
         if loads_body and (not cached_bodies or "_body_text" in row):
             if cached_bodies and "_body_text" in row:
-                body = _cached_body(row)
+                body = search_plugins.cached_body(row)
             else:
-                body = _load_body(run.backend, row)
-                if _was_read(body):
+                body = search_plugins.load_body(run.backend, row)
+                if search_plugins.was_read(body):
                     messages_read[driver] += 1
         elif cached_bodies and "_body_text" in row:
-            body = _cached_body(row)
+            body = search_plugins.cached_body(row)
         else:
-            body, header_read = _headers_body(run.backend, row)
+            body, header_read = search_plugins.headers_body(run.backend, row)
             if header_read:
                 messages_read[driver] += 1
         entries: list[dict] = []
         match_windows: list[str] = []
         if include_matches:
-            entries, match_windows = build_matches(
-                patterns, body.text, body.quote_segments,
-                reply_evidence=body.reply_evidence,
+            entries, match_windows = search_plugins.build_body_matches(
+                patterns, body,
                 subject=str(row.get("subject") or ""),
                 url_mode=url_mode,
-                internal=driver in _INTERNAL_DRIVERS,
             )
         fields_content = _content_fields(
             row,
@@ -2152,7 +2088,6 @@ def _build_messages(
             body,
             fields,
             keep_quoted=keep_quoted,
-            internal=driver in _INTERNAL_DRIVERS,
             include_matches=include_matches,
             match_texts=match_windows,
         )
@@ -2499,14 +2434,9 @@ def _counted_reads(
     return total
 
 
-def _config_for_driver(config: "Config", driver: str, native: str) -> "Config":
+def _config_for_driver(config: "Config", driver: str) -> "Config":
     """The config with only the ``[scope]`` blocks of ``driver`` (show dispatch)."""
-    scopes = tuple(
-        entry for entry in config.scopes if str(entry.driver or native) == driver
-    )
-    if len(scopes) == len(config.scopes):
-        return config
-    return dataclasses.replace(config, scopes=scopes)
+    return search_plugins.config_for_drivers(config, (driver,))
 
 
 def _show_attachments(
@@ -2551,9 +2481,7 @@ def _show_attachments(
             else _body_pairs(body)
         )
     else:
-        names = _unreadable_names(
-            backend, native_uid, row, entries, warnings, driver in _INTERNAL_DRIVERS
-        )
+        names = _unreadable_names(backend, native_uid, row, entries, warnings)
     return [
         {
             "index": index,
@@ -2608,11 +2536,8 @@ def _unreadable_names(
     row: dict,
     entries: Iterable[Mapping[str, Any]] | None,
     warnings: list[str],
-    internal: bool,
 ) -> list[tuple[int, str]]:
     """Attachment names of an unreadable non-S/MIME body."""
-    if not internal:
-        return _metadata_pairs(entries)
     hook = getattr(backend, "unreadable_attachments", None)
     if callable(hook):
         hook_names, hook_warning = hook(row)
@@ -2814,158 +2739,6 @@ def _account_payload(accounts: "dict[str, AccountRow]", uuid: str) -> dict:
     return {"uuid": account_uuid, "label": account_uuid, "email": None}
 
 
-def _store_excluded_warning(entry: dict) -> str:
-    """``W_STORE_EXCLUDED: <label> at <path> is excluded: <reason>`` (no `` at`` without path)."""
-    return f"W_STORE_EXCLUDED: {_store_where(entry)} is excluded: {entry.get('reason')}"
-
-
-def _store_where(entry: dict) -> str:
-    """``<label> at <path>`` of an excluded store, or just ``<label>`` when it has no path."""
-    where = str(entry.get("label") or "")
-    if entry.get("path"):
-        where += f" at {entry['path']}"
-    return where
-
-
-def _labels_warnings(backend: "MailBackend") -> list[str]:
-    """``W_ACCOUNT_LABELS_UNAVAILABLE`` for data commands."""
-    return [] if backend.labels_available else [LABELS_UNAVAILABLE_WARNING]
-
-
-# --------------------------------------------------------------------------- #
-# Bodies
-# --------------------------------------------------------------------------- #
-
-
-@dataclass(frozen=True)
-class _LoadedBody:
-    """Body of one message as read by the core.
-
-    ``headers`` and ``attachments`` are filled by the full ``load_body``
-    (``show``); the body-only loader leaves them empty. ``hidden_chars`` counts
-    the text omitted from an HTML body, and ``authentication_results`` and
-    ``reply_to`` carry the sender headers when the driver reads them (a driver
-    or plugin without them leaves ``0``/``None``). ``warnings`` belongs to this
-    message and the caller flattens the warnings of the page in message order.
-    """
-
-    text: str
-    available: bool
-    readable: bool
-    partial: bool
-    headers: dict
-    attachments: tuple
-    source: dict
-    warnings: tuple[str, ...]
-    hidden_chars: int = 0
-    authentication_results: str | None = None
-    reply_to: str | None = None
-    quote_segments: tuple = ()
-    reply_evidence: bool = False
-
-
-def _load_body(
-    backend: "MailBackend", row: dict, *, with_details: bool = False
-) -> _LoadedBody:
-    """Read the body of one message and keep its per-message warnings.
-
-    ``with_details`` uses the full ``load_body`` (headers and attachment names,
-    as ``show`` needs them); without it the body-only loader is used.
-    """
-    loader = backend.load_body if with_details else _body_loader(backend)
-    return _received_body(loader(row))
-
-
-def _received_body(loaded: "BodyRow") -> _LoadedBody:
-    """Normalize the body row a driver returns into :class:`_LoadedBody`."""
-    return _LoadedBody(
-        text=loaded.get("body_text") or "",
-        available=bool(loaded.get("available")),
-        readable=bool(loaded.get("readable")),
-        partial=bool(loaded.get("partial")),
-        headers=dict(loaded.get("headers") or {}),
-        attachments=tuple(loaded.get("attachments") or ()),
-        source=dict(loaded.get("source") or {}),
-        warnings=tuple(str(warning) for warning in (loaded.get("warnings") or ())),
-        hidden_chars=int(loaded.get("hidden_chars") or 0),
-        authentication_results=loaded.get("authentication_results"),
-        reply_to=loaded.get("reply_to"),
-        quote_segments=tuple(loaded.get("quote_segments") or ()),
-        reply_evidence=bool(loaded.get("reply_evidence")),
-    )
-
-
-def _cached_body(row: dict) -> _LoadedBody:
-    """Body of a row already read by the ``--text`` scan, without new warnings."""
-    partial = bool(row.get("_body_partial", False))
-    return _LoadedBody(
-        text=str(row.get("_body_text") or ""),
-        available=True,
-        readable=True,
-        partial=partial,
-        headers={},
-        attachments=(),
-        source={"emlx_path": None, "partial": partial},
-        warnings=(),
-        hidden_chars=int(row.get("_body_hidden_chars") or 0),
-        authentication_results=row.get("_body_authentication_results"),
-        reply_to=row.get("_body_reply_to"),
-        quote_segments=tuple(row.get("_body_quote_segments") or ()),
-        reply_evidence=bool(row.get("_body_reply_evidence")),
-    )
-
-
-def _body_loader(backend: "MailBackend") -> Callable[[dict], "BodyRow"]:
-    """``load_body``, or the backend's body-only ``load_snippet`` when it has one.
-
-    ``search``/``new`` use only the body; ``show`` always calls ``load_body``
-    (attachments and headers).
-    """
-    loader = getattr(backend, "load_snippet", None)
-    return loader if callable(loader) else backend.load_body
-
-
-#: Body of a message whose body was not read: no text, no headers, no warnings.
-_EMPTY_BODY = _LoadedBody(
-    text="",
-    available=False,
-    readable=False,
-    partial=False,
-    headers={},
-    attachments=(),
-    source={},
-    warnings=(),
-)
-
-
-def _headers_body(backend: "MailBackend", row: dict) -> tuple[_LoadedBody, bool]:
-    """Sender headers of one message read without its body.
-
-    Uses the optional ``load_headers`` hook of a native driver; a driver that
-    does not have it (any plugin) yields no sender headers. The returned flag
-    tells whether the header block was read, so the caller can count it in
-    ``messages_read``.
-    """
-    hook = getattr(backend, "load_headers", None)
-    if not callable(hook):
-        return _EMPTY_BODY, False
-    loaded = hook(row)
-    read = bool(loaded.get("read"))
-    body = _LoadedBody(
-        text="",
-        available=False,
-        readable=False,
-        partial=False,
-        headers=dict(loaded.get("headers") or {}),
-        attachments=(),
-        source={},
-        warnings=(),
-        authentication_results=loaded.get("authentication_results"),
-        reply_to=loaded.get("reply_to"),
-    )
-    return body, read
-
-
 def _body_payload(
     body: "_LoadedBody",
     body_text: str,
@@ -3055,8 +2828,7 @@ def _format_address(name: str | None, address: str | None) -> str:
 def _new_result(
     started: float,
     warnings: Sequence[str],
-    previous_payload: dict | None,
-    current_payload: dict | None,
+    cursors: dict,
     *,
     candidates: int,
     messages_read: int,
@@ -3067,18 +2839,8 @@ def _new_result(
         "hint": None,
         "messages": [],
         "scan": _scan_dict("metadata", candidates, messages_read, started),
-        "cursor": {"previous": previous_payload, "current": current_payload},
+        "cursors": cursors,
         "warnings": list(warnings),
-    }
-
-
-def _cursor_payload(cursor: Cursor | None) -> dict | None:
-    if cursor is None:
-        return None
-    return {
-        "last_date_received": int(cursor.last_date_received),
-        "last_uid": cursor.last_uid,
-        "lookback_seconds": int(cursor.lookback_seconds),
     }
 
 
@@ -3338,18 +3100,6 @@ def _bad_time(value: Any) -> MailqueryError:
     return bad_time("" if value is None else value)
 
 
-def _excluded_store_error(uid: Any, entry: dict) -> MailqueryError:
-    """``E_ACCOUNT_NOT_IN_SCOPE`` for a uid of an excluded store."""
-    where = _store_where(entry)
-    return MailqueryError(
-        "E_ACCOUNT_NOT_IN_SCOPE",
-        f"message uid {uid} belongs to {where}, which is excluded: {entry.get('reason')}",
-        "excluded stores are never read; see excluded_stores in `mailquery mailboxes` "
-        "for the reason",
-        f"the message belongs to an excluded store: {entry.get('reason')}",
-    )
-
-
 def _message_not_found(uid: Any, hint: str | None = None) -> MailqueryError:
     """``E_USAGE`` for a uid ``show`` cannot find; ``hint`` overrides the Apple Mail one."""
     from mailquery.errors import usage_error
@@ -3361,5 +3111,3 @@ def _message_not_found(uid: Any, hint: str | None = None) -> MailqueryError:
         ".emlx files are not shown",
         "message uid was not found",
     )
-
-

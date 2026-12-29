@@ -77,18 +77,19 @@ Notas:
 
 - El comando es idéntico en ambas plataformas. Usa el alcance configurado en
   `~/.mailquery/config.toml`: solo cuentas declaradas, INBOX siempre y las
-  carpetas de `mailbox_list`. No acepta `--include-mailbox` ni filtros: el
-  cursor es global.
+  carpetas de `mailbox_list`. No acepta `--include-mailbox` ni filtros: cada
+  driver mantiene su propio cursor.
 - Sin `~/.mailquery/config.toml` válido no hay cuentas declaradas:
   `count: 0` + `W_NO_ACCOUNTS` (exit 0). En ese caso no hay resumen que dar.
-- **Primera corrida** (no hay cursor guardado: es la primera vez, o se borró
-  `~/.mailquery/state.json`): `new` no emite el histórico, pero tampoco una
-  lista vacía. Emite, en orden ascendente, los mensajes recibidos en los
-  `[commands.new].lookback` (default `10min`) anteriores al mensaje más reciente del
-  alcance (al menos ese) y añade `W_FIRST_RUN` al final de `warnings`. Esos
-  mensajes cuentan como entregados: la siguiente corrida solo emite lo que llegue
-  después. Con `--peek` no se escribe estado, así que la corrida sigue siendo
-  "primera".
+- **Primera corrida** de un driver (no hay cursor guardado para él: es la
+  primera vez, se añadió ese driver o se borró `~/.mailquery/state.json`): `new`
+  no emite el histórico de ese driver, pero tampoco una lista vacía. Emite, en
+  orden ascendente, los mensajes recibidos en los `[commands.new].lookback`
+  (default `10min`) anteriores al mensaje más reciente del alcance (al menos ese)
+  y añade `W_FIRST_RUN` al final de `warnings` indicando los drivers afectados.
+  Esos mensajes cuentan como entregados: la siguiente corrida solo emite lo que
+  llegue después. Con `--peek` no se escribe estado, así que la corrida sigue
+  siendo "primera".
 - `new` no emite el histórico de una cuenta o carpeta añadida después a la
   config; para eso se usa `search` (receta 02).
 - `stdout` es un único objeto JSON. No parsear `stderr` para datos; solo
@@ -111,14 +112,13 @@ De la salida de `new` (estructura completa: PRD §12.5):
 | `messages[].is_read` | Si seguía sin leer en el momento de la consulta. |
 | `messages[].has_attachments` | Si tiene adjuntos (solo indicador; no se descargan). |
 | `warnings[]` | Códigos `W_*` a tener en cuenta (ver abajo). |
-| `cursor` | Informativo: `previous`/`current`; no usarlo para deduplicar por fuera. |
+| `cursors` | Informativo: `{driver: {previous, current}}`; no usarlo para deduplicar por fuera. |
 | `scan` | Informativo: `mode` (`metadata`), `candidates`, `messages_read`, `duration_ms`. |
 
 **`uid` opaco.** Es siempre un string `"<driver>:<native_id>"` (por ejemplo
 `apple_mail:83143` en macOS u `outlook:k3f9q2m7xa` en Windows, donde la parte
-nativa es el id corto y no el `EntryID`); el uid legado sin
-prefijo se acepta en la entrada del driver nativo, pero la salida siempre lleva
-el prefijo. Trátalo como un token opaco: no hagas aritmética con él, no asumas
+nativa es el id corto y no el `EntryID`); un uid sin el prefijo del driver se
+rechaza con `E_USAGE`, y la salida siempre lleva el prefijo. Trátalo como un token opaco: no hagas aritmética con él, no asumas
 su longitud ni lo partas, y devuélvelo tal cual a `show` y `attachment`. Para
 deduplicar por fuera, usa `message_id`.
 
@@ -199,15 +199,15 @@ Outlook en lugar de reintentar en bucle; corregir con 2/3/4; exit 0 es éxito
 |------|--------------|--------|
 | `0` | — | Éxito. Si `count == 0`, terminar sin salida (o avisar de que no hay correo nuevo, según el precepto). |
 | `1` | `E_INTERNAL` | No reintentar en bucle. Avisar del fallo y sugerir revisar el log del núcleo: `~/.mailquery/logs/mailquery.log` o `~/.mailquery/logs/mailquery.jsonl` con `[runtime.logging].json = true`. |
-| `2` | `E_CONFIG_INVALID`, `E_CONFIG_ACCOUNT_UNKNOWN`, `E_ACCOUNT_AMBIGUOUS`, `E_ACCOUNT_LABELS_UNAVAILABLE`, `E_MAILBOX_NOT_FOUND` | Error de configuración: no reintentar; mostrar el `hint`, revisar `~/.mailquery/config.toml` con `mailquery doctor` y `mailquery mailboxes`. |
+| `2` | `E_CONFIG_INVALID`, `E_CONFIG_ACCOUNT_UNKNOWN`, `E_ACCOUNT_AMBIGUOUS`, `E_MAILBOX_NOT_FOUND` | Error de configuración: no reintentar; mostrar el `hint`, revisar `~/.mailquery/config.toml` con `mailquery doctor` y `mailquery mailboxes`. |
 | `3` | `E_PERMISSION` | Problema de permisos. macOS: conceder **Acceso total al disco** a la app del harness. Windows: Outlook denegó el acceso (directiva) o el harness no comparte sesión con Outlook. Verificar con `mailquery doctor`; no reintentar en bucle. |
 | `3` | `E_STATE_CORRUPT` | El cursor está corrupto: renombrar/eliminar `~/.mailquery/state.json`; el siguiente `new` será una primera corrida (emitirá `W_FIRST_RUN` y la ventana de `lookback`, que puede repetir mensajes ya vistos una vez; deduplicar por `message_id` si importa). |
 | `3` | `E_STORE_NOT_FOUND`, `E_SCHEMA_UNSUPPORTED` | macOS, entorno no válido: avisar y pedir revisar Apple Mail / actualizar `mailquery`; no reintentar. |
 | `3` | `E_DEPENDENCY_MISSING`, `E_CLIENT_UNSUPPORTED` | Windows: falta `pywin32` (`pipx reinstall mailquery`) o no hay Outlook clásico 16.0 (el nuevo Outlook no está soportado). Avisar; no reintentar. |
 | `3` | `E_CLIENT_TIMEOUT` | Windows: Outlook no respondió en 30 s (posible aviso de seguridad en pantalla). En `attachment`, un adjunto superó `[commands.attachments].timeout_seconds` (60 s por defecto): avisar, revisar `mailquery doctor`, subir `timeout_seconds` si el plugin es lento y no reintentar en bucle. |
 | `4` | `E_UNBOUNDED_SCAN`, `E_SCAN_TOO_LARGE` | No aplican a `new` (no tiene filtros); si aparecen, es un fallo interno: no reintentar. |
-| `5` | `E_LOCKED`, `E_DB_BUSY`, `E_CLIENT_BUSY` | Transitorio (otra ejecución en curso, store u Outlook ocupados): **reintentar una vez** tras una pausa breve. Si persiste, avisar. |
-| `6` | `E_OUTLOOK_NOT_RUNNING` | Windows: Outlook clásico no está abierto (o corre con otro usuario o nivel de integridad). Avisar al usuario de que abra Outlook con el mismo usuario y sin elevar, y reintentar más tarde; **no reintentar en bucle**. |
+| `5` | `E_LOCKED`, `E_CLIENT_BUSY` | Transitorio (otra ejecución en curso, store o cliente de correo ocupados): **reintentar una vez** tras una pausa breve. Si persiste, avisar. |
+| `6` | `E_CLIENT_NOT_RUNNING` | Windows: Outlook clásico no está abierto (o corre con otro usuario o nivel de integridad). Avisar al usuario de que abra Outlook con el mismo usuario y sin elevar, y reintentar más tarde; **no reintentar en bucle**. |
 
 Sobre `--peek`: no escribe estado, así que un fallo nunca lo altera. Sin
 `--peek`, un fallo (exit distinto de 0) deja el cursor intacto: reintentar con 5
@@ -255,12 +255,14 @@ datos de prueba); en macOS la forma es la misma, con `uid` `apple_mail:<n>`:
     }
   ],
   "scan": {"mode": "metadata", "candidates": 1, "messages_read": 1, "duration_ms": 4},
-  "cursor": {
-    "previous": null,
-    "current": {"last_date_received": 1793627649, "last_uid": "00000000D70D…", "lookback_seconds": 600}
+  "cursors": {
+    "outlook": {
+      "previous": null,
+      "current": "2026-11-02T09:54:09-04:00"
+    }
   },
   "warnings": [
-    "W_FIRST_RUN: first run: emitted the messages received in the last 10min before the newest message"
+    "W_FIRST_RUN: first run for outlook: emitted the messages received in the last 10min before the newest message"
   ]
 }
 ```

@@ -26,7 +26,7 @@ Requisitos: RF-18, RNF-07 · Archivo: `tests/test_cli.py`, `tests/test_logging.p
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `YYYY-MM-DD HH:MM:SS,mmm LEVEL logger run=…`. |
-| .02 | P | `event=start command=… backend=apple_mail`. |
+| .02 | P | `event=start command=… drivers=<drivers declarados>`, sin `backend=`. |
 | .03 | P | Línea del store con estrategia y versión. |
 | .04 | P | `event=end` con `exit_code` y conteos. |
 
@@ -73,6 +73,24 @@ Requisitos: RF-88, AC-75, AC-77 · Archivo: `tests/test_cli.py`, `tests/test_out
 | .01 | P | El `hint` de `E_INTERNAL` nombra `mailquery.jsonl` con `[runtime.logging].json = true` y `mailquery.log` sin ella. |
 | .02 | P | Los `hint` de Outlook de un error COM interno y de un miembro bloqueado por el proxy de solo lectura nombran el archivo del formato activo. |
 | .03 | P | La ayuda raíz nombra `mailquery.log` y `mailquery.jsonl`. |
+
+#### UT-LOG-07 — Telemetría local de desarrollo (`queries.jsonl` / `queries.csv`)
+
+Requisitos: RF-119, RF-120, RNF-24, AC-191…AC-196 · Archivo: `tests/test_telemetry.py`
+
+**Tabla: Casos de UT-LOG-07**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01–.18 | P/N | JSONL: 11 claves exactas, `ts` ISO local con ms y desfase, `run_id` de logging, `version` y `source` (`mcp`/`cli` `MAILQUERY_CALLER`), `args`/`drivers`, tamaños UTF-8 exactos, `result` con `errors`/`warnings` estructurados y métricas de los 6 comandos; errores y warnings crudos deduplicados sin pérdida de plugins degradados; sin `ok`, `backend` ni `parsed_args`. |
+| .20–.23 | P | CSV RFC 4180 con cabecera de 11 columnas, `args` con `shlex.join`, `drivers` por `,`, `result` JSON compacto en una columna, `\n` final, cabecera en nuevo/vacío/rotado y aislamiento entre formatos. |
+| .30–.33 | P | Rotación al superar `max_size_mb * 1_048_576` (estrictamente mayor) con 5 respaldos `.1`..`.5`, sin rotar archivo vacío. |
+| .40–.44 | N/P | Permisos `0600`/`0700`, `OSError` de escritura/rotación/tamaño/home ignorado y fallback de formato. |
+| .50 | P | `enabled = false`: sin importar `mailquery.telemetry` en los 6 comandos (subproceso limpio), sin leer `MAILQUERY_CALLER` y sin crear `queries.*`. |
+| .51 | P | JSONL e2e de los 6 comandos: 11 claves, `stdout` exacto, `drivers`, métricas, `warnings` crudos con 2+ plugins degradados. |
+| .52 | P | Errores post-config (`E_TIME_OUT_OF_RANGE`, `E_INCLUDE_MAILBOX_DISABLED`, `E_LOCKED`, `E_INTERNAL`) y `E_PLUGIN_INCOMPATIBLE` agregado con 2 warnings crudos. |
+| .53 | P | CSV e2e RFC 4180, `source: "mcp"` con `MAILQUERY_CALLER=mcp` sin duplicar y `MAILQUERY_CALLER=mcp` en el entorno hijo de `SubprocessToolRunner`. |
+| .54 | P | Exclusiones (`config`, `skill`, `mcp install`, `init`, fallos pre-config, `mcp serve` padre y carga inválida) y ausencia de exposición en CLI, MCP, `SKILL.md`, `config.example.toml` y READMEs. |
 
 #### UT-OUT-01 — JSON formateado
 
@@ -153,12 +171,12 @@ Requisitos: RF-99, RF-100, AC-140, AC-142, AC-143 · Archivo: `tests/test_warnin
 | .01 | P | `N == 1` conserva cada warning con su formato individual exacto. |
 | .02 | P | `W_SENDER_AUTH_FAILED` con `N >= 2` ⇒ `W_SENDER_AUTH_FAILED (<N>): <uid1> (<r1>), <uid2> (<r2>)`. |
 | .03 | P | `W_EXTERNAL_LINKS`, `W_SCRIPT_LINK`, `W_LONG_URL`, `W_NON_ASCII_DOMAIN` y `W_HIDDEN_CONTENT` con `N >= 2` ⇒ `W_CODE (<N>): <uid1> (<n1>), <uid2> (<n2>)`. |
-| .04 | P | `W_REPLY_TO_MISMATCH`, `W_HTML_NO_TEXT`, `W_ATTACHMENTS_UNAVAILABLE`, `W_BODY_NOT_LOCAL` y `W_EMLX_MISSING` con `N >= 2` ⇒ `W_CODE (<N>): <uid1>, <uid2>`. |
-| .05 | P | `W_BODY_UNREADABLE` y `W_EMLX_CORRUPT` con `N >= 2` en formas `... in <uid>` y `... for uid <uid> ...`, incluido S/MIME ⇒ `W_CODE (<N>): <uid1> (<motivo1>), <uid2> (<motivo2>)`. |
+| .04 | P | `W_REPLY_TO_MISMATCH`, `W_HTML_NO_TEXT` y `W_ATTACHMENTS_UNAVAILABLE` con `N >= 2` ⇒ `W_CODE (<N>): <uid1>, <uid2>`. |
+| .05 | P | `W_BODY_UNREADABLE` con `N >= 2` en formas `... in <uid>` y `... for uid <uid> ...`, incluido S/MIME ⇒ `W_CODE (<N>): <uid1> (<motivo1>), <uid2> (<motivo2>)`. |
 | .06 | P | Orden por primera aparición intercalando códigos agrupados y únicos; sin tope artificial de ítems (25 ítems listados completos). |
-| .07 | P | Código desconocido repetido ⇒ `W_UNKNOWN (<N>): <detalle1>, <detalle2>`; respaldos `<detalle>`; `warning_code()` reconoce formas individuales y agrupadas. |
+| .07 | P | Código desconocido repetido ⇒ `W_UNKNOWN (<N>): <detalle1>, <detalle2>`; respaldos `<detalle>`; `W_PLUGIN_UNAVAILABLE` como código genérico con respaldo al detalle; `warning_code()` reconoce formas individuales y agrupadas y se valida `W_[A-Z0-9_]{1,62}`. |
 | .08 | P | `W_ATTACHMENT_ACTIVE_CONTENT` con `N >= 2` y `attachments` ⇒ `W_ATTACHMENT_ACTIVE_CONTENT (<N>): <sanitized_name_1> (<motivo_1>), ...`; una sola ocurrencia conserva el formato individual; respaldo `attachment <index>` si falta el índice. |
-| .09 | P | `W_STORE_EXCLUDED` con `N >= 2` (con y sin ruta) ⇒ `W_STORE_EXCLUDED (<N>): <store_1> (<reason_1>), ...`; `costly_scan_warning()` en bordes 149/150 y 2999/3000 y redondeo a 1 decimal; `assemble_search_warnings()` respeta el orden alcance → truncado → costoso → mensajes. |
+| .09 | P | Códigos de plugin repetidos de cualquier `W_*` se agrupan genéricamente por su detalle completo; `costly_scan_warning()` en bordes 149/150 y 2999/3000 y redondeo a 1 decimal; `assemble_search_warnings()` respeta el orden alcance → truncado → costoso → mensajes. |
 
 #### UT-OUT-06 — Agrupación de warnings de punta a punta (CLI)
 
@@ -169,12 +187,35 @@ Requisitos: RF-99, RF-100, AC-142, AC-143, AC-144, AC-145 · Archivo: `tests/tes
 | Caso | Tipo | Verifica |
 |---|---|---|
 | .01 | P | `search --fields all`: 3 `W_SENDER_AUTH_FAILED`, 2 `W_EXTERNAL_LINKS` y 1 `W_REPLY_TO_MISMATCH` se agrupan en orden de primera aparición; con `--limit` menor, las filas omitidas no suman a `<N>` ni aportan ítems. |
-| .02 | P | `new --fields all`: `N >= 2` warnings de mensaje repetidos se agrupan; `W_FIRST_RUN` queda al final. |
+| .02 | P | `new --fields all`: `N >= 2` warnings de mensaje repetidos se agrupan; `W_FIRST_RUN` queda al final e incluye el/los drivers afectados por la ventana de lookback (`first run for <driver>`). |
 | .03 | P | `show` con varios uid: `W_BODY_UNREADABLE` agrupa formas `for uid` y `in <uid>`; `N == 1` conserva el formato individual; al cortarse por 60.000 caracteres, el mensaje omitido no aparece en `warnings[]`. |
 | .04 | P | `attachment --all`: `N >= 2` adjuntos con contenido activo ⇒ `W_ATTACHMENT_ACTIVE_CONTENT (<N>): <sanitized_name_1> (<motivo_1>), ...`. |
-| .05 | P | `mailboxes` y `search` con `N >= 2` stores excluidos ⇒ `W_STORE_EXCLUDED (<N>): <store_1> (<reason_1>), ...`; `W_NO_ACCOUNTS` precede al grupo cuando todo el alcance está excluido. |
+| .05 | P | `mailboxes` y `search` con `N >= 2` stores excluidos ⇒ `W_STORE_EXCLUDED (<N>): <detalle_1>, ...`, donde el detalle lo define el plugin que emite el warning de sesión (`outlook`: `<store> at <path> is excluded: <reason>` o `<store> is excluded: <reason>` sin ruta) y `warnings.py` agrupa por código; `W_NO_ACCOUNTS` precede al grupo cuando todo el alcance está excluido. |
 | .06 | P | `search --text --max-bytes N` plano: los mensajes omitidos no suman a `<N>` ni aparecen en la lista; tamaño UTF-8 real ≤ `N`; `W_COSTLY_SCAN` se conserva. |
 | .07 | P | `new --max-bytes N`: solo los entregados entran en el grupo; tamaño UTF-8 real ≤ `N`. |
 | .08 | P | `show --max-bytes N`: solo los mensajes de `messages[]` entran en el grupo; tamaño UTF-8 real ≤ `N`. |
 | .09 | P | `mailquery --compact` parsea la misma lista `warnings[]` que la CLI estándar con `W_COSTLY_SCAN` y warnings agrupados. |
 | .10 | P | `search --text --group-by from --max-bytes N`: los grupos omitidos no suman a `<N>` ni aportan ítems; tamaño UTF-8 real ≤ `N`; `W_COSTLY_SCAN` se conserva. |
+
+#### UT-OUT-07 — Primitivas de plataforma, errores planos y warnings extensibles
+
+Requisitos: RF-112, RF-116, AC-179, AC-186, AC-187 · Archivo: `tests/test_platform_errors.py`
+
+**Tabla: Casos de UT-OUT-07**
+
+| Caso | Tipo | Verifica |
+|---|---|---|
+| .01 | P | Sobre plano de 1 fallo con claves raíz `ok`, `command`, `code`, `errors` y `hint` (sin `error` ni `failures`); `hint` ausente, `None` o vacío ⇒ `null`; `message` y `hint` saneados y en una sola línea. |
+| .02 | P | Gramática `core`/`driver`/`driver\|plugin_code`, descarte de `plugin_code` inválido y saneado en una sola línea. |
+| .03 | P | `build_error_payload` de 1 y N fallos, deduplicación, lista vacía rechazada y `code` desconocido ⇒ `E_INTERNAL`. |
+| .04 | P/N | `E_CLIENT_NOT_RUNNING` (exit 6), `E_CLIENT_BUSY` (exit 5), ausencia de `E_OUTLOOK_NOT_RUNNING`/`E_DB_BUSY`/`E_ACCOUNT_LABELS_UNAVAILABLE` y validación de `plugin_code` `[A-Z0-9_]{1,64}`. |
+| .05 | P | `W_PLUGIN_UNAVAILABLE` con y sin `plugin_code` y saneado. |
+| .06 | P | Agrupación genérica de códigos de plugin (`W_EMLX_*`, `W_ACCOUNT_LABELS_UNAVAILABLE`, `W_BODY_NOT_LOCAL`, `W_STORE_EXCLUDED`, `W_PLUGIN_UNAVAILABLE`) por detalle. |
+| .07 | P/N | Validación `W_[A-Z0-9_]{1,62}`: `warning_code` e `is_valid_warning_code` aceptan el patrón y rechazan guion, minúsculas, longitud 63 o prefijo distinto. |
+| .08 | P | `is_windows`, `supports_posix_permissions`, `path_limits` y respaldo `pathconf`. |
+| .09 | P | Permisos privados `0600`/`0700` y `fchmod`. |
+| .10 | P | Bloqueo `fcntl`/`msvcrt`. |
+| .11 | P | Límite de `argv` Windows/POSIX y respaldo `ARG_MAX`. |
+| .12 | P | Soporte ANSI en consola (no-Windows, Windows con entorno, VT simulado y respaldo). |
+| .13 | P | Flags `subprocess` sin ventana y `stream_isatty`. |
+| .14 | N | Ausencia de referencias a clientes en `_platform.py`, `errors.py` y `warnings.py` (`apple_mail`, `outlook`, `mailquery_plugins`, `W_EMLX`, `W_BODY_NOT_LOCAL`, `W_STORE_EXCLUDED`, `E_DB_BUSY`, `E_ACCOUNT_LABELS_UNAVAILABLE`). |

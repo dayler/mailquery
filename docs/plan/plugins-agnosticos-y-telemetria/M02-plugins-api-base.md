@@ -2,7 +2,7 @@
 
 - **Especificación:** `docs/changes/arquitectura-plugins-agnostica.md` (contribuye sin completarla sola).
 - **Oleada / lote:** 2 / 1. **Rama de lote:** `feature/plugins-agnosticos-y-telemetria-batch-1`. **Rama de milestone:** `feature/plugins-agnosticos-y-telemetria-m02`, creada desde la punta de la rama de lote.
-- **Commit base:** (entregado por el orquestador al lanzar). **Línea base de suite:** (entregada por el orquestador al lanzar).
+- **Commit base:** 167be65709403d1fa18aa9438664d205de67fb31. **Línea base de suite:** "Ran 2333 tests, OK (skipped=9)".
 - **Depende de:** M01 (errores planos, `E_CLIENT_NOT_RUNNING`/`E_CLIENT_BUSY` y validación `W_*`). **Usado por:** M04, M05, M06, M07, M08, M11, M13.
 - **ACs:** AC-181 (contrato `PluginContext`, `load_headers`, `body_html`, `excluded_reason`, `Capabilities.execution`), AC-186 (`Reason` + `plugin_code`), AC-187 (`emit_warning`).
 
@@ -74,10 +74,10 @@ En `3b5b5f2` (buscar por nombre):
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Limpiar `backends/base.py` | ⚪ |
-| 2 | Dividir `plugins/api.py` + `plugins/runtime.py` y ampliar `Reason`, `PluginError`, `Capabilities`, `PluginContext` | ⚪ |
-| 3 | Reexportar superficie completa en `plugins/__init__.py` y adaptar `tests/fakes/` | ⚪ |
-| 4 | Tests (`UT-PL-07`, `UT-ERR-05` en `test_plugins_v1.py`), evidencia y cierre | ⚪ |
+| 1 | Limpiar `backends/base.py` | ✅ |
+| 2 | Dividir `plugins/api.py` + `plugins/runtime.py` y ampliar `Reason`, `PluginError`, `Capabilities`, `PluginContext` | ✅ |
+| 3 | Reexportar superficie completa en `plugins/__init__.py` y adaptar `tests/fakes/` | ✅ |
+| 4 | Tests (`UT-PL-07`, `UT-ERR-05` en `test_plugins_v1.py`), evidencia y cierre | ✅ |
 
 ## Pruebas
 
@@ -116,3 +116,4 @@ La indicada en `REGLAS.md`, más confirmación de que `plugins/api.py` y `plugin
 
 | Fecha | Fase | Nota |
 |---|---|---|
+| 2026-12-28 | 1–4 | `base.py` limpio, división `api.py`/`runtime.py`, superficie completa, `UT-PL-07` y `UT-ERR-05`; puertas en verde en `5293323` (evidencia en commit posterior). `RESERVED_DRIVER_NAMES` queda como alias de compatibilidad fuera de `__all__` hasta M05–M13; `ExcludedStoreError` se mantiene como shim hasta M13. |

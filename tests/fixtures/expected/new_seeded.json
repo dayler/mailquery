@@ -56,16 +56,10 @@
     "candidates": 4,
     "messages_read": 3
   },
-  "cursor": {
-    "previous": {
-      "last_date_received": "<EPOCH>",
-      "last_uid": "apple_mail:1",
-      "lookback_seconds": 600
-    },
-    "current": {
-      "last_date_received": "<EPOCH>",
-      "last_uid": "apple_mail:83170",
-      "lookback_seconds": 600
+  "cursors": {
+    "apple_mail": {
+      "previous": "<ISO>",
+      "current": "<ISO>"
     }
   },
   "warnings": []

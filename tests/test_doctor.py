@@ -1,16 +1,18 @@
-"""``doctor --failures``, the ``plugins`` section and diagnosis without preflight.
+"""Unified ``doctor`` report, ``--failures``, plugin sections and diagnosis docs.
 
-Covers the TEST-CATALOG groups UT-DR-01 (``--failures`` with every check
-passing), UT-DR-02 (``--failures`` with a failing check), UT-DR-03
-(``--failures`` in the text report), UT-DR-04 (``doctor`` without
-``--failures``), UT-DR-05 (the ``plugins`` section), UT-DR-06 (a plugin that
-does not pass ``driver`` or cannot be opened), UT-DR-07 (an invalid or hung
-``doctor_checks()``), UT-DR-08 (``Plugins:`` and ``Result:``), UT-DR-09
-(``--failures`` with plugins) and DOC-12 (diagnosis instead of preflight).
+Covers UT-DR-01 (``--failures`` with every check passing), UT-DR-02
+(``--failures`` with a failing check), UT-DR-03 (``--failures`` in the text
+report), UT-DR-04 (``doctor`` without ``--failures``), UT-DR-05 (the
+``plugins`` section), UT-DR-06 (a plugin that does not pass ``driver`` or cannot
+be opened), UT-DR-07 (an invalid or hung ``doctor_checks()``), UT-DR-08
+(``Plugins:`` and ``Result:``), UT-DR-09 (``--failures`` with plugins), UT-DR-11
+(uniform ``doctor`` without a native backend: common checks, every declared
+plugin in ``plugins[]``, ``W_PLUGIN_UNAVAILABLE`` and no plugin opened without
+``[scope]``) and DOC-12 (diagnosis instead of preflight).
 
-The stores are the synthetic Apple Mail fixture and the in-memory Outlook
-double; plugins are the plugin double. Every run uses a temporary home: the
-real ``~/Library/Mail`` and ``~/.mailquery`` are never read.
+The plugins are the plugin double, the real Apple Mail plugin over the synthetic
+store and the real Outlook plugin over the fake Object Model. Every run uses a
+temporary home: the real ``~/Library/Mail`` and ``~/.mailquery`` are never read.
 """
 
 from __future__ import annotations
@@ -18,15 +20,19 @@ from __future__ import annotations
 import contextlib
 import io
 import json
-import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
+from mailquery import __version__
 from mailquery import cli as cli_mod
-from mailquery.backends import get_backend
-from mailquery.backends.apple_mail import AppleMailBackend
-from mailquery.plugins import PluginError, Reason
+from mailquery import cli_doctor as doctor_mod
+from mailquery.backends.registry import BackendRegistry
+from mailquery.config import ensure_app_home
+from mailquery.plugins import PLUGIN_API, PluginError, Reason
+from mailquery_plugins.apple_mail import AppleMailBackend
+from mailquery_plugins.outlook import OutlookBackend
 from tests.fakes import outlook as fk
 from tests.fakes.plugin import (
     ACCOUNT_LABEL as PLUGIN_ACCOUNT_LABEL,
@@ -39,54 +45,29 @@ from tests.fakes.plugin import (
     internal_entry_points,
     plugin_class,
 )
-from tests.fixtures.make_fixtures import (
-    DEFAULT_CONFIG,
-    build_store,
-    write_config,
-)
+from tests.fixtures.make_fixtures import build_store
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _SKILL_FILE = _REPO_ROOT / "skills" / "mailquery" / "SKILL.md"
 _README_EN = _REPO_ROOT / "README.md"
 _README_ES = _REPO_ROOT / "README.es.md"
 _ARCHIVE_MAILBOX = {
-    "id": "graph-archive",
-    "account_uuid": PLUGIN_ACCOUNT_UUID,
-    "name": "Archive",
-    "path": "Archive",
-    "url": "graph://graph-account/Archive",
-    "is_inbox": False,
-    "is_aggregate": False,
-    "total": 0,
-    "unread": 0,
+    "id": "graph-archive", "account_uuid": PLUGIN_ACCOUNT_UUID, "name": "Archive",
+    "path": "Archive", "url": "graph://graph-account/Archive", "is_inbox": False,
+    "is_aggregate": False, "total": 0, "unread": 0,
 }
 _PLUGIN_KEY = f"{PLUGIN_DRIVER}:{PLUGIN_ACCOUNT_LABEL}"
 _PLUGIN_CONFIG = f'[scope."{_PLUGIN_KEY}"]\nmailbox_list = ["Archive"]\n'
+_COMMON_CHECKS = ["python", "home", "driver", "config", "state", "lock"]
 
 
 def _read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def _without_generated(payload: dict) -> dict:
-    return {key: value for key, value in payload.items() if key != "generated_at"}
-
-
-def _plugin_entries(driver: str = PLUGIN_DRIVER) -> dict[str, object]:
-    """Metadata of a stand-in plugin entry point (used by plain function targets)."""
-    return {
-        "driver": driver,
-        "plugin_api": 1,
-        "capabilities": dict(PLUGIN_CAPABILITIES),
-        "native_order": "text",
-    }
-
-
 def _configured_plugin(**kwargs) -> FakePluginBackend:
     """Plugin double with the fixture account plus an ``Archive`` folder."""
-    kwargs.setdefault(
-        "mailboxes", [*PLUGIN_MAILBOXES, dict(_ARCHIVE_MAILBOX)]
-    )
+    kwargs.setdefault("mailboxes", [*PLUGIN_MAILBOXES, dict(_ARCHIVE_MAILBOX)])
     return FakePluginBackend(**kwargs)
 
 
@@ -97,61 +78,77 @@ def _plugin_with_checks(checks, **attributes) -> FakePluginBackend:
     return plugin
 
 
-def _factory(driver: str, *, raises: BaseException | None = None):
-    """Entry-point target with metadata that builds (or fails to build) a double."""
-
-    def target(context=None):
-        if raises is not None:
-            raise raises
-        return FakePluginBackend(context)
-
-    for name, value in _plugin_entries(driver).items():
-        setattr(target, name, value)
+def _metadata(target, driver: str, capabilities: dict, native_order: str):
+    """Attach the entry-point metadata the registry validates."""
+    target.driver = driver
+    target.plugin_api = PLUGIN_API
+    target.capabilities = dict(capabilities)
+    target.native_order = native_order
+    target.check_compatibility = staticmethod(lambda: None)
     return target
 
 
+def _factory(driver: str, *, raises: BaseException | None = None, setup=None):
+    """Entry-point target that builds (or fails to build) a plugin double."""
+    def target(context=None):
+        if raises is not None:
+            raise raises
+        instance = FakePluginBackend(context, driver=driver)
+        if setup is not None:
+            setup(instance)
+        return instance
+    return _metadata(target, driver, PLUGIN_CAPABILITIES, "text")
+
+
+def _incompatible_plugin(driver: str, plugin_code: str = "E_TEST_OS"):
+    """Plugin class whose ``check_compatibility()`` rejects the host."""
+    def reject(cls) -> None:
+        raise PluginError(
+            Reason.OS_INCOMPATIBLE, hint="this plugin requires another operating system",
+            detail=f"{driver} is not supported on this host", log_message="unsupported host",
+            plugin_code=plugin_code,
+        )
+
+    return type("IncompatiblePlugin", (FakePluginBackend,), {
+        "driver": driver, "check_compatibility": classmethod(reject),
+    })
+
+
+def _incompatible_entry(driver: str) -> FakeEntryPoint:
+    return FakeEntryPoint(driver, plugin=_incompatible_plugin(driver))
+
+
 class _DoctorCase(unittest.TestCase):
-    """In-process ``cli.main`` over the synthetic Apple Mail store."""
+    """In-process ``cli.main`` over a temporary home and injected entry points."""
 
     def setUp(self) -> None:
-        self.fx = build_store()
-        self.addCleanup(self.fx.cleanup)
-        self.addCleanup(cli_mod._close_logging_handlers)
-        self.home = self.fx.home
-        write_config(self.home, DEFAULT_CONFIG)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.addCleanup(cli_mod.close_logging_handlers)
+        self.root = Path(tmp.name)
+        self.home = self.root / ".mailquery"
+        ensure_app_home(self.home)
 
-    def run_cli(
-        self,
-        *argv: str,
-        backend: object | None = None,
-        home: Path | None = None,
-        mail_root: Path | None = None,
-        accounts_db: Path | None = None,
-        registry: object | None = None,
-    ):
+    def write_config(self, text: str) -> None:
+        self.home.mkdir(parents=True, exist_ok=True)
+        (self.home / "config.toml").write_text(text, encoding="utf-8")
+
+    def run_cli(self, *argv: str, entries=None, home: Path | None = None):
+        points = list(internal_entry_points() if entries is None else entries)
+        registry = BackendRegistry(entry_points=points)
         out, err = io.StringIO(), io.StringIO()
-        patcher = (
-            mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry)
-            if registry is not None
-            else contextlib.nullcontext()
-        )
-        with patcher, contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = cli_mod.main(
-                list(argv),
-                home=self.home if home is None else home,
-                mail_root=self.fx.mail_root if mail_root is None else mail_root,
-                accounts_db=(
-                    self.fx.accounts_db if accounts_db is None else accounts_db
-                ),
-                backend=backend,
-            )
-        raw = out.getvalue()
-        return code, raw, err.getvalue()
+        with (
+            mock.patch.object(cli_mod, "BackendRegistry", lambda *a, **k: registry),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = cli_mod.main(list(argv), home=self.home if home is None else home)
+        return code, out.getvalue(), err.getvalue()
 
     def run_json(self, *argv: str, **kwargs) -> tuple[int, dict]:
         code, raw, err = self.run_cli(*argv, **kwargs)
-        self.assertEqual(err, "")
-        self.assertTrue(raw.strip(), "doctor --json printed nothing")
+        self.assertEqual(err, "", f"unexpected stderr for {argv}")
+        self.assertTrue(raw.strip(), f"no output for {argv}")
         return code, json.loads(raw)
 
     def run_doctor_json(self, *extra: str, **kwargs) -> dict:
@@ -171,41 +168,8 @@ class _DoctorCase(unittest.TestCase):
     def by_name(payload: dict) -> dict[str, dict]:
         return {check["name"]: check for check in payload["checks"]}
 
-    @staticmethod
-    def plugin_registry(*entries) -> object:
-        return cli_mod.BackendRegistry(
-            platform=sys.platform,
-            entry_points=[*internal_entry_points(), *entries],
-        )
 
-    def plugin_entry(self, plugin: object, driver: str = PLUGIN_DRIVER) -> FakeEntryPoint:
-        return FakeEntryPoint(driver, plugin=plugin)
-
-    def apple_backend(self) -> AppleMailBackend:
-        backend = AppleMailBackend(
-            mail_root=self.fx.mail_root,
-            accounts_db=self.fx.accounts_db,
-            tmp_root=self.home / "tmp",
-        )
-        self.addCleanup(backend.close)
-        return backend
-
-    def outlook_backend(self, fake: fk.FakeOutlook) -> object:
-        backend = get_backend(
-            platform="win32",
-            outlook_app=fake,
-            registry=fake.registry,
-            security_center=fake.security_center,
-            pywin32=None,
-            tmp_root=self.home / "tmp",
-        )
-        self.addCleanup(backend.close)
-        return backend
-
-
-# --------------------------------------------------------------------------- #
 # UT-DR-01 — --failures with every check passing
-# --------------------------------------------------------------------------- #
 
 
 class FailuresAllPassTests(_DoctorCase):
@@ -218,101 +182,120 @@ class FailuresAllPassTests(_DoctorCase):
         self.assertEqual(
             list(payload),
             [
-                "ok",
-                "command",
-                "generated_at",
-                "version",
-                "checks",
-                "not_evaluated",
-                "plugins",
-                "warnings",
+                "ok", "command", "generated_at", "version",
+                "checks", "not_evaluated", "plugins", "warnings",
             ],
         )
         self.assertIs(payload["ok"], True)
         self.assertEqual(payload["command"], "doctor")
+        self.assertEqual(payload["version"], __version__)
         self.assertIsInstance(payload["generated_at"], str)
         self.assertEqual(payload["checks"], [])
         self.assertEqual(payload["not_evaluated"], [])
         self.assertEqual(payload["plugins"], [])
         self.assertEqual(payload["warnings"], [])
 
-
-# --------------------------------------------------------------------------- #
 # UT-DR-02 — --failures with a failing check
-# --------------------------------------------------------------------------- #
 
 
 class FailuresWithFailureTests(_DoctorCase):
     """UT-DR-02: only the failing checks, plus the names that were not evaluated."""
 
-    def test_ut_dr_02_01_broken_store_filters_checks_and_lists_dependants(self) -> None:
-        """UT-DR-02.01: a failing store leaves only ``store`` and the four dependants."""
+    def test_ut_dr_02_01_driver_failure_skips_doctor_checks(self) -> None:
+        """UT-DR-02.01: a bad plugin metadata fails ``driver`` and skips its checks."""
+        def fail_if_called() -> list[dict]:
+            raise AssertionError("doctor_checks must not be called")
+
+        plugin = plugin_class(plugin_api=2, doctor_checks=staticmethod(fail_if_called))
+        self.write_config(_PLUGIN_CONFIG)
         payload = self.run_doctor_json(
-            "--failures", mail_root=self.fx.root / "missing-mail"
+            "--failures", entries=[FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin)]
         )
-        self.assertEqual([check["name"] for check in payload["checks"]], ["store"])
-        self.assertIn("E_STORE_NOT_FOUND", payload["checks"][0]["detail"])
-        self.assertEqual(
-            payload["not_evaluated"],
-            ["envelope_index", "schema", "readonly_strategy", "config"],
+        self.assertEqual([check["name"] for check in payload["checks"]], ["driver"])
+        self.assertIn("E_PLUGIN_INCOMPATIBLE", payload["checks"][0]["detail"])
+        self.assertEqual(payload["not_evaluated"], [])
+        self.assertEqual(len(payload["plugins"]), 1)
+        section = payload["plugins"][0]
+        self.assertEqual(section["driver"], PLUGIN_DRIVER)
+        self.assertEqual([check["name"] for check in section["checks"]], ["plugin"])
+        self.assertFalse(section["checks"][0]["ok"])
+        self.assertTrue(
+            section["checks"][0]["detail"].startswith("E_PLUGIN_INCOMPATIBLE: "),
+            section["checks"][0]["detail"],
+        )
+        self.assertEqual(section["not_evaluated"], ["config"])
+        self.assertTrue(
+            any(
+                warning.startswith("W_PLUGIN_UNAVAILABLE: graph [E_PLUGIN_INCOMPATIBLE]: ")
+                for warning in payload["warnings"]
+            ),
+            payload["warnings"],
         )
 
-    def test_ut_dr_02_02_outlook_closed_lists_only_outlook(self) -> None:
-        """UT-DR-02.02: Outlook closed ⇒ ``outlook`` and its three dependants."""
-        write_config(self.home, '[scope."ana.perez@example.com"]\n')
-        payload = self.run_doctor_json(
-            "--failures", backend=self.outlook_backend(fk.SCENARIOS["not_running"]())
+    def test_ut_dr_02_02_open_failure_is_a_plugin_check(self) -> None:
+        """UT-DR-02.02: a constructor that fails ⇒ ``plugin`` false, ``config`` not evaluated."""
+        self.write_config(_PLUGIN_CONFIG)
+        entry = FakeEntryPoint(
+            PLUGIN_DRIVER, plugin=_factory(PLUGIN_DRIVER, raises=RuntimeError("boom"))
         )
-        self.assertEqual([check["name"] for check in payload["checks"]], ["outlook"])
-        self.assertIn("E_OUTLOOK_NOT_RUNNING", payload["checks"][0]["detail"])
-        self.assertEqual(
-            payload["not_evaluated"], ["stores", "readonly_strategy", "config"]
+        payload = self.run_doctor_json("--failures", entries=[entry])
+        self.assertEqual(payload["checks"], [])
+        self.assertEqual(payload["not_evaluated"], [])
+        section = payload["plugins"][0]
+        self.assertEqual(section["driver"], PLUGIN_DRIVER)
+        checks = section["checks"]
+        self.assertEqual([check["name"] for check in checks], ["plugin"])
+        self.assertFalse(checks[0]["ok"])
+        self.assertTrue(checks[0]["detail"].startswith("E_PLUGIN_INCOMPATIBLE: "))
+        self.assertIn("failed to start", checks[0]["detail"])
+        self.assertEqual(section["not_evaluated"], ["config"])
+        self.assertTrue(
+            any("W_PLUGIN_UNAVAILABLE: graph [E_PLUGIN_INCOMPATIBLE]:" in w for w in payload["warnings"])
         )
 
     def test_ut_dr_02_03_concrete_not_evaluated_cause_stays_in_checks(self) -> None:
         """UT-DR-02.03: ``not evaluated: <cause>`` that is not ``<check> failed`` is a failure."""
-        backend = self.apple_backend()
-
-        def custom_checks() -> list[dict]:
-            return [
-                {
-                    "name": "store",
-                    "ok": False,
-                    "detail": "not evaluated: TCC denied",
-                }
-            ]
-
-        backend.doctor_checks = custom_checks
-        payload = self.run_doctor_json("--failures", backend=backend)
-        self.assertEqual([check["name"] for check in payload["checks"]], ["store"])
-        self.assertEqual(payload["checks"][0]["detail"], "not evaluated: TCC denied")
-        self.assertEqual(payload["not_evaluated"], ["config"])
+        plugin = _plugin_with_checks(
+            [{"name": "store", "ok": False, "detail": "not evaluated: TCC denied"}]
+        )
+        self.write_config(_PLUGIN_CONFIG)
+        payload = self.run_doctor_json(
+            "--failures", entries=[FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin)]
+        )
+        self.assertEqual(payload["checks"], [])
+        section = payload["plugins"][0]
+        self.assertEqual(
+            section["checks"],
+            [{"name": "store", "ok": False, "detail": "not evaluated: TCC denied"}],
+        )
+        self.assertEqual(section["not_evaluated"], [])
+        self.assertEqual(payload["warnings"], [])
 
     def test_ut_dr_02_04_exit_zero_and_ok_true_in_every_case(self) -> None:
         """UT-DR-02.04: a failing check never changes the exit code nor ``ok``."""
         cases = {
-            "store": {"mail_root": self.fx.root / "missing-mail"},
-        }
-        for label, kwargs in cases.items():
-            with self.subTest(case=label):
-                code, payload = self.run_json(
-                    "doctor", "--json", "--failures", **kwargs
+            "driver": [FakeEntryPoint("bad", plugin=plugin_class(driver="bad", plugin_api=2))],
+            "open": [FakeEntryPoint("bad", plugin=_factory("bad", raises=RuntimeError("boom")))],
+            "checks": [
+                FakeEntryPoint(
+                    "bad",
+                    plugin=_configured_plugin(driver="bad", failures={"doctor_checks": RuntimeError("x")}),
                 )
+            ],
+        }
+        self.write_config('[scope."bad:Graph (user@example.com)"]\n')
+        for label, entries in cases.items():
+            with self.subTest(case=label):
+                code, payload = self.run_json("doctor", "--json", "--failures", entries=entries)
                 self.assertEqual(code, 0)
                 self.assertIs(payload["ok"], True)
-        code, payload = self.run_json(
-            "doctor",
-            "--json",
-            "--failures",
-            backend=self.outlook_backend(fk.SCENARIOS["not_running"]()),
-        )
+        self.write_config("{broken")
+        code, payload = self.run_json("doctor", "--json", "--failures")
         self.assertEqual(code, 0)
         self.assertIs(payload["ok"], True)
 
 
-# --------------------------------------------------------------------------- #
 # UT-DR-03 — --failures in the text report
-# --------------------------------------------------------------------------- #
 
 
 class FailuresTextTests(_DoctorCase):
@@ -329,47 +312,57 @@ class FailuresTextTests(_DoctorCase):
         self.assertNotIn("Plugins:", text)
 
     def test_ut_dr_03_02_failures_text_shows_rows_and_not_evaluated(self) -> None:
-        """UT-DR-03.02: one row per failing check, the not evaluated line and no passing rows."""
+        """UT-DR-03.02: a failing plugin row and its not evaluated line, no passing rows."""
+        self.write_config('[scope."bad:Graph (user@example.com)"]\n')
         text = self.run_text(
-            "--failures", mail_root=self.fx.root / "missing-mail"
+            "--failures",
+            entries=[FakeEntryPoint("bad", plugin=_incompatible_plugin("bad"))],
         )
         flat = " ".join(text.split())
-        self.assertIn("[FAIL] store", flat)
-        self.assertIn("E_STORE_NOT_FOUND", flat)
-        self.assertIn(
-            "not evaluated: envelope_index, schema, readonly_strategy, config", flat
-        )
+        self.assertIn("[FAIL] plugin", flat)
+        self.assertIn("E_PLUGIN_INCOMPATIBLE", flat)
+        self.assertIn("not evaluated: config", flat)
+        self.assertIn("Plugins:", text)
+        self.assertIn("W_PLUGIN_UNAVAILABLE", flat)
+        self.assertNotIn("[ok]", text)
+        self.assertNotIn("Checks:", text)
+
+    def test_ut_dr_03_03_top_level_failure_text_rows(self) -> None:
+        """UT-DR-03.03: a failing top-level check is shown with its code only."""
+        (self.home / "state.json").write_text("{broken", encoding="utf-8")
+        text = self.run_text("--failures")
+        flat = " ".join(text.split())
+        self.assertIn("Checks:", text)
+        self.assertIn("[FAIL] state", flat)
+        self.assertIn("E_STATE_CORRUPT", flat)
         self.assertNotIn("[ok]", text)
         self.assertNotIn("Plugins:", text)
 
 
-# --------------------------------------------------------------------------- #
 # UT-DR-04 — doctor without --failures
-# --------------------------------------------------------------------------- #
 
 
 class WithoutFailuresTests(_DoctorCase):
     """UT-DR-04: the full report only gains ``plugins`` and the diagnosis title."""
 
     def test_ut_dr_04_01_full_json_and_text_keep_the_previous_contract(self) -> None:
-        """UT-DR-04.01: full JSON plus ``plugins: []``; text with the new title and no Plugins:."""
+        """UT-DR-04.01: six common checks, ``plugins: []`` and the Result line."""
         payload = self.run_doctor_json()
         self.assertEqual(
             list(payload),
             ["ok", "command", "generated_at", "version", "checks", "plugins", "warnings"],
         )
         self.assertEqual(payload["plugins"], [])
-        self.assertEqual(len(payload["checks"]), 11)
+        self.assertEqual([check["name"] for check in payload["checks"]], _COMMON_CHECKS)
+        self.assertTrue(all(check["ok"] for check in payload["checks"]))
         self.assertNotIn("not_evaluated", payload)
         text = self.run_text()
         self.assertIn("mailquery doctor - environment and read-only diagnosis", text)
         self.assertNotIn("Plugins:", text)
-        self.assertIn("Result: 11/11 checks passed", text)
+        self.assertIn("Result: 6/6 checks passed", text)
 
 
-# --------------------------------------------------------------------------- #
 # UT-DR-05 — the plugins section
-# --------------------------------------------------------------------------- #
 
 
 class PluginSectionTests(_DoctorCase):
@@ -383,9 +376,9 @@ class PluginSectionTests(_DoctorCase):
                 {"name": "login", "ok": False, "detail": "login rejected"},
             ]
         )
-        write_config(self.home, _PLUGIN_CONFIG)
+        self.write_config(_PLUGIN_CONFIG)
         payload = self.run_doctor_json(
-            registry=self.plugin_registry(self.plugin_entry(plugin))
+            entries=[FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin)]
         )
         self.assertEqual(len(payload["plugins"]), 1)
         section = payload["plugins"][0]
@@ -411,9 +404,9 @@ class PluginSectionTests(_DoctorCase):
         """UT-DR-05.02: an unknown account ⇒ ``<key>: <code>: <message> (hint: …)``."""
         plugin = _configured_plugin()
         key = f"{PLUGIN_DRIVER}:No Such Account"
-        write_config(self.home, f'[scope."{key}"]\n')
+        self.write_config(f'[scope."{key}"]\n')
         payload = self.run_doctor_json(
-            registry=self.plugin_registry(self.plugin_entry(plugin))
+            entries=[FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin)]
         )
         config = next(
             check
@@ -423,15 +416,17 @@ class PluginSectionTests(_DoctorCase):
         self.assertFalse(config["ok"], config)
         self.assertTrue(config["detail"].startswith(f"{key}: E_CONFIG_ACCOUNT_UNKNOWN: "))
         self.assertIn("(hint: ", config["detail"])
+        self.assertEqual(payload["warnings"], [])
 
-    def test_ut_dr_05_03_native_checks_do_not_list_plugin_blocks(self) -> None:
-        """UT-DR-05.03: top-level checks are unchanged except ``driver`` and ``config``."""
+    def test_ut_dr_05_03_top_level_checks_do_not_list_plugin_blocks(self) -> None:
+        """UT-DR-05.03: top-level checks list the plugin metadata and the block count."""
         base = self.by_name(self.run_doctor_json())
-        write_config(self.home, _PLUGIN_CONFIG)
+        self.write_config(_PLUGIN_CONFIG)
         payload = self.run_doctor_json(
-            registry=self.plugin_registry(self.plugin_entry(_configured_plugin()))
+            entries=[FakeEntryPoint(PLUGIN_DRIVER, plugin=_configured_plugin())]
         )
         checks = self.by_name(payload)
+        self.assertEqual(list(checks), _COMMON_CHECKS)
         for name, check in base.items():
             if name in ("driver", "config"):
                 continue
@@ -443,104 +438,88 @@ class PluginSectionTests(_DoctorCase):
             {
                 "name": "config",
                 "ok": True,
-                "detail": "0 account block(s) declared for driver apple_mail",
+                "detail": "1 account block(s) declared for driver(s): graph",
             },
         )
 
     def test_ut_dr_05_04_several_plugins_follow_their_first_block(self) -> None:
         """UT-DR-05.04: one section per plugin, in the order of its first block."""
-        config = (
-            f'[scope."beta:{PLUGIN_ACCOUNT_LABEL}"]\n'
-            f'[scope."alpha:{PLUGIN_ACCOUNT_LABEL}"]\n'
+        self.write_config(
+            f'[scope."beta:{PLUGIN_ACCOUNT_LABEL}"]\n[scope."alpha:{PLUGIN_ACCOUNT_LABEL}"]\n'
         )
-        write_config(self.home, config)
-        registry = self.plugin_registry(
-            FakeEntryPoint("alpha", plugin=plugin_class(driver="alpha")),
-            FakeEntryPoint("beta", plugin=plugin_class(driver="beta")),
+        payload = self.run_doctor_json(
+            entries=[
+                FakeEntryPoint("alpha", plugin=plugin_class(driver="alpha")),
+                FakeEntryPoint("beta", plugin=plugin_class(driver="beta")),
+            ]
         )
-        payload = self.run_doctor_json(registry=registry)
-        self.assertEqual(
-            [section["driver"] for section in payload["plugins"]],
-            ["beta", "alpha"],
-        )
+        self.assertEqual([s["driver"] for s in payload["plugins"]], ["beta", "alpha"])
 
     def test_ut_dr_05_05_close_failure_does_not_change_the_report(self) -> None:
         """UT-DR-05.05: a raising ``close()`` keeps the report and exits 0."""
-        write_config(self.home, _PLUGIN_CONFIG)
-        clean = _configured_plugin()
-        clean_payload = self.run_doctor_json(
-            registry=self.plugin_registry(self.plugin_entry(clean))
+        self.write_config(_PLUGIN_CONFIG)
+        clean = self.run_doctor_json(
+            entries=[FakeEntryPoint(PLUGIN_DRIVER, plugin=_configured_plugin())]
         )
         broken = _configured_plugin()
+        broken.close = mock.Mock(side_effect=RuntimeError("close failed"))
+        payload = self.run_doctor_json(entries=[FakeEntryPoint(PLUGIN_DRIVER, plugin=broken)])
+        for key in ("checks", "plugins", "warnings"):
+            self.assertEqual(payload[key], clean[key])
 
-        def broken_close() -> None:
-            raise RuntimeError("close failed")
-
-        broken.close = broken_close
-        payload = self.run_doctor_json(
-            registry=self.plugin_registry(self.plugin_entry(broken))
-        )
-        self.assertEqual(_without_generated(payload), _without_generated(clean_payload))
-
-
-# --------------------------------------------------------------------------- #
 # UT-DR-06 — a plugin that does not pass driver or cannot be opened
-# --------------------------------------------------------------------------- #
 
 
 class PluginDriverFailureTests(_DoctorCase):
-    """UT-DR-06: a plugin that never runs is reported as a not evaluated config."""
+    """UT-DR-06: a plugin that never runs is reported with a failing plugin check."""
 
     def test_ut_dr_06_01_driver_failure_skips_doctor_checks(self) -> None:
-        """UT-DR-06.01: incompatible plugin ⇒ only ``config`` with ``not evaluated: driver failed``."""
-
+        """UT-DR-06.01: incompatible metadata ⇒ plugin false and config not evaluated."""
         def fail_if_called() -> list[dict]:
             raise AssertionError("doctor_checks must not be called")
 
-        plugin = plugin_class(
-            plugin_api=2, doctor_checks=staticmethod(fail_if_called)
-        )
-        write_config(self.home, _PLUGIN_CONFIG)
+        plugin = plugin_class(plugin_api=2, doctor_checks=staticmethod(fail_if_called))
+        self.write_config(_PLUGIN_CONFIG)
         payload = self.run_doctor_json(
-            registry=self.plugin_registry(self.plugin_entry(plugin))
+            entries=[FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin)]
         )
+        section = payload["plugins"][0]
+        self.assertEqual(section["driver"], PLUGIN_DRIVER)
         self.assertEqual(
-            payload["plugins"],
-            [
-                {
-                    "driver": PLUGIN_DRIVER,
-                    "checks": [
-                        {
-                            "name": "config",
-                            "ok": False,
-                            "detail": "not evaluated: driver failed",
-                        }
-                    ],
-                }
-            ],
+            [check["name"] for check in section["checks"]],
+            ["plugin", "config"],
+        )
+        self.assertFalse(section["checks"][0]["ok"])
+        self.assertIn("E_PLUGIN_INCOMPATIBLE", section["checks"][0]["detail"])
+        self.assertEqual(
+            section["checks"][1],
+            {"name": "config", "ok": False, "detail": "not evaluated: driver failed"},
         )
         self.assertIn("E_PLUGIN_INCOMPATIBLE", self.by_name(payload)["driver"]["detail"])
+        self.assertTrue(
+            any("W_PLUGIN_UNAVAILABLE" in warning for warning in payload["warnings"])
+        )
 
     def test_ut_dr_06_02_open_failure_is_a_plugin_check(self) -> None:
-        """UT-DR-06.02: a constructor that fails ⇒ ``plugin`` false with ``E_PLUGIN_FAILED``."""
-        write_config(self.home, _PLUGIN_CONFIG)
+        """UT-DR-06.02: a constructor that fails ⇒ ``plugin`` false, then ``config``."""
+        self.write_config(_PLUGIN_CONFIG)
         payload = self.run_doctor_json(
-            registry=self.plugin_registry(
-                FakeEntryPoint(PLUGIN_DRIVER, plugin=_factory(PLUGIN_DRIVER, raises=RuntimeError("boom")))
-            )
+            entries=[
+                FakeEntryPoint(
+                    PLUGIN_DRIVER, plugin=_factory(PLUGIN_DRIVER, raises=RuntimeError("boom"))
+                )
+            ]
         )
         checks = payload["plugins"][0]["checks"]
         self.assertEqual([check["name"] for check in checks], ["plugin", "config"])
         self.assertFalse(checks[0]["ok"])
-        self.assertTrue(checks[0]["detail"].startswith("E_PLUGIN_FAILED: "))
+        self.assertTrue(checks[0]["detail"].startswith("E_PLUGIN_INCOMPATIBLE: "))
         self.assertIn("failed to start", checks[0]["detail"])
         self.assertEqual(checks[1]["detail"], "not evaluated: plugin failed")
         self.assertIs(payload["ok"], True)
 
 
-# --------------------------------------------------------------------------- #
 # UT-DR-07 — invalid or hung doctor_checks()
-# --------------------------------------------------------------------------- #
 
 
 _INVALID_DOCTOR_CHECKS = {
@@ -565,13 +544,13 @@ class InvalidDoctorChecksTests(_DoctorCase):
 
     def setUp(self) -> None:
         super().setUp()
-        write_config(self.home, _PLUGIN_CONFIG)
+        self.write_config(_PLUGIN_CONFIG)
 
     def test_ut_dr_07_01_exception_is_a_plugin_failure(self) -> None:
         """UT-DR-07.01: a raising ``doctor_checks()`` ⇒ ``plugin`` false, then ``config``."""
         plugin = _configured_plugin(failures={"doctor_checks": RuntimeError("boom")})
         payload = self.run_doctor_json(
-            registry=self.plugin_registry(self.plugin_entry(plugin))
+            entries=[FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin)]
         )
         checks = payload["plugins"][0]["checks"]
         self.assertEqual([check["name"] for check in checks], ["plugin", "config"])
@@ -579,8 +558,11 @@ class InvalidDoctorChecksTests(_DoctorCase):
         self.assertTrue(checks[0]["detail"].startswith("E_PLUGIN_FAILED: "))
         self.assertTrue(checks[1]["ok"], checks[1])
         self.assertEqual(
-            cli_mod._plugin_failure_detail("graph", RuntimeError("boom")),
+            doctor_mod._plugin_failure_detail("graph", RuntimeError("boom")),
             "E_PLUGIN_FAILED: RuntimeError: boom",
+        )
+        self.assertTrue(
+            any("W_PLUGIN_UNAVAILABLE: graph [E_PLUGIN_FAILED]:" in w for w in payload["warnings"])
         )
 
     def test_ut_dr_07_02_invalid_returns_are_plugin_failures(self) -> None:
@@ -589,23 +571,20 @@ class InvalidDoctorChecksTests(_DoctorCase):
             with self.subTest(case=label):
                 plugin = _configured_plugin(results={"doctor_checks": value})
                 payload = self.run_doctor_json(
-                    registry=self.plugin_registry(self.plugin_entry(plugin))
+                    entries=[FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin)]
                 )
                 checks = payload["plugins"][0]["checks"]
                 self.assertEqual(checks[0]["name"], "plugin", checks)
                 self.assertFalse(checks[0]["ok"])
-                self.assertTrue(
-                    checks[0]["detail"].startswith("E_PLUGIN_FAILED: "),
-                    checks[0]["detail"],
-                )
+                self.assertIn("returned an invalid result for doctor_checks", checks[0]["detail"])
                 self.assertEqual(checks[-1]["name"], "config")
 
     def test_ut_dr_07_03_timeout_is_a_plugin_failure(self) -> None:
-        """UT-DR-07.03: an unanswered ``doctor_checks()`` ⇒ the fixed 30 s timeout text."""
+        """UT-DR-07.03: an unanswered ``doctor_checks()`` ⇒ the fixed timeout text."""
         plugin = _configured_plugin(delays={"doctor_checks": 0.3})
         with mock.patch("mailquery.plugins.api.METADATA_TIMEOUT_SECONDS", 0.05):
             payload = self.run_doctor_json(
-                registry=self.plugin_registry(self.plugin_entry(plugin))
+                entries=[FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin)]
             )
         plugin_check = payload["plugins"][0]["checks"][0]
         self.assertEqual(plugin_check["name"], "plugin")
@@ -614,9 +593,11 @@ class InvalidDoctorChecksTests(_DoctorCase):
             plugin_check["detail"],
             "timeout after 30 s: plugin 'graph' did not respond",
         )
-        # The rest of the report is complete and unchanged.
-        self.assertEqual(len(payload["checks"]), 11)
+        self.assertEqual(len(payload["checks"]), 6)
         self.assertTrue(all(check["ok"] for check in payload["checks"]))
+        self.assertTrue(
+            any("W_PLUGIN_UNAVAILABLE: graph [E_CLIENT_TIMEOUT]:" in w for w in payload["warnings"])
+        )
 
     def test_ut_dr_07_04_failing_account_calls_fail_the_plugin_config(self) -> None:
         """UT-DR-07.04: ``accounts()``/``resolve_mailbox()`` errors use the native config format."""
@@ -632,7 +613,7 @@ class InvalidDoctorChecksTests(_DoctorCase):
         for label, plugin in cases.items():
             with self.subTest(case=label):
                 payload = self.run_doctor_json(
-                    registry=self.plugin_registry(self.plugin_entry(plugin))
+                    entries=[FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin)]
                 )
                 config = next(
                     check
@@ -648,7 +629,7 @@ class InvalidDoctorChecksTests(_DoctorCase):
         plugin = _configured_plugin(delays={"accounts": 0.3})
         with mock.patch("mailquery.plugins.api.METADATA_TIMEOUT_SECONDS", 0.05):
             payload = self.run_doctor_json(
-                registry=self.plugin_registry(self.plugin_entry(plugin))
+                entries=[FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin)]
             )
         config = next(
             check
@@ -661,11 +642,9 @@ class InvalidDoctorChecksTests(_DoctorCase):
         )
         self.assertIn("(hint: ", config["detail"])
 
-        # A malformed account row is a core-level resolution failure, not a
-        # mapped plugin error: the config check reports it and keeps going.
         malformed = _configured_plugin(accounts=[{"unexpected": "row"}])
         payload = self.run_doctor_json(
-            registry=self.plugin_registry(self.plugin_entry(malformed))
+            entries=[FakeEntryPoint(PLUGIN_DRIVER, plugin=malformed)]
         )
         config = next(
             check
@@ -673,15 +652,15 @@ class InvalidDoctorChecksTests(_DoctorCase):
             if check["name"] == "config"
         )
         self.assertFalse(config["ok"], config)
-        self.assertTrue(config["detail"].startswith(f"{key}: KeyError: "), config["detail"])
+        self.assertTrue(
+            config["detail"].startswith(f"{key}: KeyError: "), config["detail"]
+        )
 
-        # A failure while building the driver wrapper is also reported by the
-        # plugin config check instead of aborting the report.
         with mock.patch.object(
-            cli_mod, "wrap_driver", side_effect=RuntimeError("boom")
+            doctor_mod, "wrap_driver", side_effect=RuntimeError("boom")
         ):
             payload = self.run_doctor_json(
-                registry=self.plugin_registry(self.plugin_entry(_configured_plugin()))
+                entries=[FakeEntryPoint(PLUGIN_DRIVER, plugin=_configured_plugin())]
             )
         config = next(
             check
@@ -692,9 +671,7 @@ class InvalidDoctorChecksTests(_DoctorCase):
         self.assertEqual(config["detail"], "RuntimeError: boom")
 
 
-# --------------------------------------------------------------------------- #
 # UT-DR-08 — text and Result:
-# --------------------------------------------------------------------------- #
 
 
 class PluginTextTests(_DoctorCase):
@@ -710,9 +687,9 @@ class PluginTextTests(_DoctorCase):
 
     def test_ut_dr_08_01_text_shows_plugins_and_their_rows(self) -> None:
         """UT-DR-08.01: ``Plugins:``, the driver and its rows in the Checks: format."""
-        write_config(self.home, _PLUGIN_CONFIG)
+        self.write_config(_PLUGIN_CONFIG)
         text = self.run_text(
-            registry=self.plugin_registry(self.plugin_entry(self._plugin()))
+            entries=[FakeEntryPoint(PLUGIN_DRIVER, plugin=self._plugin())]
         )
         self.assertIn("Plugins:", text)
         self.assertIn(f"  {PLUGIN_DRIVER}", text)
@@ -724,16 +701,14 @@ class PluginTextTests(_DoctorCase):
 
     def test_ut_dr_08_02_result_counts_plugin_checks(self) -> None:
         """UT-DR-08.02: ``Result:`` adds the plugin checks to the top-level ones."""
-        write_config(self.home, _PLUGIN_CONFIG)
+        self.write_config(_PLUGIN_CONFIG)
         text = self.run_text(
-            registry=self.plugin_registry(self.plugin_entry(self._plugin()))
+            entries=[FakeEntryPoint(PLUGIN_DRIVER, plugin=self._plugin())]
         )
-        self.assertIn("Result: 13/14 checks passed (1 failed)", text)
+        self.assertIn("Result: 8/9 checks passed (1 failed)", text)
 
 
-# --------------------------------------------------------------------------- #
 # UT-DR-09 — --failures with plugins
-# --------------------------------------------------------------------------- #
 
 
 class FailuresWithPluginsTests(_DoctorCase):
@@ -759,20 +734,20 @@ class FailuresWithPluginsTests(_DoctorCase):
             f'[scope."beta:{PLUGIN_ACCOUNT_LABEL}"]\n'
             f'[scope."gamma:{PLUGIN_ACCOUNT_LABEL}"]\n'
         )
-        write_config(self.home, config)
-        registry = self.plugin_registry(
+        self.write_config(config)
+        entries = [
             FakeEntryPoint("alpha", plugin=failing),
             FakeEntryPoint("beta", plugin=healthy),
             FakeEntryPoint("gamma", plugin=unopenable),
-        )
-        payload = self.run_doctor_json("--failures", registry=registry)
+        ]
+        payload = self.run_doctor_json("--failures", entries=entries)
         self.assertEqual(payload["checks"], [])
         self.assertEqual(payload["not_evaluated"], [])
         self.assertEqual(
             [section["driver"] for section in payload["plugins"]],
             ["alpha", "gamma"],
         )
-        text = self.run_text("--failures", registry=registry)
+        text = self.run_text("--failures", entries=entries)
         flat = " ".join(text.split())
         self.assertIn("Plugins:", text)
         self.assertIn("[FAIL] login", flat)
@@ -786,24 +761,22 @@ class FailuresWithPluginsTests(_DoctorCase):
         self.assertEqual([check["name"] for check in gamma["checks"]], ["plugin"])
         self.assertFalse(gamma["checks"][0]["ok"])
         self.assertEqual(gamma["not_evaluated"], ["config"])
+        self.assertTrue(
+            any("W_PLUGIN_UNAVAILABLE: gamma" in warning for warning in payload["warnings"])
+        )
 
     def test_ut_dr_09_02_only_the_plugin_fails(self) -> None:
         """UT-DR-09.02: a failing plugin hides Checks: in text and empties checks/not_evaluated."""
         plugin = _plugin_with_checks(
             [{"name": "login", "ok": False, "detail": "login rejected"}]
         )
-        write_config(self.home, _PLUGIN_CONFIG)
-        text = self.run_text(
-            "--failures",
-            registry=self.plugin_registry(self.plugin_entry(plugin)),
-        )
+        self.write_config(_PLUGIN_CONFIG)
+        entries = [FakeEntryPoint(PLUGIN_DRIVER, plugin=plugin)]
+        text = self.run_text("--failures", entries=entries)
         self.assertIn("Plugins:", text)
         self.assertNotIn("Checks:", text)
         self.assertNotIn("[ok]", text)
-        payload = self.run_doctor_json(
-            "--failures",
-            registry=self.plugin_registry(self.plugin_entry(plugin)),
-        )
+        payload = self.run_doctor_json("--failures", entries=entries)
         self.assertEqual(payload["checks"], [])
         self.assertEqual(payload["not_evaluated"], [])
         self.assertEqual([section["driver"] for section in payload["plugins"]], ["graph"])
@@ -815,20 +788,183 @@ class FailuresWithPluginsTests(_DoctorCase):
 
     def test_ut_dr_09_03_nothing_fails_with_a_plugin(self) -> None:
         """UT-DR-09.03: a healthy plugin leaves ``plugins: []`` and ``all checks passed``."""
-        write_config(self.home, _PLUGIN_CONFIG)
-        registry = self.plugin_registry(self.plugin_entry(_configured_plugin()))
-        text = self.run_text("--failures", registry=registry)
+        self.write_config(_PLUGIN_CONFIG)
+        entries = [FakeEntryPoint(PLUGIN_DRIVER, plugin=_configured_plugin())]
+        text = self.run_text("--failures", entries=entries)
         self.assertIn("all checks passed", text)
         self.assertNotIn("Plugins:", text)
-        payload = self.run_doctor_json("--failures", registry=registry)
+        payload = self.run_doctor_json("--failures", entries=entries)
         self.assertEqual(payload["checks"], [])
         self.assertEqual(payload["not_evaluated"], [])
         self.assertEqual(payload["plugins"], [])
 
+# UT-DR-11 — unified doctor: common checks, every declared plugin, warnings
 
-# --------------------------------------------------------------------------- #
+
+class UnifiedDoctorTests(_DoctorCase):
+    """UT-DR-11: no native backend section; plugins are evaluated uniformly."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.fx = build_store()
+        self.addCleanup(self.fx.cleanup)
+
+    def _real_entries(self) -> list[FakeEntryPoint]:
+        fx = self.fx
+        fake_outlook = fk.SCENARIOS["default"]()
+
+        def apple_factory(context):
+            return AppleMailBackend(
+                context, mail_root=fx.mail_root, accounts_db=fx.accounts_db
+            )
+        _metadata(apple_factory, "apple_mail", AppleMailBackend.capabilities, "numeric")
+
+        def outlook_factory(context):
+            return OutlookBackend(
+                context,
+                outlook_app=fake_outlook,
+                registry=fake_outlook.registry,
+                security_center=fake_outlook.security_center,
+                pywin32=True,
+            )
+        _metadata(outlook_factory, "outlook", OutlookBackend.capabilities, "text")
+        return [
+            FakeEntryPoint("apple_mail", plugin=apple_factory, version="3.0.0"),
+            FakeEntryPoint("outlook", plugin=outlook_factory, version="3.0.0"),
+        ]
+
+    def test_ut_dr_11_01_checks_are_only_the_common_core_checks(self) -> None:
+        """UT-DR-11.01 P: ``checks[]`` holds only python, home, driver, config, state, lock."""
+        entries = [*self._real_entries(), FakeEntryPoint(PLUGIN_DRIVER, plugin=_configured_plugin())]
+        config = (
+            '[scope."apple_mail:iCloud (fixture@icloud.com)"]\n'
+            '[scope."outlook:Exchange (ana.perez@example.com)"]\n'
+            f'[scope."{_PLUGIN_KEY}"]\n'
+        )
+        self.write_config(config)
+        payload = self.run_doctor_json(entries=entries)
+        self.assertEqual([check["name"] for check in payload["checks"]], _COMMON_CHECKS)
+        self.assertTrue(all(check["ok"] for check in payload["checks"]))
+        for removed in (
+            "store", "envelope_index", "schema", "readonly_strategy",
+            "accounts_db", "outlook", "pywin32", "stores",
+        ):
+            self.assertNotIn(removed, [check["name"] for check in payload["checks"]])
+
+    def test_ut_dr_11_02_every_declared_plugin_is_uniform_in_plugins(self) -> None:
+        """UT-DR-11.02 P: apple_mail, outlook and an external plugin share the section format."""
+        entries = [
+            *self._real_entries(),
+            FakeEntryPoint(PLUGIN_DRIVER, plugin=_configured_plugin()),
+        ]
+        config = (
+            '[scope."apple_mail:iCloud (fixture@icloud.com)"]\n'
+            '[scope."outlook:Exchange (ana.perez@example.com)"]\n'
+            f'[scope."{_PLUGIN_KEY}"]\n'
+        )
+        self.write_config(config)
+        payload = self.run_doctor_json(entries=entries)
+        drivers = [section["driver"] for section in payload["plugins"]]
+        self.assertEqual(drivers, ["apple_mail", "outlook", "graph"])
+        for section in payload["plugins"]:
+            self.assertEqual(list(section), ["driver", "checks"])
+            config_check = section["checks"][-1]
+            self.assertEqual(config_check["name"], "config")
+            self.assertTrue(config_check["ok"], config_check)
+            self.assertIn("INBOX", config_check["detail"])
+        apple = payload["plugins"][0]["checks"]
+        self.assertIn("store", [check["name"] for check in apple])
+        outlook = payload["plugins"][1]["checks"]
+        self.assertIn("pywin32", [check["name"] for check in outlook])
+        self.assertFalse(
+            any("W_PLUGIN_UNAVAILABLE" in warning for warning in payload["warnings"])
+        )
+
+    def test_ut_dr_11_03_incompatible_plugin_warns_and_stays_in_plugins(self) -> None:
+        """UT-DR-11.03 N: failed or incompatible plugin ⇒ ok:false check and W_PLUGIN_UNAVAILABLE."""
+        self.write_config(
+            f'[scope."bad:{PLUGIN_ACCOUNT_LABEL}"]\n'
+            f'[scope."{_PLUGIN_KEY}"]\n'
+        )
+        entries = [
+            _incompatible_entry("bad"),
+            FakeEntryPoint(PLUGIN_DRIVER, plugin=_configured_plugin()),
+        ]
+        payload = self.run_doctor_json(entries=entries)
+        self.assertEqual([check["name"] for check in payload["checks"]], _COMMON_CHECKS)
+        bad, healthy = payload["plugins"]
+        self.assertEqual(bad["driver"], "bad")
+        self.assertFalse(bad["checks"][0]["ok"])
+        self.assertEqual(bad["checks"][0]["name"], "plugin")
+        self.assertEqual(
+            bad["checks"][1],
+            {"name": "config", "ok": False, "detail": "not evaluated: plugin failed"},
+        )
+        self.assertEqual(healthy["driver"], "graph")
+        self.assertTrue(all(check["ok"] for check in healthy["checks"]))
+        warning = "W_PLUGIN_UNAVAILABLE: bad [E_PLUGIN_INCOMPATIBLE|E_TEST_OS]: "
+        self.assertTrue(
+            any(w.startswith(warning) for w in payload["warnings"]),
+            payload["warnings"],
+        )
+        text = self.run_text(entries=entries)
+        flat = " ".join(text.split())
+        self.assertIn("[FAIL] plugin", flat)
+        self.assertIn("W_PLUGIN_UNAVAILABLE: bad", flat)
+        self.assertIn("Plugins:", text)
+
+    def test_ut_dr_11_04_without_scope_no_plugin_is_opened(self) -> None:
+        """UT-DR-11.04 P: no config.toml or no ``[scope]`` ⇒ ``plugins: []`` with no load."""
+        points = [
+            FakeEntryPoint("apple_mail", plugin=_factory("apple_mail"), import_error=RuntimeError("no")),
+            FakeEntryPoint("outlook", plugin=_factory("outlook"), import_error=RuntimeError("no")),
+            _incompatible_entry("bad"),
+        ]
+        payload = self.run_doctor_json(entries=points)
+        self.assertEqual(payload["plugins"], [])
+        self.assertEqual([check["name"] for check in payload["checks"]], _COMMON_CHECKS)
+        self.assertEqual([point.load_calls for point in points], [0, 0, 0])
+        self.write_config('[runtime.logging]\nlevel = "info"\n')
+        payload = self.run_doctor_json(entries=points)
+        self.assertEqual(payload["plugins"], [])
+        self.assertEqual([point.load_calls for point in points], [0, 0, 0])
+
+    def test_ut_dr_11_05_undeclared_plugin_is_not_loaded(self) -> None:
+        """UT-DR-11.05 P: doctor loads only declared plugins (AC-189)."""
+        self.write_config(_PLUGIN_CONFIG)
+        declared = FakeEntryPoint(PLUGIN_DRIVER, plugin=_configured_plugin())
+        unused = FakeEntryPoint(
+            "unused", plugin=_factory("unused"), import_error=RuntimeError("must not import")
+        )
+        payload = self.run_doctor_json(entries=[declared, unused])
+        self.assertEqual([section["driver"] for section in payload["plugins"]], ["graph"])
+        self.assertGreater(declared.load_calls, 0)
+        self.assertEqual(unused.load_calls, 0)
+
+    def test_ut_dr_11_06_plugin_context_services_reach_doctor(self) -> None:
+        """UT-DR-11.06 P: the plugin gets a full context and its warnings reach the report."""
+        seen: dict[str, object] = {}
+
+        def setup(instance) -> None:
+            seen["context"] = instance.context
+            instance.context.emit_warning("W_TEST_NOTE", "session warning")
+
+        factory = _factory(PLUGIN_DRIVER, setup=setup)
+        self.write_config(_PLUGIN_CONFIG)
+        payload = self.run_doctor_json(entries=[FakeEntryPoint(PLUGIN_DRIVER, plugin=factory)])
+        context = seen["context"]
+        self.assertEqual(context.driver, PLUGIN_DRIVER)
+        self.assertEqual(context.home, self.home)
+        self.assertEqual(context.tmp_dir, self.home / "tmp" / f"plugin-{PLUGIN_DRIVER}")
+        self.assertIsNotNone(context.native_ids)
+        self.assertTrue(callable(context.short_id))
+        self.assertTrue(callable(context.emit_warning))
+        self.assertTrue(callable(context.log_event))
+        self.assertTrue(callable(context.abort_on_timeout))
+        self.assertIn("W_TEST_NOTE: session warning", payload["warnings"])
+
+
 # DOC-12 — diagnosis instead of preflight
-# --------------------------------------------------------------------------- #
 
 
 def _help_text(argv: list[str]) -> str:
@@ -854,17 +990,13 @@ class DiagnosisDocumentationTests(unittest.TestCase):
     def test_doc_12_02_no_preflight_wording(self) -> None:
         """DOC-12.02: no document keeps the preflight rule or preflight wording."""
         documents = {
-            "skill": _read(_SKILL_FILE),
-            "README.md": _read(_README_EN),
+            "skill": _read(_SKILL_FILE), "README.md": _read(_README_EN),
             "README.es.md": _read(_README_ES),
             "root help": _help_text(["--help"]),
         }
         forbidden = (
-            "Preflight once per session",
-            "# 1. preflight",
-            "read-only preflight",
-            "before each use",
-            "antes de cada uso",
+            "Preflight once per session", "# 1. preflight", "read-only preflight",
+            "before each use", "antes de cada uso",
         )
         for label, text in documents.items():
             for marker in forbidden:
@@ -888,10 +1020,9 @@ class DiagnosisDocumentationTests(unittest.TestCase):
     def test_doc_12_04_readmes_describe_doctor_as_verification_and_diagnosis(self) -> None:
         """DOC-12.04: both READMEs document --failures, plugins and the diagnosis use."""
         for label, path in (("README.md", _README_EN), ("README.es.md", _README_ES)):
-            text = _read(path)
+            text, lowered = _read(path), _read(path).lower()
             with self.subTest(document=label):
                 self.assertIn("### `mailquery doctor [--json] [--failures]`", text)
-                lowered = text.lower()
                 self.assertTrue(
                     "after installing" in lowered or "tras instalar" in lowered,
                     "doctor must be documented as verification after install/upgrade",
