@@ -26,6 +26,7 @@ Migrar de forma exclusivamente mecánica (0 cambios en `src/`) los 3 módulos le
 - `tests/test_cli.py` (sin crecer)
 - `tests/test_logging.py`
 - `tests/test_state.py` (sin crecer)
+- `tests/fixtures/cli_harness.py` (nuevo)
 - `docs/plan/plugins-agnosticos-y-telemetria/M15e-legacy-tests-cli-logging-state.md`
 - `docs/plan/plugins-agnosticos-y-telemetria/evidencia/M15e.md`
 - `docs/plan/plugins-agnosticos-y-telemetria/work/M15e-handoff.md`
@@ -65,8 +66,8 @@ Ninguno.
 
 | Fase | Tareas | Estado |
 |---|---|---|
-| 1 | Migrar `test_logging.py` (`UT-LOG-03` sin `backend=`) y `test_state.py` (sin crecer) | ⚪ |
-| 2 | Migrar `test_cli.py` sin crecer | ⚪ |
+| 1 | Migrar `test_logging.py` (`UT-LOG-03` sin `backend=`) y `test_state.py` (sin crecer) — 949/965 líneas, 93 tests OK | ✅ |
+| 2 | M15e-2: `test_cli.py` DispatchTests/BackendInjectionTests contra `BackendRegistry`, retirar duplicado + nuevo `tests/fixtures/cli_harness.py`; receta de 10 puntos en `work/M15e-handoff.md` | 🟡 |
 | 3 | Ejecutar los 3 módulos con `tests.one`, verificar límites y escribir evidencia | ⚪ |
 
 ## Pruebas
