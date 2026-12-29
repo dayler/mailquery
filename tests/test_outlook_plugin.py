@@ -109,6 +109,7 @@ class OutlookPluginContractTests(_OutlookPluginCase):
                 "attachments": "local",
                 "native_order": "text",
                 "execution": "direct",
+                "accepts_uuid_prefix": True,
             },
         )
         fake = fk.FakeOutlook.default()

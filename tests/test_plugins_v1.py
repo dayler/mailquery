@@ -101,10 +101,7 @@ class PublicSurfaceTests(unittest.TestCase):
         self.assertIs(api_module.wrap_driver, plugins_runtime.wrap_driver)
         self.assertIs(api_module.AttachmentStreamGuard, AttachmentStreamGuard)
         self.assertIs(api_module.map_plugin_error, plugins_runtime.map_plugin_error)
-        # The legacy reserved-names constant stays importable for current callers
-        # but is no longer part of the public export surface.
-        self.assertNotIn("RESERVED_DRIVER_NAMES", public.__all__)
-        self.assertIn("outlook", api_module.RESERVED_DRIVER_NAMES)
+        self.assertNotIn("RESERVED_DRIVER_NAMES", api_module.__all__)
 
     def test_ut_pl_07_01_plugin_context_exposes_every_core_service(self) -> None:
         """PluginContext carries driver, paths, callbacks and the native id cache."""

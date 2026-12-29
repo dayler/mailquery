@@ -35,7 +35,6 @@ from mailquery.plugins.api import (
     OPTIONAL_OPERATIONS,
     PLUGIN_API,
     READONLY_MODES,
-    RESERVED_DRIVER_NAMES,
     SHORT_ID_ALPHABET,
     AttachmentsMode,
     Capabilities,

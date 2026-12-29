@@ -6381,7 +6381,7 @@ class OutlookUidValidationTests(_OutlookCommandCase):
                 self.assertEqual(error["hint"], _REPEAT_SEARCH_HINT)
 
     def test_ol_32_06_cache_failures_propagate(self) -> None:
-        """OL-32.06: locked, permission and invalid cache ⇒ E_LOCKED, E_PERMISSION and E_IO."""
+        """OL-32.06: locked, permission and invalid cache ⇒ E_CLIENT_BUSY, E_PERMISSION and E_PLUGIN_FAILED."""
         fake = self.items()
         self.run_json("search", "--since", "2026-01-01")
         cache = self.home / "db" / "cache.db"
@@ -6391,7 +6391,7 @@ class OutlookUidValidationTests(_OutlookCommandCase):
             blocker = sqlite3.connect(str(cache), isolation_level=None, timeout=5)
             try:
                 blocker.execute("BEGIN EXCLUSIVE")
-                error = self.run_error(5, "E_LOCKED", "search", "--since", "2026-01-01")
+                error = self.run_error(5, "E_CLIENT_BUSY", "search", "--since", "2026-01-01")
                 self.assertEqual(
                     error["hint"],
                     "close the process that holds ~/.mailquery/db/cache.db and run the command again",
@@ -6410,7 +6410,7 @@ class OutlookUidValidationTests(_OutlookCommandCase):
         ):
             with self.subTest(command=command):
                 with mock.patch("mailquery.native_ids.NativeIdCache.resolve", side_effect=locked):
-                    error = self.run_error(5, "E_LOCKED", *argv)
+                    error = self.run_error(5, "E_CLIENT_BUSY", *argv)
                 self.assertEqual(error["hint"], locked.hint)
 
         denied = MailqueryError(
@@ -6443,11 +6443,10 @@ class OutlookUidValidationTests(_OutlookCommandCase):
                     cache.unlink()
                 cache.write_bytes(b"not a native id cache")
                 error = self.run_error(3, "E_PLUGIN_FAILED", *argv)
-                self.assertIn("cannot use the native id cache: not a valid native id cache", error["message"])
+                self.assertEqual(error["message"], "driver 'outlook' failed")
                 self.assertEqual(
                     error["hint"],
-                    "if you delete ~/.mailquery/db/cache.db, mailquery creates an empty one; uids "
-                    "already printed do not resolve until you repeat the search",
+                    'run "mailquery doctor" and check the driver entry for details',
                 )
 
     def test_ol_32_07_empty_cache_is_initialized(self) -> None:
@@ -6909,14 +6908,15 @@ class OutlookAbsentMessageTests(_OutlookUidCase):
         self.assertEqual(set(_cache_entries(home)), before)
 
     def test_ol_35_13_excluded_store_keeps_the_row(self) -> None:
-        """OL-35.13: a uid of an excluded store ⇒ E_ACCOUNT_NOT_IN_SCOPE, row kept."""
+        """OL-35.13: a uid of an excluded store ⇒ not found, row kept."""
         fake = self.use(fk.FakeOutlook.default(), '[scope."outlook:ana.perez@example.com"]\n')
         part = self.uid_of("shared_message")
         before = set(_cache_entries(self.home))
         error = self.run_error(
             2, "E_USAGE", "show", f"{part}"
         )
-        self.assertIn("shared_mailbox", error["message"])
+        self.assertIn("was not found", error["message"])
+        self.assertEqual(error["hint"], _NOT_FOUND_HINT)
         self.assertEqual(set(_cache_entries(self.home)), before)
 
     def test_ol_35_14_every_indeterminate_cause_keeps_every_row(self) -> None:

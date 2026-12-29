@@ -57,6 +57,7 @@ class AppleMailBackend(MailBackend):
         "attachments": "local",
         "native_order": "numeric",
         "execution": "worker_thread",
+        "accepts_uuid_prefix": True,
     }
 
     @classmethod

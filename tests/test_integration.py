@@ -1152,6 +1152,7 @@ class AppleMailAttachmentTest(_AttachmentFixtureCase):
                 "attachments": "local",
                 "native_order": "numeric",
                 "execution": "worker_thread",
+                "accepts_uuid_prefix": True,
             },
         )
         payload = self.run_ok("doctor", "--json")
@@ -1946,8 +1947,8 @@ class ReadmeDocumentationTest(_DocumentationCase):
         """DOC-01.02: README documents the prefixed string uid and the legacy input."""
         text = _read(README_EN)
         self.assertIn("<driver>:<native_id>", text)
-        self.assertRegex(text, r"(?i)legacy")
-        self.assertRegex(text, r"(?i)unprefixed")
+        self.assertRegex(text, r"A uid without the\s+`<driver>:` prefix is rejected")
+        self.assertIn("`E_USAGE` (exit 2)", text)
         self.assertRegex(text, r'"uid":\s*"apple_mail:')
         for pattern in ("integer uid",):
             match = _STALE_TEXT_PATTERNS[pattern].search(text)

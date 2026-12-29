@@ -285,8 +285,8 @@ códigos, PRD §12.6): exit 1 `E_INTERNAL`; exit 2 11 códigos
 códigos (entre ellos `E_PLUGIN_INCOMPATIBLE`, `E_PLUGIN_FAILED`,
 `E_ATTACHMENT_UNAVAILABLE`, `E_ATTACHMENT_UNREADABLE`, `E_IO`); exit 4
 `E_UNBOUNDED_SCAN`, `E_SCAN_TOO_LARGE`, `E_ATTACHMENT_BLOCKED`,
-`E_ATTACHMENT_TOO_LARGE`; exit 5 `E_LOCKED`, `E_DB_BUSY`, `E_CLIENT_BUSY`; exit 6
-`E_OUTLOOK_NOT_RUNNING`. `_EXIT_ERRORS` es la fuente única (UT-CLI-09.01 la
+`E_ATTACHMENT_TOO_LARGE`; exit 5 `E_LOCKED`, `E_CLIENT_BUSY`; exit 6
+`E_CLIENT_NOT_RUNNING`. `_EXIT_ERRORS` es la fuente única (UT-CLI-09.01 la
 compara con la tabla completa). Helpers: `usage_error(message, hint="",
 log_message=None)`, `config_error(...)` (misma firma), `bad_time(value)`,
 `bad_filter(message, hint="")`, `exit_code_for(code)` y
@@ -765,9 +765,7 @@ protocolo v1: no está en la ABC ni en `plugin_api`.
 | `native_order` (propiedad) | `capabilities["native_order"]`, `numeric` o `text` |
 | `describe()` | dict de versión para el log y `doctor` |
 | `accounts()` | `list[AccountRow]`: cuentas candidatas, base de `[scope]` |
-| `labels_available` (propiedad) | `bool`; siempre `True` en Outlook |
 | `mailboxes()` | `Sequence[MailboxRow]` (contadores = items buscables, sin borrados) |
-| `excluded_stores()` | `[{label, path, reason}]`; siempre `[]` en Apple Mail |
 | `resolve_mailbox(account_uuid, ref)` | `MailboxRow` o `None` (nombre, path, URL o alias `INBOX`, sin distinguir mayúsculas) |
 | `query(mailbox_ids, since=None, until=None, unread=False, flagged=False, has_attachments=False, order="desc")` | `list[MessageRow]`; cada fila con `native_order_key`. No debe descartar las filas con `date_received` nula cuando recibe `until` si las conserva cuando recibe `since`: la continuación con `--cursor` vuelve a consultar con `until` y esas filas nunca se entregarían. |
 | `membership(uids)` | `dict[LegacyUid, set]`: carpetas de cada uid (dedupe y `mailbox`) |
@@ -799,7 +797,7 @@ repetido o reservado o un `detail` multilínea ⇒ chequeo `plugin` con `ok: fal
 `call_driver("doctor_checks", …)`, así que un `PluginError` se mapea al código del núcleo; el detalle
 del chequeo `plugin` conserva el prefijo `E_PLUGIN_FAILED`. El `config` del plugin se resuelve con
 `accounts()`, `mailboxes()` y `resolve_mailbox()` a través de `wrap_driver` (cada llamada con su
-propio corte duro) y usa el mismo formato de detalle y de errores que el `config` del backend nativo.
+propio corte duro) y usa el mismo formato de detalle y de errores que el `config` del plugin.
 Un fallo al abrir el plugin deja `plugin` con `E_PLUGIN_FAILED` y `config` como
 `not evaluated: plugin failed`. El `config` de primer nivel ya no lista los bloques de plugins; si todos
 los bloques son de plugins, informa `0 account block(s) declared for driver <nativo>` con `ok=true`,
@@ -834,15 +832,14 @@ validar antes de crear el home, leer `config.toml` o abrir el store.
 `ParsedUid(driver, native_id)` (dataclass congelado) con la propiedad
 `.uid = "<driver>:<native_id>"`.
 
-- `parse_uid(text, *, native_driver=None, is_installed=None) -> ParsedUid`:
+- `parse_uid(text, *, is_installed=None) -> ParsedUid`:
   split en el **primer** `:`; driver `[a-z0-9_]{1,64}`; `native_id`
   `[A-Za-z0-9._=-]{1,1024}`, sin punto inicial, sin `..` y sin espacios. Un
-  uid sin prefijo se resuelve con el driver nativo del SO (`native_driver`
-  permite forzarlo en tests): entero para Apple Mail, el id corto para Outlook. Un formato inválido ⇒ `E_USAGE` (2); con
+  uid sin prefijo se rechaza con `E_USAGE` (2). Un formato inválido ⇒ `E_USAGE` (2); con
   `is_installed` (el registro), un driver válido no instalado ⇒
   `E_DRIVER_UNKNOWN` (2). Solo se entrega `<native_id>` al driver, que lo valida
   con `parse_native_id`.
-- `split_uid(text, *, native_driver=None) -> (driver, native_id)`: split puro,
+- `split_uid(text) -> (driver, native_id)`: split puro,
   sin validar (`"a:b:c"` ⇒ `("a", "b:c")`).
 - `format_uid(driver, native_id) -> str`: construye y valida el uid.
 - `is_valid_driver(value) -> bool`, `is_valid_native_id(value) -> bool`,
@@ -866,7 +863,7 @@ núcleo los busca con `getattr` y Apple Mail no los tiene):
 |--------|--------|----------|
 | `bind_command(command)` | `cli` antes de ejecutar | Outlook: el vigilante COM informa el comando en `E_CLIENT_TIMEOUT` |
 | `mailboxes_without_counters(account_uuids=None)` | `config.listed_mailboxes` | Outlook: carpetas sin contadores (`total`/`unread` = `None`); con `account_uuids` solo recorre los stores de esas cuentas |
-| `not_found_hint` (atributo) | `search.run_show` | Outlook: el hint de `message uid … was not found` remite a `excluded_stores` |
+| `not_found_hint` (atributo) | `search.run_show` | Outlook: el hint de `message uid … was not found` avisa de que un store que no se lee no se encuentra |
 | `unreadable_attachments(row)` | `search.run_show` | Outlook: `(nombres, warning)` de un item ilegible: `[]` y `W_ATTACHMENTS_UNAVAILABLE` solo si `has_attachments` y no es S/MIME (PRD §12.10) |
 | `recipients_open_items` (atributo) | `search.run_search` | Outlook (`True`): `--to`/`--cc` abren cada item, así que se validan como `--text` (acotamiento y `max_scan`), no acotan y se aplican después de contar los candidatos (RF-15) |
 | `items_opened` (propiedad) | `search.run_search`, `search.run_new` | Outlook: items distintos abiertos por la instancia; `scan.messages_read` = la diferencia durante el comando (en Apple Mail sigue siendo los cuerpos leídos) |
@@ -932,8 +929,8 @@ seguidos o no de `-<seq>`) sin abrir COM. Implementa §9.2 con la correspondenci
 - Stores (PRD §15.7): el perfil se clasifica una sola vez leyendo solo propiedades
   del store; candidatos vía `Account.DeliveryStore`; `account.uuid` = los 16
   bytes de `PR_RECORD_KEY` en formato UUID. `accounts()` devuelve también los
-  excluidos (con `excluded`); `excluded_stores()` los lista en orden del
-  perfil. De un store excluido nunca se leen carpetas ni items.
+  excluidos (con `excluded_reason`); el plugin los informa con
+  `W_STORE_EXCLUDED` en orden del perfil. De un store excluido nunca se leen carpetas ni items.
 - Carpetas (PRD §11.3, §15.7): recorrido en profundidad desde `GetRootFolder`; INBOX
   y carpetas de sincronización por función (`GetDefaultFolder`); `id` = el
   `EntryID` de la carpeta. El árbol de cada store se recorre de forma perezosa,
@@ -1048,7 +1045,7 @@ de funciones (importarlo en Linux o macOS no toca `pywin32`).
 
 - `connect(*, outlook_app=None, registry=None, pywin32=None, gen_path=None,
   watchdog=None) -> ReadOnlyCom`: detección en el orden de PRD §12.6
-  (`E_DEPENDENCY_MISSING` → `E_CLIENT_UNSUPPORTED` → `E_OUTLOOK_NOT_RUNNING`),
+  (`E_DEPENDENCY_MISSING` → `E_CLIENT_UNSUPPORTED` → `E_CLIENT_NOT_RUNNING`),
   solo con `GetActiveObject`; `import_pywin32(gen_path)` fija
   `win32com.__gen_path__` antes de importar `win32com.client`.
 - `READONLY_MEMBERS` (`{tipo: {miembro: tipo devuelto o None}}`) y
@@ -1176,7 +1173,7 @@ recalcula una vez y los cachea para el resto de la vida del store),
 `.mailbox(rowid)`, `.mailbox_dir(mailbox)`, `.resolve_mailbox(account_uuid,
 ref)`, `.fingerprint()`, `.close()`; `open_store(mail_root=None,
 tmp_root=None)`; `detect_version(mail_root=None)`; `probe_envelope_index(...)`
-y `run_query(...)` (reintento ante `E_DB_BUSY`).
+y `run_query(...)` (reintento ante `E_CLIENT_BUSY`).
 `REQUIRED_COLUMNS` es el fingerprint exacto que debe existir.
 Estrategias: `live_ro` (existe `-shm`) o `copy_ro` (se copia `Envelope Index` +
 `-wal` a `tmp_root`). `mailbox.name` = último segmento del path decodificado;
@@ -1579,7 +1576,7 @@ intacto (el CLI lo convierte en `E_INTERNAL`). El plazo se comprueba tras la
 llamada en los drivers nativos y con un hilo daemon en los externos (límite
 conocido de RNF-21: ver la sección de `plugins/api.py`).
 Devuelven los campos de comando **sin** `ok`/`command`/`generated_at` (los
-añade `cli`); `run_mailboxes` devuelve `accounts`, `excluded_stores` y
+añade `cli`); `run_mailboxes` devuelve `accounts` y
 `warnings`. Semántica de fechas: `--since` incluye,
 `--until` excluye. Orden total de un driver (PRD §11.3): `search`/`show`
 = `(date_received DESC, driver ASC, native_order_key DESC)`; `new` =
@@ -1788,7 +1785,7 @@ ninguna de sus dependencias) y añade
 calculan cada plugin con `registry.open_drivers([driver], context=...)`,
 `call_driver("doctor_checks", …)` y `_plugin_config_check` (que resuelve sus bloques con
 `wrap_driver`), y cierran el plugin sin enmascarar el resultado; `_valid_doctor_checks` valida la forma
-de retorno y los nombres reservados. `_bind_doctor_timeout` registra en el backend (si tiene
+de retorno y los nombres de los chequeos. `_bind_doctor_timeout` registra en el backend (si tiene
 `bind_doctor_timeout`) un `finish` que escribe el informe con
 `_emit_doctor_report(checks, plugins, json_output, logger, client, failures=...)` (JSON o texto, más la
 línea `event=end` del log), aplica el mismo filtrado de `--failures` y hace `flush` de `stdout`,
@@ -1888,7 +1885,7 @@ se interprete como opción. `doctor` siempre añade `--json`, y `--failures`
 cuando el parámetro es verdadero. Un parámetro desconocido, con tipo
 equivocado, con un NUL, fuera del `enum` o que haría superar el límite de argv
 devuelve un resultado de error con `isError: true` y el JSON de error de la CLI
-(`error.code` `E_USAGE`), sin lanzar el proceso hijo.
+(`code` `E_USAGE`), sin lanzar el proceso hijo.
 
 **Tope automático de bytes.** `_with_default_max_bytes(tool, arguments, ...)`
 inyecta `commands.mcp.max_bytes` (40000 por defecto, leído con
@@ -1916,7 +1913,7 @@ hijo y lo parsea; si no es un objeto JSON (o el lanzamiento falla) devuelve
 `E_INTERNAL` como resultado de la herramienta. En éxito, `content` lleva un
 bloque `text` con el stdout del hijo sin el `\n` final e `isError` es verdadero
 cuando el código de salida no es 0; el JSON conserva el contrato de la CLI, así
-que el código de salida se deduce de `error.code`. Cada llamada registra
+que el código de salida se deduce de `code`. Cada llamada registra
 `event=call tool=<nombre> exit_code=<n> duration_ms=<ms>` en `mailquery.mcp`,
 nunca los valores de los parámetros; si el lanzamiento falla no se registra esa
 línea.
@@ -2512,24 +2509,21 @@ servido; `--force` re-extrae (`cached: false`). `warnings[]` puede llevar
 `W_ATTACHMENT_ACTIVE_CONTENT`, uno por adjunto devuelto y tipo detectado
 (`pdf-javascript`, `office-macros`, `archive-executable`), en el orden de
 `attachments[]`; el archivo se entrega igual y el exit no cambia. El error sigue
-el contrato `{ok:false, command, error:{code,message,hint}}` de §12.5 C/D/G/H/E/F.
+el contrato `{ok, command, code, errors, hint}` de §12.5 C/D/G/H/E/F.
 
 ### `mailboxes`
 ```json
 {"accounts": [{"uuid": "...", "label": "iCloud (x@y)", "email": "x@y", "declared": true,
                "mailboxes": [{"path": "INBOX", "included": true},
-                             {"path": "Facturas", "included": true}]}],
- "excluded_stores": []}
+                             {"path": "Facturas", "included": true}]}]}
 ```
 Cada cuenta lista sus carpetas una vez en `mailboxes[]`; sin `--fields` cada
 carpeta tiene solo `path` e `included`. `--fields name,url,total,unread` añade
 esos campos, siempre en el orden `name`, `path`, `url`, `total`, `unread`,
 `included`; `--fields path,included` no cambia nada y no hay `all`. Sin `total`
-ni `unread` no se cuenta ningún mensaje. `excluded_stores`
-(`[{label, path, reason}]`) existe en ambas plataformas y es siempre `[]` en
-Apple Mail. En Outlook lista los stores excluidos en el orden del perfil (p. ej.
-`{"label": "Exchange shared (Soporte)", "path": null, "reason":
-"shared_mailbox"}`); `accounts[]` y sus `mailboxes[]` solo traen candidatos.
+ni `unread` no se cuenta ningún mensaje. Los stores excluidos los informa el plugin propietario como una entrada
+`W_STORE_EXCLUDED` en `warnings`, en el orden del perfil; `accounts[]` y sus
+`mailboxes[]` solo traen candidatos.
 `--account` filtra `accounts[]` a la cuenta indicada tanto en JSON como en
 `--text`; una cuenta desconocida o ambigua da `E_CONFIG_ACCOUNT_UNKNOWN` o
 `E_ACCOUNT_AMBIGUOUS` (exit 2). `mailquery mailboxes --text` es una salida
@@ -2562,7 +2556,7 @@ no se muestra y, si no falla nada, bajo `Checks:` sale `all checks passed`. El e
 Chequeos comunes (los añade `cli.py`): `python`, `home`, `driver`, `config`, `state`, `lock`. Los del
 backend (`MailBackend.doctor_checks()`) en Apple Mail son `store`, `envelope_index`, `schema`,
 `readonly_strategy`, `accounts_db`; en Outlook, `pywin32`, `outlook`, `stores`, `readonly_strategy` y
-`object_model_guard` (PRD §12.8; con Outlook cerrado, `outlook` falla con `E_OUTLOOK_NOT_RUNNING` y su
+`object_model_guard` (PRD §12.8; con Outlook cerrado, `outlook` falla con `E_CLIENT_NOT_RUNNING` y su
 hint, sus dependientes salen `not evaluated` y el exit sigue siendo 0). Orden de la lista (PRD §12.8):
 
 - macOS: `python`, `home`, `driver`, `store`, `envelope_index`, `schema`, `readonly_strategy`,
@@ -2586,7 +2580,7 @@ driver declarado no instalado) ⇒ `; declared drivers: unknown (config failed)`
 nativo, el error lo reporta `config` y `plugins` es `[]`); un driver que no valida añade
 `; <driver>: <CODE>: <message> (hint: <hint>)` y `driver` queda `ok=false` (exit 0 siempre).
 
-La sección `plugins` se calcula antes que los chequeos del backend nativo (cada llamada al plugin
+La sección `plugins` se calcula antes que los chequeos de los plugins (cada llamada al plugin
 tiene su propio corte de 30 s); el orden de la salida es `checks` y después `plugins`. Un elemento por
 cada driver externo declarado en `[scope."<driver>:…"]`, en el orden de su primer bloque, con `driver`
 y `checks[]`: primero los chequeos que devuelve su `doctor_checks()` sin cambios (cada uno
@@ -2652,7 +2646,7 @@ global `--compact`:
 
 ### Error
 ```json
-{"ok": false, "command": "search", "error": {"code": "E_UNBOUNDED_SCAN", "message": "...", "hint": "..."}}
+{"ok": false, "command": "search", "code": "E_UNBOUNDED_SCAN", "errors": ["core [E_UNBOUNDED_SCAN]: ..."], "hint": "..."}
 ```
 Sin `generated_at` (contrato de error del PRD §12.5). El objeto `error` es
 siempre `{code, message, hint}` sin campos nuevos (RF-50); en un error de
@@ -2782,7 +2776,7 @@ Contenido (suficiente para todos los tests):
   `[Gmail]/Important` (7). Local: `Recovered Messages` (8).
 - Mensajes (uids): 830 texto antiguo; 2714 texto+HTML+adjunto no leído;
   79658 `.partial.emlx` en Facturas; 83142 y 83143 duplicados del mismo
-  `global_message_id` (INBOX gana); 83150 flagged; 83160 y 83210 en Gmail
+  `dedupe_key` (INBOX gana); 83150 flagged; 83160 y 83210 en Gmail
   INBOX vía `labels`; 83170 sin `.emlx` (cuerpo no disponible); 83180
   `.emlx` corrupto; 83190 correo muy antiguo; 83200 solo HTML; 83220 sin
   `message_id_header`; 99999 `.emlx` huérfano sin fila.
@@ -2797,7 +2791,7 @@ los casos límite documentados en `FixturePaths` (constantes `UID_*` y
 (`iCloud/Proyectos/Inbox`, `iCloud/Proyectos/Facturas`,
 `iCloud/Clientes/Facturas`, una carpeta cuyo nombre es la ruta de otra), S/MIME
 cifrado y firmado, `.emlx` ausente con fila de adjuntos, mensaje borrado,
-`global_message_id` 0, duplicados entre cuentas, fechas nulas/0/no
+`dedupe_key` 0, duplicados entre cuentas, fechas nulas/0/no
 representables/futuras, y el `Envelope Index` en modo WAL con `-wal` y `-shm`.
 `now` fija el reloj del fixture (las fechas son relativas a él).
 
@@ -2969,7 +2963,7 @@ argumentos) y `mutations` (asignaciones y miembros prohibidos; deben quedar en
 (`SCENARIOS`): `default` (perfil de los goldens), `store_matrix`,
 `folder_matrix`, `item_matrix` y variantes sin instancia, sin registrar y con
 versión < 16 (`not_running` es la base de los tests de exit 6:
-cada comando de datos da `E_OUTLOOK_NOT_RUNNING` y `doctor` sale con exit 0).
+cada comando de datos da `E_CLIENT_NOT_RUNNING` y `doctor` sale con exit 0).
 `tests/fakes/run_cli.py` ejecuta `cli.main` con el fake en un subprocess
 (tests del vigilante, que termina el proceso con `os._exit`). El gate de solo
 lectura de Outlook (OL-30, `test_outlook.OutlookReadOnlyGateTests`) barre los

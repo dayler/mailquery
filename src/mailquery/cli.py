@@ -762,14 +762,16 @@ def _main(
         # Before the home is created, the config is read or the store is opened:
         # the number of uids, then the syntax and installed driver of each one.
         try:
-            args.show_uids = _show_selection(args.uid, registry)
+            args.show_uids = _show_selection(args.uid, registry, home)
         except MailqueryError as exc:
             return _report_error(exc, command, compact=compact)
     if command == "attachment":
         # Before the home is created, the config is read or the store is opened:
         # the prefixed uid and its installed driver (pure, offline).
         try:
-            args.uid_driver, args.uid_native_id = parse_command_uid(args.uid, registry)
+            args.uid_driver, args.uid_native_id = parse_command_uid(
+                args.uid, registry, home=home
+            )
             args.uid = args.uid_native_id
         except MailqueryError as exc:
             return _report_error(exc, command, compact=compact)
@@ -873,7 +875,7 @@ def _reorder_show_argv(argv: Sequence[str]) -> list[str]:
 
 def _show_selection(
     raw_uids: Sequence[str],
-    registry: BackendRegistry,
+    registry: BackendRegistry, home: Path | None = None,
 ) -> list[dict[str, Any]]:
     """Validate the uids of a ``show`` call before the home exists.
 
@@ -896,7 +898,7 @@ def _show_selection(
         written = str(raw)
         driver, _separator, native_text = written.partition(":")
         try:
-            parsed_driver, native_id = parse_command_uid(raw, registry)
+            parsed_driver, native_id = parse_command_uid(raw, registry, home=home)
         except MailqueryError as exc:
             if exc.code != "E_DRIVER_UNKNOWN":
                 raise

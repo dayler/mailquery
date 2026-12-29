@@ -337,12 +337,6 @@ def _check_elapsed(driver: str, started: float, deadline: float) -> None:
         raise _timeout_error(driver)
 
 
-def _legacy_reserved(driver: str) -> bool:
-    """Whether ``driver`` is one of the legacy built-in driver names."""
-    names = getattr(_contract(), "RESERVED_DRIVER_NAMES", frozenset())
-    return driver in names
-
-
 def _declared_execution(backend: Any) -> str | None:
     """The valid ``execution`` capability declared by ``backend``, or ``None``."""
     try:
@@ -367,8 +361,7 @@ def _resolve_mode(
 
     An explicit ``execution`` wins. The legacy ``internal`` flag selects the
     legacy direct path when true and a worker thread when false. Without either,
-    a legacy built-in driver name uses the legacy direct path and any other
-    driver runs in a worker thread.
+    the call runs in a worker thread.
     """
     if execution == _DIRECT:
         return _DIRECT
@@ -378,7 +371,7 @@ def _resolve_mode(
         return _WORKER_THREAD
     if internal is not None:
         return _LEGACY_DIRECT if internal else _WORKER_THREAD
-    return _LEGACY_DIRECT if _legacy_reserved(driver) else _WORKER_THREAD
+    return _WORKER_THREAD
 
 
 def _mode_for_backend(

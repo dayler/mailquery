@@ -133,6 +133,7 @@ class _FakeBackend:
 
     driver = "apple_mail"
     plugin_api = 1
+    capabilities = {"accepts_uuid_prefix": True}
 
     def __init__(
         self,

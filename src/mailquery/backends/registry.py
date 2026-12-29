@@ -358,7 +358,7 @@ def _validated_capabilities(driver: str, capabilities: Any) -> Capabilities:
         raise _plugin_incompatible(
             f"driver {driver!r} is missing capability {missing[0]!r}", hint
         )
-    allowed = (*CAPABILITY_KEYS, "execution")
+    allowed = (*CAPABILITY_KEYS, "execution", "accepts_uuid_prefix")
     unknown = [key for key in capabilities if key not in allowed]
     if unknown:
         raise _plugin_incompatible(
@@ -405,22 +405,24 @@ def _validated_capabilities(driver: str, capabilities: Any) -> Capabilities:
             "body_local=false requires network=true",
         )
     execution_mode = _validated_execution(driver, capabilities)
-    if execution_mode is not None:
-        return Capabilities(
-            network=network,
-            readonly=readonly,
-            body_local=body_local,
-            attachments=attachments,
-            native_order=native_order,
-            execution=execution_mode,
-        )
-    return Capabilities(
+    result = Capabilities(
         network=network,
         readonly=readonly,
         body_local=body_local,
         attachments=attachments,
         native_order=native_order,
     )
+    if execution_mode is not None:
+        result["execution"] = execution_mode
+    if "accepts_uuid_prefix" in capabilities:
+        accepts = capabilities["accepts_uuid_prefix"]
+        if not isinstance(accepts, bool):
+            raise _plugin_incompatible(
+                f"driver {driver!r} declares invalid capability accepts_uuid_prefix={accepts!r}",
+                "accepts_uuid_prefix must be a boolean",
+            )
+        result["accepts_uuid_prefix"] = accepts
+    return result
 
 
 __all__ = [

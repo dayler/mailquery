@@ -336,7 +336,7 @@ class CommandUidTests(unittest.TestCase):
             self.assertFalse(missing_home.exists())
 
     def test_ut_uid_02_05_installed_driver_not_declared_is_out_of_scope(self) -> None:
-        """UT-UID-02.05: an installed but undeclared driver ⇒ E_ACCOUNT_NOT_IN_SCOPE; only its parser loads."""
+        """UT-UID-02.05: an installed but undeclared driver ⇒ E_ACCOUNT_NOT_IN_SCOPE without importing it."""
         from tests.fakes.plugin import FakeEntryPoint, plugin_class
 
         fx = self._fixture()
@@ -347,7 +347,7 @@ class CommandUidTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(payload["code"], "E_ACCOUNT_NOT_IN_SCOPE")
         self.assertIn("config.toml", payload["hint"])
-        self.assertEqual(outlook_ep.load_calls, 1)
+        self.assertEqual(outlook_ep.load_calls, 0)
         self.assertEqual(apple_ep.load_calls, 0)
 
     def test_ut_uid_02_06_read_only_commands_do_not_rewrite_state(self) -> None:
@@ -425,7 +425,7 @@ class AppleMailWithoutNativeIdCacheTests(unittest.TestCase):
 
 
 class NativeUidValidationTests(unittest.TestCase):
-    """UT-UID-05: ``parse_native_id`` runs before home, config or store creation."""
+    """UT-UID-05: ``parse_native_id`` runs before store or cache creation."""
 
     @staticmethod
     def _entry(parser):
@@ -440,8 +440,17 @@ class NativeUidValidationTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(prefix="mailquery-uid5-")
         self.addCleanup(tmp.cleanup)
         home = Path(tmp.name) / ".mailquery"
+        home.mkdir(parents=True, exist_ok=True)
+        (home / "config.toml").write_text(
+            '[scope."apple_mail:work"]\n', encoding="utf-8"
+        )
         code, payload, _stderr = _run_cli(argv, home=home, registry=_registry(self._entry(parser)))
         return home, code, payload
+
+    @staticmethod
+    def _untouched(home: Path) -> bool:
+        """Only the pre-existing ``config.toml`` lives under the home."""
+        return sorted(path.name for path in home.iterdir()) == ["config.toml"]
 
     @staticmethod
     def _message(payload: dict) -> str:
@@ -449,7 +458,7 @@ class NativeUidValidationTests(unittest.TestCase):
         return line.split("]: ", 1)[1] if "]: " in line else line
 
     def test_ut_uid_05_01_invalid_native_part_is_usage_before_home(self) -> None:
-        """UT-UID-05.01: invalid_uid/not_found reasons ⇒ E_USAGE with the plugin hint, no home."""
+        """UT-UID-05.01: invalid_uid/not_found reasons ⇒ E_USAGE with the plugin hint, no store."""
         from mailquery.plugins import PluginError, Reason
 
         cases = (
@@ -472,10 +481,10 @@ class NativeUidValidationTests(unittest.TestCase):
                         f"invalid uid part 'abc': {detail}",
                     )
                     self.assertEqual(payload["hint"], hint)
-                    self.assertFalse(home.exists())
+                    self.assertTrue(self._untouched(home))
 
     def test_ut_uid_05_02_other_parser_failure_is_plugin_failed_before_home(self) -> None:
-        """UT-UID-05.02: another parser reason or failure ⇒ E_PLUGIN_FAILED (exit 3), no home."""
+        """UT-UID-05.02: another parser reason or failure ⇒ E_PLUGIN_FAILED (exit 3), no store."""
         from mailquery.plugins import PluginError, Reason
 
         def busy(native_id):
@@ -489,7 +498,7 @@ class NativeUidValidationTests(unittest.TestCase):
                 home, code, payload = self._run(["show", "apple_mail:2714"], parser)
                 self.assertEqual(code, 3)
                 self.assertEqual(payload["code"], "E_PLUGIN_FAILED")
-                self.assertFalse(home.exists())
+                self.assertTrue(self._untouched(home))
 
 
 

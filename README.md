@@ -24,10 +24,10 @@ meant for an agent harness to invoke it **on demand** and consume its output.
   structural (SQLite and `.emlx` opened read-only); on Windows it is enforced by a
   whitelist proxy over Outlook's object model.
 - **Opaque `uid` string:** every message id is `"<driver>:<native_id>"`, for the
-  built-in drivers and for plugins. In Outlook the native part is a short id of
+  default-installed plugins and for any other plugin. In Outlook the native part is a short id of
   10 characters, so a uid is 18 characters (`outlook:k3f9q2m7xa`) or 20 and
-  more with a sequence suffix; the `EntryID` is never accepted as a uid. The
-  legacy unprefixed uid is accepted on input for the platform's native driver.
+  more with a sequence suffix; the `EntryID` is never accepted as a uid. A uid without the
+  `<driver>:` prefix is rejected with `E_USAGE` (exit 2).
 
 Attachment recovery, the multi-driver engine, the MCP server of `mcp serve`
 and the JSON log are part of the future 3.0.0, not yet released. `develop`
@@ -88,7 +88,7 @@ timestamped `config.toml.bak-<YYYYMMDDHHMMSS>` backup), `--python`/`-Python`,
 `--from-git`/`-FromGit`, `--uninstall`/`-Uninstall` and `--purge`/`-Purge`.
 When it finishes,
 `install.ps1` checks that `pywin32` imports from the `pipx` venv and that
-`mailquery -v` shows `backend outlook`; if it fails, it points to
+`mailquery -v` shows the drivers list (`drivers:`); if it fails, it points to
 `pipx reinstall mailquery` and exits with a non-zero code. On Windows, close
 any MCP client running `mailquery mcp serve` before reinstalling: a running
 process locks `mailquery.exe` and the `pipx` venv (see
@@ -305,15 +305,15 @@ untouched. A `mailbox_list` item is the folder `path`
 shown by `mailquery mailboxes`; the folder `name` or `url` shown by
 `mailquery mailboxes --fields name,url` also work. An unknown key gives
 `E_CONFIG_INVALID`
-(exit 2). The account key may carry the driver prefix:
-`[scope."<driver>:<account>"]`; with no prefix the platform's native driver is
-used (`apple_mail` on macOS, `outlook` on Windows).
+(exit 2). Every account key carries the driver prefix:
+`[scope."<driver>:<account>"]`; a block without it fails with
+`E_CONFIG_INVALID` (exit 2).
 
 ```toml
 [scope."apple_mail:iCloud (you@icloud.com)"]              # explicit driver prefix
 mailbox_list = ["Invoices"]
 
-[scope."Exchange (you@company.com)"]                      # native driver (outlook on Windows)
+[scope."outlook:Exchange (you@company.com)"]              # explicit driver prefix
 mailbox_list = ["INBOX/Invoices"]
 ```
 
@@ -512,15 +512,13 @@ reminder that email content is untrusted; it is not a control.
 
 ```text
 $ mailquery -v          # no side effects: does not create ~/.mailquery nor open the client
-mailquery <version> (backend outlook; Python 3.14.7; Windows 10.0.26200 AMD64; drivers: graph 0.1.0, outlook <version>)
+mailquery <version> (Python 3.14.7; Windows 10.0.26200 AMD64; drivers: graph 0.1.0, outlook <version>)
 ```
 
-The line keeps `backend <native driver>` and adds `; drivers: <driver>
-<version>, ...` inside the parentheses, in alphabetical order. Internal drivers
-are listed only for the current platform (`apple_mail` on macOS, `outlook` on
-Windows); external plugins are always listed. `--version` reads distribution
-metadata only: it does not read `config.toml`, does not import plugins and does
-not create `~/.mailquery`.
+The line lists `; drivers: <driver> <version>, ...` inside the parentheses, in
+alphabetical order, without filtering by platform. `--version` reads
+distribution metadata only: it does not read `config.toml`, does not import
+plugins and does not create `~/.mailquery`.
 
 ### `mailquery doctor [--json] [--failures]`
 
@@ -530,9 +528,8 @@ after a failure; it is not required before every command. Text report (with
 can diagnose; a failed check is marked `[FAIL]` and never aborts. The common
 checks are `python`, `home`, `driver`, `config`, `state` and `lock`. The
 `driver` check validates every declared driver and shows its capabilities,
-package version and API version. On macOS the checks are `python`, `home`,
-`driver`, `store`, `envelope_index`, `schema`, `readonly_strategy`,
-`accounts_db`, `config`, `state` and `lock`. Example:
+package version and API version. Every other check belongs to its declared
+plugin and is shown under `Plugins:`. Example:
 
 ```text
 $ mailquery doctor
@@ -544,28 +541,27 @@ Checks:
   [ok]   home                …\.mailquery (writable)
   [ok]   driver              outlook (api=1; pkg <version>; network=false; readonly=structural;
                              body_local=true; attachments=local; native_order=text)
-  [ok]   pywin32             win32com importable
-  [ok]   outlook             classic Outlook 16.0.0.20430 running (attached with GetActiveObject)
-  [ok]   stores              1 candidate(s): Exchange (ana.perez@example.com) [Exchange]; 1
-                             excluded: Exchange shared (Support) [shared_mailbox]
-  [ok]   readonly_strategy   com_readonly: read-only whitelist proxy active, attached with …
-  [ok]   object_model_guard  no Outlook security policy decides; active antivirus: Fake Defender
-  [ok]   config              Exchange (ana.perez@example.com) → Exchange (ana.perez@example.com)
-                             (…): INBOX, Facturas
+  [ok]   config              1 account block(s) declared for driver(s): outlook
   [ok]   state               no state yet; the next new run is a first run and emits the messages
                              received in the last 10min before the newest message
   [ok]   lock                available: …\.mailquery\locks\mailquery.lock
 
-Result: 11/11 checks passed
+Plugins:
+  outlook
+    [ok]   outlook           classic Outlook 16.0.0.20430 running (attached with GetActiveObject)
+    [ok]   config            outlook:Exchange (ana.perez@example.com) → Exchange (ana.perez@example.com)
+                             (…): INBOX, Facturas
+
+Result: 8/8 checks passed
 
 Notes:
-  This report is read-only with respect to Outlook.
   mailquery writes only its own logs and temporaries under ~/.mailquery.
   Use `mailquery doctor --json` for the machine-readable payload.
 ```
 
-When a declared driver is incompatible, `driver` is `ok=false` and its
-dependants report `not evaluated: driver failed`; `doctor` still exits 0.
+When a declared plugin is incompatible or fails, it is reported under
+`plugins[]` with a `plugin` check `ok=false` and `W_PLUGIN_UNAVAILABLE`; `doctor`
+still exits 0.
 
 With `--failures`, `doctor` shows only the checks that fail and the ones that
 were not evaluated, in the text report and in the JSON payload: `checks` keeps
@@ -576,14 +572,13 @@ fails, the text says `all checks passed` and the JSON has `"checks": []`,
 diagnose a failed command, for example `mailquery doctor --json --failures`
 after an exit 3 or 6.
 
-Each external plugin declared in `[scope."<driver>:<account>"]` adds one
+Each plugin declared in `[scope."<driver>:<account>"]` adds one
 `plugins[]` element, in the order of its first block, with its `driver` and its
 `checks`: the checks returned by the plugin's `doctor_checks()` and, after them,
 a `config` check that resolves the plugin's own `[scope]` blocks with its
-accounts and folders. A plugin that does not pass the `driver` check is not
-called (`config` is `not evaluated: driver failed`); a failing or hung
-`doctor_checks()` (30 s cut) reports a `plugin` check with `ok=false`. The text
-report shows them under `Plugins:`:
+accounts and folders. A plugin that cannot load, is incompatible or hangs
+(30 s cut) reports a `plugin` check with `ok=false` and emits
+`W_PLUGIN_UNAVAILABLE`. The text report shows them under `Plugins:`:
 
 ```text
 Plugins:
@@ -593,9 +588,10 @@ Plugins:
 ```
 
 `Result:` counts every check, including the plugin ones. The top-level `config`
-check no longer lists the plugin blocks; when all blocks belong to plugins, it
-reports `0 account block(s) declared for driver <native>` with `ok=true`,
-unless a check it depends on failed (`not evaluated: <check> failed`, `ok=false`).
+check no longer lists the plugin blocks; with all blocks belonging to plugins it
+reports `0 account block(s) declared (commands return W_NO_ACCOUNTS)` with
+`ok=true`, unless a check it depends on failed (`not evaluated: <check> failed`,
+`ok=false`).
 
 ### `mailquery mailboxes`
 
@@ -603,10 +599,9 @@ Accounts and their folders, with whether each folder is included in the scope
 (`included`). Each account lists its folders once; without `--fields` a folder
 has only its `path` and `included`. `--fields name,url` adds the folder name and
 URL, and `--fields total,unread` adds the counters: without `total` or `unread`
-no message is counted, so the command stays cheap. `excluded_stores` lists, on
-Windows only, the stores that are not read and the reason (`shared_mailbox`,
-`public_folders`, `online_mode`, `network_path`, `unsupported_account_type`,
-`unavailable`); on macOS it is `[]`.
+no message is counted, so the command stays cheap. Excluded stores are reported
+by the owning plugin as a `W_STORE_EXCLUDED` entry in `warnings`, never as a
+top-level field.
 
 ```json
 {
@@ -622,7 +617,6 @@ Windows only, the stores that are not read and the reason (`shared_mailbox`,
        {"path": "Conversation History/Team Chat", "included": false}
      ]}
   ],
-  "excluded_stores": [{"label": "Exchange shared (Support)", "path": null, "reason": "shared_mailbox"}],
   "warnings": []
 }
 ```
@@ -637,18 +631,18 @@ name.
 
 `--account "<account>"` filters the JSON and the text view to one account; it
 accepts the label, a unique email, a full UUID or a prefix of at least eight
-characters, with an optional `<driver>:` prefix. An unknown or ambiguous
+characters, and requires the `<driver>:` prefix. An unknown or ambiguous
 account fails with `E_CONFIG_ACCOUNT_UNKNOWN` or `E_ACCOUNT_AMBIGUOUS`
 (exit 2). `--text` prints a grouped, human-readable view instead of JSON, with
-the exact `path` of every folder and a `*` on the included ones, plus
-`excluded_stores` when present. `mailquery mailboxes --text --account
+the exact `path` of every folder and a `*` on the included ones.
+`mailquery mailboxes --text --account
 "<account>"` is the operator's way to find a folder path before
 `mailquery config add`; the MCP `mailboxes` tool never exposes `text`.
 
 ### `mailquery init`
 
 Guided creation or update of `~/.mailquery/config.toml`. It runs the `doctor`
-checks, lists accounts from the native backend and from healthy plugins, and
+checks, lists accounts from healthy plugins, and
 never lists folders: each selected account is declared with `INBOX` only. In a
 re-run it preserves existing `mailbox_list` entries and sections and prints a
 unified diff (`No changes.` when nothing changes). `--dry-run` prints the file
@@ -1064,7 +1058,7 @@ without being read. This cut adds no warning.
 
 The `uid` is an **opaque string** `"<driver>:<native_id>"`: pass it through
 as-is, no arithmetic. In Outlook the native part is the short id; an `EntryID` is
-not a valid uid. The legacy unprefixed uid is accepted for the native driver. A
+not a valid uid. A uid without the driver prefix is rejected with `E_USAGE`. A
 uid that is not found, belongs to an account that is not declared
 (`E_ACCOUNT_NOT_IN_SCOPE`) or names a driver that is not installed
 (`E_DRIVER_UNKNOWN`) does not stop the call: it goes to `failed[]` with the
@@ -1154,7 +1148,7 @@ mailquery attachment apple_mail:83301 --index 2 --force
 
 | Option | Meaning |
 |--------|---------|
-| `<uid>` | `"<driver>:<native_id>"` or, on input, the legacy unprefixed uid of the native driver |
+| `<uid>` | `"<driver>:<native_id>"` |
 | `--index N` | 1-based index to recover (as shown by `show`); mutually exclusive with `--all` |
 | `--all` | recover every attachment of the message |
 | `--force` | ignore the cache, re-extract and replace the file atomically (`cached: false`) |
@@ -1276,7 +1270,7 @@ The child always runs with `--compact`, so that `text` block is one compact JSON
 line without indentation, on success and on error; `compact` is not a tool
 parameter because the server sets it itself.
 `isError` is true when the child exits non-zero; the JSON keeps the CLI
-contract, so the exit code is deduced from `error.code`. The server writes
+contract, so the exit code is deduced from `code`. The server writes
 `event=start command=mcp`, one `event=call tool=… exit_code=… duration_ms=…`
 line per call (never parameter values) and `event=end` to the active log file,
 and it does not keep that file open between events.
@@ -1452,7 +1446,8 @@ carries the agent-side rules of the same checklist.
 ## Exit codes
 
 Errors are JSON on `stdout` too (`{"ok": false, "command": "<command>",
-"error": {"code", "message", "hint"}}`) plus a summary on `stderr`. Retry **only on 5**; blocked attachments
+"code": "<CODE>", "errors": ["<source> [<CODE>]: <message>"], "hint": "..."}`) plus a
+summary on `stderr`. Retry **only on 5**; blocked attachments
 are a rejection (4), not a transient error.
 
 Line: `0 ok | 2 usage or config error | 3 environment error | 4 rejected query
@@ -1464,11 +1459,11 @@ or blocked attachments | 5 busy or transient error | 6 mail client not running`.
 |------|---------|-------------|
 | 0 | Success (includes 0 results, `--help` and `--version`) | — |
 | 1 | Unexpected internal error | `E_INTERNAL` |
-| 2 | Invalid usage, uid or configuration | `E_USAGE`, `E_CONFIG_INVALID`, `E_CONFIG_ACCOUNT_UNKNOWN`, `E_ACCOUNT_AMBIGUOUS`, `E_ACCOUNT_LABELS_UNAVAILABLE`, `E_ACCOUNT_NOT_IN_SCOPE`, `E_MAILBOX_NOT_FOUND`, `E_BAD_TIME`, `E_BAD_FILTER`, `E_DRIVER_UNKNOWN`, `E_ATTACHMENTS_DISABLED` |
+| 2 | Invalid usage, uid or configuration | `E_USAGE`, `E_CONFIG_INVALID`, `E_CONFIG_ACCOUNT_UNKNOWN`, `E_ACCOUNT_AMBIGUOUS`, `E_ACCOUNT_NOT_IN_SCOPE`, `E_MAILBOX_NOT_FOUND`, `E_BAD_TIME`, `E_BAD_FILTER`, `E_DRIVER_UNKNOWN`, `E_ATTACHMENTS_DISABLED` |
 | 3 | Invalid environment or driver failure | `E_STORE_NOT_FOUND`, `E_SCHEMA_UNSUPPORTED`, `E_PERMISSION`, `E_STATE_CORRUPT`, `E_CLIENT_UNSUPPORTED`, `E_DEPENDENCY_MISSING`, `E_CLIENT_TIMEOUT`, `E_PLUGIN_INCOMPATIBLE`, `E_PLUGIN_FAILED`, `E_ATTACHMENT_UNAVAILABLE`, `E_ATTACHMENT_UNREADABLE`, `E_IO` |
 | 4 | Rejected query or blocked attachments | `E_TIME_OUT_OF_RANGE`, `E_SCAN_TOO_LARGE`, `E_ATTACHMENT_BLOCKED`, `E_ATTACHMENT_TOO_LARGE` |
-| 5 | Busy or transient (`E_LOCKED`: the run lock is still held after the `[runtime.lock]` retries, or the native id cache is locked) | `E_LOCKED`, `E_DB_BUSY`, `E_CLIENT_BUSY` |
-| 6 | Mail client not available | `E_OUTLOOK_NOT_RUNNING` |
+| 5 | Busy or transient (`E_LOCKED`: the run lock is still held after the `[runtime.lock]` retries) | `E_LOCKED`, `E_CLIENT_BUSY` |
+| 6 | Mail client not available | `E_CLIENT_NOT_RUNNING` |
 
 ```text
 $ mailquery search --since 2y            # older than the allowed window: exit 4
@@ -1477,13 +1472,13 @@ mailquery: hint: request a window inside the last 1y (for example: --since 3mo) 
 ```
 
 With Outlook closed, `mailquery search --since 1w` ends with exit 6 and
-`E_OUTLOOK_NOT_RUNNING` (`classic Outlook is not running (mailquery never launches
+`E_CLIENT_NOT_RUNNING` (`classic Outlook is not running (mailquery never launches
 it)`; hint: `open classic Outlook with the same user, without elevation, and
 retry`).
 
 ## Plugin drivers and capabilities
 
-Each driver — the built-ins `apple_mail` and `outlook` and every external plugin —
+Each driver — the default-installed plugins `apple_mail` and `outlook` and every other plugin —
 declares a unique `driver` name (`[a-z0-9_]{1,64}`), `plugin_api = 1` and the
 capability map below. `doctor` prints it in the `driver` check; an incompatible
 plugin fails with `E_PLUGIN_INCOMPATIBLE` (exit 3) and a runtime plugin failure
@@ -1513,11 +1508,10 @@ milliseconds and offset), `level`, `logger`, `run`, `fields` with the event
 fields, `text` for free text and `traceback` for an internal error, for example:
 
 ```json
-{"ts": "2026-11-02T02:15:00.214-04:00", "level": "INFO", "logger": "mailquery.cli", "run": "abc123", "fields": {"event": "start", "command": "search", "backend": "apple_mail", "drivers": "apple_mail"}}
+{"ts": "2026-11-02T02:15:00.214-04:00", "level": "INFO", "logger": "mailquery.cli", "run": "abc123", "fields": {"event": "start", "command": "search", "drivers": "apple_mail"}}
 ```
 
-The `event=start` line records `backend=` (the native driver) and `drivers=`
-(the declared list); `attachment` success records `event=end` with counts and
+The `event=start` line records `drivers=` (the declared list); `attachment` success records `event=end` with counts and
 bytes. Subjects, bodies, addresses, folders, accounts, paths, search terms, uids
 and attachment names are never logged. Zero network and zero telemetry from the
 core; credentials and tokens are never read.
@@ -1531,7 +1525,7 @@ core; credentials and tokens are never read.
   not need to be open.
 - **Windows:** classic Outlook must be **open** and `mailquery` must run in the
   same session and with the same integrity level: do not run it elevated or as a
-  service (you would see `E_OUTLOOK_NOT_RUNNING`). `doctor`'s
+  service (you would see `E_CLIENT_NOT_RUNNING`). `doctor`'s
   `object_model_guard` check anticipates the Outlook security prompt (Object
   Model Guard): it must show `[ok]`; if the prompt appears, the call aborts after
   30 s with `E_CLIENT_TIMEOUT` (exit 3). Check the antivirus or the Outlook
@@ -1542,7 +1536,8 @@ core; credentials and tokens are never read.
   world-readable. `attachment` only publishes regular files and never follows a
   symlink. A missing permission on the native id cache fails with
   `E_PERMISSION` (exit 3); a cache locked by another process fails with
-  `E_LOCKED` (exit 5); any other cache failure fails with `E_IO` (exit 3).
+  `E_CLIENT_BUSY` (exit 5); an invalid or unreadable cache fails with
+  `E_PLUGIN_FAILED` (exit 3).
 - Run `mailquery doctor` after upgrading the interpreter, the system or the mail
   client.
 
@@ -1561,13 +1556,13 @@ recovered files.
 | `Failed to delete ...\pipx\trash\...`, `symlink missing or pointing to unexpected location`, or `Access to the path ... is denied` on `mailquery.exe` (Windows) | A running `mailquery` process (typically `mailquery mcp serve` hosted by an MCP client such as Claude Code or Antigravity) locks `mailquery.exe` and the `pipx` venv, preventing `pipx` or `Remove-Item` from replacing them even as Administrator | Close the MCP clients (or disable the `mailquery` MCP server), then run `Stop-Process -Name mailquery -Force -ErrorAction SilentlyContinue`, `Remove-Item -Force "$HOME\.local\bin\mailquery.exe"`, `Remove-Item -Recurse -Force "$env:LOCALAPPDATA\pipx\pipx\trash\*mailquery*"` and `pipx reinstall mailquery` |
 | `count: 0` and `W_NO_ACCOUNTS` | No declared accounts | Run `mailquery init` or `mailquery config add "<account>"` (see `mailquery mailboxes --text`) |
 | `count: 0` with no warnings | Date range, pattern or folder | Check `--since`/`--until`, try a shorter pattern and check `included` in `mailboxes`; add permanent folders with `mailquery config add` (or ask the user before using `--include-mailbox` when `commands.search.allow_include_mailbox = true`); `new` does not emit history: use `search` |
-| `W_STORE_EXCLUDED` (Windows) | The declared account is an excluded store (shared, online, network path…) | See the reason in `mailboxes` → `excluded_stores` |
+| `W_STORE_EXCLUDED` (Windows) | The declared account is an excluded store (shared, online, network path…) | See the `W_STORE_EXCLUDED` warning in `warnings` (the account is omitted from `accounts`) |
 | `E_PERMISSION` (3) | FDA missing on macOS, or no permission on the home or on a cache | See [Permissions](#permissions) |
 | `E_DEPENDENCY_MISSING` / `E_CLIENT_UNSUPPORTED` (3, Windows) | `pywin32` missing / not classic Outlook 16.0 | `pipx reinstall mailquery` / install classic Outlook |
-| `E_OUTLOOK_NOT_RUNNING` (6) | Outlook closed, or different session or integrity level | Open classic Outlook with the same user and without elevation; retry |
+| `E_CLIENT_NOT_RUNNING` (6) | Mail client closed, or different session or integrity level | Open the mail client with the same user and without elevation; retry |
 | `E_CLIENT_TIMEOUT` (3) | A driver's metadata operation took more than 30 s (in Outlook, possibly a security prompt), a plugin call exceeded its hard timeout, or an attachment exceeded `[commands.attachments].timeout_seconds` (60 s by default) | Check `mailquery doctor`; for a slow remote plugin raise `timeout_seconds` (10–600); do not retry in a loop |
-| `E_DB_BUSY`, `E_LOCKED`, `E_CLIENT_BUSY` (5) | Store or Outlook busy, run lock still held after the `[runtime.lock]` retries (5 by default, 4.65 s in total), or native id cache locked | Retry once after a pause; with many concurrent invocations raise `[runtime.lock].retries` |
-| `E_STATE_CORRUPT` (3) | Damaged `state.json`, failed migration, or a cursor uid whose driver is not installed (only affects `new`) | Rename it (the next `new` run is a first run and emits the `lookback` window again) or reinstall the plugin |
+| `E_CLIENT_BUSY`, `E_LOCKED` (5) | Store or mail client busy, run lock still held after the `[runtime.lock]` retries (5 by default, 4.65 s in total), or native id cache locked | Retry once after a pause; with many concurrent invocations raise `[runtime.lock].retries` |
+| `E_STATE_CORRUPT` (3) | Damaged `state.json`, a schema other than 3, or a cursor uid whose driver is not installed (only affects `new`) | Rename it (the next `new` run is a first run and emits the `lookback` window again) or reinstall the plugin |
 | `E_DRIVER_UNKNOWN` (2) | The driver prefix of a `[scope]` block or of the uid is not installed | `mailquery -v` lists installed drivers; `pipx inject mailquery <plugin-package>`; check the spelling `[a-z0-9_]{1,64}` |
 | `E_PLUGIN_INCOMPATIBLE` / `E_PLUGIN_FAILED` (3) | The plugin does not satisfy API 1 or failed at runtime | Reinstall/upgrade the plugin; `mailquery doctor` shows the `driver` detail |
 | `E_ATTACHMENTS_DISABLED` (2) | `[commands.attachments].enabled = false` | Set `enabled = true` in `config.toml` |

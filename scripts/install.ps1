@@ -18,7 +18,7 @@
     On Windows mailquery reads Outlook (classic, 16.0) through COM: the package
     depends on pywin32, which pipx installs automatically. When the installation
     ends, the script checks that pywin32 can be imported from the pipx venv and
-    that 'mailquery -v' reports 'backend outlook'; otherwise it prints the
+    that 'mailquery -v' lists the drivers under 'drivers:'; otherwise it prints the
     problem with the hint 'pipx reinstall mailquery' and exits with a non-zero code.
 
     On Windows, a running 'mailquery' process (commonly 'mailquery mcp serve'
@@ -250,7 +250,7 @@ if ($DryRun) {
     } else {
         Write-Log "  4. config: create $ConfigFile from the template (0600 equivalent)"
     }
-    Write-Log "  5. final check: 'import win32com' in the pipx venv and 'mailquery -v' shows 'backend outlook'"
+    Write-Log "  5. final check: 'import win32com' in the pipx venv and 'mailquery -v' shows the drivers list ('drivers:')"
     Write-Log "  6. print next steps"
     exit 0
 }
@@ -357,7 +357,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 if ($IsWindowsHost) {
-    # Final check: pywin32 importable from the pipx venv and Outlook backend selected.
+    # Final check: pywin32 importable from the pipx venv and the drivers list shown.
     $hint = "run: pipx reinstall mailquery"
     $venvPython = Get-PipxVenvPython
     if (-not $venvPython) {
@@ -375,9 +375,9 @@ if ($IsWindowsHost) {
     $versionOutput = (& mailquery -v 2>&1 | Out-String).Trim()
     $versionExit = $LASTEXITCODE
     $ErrorActionPreference = "Stop"
-    if ($versionExit -ne 0 -or $versionOutput -notmatch "backend outlook") {
+    if ($versionExit -ne 0 -or $versionOutput -notmatch "drivers:") {
         Write-Host $versionOutput
-        Write-Fail "'mailquery -v' failed or does not show 'backend outlook' ($hint)"
+        Write-Fail "'mailquery -v' failed or does not show the 'drivers:' list ($hint)"
     }
     Write-Log "check: win32com importable; $versionOutput"
 }

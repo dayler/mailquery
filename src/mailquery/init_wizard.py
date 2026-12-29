@@ -31,7 +31,7 @@ from mailquery.config_writer import (
 from mailquery.errors import CODE_EXIT, MailqueryError, config_error, usage_error
 from mailquery.init_view import render_closing, render_preview, render_summary
 from mailquery.plugins import PluginContext
-from mailquery.plugins.api import DETAIL_MAX_BYTES, RESERVED_DRIVER_NAMES
+from mailquery.plugins.api import DETAIL_MAX_BYTES
 from mailquery.plugins.runtime import sanitize_error_field
 from mailquery.uid import driver_unknown, is_valid_driver
 from mailquery.warnings import is_valid_warning_code
@@ -441,7 +441,7 @@ def _resolve_selection(
         row = config_mod._resolve_account(
             ref,
             [target.row for target in pool],
-            opaque=driver not in RESERVED_DRIVER_NAMES,
+            opaque=not config_mod.accepts_uuid_prefix(pool[0].instance),
         )
         uuid = str(row.get("uuid") or "")
         target = next(target for target in pool if target.uuid == uuid)
@@ -459,7 +459,7 @@ def _match_target(
         row = config_mod._resolve_account(
             ref,
             [target.row for target in pool],
-            opaque=driver not in RESERVED_DRIVER_NAMES,
+            opaque=not config_mod.accepts_uuid_prefix(pool[0].instance),
         )
     except MailqueryError:
         return None
